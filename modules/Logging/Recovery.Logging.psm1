@@ -1,0 +1,255 @@
+#Requires -Version 5.1
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$script:LoggingState = [ordered]@{
+    Enabled      = $false
+    Initialized  = $false
+    LogPath      = $null
+    MinimumLevel = 'Information'
+}
+
+$script:LogLevelRank = @{
+    Debug       = 0
+    Information = 1
+    Warning     = 2
+    Error       = 3
+}
+
+
+function Test-RecoveryLogDirectoryWritable {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Path
+    )
+
+    $probe = $null
+    $probePath = $null
+
+    try {
+        if (-not [System.IO.Directory]::Exists($Path)) {
+            [void] [System.IO.Directory]::CreateDirectory($Path)
+        }
+
+        $probePath = Join-Path $Path ([System.IO.Path]::GetRandomFileName())
+        $probe = [System.IO.File]::Open(
+            $probePath,
+            [System.IO.FileMode]::CreateNew,
+            [System.IO.FileAccess]::Write,
+            [System.IO.FileShare]::None
+        )
+        $probe.Dispose()
+        [System.IO.File]::Delete($probePath)
+
+        return $true
+    }
+    catch {
+        if ($probe) {
+            try {
+                $probe.Dispose()
+            }
+            catch {
+                # The probe is best-effort and must not mask path fallback.
+            }
+        }
+
+        if ($probePath -and [System.IO.File]::Exists($probePath)) {
+            try {
+                [System.IO.File]::Delete($probePath)
+            }
+            catch {
+                # Continue to the next candidate if probe cleanup also fails.
+            }
+        }
+
+        return $false
+    }
+}
+
+
+function Resolve-RecoveryLogTarget {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$PlatformRoot,
+
+        [AllowNull()]
+        [string]$ConfiguredPath
+    )
+
+    $timestamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
+    $defaultFileName = 'Recovery-{0}-{1}.log' -f $timestamp, $PID
+    $targets = New-Object System.Collections.Generic.List[object]
+
+    if (-not [string]::IsNullOrWhiteSpace($ConfiguredPath)) {
+        $expandedPath = [Environment]::ExpandEnvironmentVariables($ConfiguredPath)
+        if (-not [System.IO.Path]::IsPathRooted($expandedPath)) {
+            $expandedPath = Join-Path $PlatformRoot $expandedPath
+        }
+
+        $expandedPath = [System.IO.Path]::GetFullPath($expandedPath)
+        if ([System.IO.Path]::GetExtension($expandedPath) -ieq '.log') {
+            $targets.Add([pscustomobject]@{
+                    Directory = [System.IO.Path]::GetDirectoryName($expandedPath)
+                    FilePath = $expandedPath
+                })
+        }
+        else {
+            $targets.Add([pscustomobject]@{
+                    Directory = $expandedPath
+                    FilePath = (Join-Path $expandedPath $defaultFileName)
+                })
+        }
+    }
+
+    $platformLogDirectory = Join-Path $PlatformRoot 'logs'
+    $targets.Add([pscustomobject]@{
+            Directory = $platformLogDirectory
+            FilePath = (Join-Path $platformLogDirectory $defaultFileName)
+        })
+
+    if (-not [string]::IsNullOrWhiteSpace($env:TEMP)) {
+        $tempLogDirectory = Join-Path `
+            (Join-Path $env:TEMP 'WinPE-Recovery-Platform') `
+            'logs'
+        $targets.Add([pscustomobject]@{
+                Directory = $tempLogDirectory
+                FilePath = (Join-Path $tempLogDirectory $defaultFileName)
+            })
+    }
+
+    $systemTempLogDirectory = Join-Path `
+        (Join-Path `
+            ([System.IO.Path]::GetTempPath()) `
+            'WinPE-Recovery-Platform') `
+        'logs'
+    $targets.Add([pscustomobject]@{
+            Directory = $systemTempLogDirectory
+            FilePath = (Join-Path $systemTempLogDirectory $defaultFileName)
+        })
+
+    foreach ($target in $targets) {
+        if (Test-RecoveryLogDirectoryWritable -Path $target.Directory) {
+            return $target.FilePath
+        }
+    }
+
+    throw 'No writable recovery log location could be found.'
+}
+
+
+function Initialize-RecoveryLogging {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$PlatformRoot,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$Configuration
+    )
+
+    $PlatformRoot = [System.IO.Path]::GetFullPath($PlatformRoot)
+    $loggingConfiguration = $null
+
+    if ($Configuration.Contains('Logging')) {
+        $loggingConfiguration = $Configuration['Logging']
+    }
+
+    $enabled = $true
+    $minimumLevel = 'Information'
+    $configuredPath = $null
+
+    if ($loggingConfiguration -is [System.Collections.IDictionary]) {
+        if ($loggingConfiguration.Contains('Enabled')) {
+            $enabled = [bool]$loggingConfiguration['Enabled']
+        }
+
+        if ($loggingConfiguration.Contains('MinimumLevel')) {
+            $minimumLevel = [string]$loggingConfiguration['MinimumLevel']
+        }
+
+        if ($loggingConfiguration.Contains('Path')) {
+            $configuredPath = [string]$loggingConfiguration['Path']
+        }
+    }
+
+    if (-not $script:LogLevelRank.ContainsKey($minimumLevel)) {
+        throw "Unsupported recovery log minimum level '$minimumLevel'."
+    }
+
+    $script:LoggingState.Enabled = $enabled
+    $script:LoggingState.Initialized = $true
+    $script:LoggingState.MinimumLevel = $minimumLevel
+    $script:LoggingState.LogPath = $null
+
+    if ($enabled) {
+        $script:LoggingState.LogPath = Resolve-RecoveryLogTarget `
+            -PlatformRoot $PlatformRoot `
+            -ConfiguredPath $configuredPath
+    }
+
+    return [pscustomobject]@{
+        Enabled      = $script:LoggingState.Enabled
+        LogPath      = $script:LoggingState.LogPath
+        MinimumLevel = $script:LoggingState.MinimumLevel
+    }
+}
+
+
+function Write-RecoveryLog {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateSet('Information', 'Warning', 'Error', 'Debug')]
+        [string]$Level,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Message
+    )
+
+    if (-not $script:LoggingState.Initialized) {
+        throw 'Recovery logging has not been initialized.'
+    }
+
+    if (-not $script:LoggingState.Enabled) {
+        return
+    }
+
+    if ($script:LogLevelRank[$Level] -lt `
+            $script:LogLevelRank[$script:LoggingState.MinimumLevel]) {
+        return
+    }
+
+    # Keep each event on one line so embedded newlines cannot forge log entries.
+    $safeMessage = $Message.Replace("`r", '\r').Replace("`n", '\n')
+    $timestamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    $line = '[{0}] [{1}] {2}' -f $timestamp, $Level.ToUpperInvariant(), $safeMessage
+
+    switch ($Level) {
+        'Warning' { Write-Host $line -ForegroundColor Yellow }
+        'Error' { Write-Host $line -ForegroundColor Red }
+        'Debug' { Write-Host $line -ForegroundColor DarkGray }
+        default { Write-Host $line }
+    }
+
+    try {
+        $encoding = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::AppendAllText(
+            $script:LoggingState.LogPath,
+            $line + [Environment]::NewLine,
+            $encoding
+        )
+    }
+    catch {
+        Write-Warning "Unable to write to the recovery log: $($_.Exception.Message)"
+    }
+}
+
+
+Export-ModuleMember -Function @(
+    'Initialize-RecoveryLogging'
+    'Write-RecoveryLog'
+)
