@@ -1,0 +1,57 @@
+# WinPE Recovery Platform
+
+An open-source, portable Windows PE platform for deployment, native WIM imaging,
+recovery, diagnostics, repair, networking, driver loading, and technician tools.
+The primary planned release artifact is `dist/WinPE-Recovery.wim`, suitable for
+direct boot with Ventoy. An ISO may be produced as an optional output later.
+
+## Vision and goals
+
+- Provide a small, auditable WinPE bootstrap and technician experience.
+- Keep disk discovery, imaging, deployment, repair, diagnostics, networking,
+  logging, and plugins behind independent module boundaries.
+- Use native Windows servicing and imaging facilities rather than bundling
+  proprietary recovery products.
+- Make hardware and image selection explicit and safe on unfamiliar machines.
+- Prefer Windows PowerShell 5.1 compatibility unless a component documents a
+  different runtime.
+
+## Development status
+
+**Scaffold only:** this repository does not yet build a working or bootable WIM.
+The build entry point currently validates inputs and documents the intended ADK
+pipeline. Implementation, integration testing, and boot qualification remain
+future work. The launcher GUI framework is intentionally undecided.
+
+See [architecture](docs/architecture.md), [build](docs/build.md),
+[safety](docs/safety.md), and the [roadmap](docs/roadmap.md).
+
+## Prerequisites
+
+Cross-platform documentation and source checks run on Linux. Actual image
+assembly will require a supported Windows build machine with a locally installed
+Windows ADK and Windows PE add-on. The project will not download those products.
+
+```powershell
+# Validation only; does not produce an image.
+./build/Build.ps1 -ValidateOnly
+```
+
+Generated artifacts belong under `dist/` and are never committed. The eventual
+defaults are `dist/WinPE-Recovery.wim` and, only when requested,
+`dist/WinPE-Recovery.iso`.
+
+## Legal limitations
+
+Project-authored source is licensed under Apache-2.0; see [LICENSE](LICENSE).
+Microsoft Windows, Windows PE, the Windows ADK, the WinPE add-on, drivers, and
+third-party technician tools have their own terms. They are not distributed by
+this repository. Contributors must have the right to use every build input and
+must not commit proprietary binaries, Windows images, credentials, recovery
+keys, customer data, or generated artifacts. This project is not affiliated
+with or endorsed by Microsoft or Ventoy.
+
+## Contributing and security
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. Report
+vulnerabilities according to [SECURITY.md](SECURITY.md), not in a public issue.

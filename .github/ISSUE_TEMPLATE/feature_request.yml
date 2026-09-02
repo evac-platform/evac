@@ -1,0 +1,26 @@
+name: Feature request
+description: Propose a focused platform capability
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What technician or recovery problem should be solved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed boundary
+      description: Describe behavior, component ownership, safety controls, and alternatives.
+    validations:
+      required: true
+  - type: textarea
+    id: licensing
+    attributes:
+      label: Dependencies and licensing
+      description: List proposed dependencies, provenance, and redistribution constraints, or state none.
+    validations:
+      required: true
