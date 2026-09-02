@@ -15,7 +15,9 @@ Describe 'Recovery.ImageBuild' {
         Import-Module $imageManagementPath -Force
         Import-Module $imageBuildPath -Force
 
-        $platformRoot = Join-Path $TestDrive 'platform'
+        $platformRoot = Join-Path `
+            $TestDrive `
+            ('platform-{0}' -f [Guid]::NewGuid())
         [void] (New-Item `
                 -Path (Join-Path $platformRoot 'launcher') `
                 -ItemType Directory `
@@ -47,6 +49,54 @@ Describe 'Recovery.ImageBuild' {
             $content | Should -Match '%SystemDrive%\\RecoveryPlatform'
             $content | Should -Not -Match '[Xx]:\\'
             $content | Should -Match 'Start-Recovery\.ps1'
+        }
+    }
+
+    It 'validates payload and exact startup content before commit' {
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            ValidationPlan = $plan
+        } {
+            param($ValidationPlan)
+
+            [void] (New-Item `
+                    -Path (Join-Path $ValidationPlan.MountedPayloadPath 'launcher') `
+                    -ItemType Directory `
+                    -Force)
+            [System.IO.File]::WriteAllText(
+                (Join-Path $ValidationPlan.MountedPayloadPath 'launcher/Start-Recovery.ps1'),
+                'launcher'
+            )
+            foreach ($modulePath in @($ValidationPlan.ModulePayloads)) {
+                [void] (New-Item `
+                        -Path (Join-Path `
+                            (Join-Path $ValidationPlan.MountedPayloadPath 'modules') `
+                            ([System.IO.Path]::GetFileName($modulePath))) `
+                        -ItemType Directory `
+                        -Force)
+            }
+            $expected = New-RecoveryStartnetContent `
+                -PayloadRelativePath $ValidationPlan.PayloadRelativePath
+            Write-RecoveryBuildTextFile `
+                -LiteralPath $ValidationPlan.StartnetPath `
+                -Content $expected `
+                -Encoding ([Text.Encoding]::ASCII)
+
+            {
+                Assert-RecoveryMountedImageContent `
+                    -Plan $ValidationPlan `
+                    -ExpectedStartnetContent $expected
+            } | Should -Not -Throw
+
+            [System.IO.File]::WriteAllText(
+                $ValidationPlan.StartnetPath,
+                'unexpected',
+                [Text.Encoding]::ASCII
+            )
+            {
+                Assert-RecoveryMountedImageContent `
+                    -Plan $ValidationPlan `
+                    -ExpectedStartnetContent $expected
+            } | Should -Throw '*does not match the planned content*'
         }
     }
 
@@ -99,6 +149,7 @@ Describe 'Recovery.ImageBuild' {
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryMountedImageContent {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildProvenance {}
         Mock -ModuleName Recovery.ImageBuild Remove-RecoveryBuildWorkspace {}
@@ -122,6 +173,9 @@ Describe 'Recovery.ImageBuild' {
         Should -Invoke -ModuleName Recovery.ImageBuild `
             -CommandName Invoke-RecoveryMountStagedImage `
             -ParameterFilter { $Plan.StagedWim -eq $plan.StagedWim } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Assert-RecoveryMountedImageContent `
             -Times 1
         Should -Invoke -ModuleName Recovery.ImageBuild `
             -CommandName Invoke-RecoveryDismountStagedImage `
@@ -169,6 +223,7 @@ Describe 'Recovery.ImageBuild' {
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryAddOptionalComponent {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryMountedImageContent {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildProvenance {}
         Mock -ModuleName Recovery.ImageBuild Remove-RecoveryBuildWorkspace {}

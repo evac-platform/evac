@@ -53,7 +53,9 @@ an unchanged source hash, native DISM PowerShell commands, and the explicit
 The executor creates a marked workspace, copies the source WIM, verifies the
 copy, mounts only that copy, adds only explicitly supplied optional-component
 CABs, copies the project payload, and generates `startnet.cmd` using
-`%SystemDrive%` rather than a fixed drive letter. It commits and verifies the
+`%SystemDrive%` rather than a fixed drive letter. Before committing, it verifies
+that the launcher, every planned module directory, and the exact generated
+startup content exist in the mounted image. It then commits and verifies the
 staged WIM, writes the primary WIM plus provenance, and removes only a workspace
 whose marker matches the current plan. Failures discard a mounted image before
 cleanup; if discard fails, the workspace is preserved for manual recovery.

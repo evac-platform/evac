@@ -258,6 +258,47 @@ function Write-RecoveryBuildTextFile {
 }
 
 
+function Assert-RecoveryMountedImageContent {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan,
+
+        [Parameter(Mandatory)]
+        [string]$ExpectedStartnetContent
+    )
+
+    $launcherPath = Join-Path `
+        (Join-Path $Plan.MountedPayloadPath 'launcher') `
+        'Start-Recovery.ps1'
+    if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) {
+        throw "Mounted image is missing the recovery launcher: $launcherPath"
+    }
+
+    foreach ($modulePath in @($Plan.ModulePayloads)) {
+        $moduleName = [System.IO.Path]::GetFileName($modulePath)
+        $mountedModulePath = Join-Path `
+            (Join-Path $Plan.MountedPayloadPath 'modules') `
+            $moduleName
+        if (-not (Test-Path -LiteralPath $mountedModulePath -PathType Container)) {
+            throw "Mounted image is missing a planned module: $mountedModulePath"
+        }
+    }
+
+    if (-not (Test-Path -LiteralPath $Plan.StartnetPath -PathType Leaf)) {
+        throw "Mounted image is missing its startup script: $($Plan.StartnetPath)"
+    }
+
+    $actualStartnetContent = [System.IO.File]::ReadAllText(
+        $Plan.StartnetPath,
+        [Text.Encoding]::ASCII
+    )
+    if ($actualStartnetContent -cne $ExpectedStartnetContent) {
+        throw "Mounted image startup script does not match the planned content: $($Plan.StartnetPath)"
+    }
+}
+
+
 function Invoke-RecoveryMountStagedImage {
     [CmdletBinding()]
     param (
@@ -653,6 +694,10 @@ function Invoke-RecoveryImageBuild {
             -LiteralPath $Plan.StartnetPath `
             -Content $startnet `
             -Encoding ([Text.Encoding]::ASCII)
+
+        Assert-RecoveryMountedImageContent `
+            -Plan $Plan `
+            -ExpectedStartnetContent $startnet
 
         Invoke-RecoveryDismountStagedImage `
             -MountPath $Plan.MountPath `
