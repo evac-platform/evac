@@ -358,6 +358,96 @@ function Invoke-RecoveryAddOptionalComponent {
 }
 
 
+function Get-RecoveryOptionalComponentMetadata {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$MountPath,
+
+        [Parameter(Mandatory)]
+        [string]$PackagePath
+    )
+
+    return Get-WindowsPackage `
+        -Path $MountPath `
+        -PackagePath $PackagePath `
+        -ErrorAction Stop
+}
+
+
+function Assert-RecoveryProfileOptionalComponents {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan
+    )
+
+    if ($null -eq $Plan.BuildProfile) {
+        return
+    }
+
+    $neutralVersions = @{}
+    foreach ($component in @($Plan.OptionalComponents | Where-Object {
+                $_.IsProfileComponent
+            })) {
+        $metadata = @(
+            Get-RecoveryOptionalComponentMetadata `
+                -MountPath $Plan.MountPath `
+                -PackagePath $component.StagedPath
+        )
+        if ($metadata.Count -ne 1) {
+            throw "Expected one DISM package identity for '$($component.ProfileName)'; found $($metadata.Count)."
+        }
+
+        $packageName = [string](Get-RecoveryBuildProperty `
+            -InputObject $metadata[0] `
+            -Name 'PackageName')
+        $identity = @($packageName -split '~')
+        if ($identity.Count -lt 5) {
+            throw "DISM returned an invalid package identity for '$($component.ProfileName)': $packageName"
+        }
+        if ($packageName -notlike $component.PackageNamePattern) {
+            throw "Package identity '$packageName' does not match profile component '$($component.ProfileName)'."
+        }
+
+        $actualArchitecture = $identity[2].ToLowerInvariant()
+        if ($actualArchitecture -eq 'x64') {
+            $actualArchitecture = 'amd64'
+        }
+        if ($actualArchitecture -ne $component.ExpectedArchitecture) {
+            throw "Package '$($component.ProfileName)' architecture '$actualArchitecture' does not match '$($component.ExpectedArchitecture)'."
+        }
+
+        $actualLanguage = [string]$identity[3]
+        if (-not $actualLanguage.Equals(
+                [string]$component.ExpectedLanguage,
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw "Package '$($component.ProfileName)' language '$actualLanguage' does not match '$($component.ExpectedLanguage)'."
+        }
+
+        $actualVersion = [string]$identity[4]
+        if (-not $actualVersion.StartsWith(
+                $component.ExpectedVersionPrefix,
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw "Package '$($component.ProfileName)' version '$actualVersion' does not match '$($component.ExpectedVersionPrefix)'."
+        }
+
+        $versionKey = [string]$component.PackageNamePattern
+        if ([string]::IsNullOrWhiteSpace($component.ExpectedLanguage)) {
+            $neutralVersions[$versionKey] = $actualVersion
+        }
+        elseif (-not $neutralVersions.ContainsKey($versionKey)) {
+            throw "Language package '$($component.ProfileName)' precedes its neutral package."
+        }
+        elseif ($neutralVersions[$versionKey] -ne $actualVersion) {
+            throw "Language package '$($component.ProfileName)' does not match its neutral package version."
+        }
+    }
+}
+
+
 function Write-RecoveryBuildProvenance {
     [CmdletBinding()]
     param (
@@ -369,7 +459,7 @@ function Write-RecoveryBuildProvenance {
     )
 
     $manifest = [ordered]@{
-        SchemaVersion = '1.0'
+        SchemaVersion = $(if ($null -eq $Plan.BuildProfile) { '1.0' } else { '1.1' })
         PlanId = [string]$Plan.PlanId
         BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
         SourceWim = [ordered]@{
@@ -378,6 +468,19 @@ function Write-RecoveryBuildProvenance {
         }
         ImageIndex = $Plan.ImageIndex
         PayloadRelativePath = $Plan.PayloadRelativePath
+        BuildProfile = $(if ($null -eq $Plan.BuildProfile) {
+                $null
+            }
+            else {
+                [ordered]@{
+                    Id = $Plan.BuildProfile.Id
+                    ProfileSha256 = $Plan.BuildProfile.ProfileSha256
+                    Architecture = $Plan.BuildProfile.Architecture
+                    AdkVersion = $Plan.BuildProfile.AdkVersion
+                    ImageVersionPrefix = $Plan.BuildProfile.ImageVersionPrefix
+                    Language = $Plan.BuildProfile.Language
+                }
+            })
         Modules = @($Plan.ModulePayloads | ForEach-Object {
                 [System.IO.Path]::GetFileName($_)
             })
@@ -416,6 +519,7 @@ function Assert-RecoveryImageBuildPlan {
         'PayloadRelativePath'
         'MountedPayloadPath'
         'StartnetPath'
+        'BuildProfile'
         'OptionalComponents'
         'WorkRoot'
         'StagedWim'
@@ -532,6 +636,14 @@ function Assert-RecoveryImageBuildPlan {
                     -Directory $workRoot)) {
             throw "Staged optional component is outside the working root: $($component.StagedPath)"
         }
+        if ($component.IsProfileComponent -and
+                ($null -eq $component.PSObject.Properties['ProfileName'] -or
+                    $null -eq $component.PSObject.Properties['PackageNamePattern'] -or
+                    $null -eq $component.PSObject.Properties['ExpectedArchitecture'] -or
+                    $null -eq $component.PSObject.Properties['ExpectedLanguage'] -or
+                    $null -eq $component.PSObject.Properties['ExpectedVersionPrefix'])) {
+            throw 'Profile optional-component plan data is incomplete.'
+        }
     }
 }
 
@@ -598,6 +710,9 @@ function Invoke-RecoveryImageBuild {
     if (@($Plan.OptionalComponents).Count -gt 0) {
         $requiredCommands += 'Add-WindowsPackage'
     }
+    if ($null -ne $Plan.BuildProfile) {
+        $requiredCommands += 'Get-WindowsPackage'
+    }
     foreach ($commandName in $requiredCommands) {
         if (-not (Test-RecoveryImageBuildCommand -Name $commandName)) {
             throw "Required DISM command is unavailable: $commandName"
@@ -624,6 +739,13 @@ function Invoke-RecoveryImageBuild {
         $currentHash = Get-RecoveryBuildFileHash -LiteralPath $component.Path
         if ($currentHash -ne $component.Sha256) {
             throw "Optional-component SHA-256 changed: $($component.Path)"
+        }
+    }
+    if ($null -ne $Plan.BuildProfile) {
+        $currentProfileHash = Get-RecoveryBuildFileHash `
+            -LiteralPath $Plan.BuildProfile.ProfilePath
+        if ($currentProfileHash -ne $Plan.BuildProfile.ProfileSha256) {
+            throw 'WinPE build-profile SHA-256 changed after the plan was created.'
         }
     }
 
@@ -666,6 +788,8 @@ function Invoke-RecoveryImageBuild {
 
         Invoke-RecoveryMountStagedImage -Plan $Plan
         $imageMounted = $true
+
+        Assert-RecoveryProfileOptionalComponents -Plan $Plan
 
         foreach ($component in @($Plan.OptionalComponents)) {
             Invoke-RecoveryAddOptionalComponent `

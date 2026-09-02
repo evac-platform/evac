@@ -150,8 +150,9 @@ function Test-RecoveryBuildPrerequisite {
     .DESCRIPTION
     Accepts any explicit local WIM path. It hashes and inspects the source,
     validates the requested image index, and checks the Windows, elevation, and
-    DISM command prerequisites used by the guarded executor. It never mounts,
-    copies, or modifies the source WIM.
+    DISM command prerequisites used by the guarded executor. When supplied, a
+    resolved build profile adds WIM compatibility and required-CAB checks. The
+    function never mounts, copies, or modifies the source WIM.
     #>
     [CmdletBinding()]
     param (
@@ -162,6 +163,8 @@ function Test-RecoveryBuildPrerequisite {
         [Parameter(Mandatory)]
         [ValidateRange(1, [int]::MaxValue)]
         [int]$ImageIndex,
+
+        [object]$BuildProfile,
 
         [string[]]$OptionalComponentPath = @()
     )
@@ -244,6 +247,38 @@ function Test-RecoveryBuildPrerequisite {
                         "Image index $ImageIndex was not validated."
                     })))
 
+    if ($null -ne $BuildProfile) {
+        $profileImageCompatible = $false
+        $profileImageDetail = 'Source image metadata is required for profile validation.'
+        if ($indexFound) {
+            try {
+                $profileValidator = Get-Command `
+                    -Name 'Assert-RecoveryBuildProfileImage' `
+                    -ErrorAction SilentlyContinue
+                if ($null -eq $profileValidator) {
+                    throw 'Recovery.ImageManagement must be imported before profile validation.'
+                }
+                $selectedImage = @(
+                    $sourceMetadata.Images |
+                        Where-Object { $_.ImageIndex -eq $ImageIndex }
+                )[0]
+                & $profileValidator `
+                    -BuildProfile $BuildProfile `
+                    -Image $selectedImage
+                $profileImageCompatible = $true
+                $profileImageDetail = "Image matches build profile '$($BuildProfile.Id)'."
+            }
+            catch {
+                $profileImageDetail = $_.Exception.Message
+            }
+        }
+        $checks.Add((New-RecoveryBuildValidationCheck `
+                    -Name 'BuildProfileImageCompatibility' `
+                    -Passed $profileImageCompatible `
+                    -Required $true `
+                    -Detail $profileImageDetail))
+    }
+
     $isWindows = Test-RecoveryBuildValidationWindows
     $isAdministrator = $isWindows -and
         (Test-RecoveryBuildValidationAdministrator)
@@ -263,8 +298,12 @@ function Test-RecoveryBuildPrerequisite {
         'Mount-WindowsImage'
         'Dismount-WindowsImage'
     )
-    if (@($OptionalComponentPath).Count -gt 0) {
+    if ($null -ne $BuildProfile -or
+            @($OptionalComponentPath).Count -gt 0) {
         $requiredCommands += 'Add-WindowsPackage'
+    }
+    if ($null -ne $BuildProfile) {
+        $requiredCommands += 'Get-WindowsPackage'
     }
     foreach ($commandName in $requiredCommands) {
         $available = Test-RecoveryBuildValidationCommand -Name $commandName
@@ -281,7 +320,14 @@ function Test-RecoveryBuildPrerequisite {
     }
 
     $components = New-Object System.Collections.Generic.List[object]
-    foreach ($componentPath in @($OptionalComponentPath)) {
+    $componentPaths = @()
+    if ($null -ne $BuildProfile) {
+        $componentPaths += @($BuildProfile.OptionalComponents | ForEach-Object {
+                $_.Path
+            })
+    }
+    $componentPaths += @($OptionalComponentPath)
+    foreach ($componentPath in $componentPaths) {
         $resolvedComponent = Resolve-RecoveryBuildValidationPath -Path $componentPath
         $componentExists = [System.IO.File]::Exists($resolvedComponent)
         $componentExtensionValid = [System.IO.Path]::GetExtension($resolvedComponent) -ieq '.cab'
@@ -311,6 +357,7 @@ function Test-RecoveryBuildPrerequisite {
         SourceWim = $resolvedSource
         SourceMetadata = $sourceMetadata
         ImageIndex = $ImageIndex
+        BuildProfile = $BuildProfile
         OptionalComponents = $components.ToArray()
         Checks = $checks.ToArray()
         Ready = $failedRequiredChecks.Count -eq 0
@@ -337,7 +384,9 @@ function Test-RecoveryBuildArtifact {
 
         [string]$ProvenancePath,
 
-        [string]$SourceWim
+        [string]$SourceWim,
+
+        [string]$BuildProfilePath
     )
 
     $checks = New-Object System.Collections.Generic.List[object]
@@ -401,12 +450,81 @@ function Test-RecoveryBuildArtifact {
         $schemaVersion = [string](Get-RecoveryBuildValidationProperty `
             -InputObject $manifest `
             -Name 'SchemaVersion')
-        $schemaValid = $schemaVersion -eq '1.0'
+        $schemaValid = $schemaVersion -in @('1.0', '1.1')
         $checks.Add((New-RecoveryBuildValidationCheck `
                     -Name 'SchemaVersion' `
                     -Passed $schemaValid `
                     -Required $true `
-                    -Detail "Expected 1.0; found '$schemaVersion'."))
+                    -Detail "Expected 1.0 or 1.1; found '$schemaVersion'."))
+
+        $manifestProfile = Get-RecoveryBuildValidationProperty `
+            -InputObject $manifest `
+            -Name 'BuildProfile'
+        if ($schemaVersion -eq '1.1') {
+            $profileId = $null
+            $profileHash = $null
+            $profileArchitecture = $null
+            $profileAdkVersion = $null
+            $profileImageVersion = $null
+            $profileLanguage = $null
+            if ($null -ne $manifestProfile) {
+                $profileId = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'Id')
+                $profileHash = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'ProfileSha256')
+                $profileArchitecture = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'Architecture')
+                $profileAdkVersion = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'AdkVersion')
+                $profileImageVersion = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'ImageVersionPrefix')
+                $profileLanguage = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'Language')
+            }
+            $profileRecordValid = `
+                $profileId -match '^[a-z0-9][a-z0-9.-]+$' -and `
+                $profileHash -match '^[a-fA-F0-9]{64}$' -and `
+                $profileArchitecture -in @('amd64', 'arm64') -and `
+                $profileAdkVersion -match '^\d+\.\d+\.\d+\.\d+$' -and `
+                $profileImageVersion -match '^\d+\.\d+\.\d+\.$' -and `
+                $profileLanguage -match '^[a-z]{2}-[A-Z]{2}$'
+            $checks.Add((New-RecoveryBuildValidationCheck `
+                        -Name 'BuildProfileRecord' `
+                        -Passed $profileRecordValid `
+                        -Required $true `
+                        -Detail 'Schema 1.1 provenance must contain a complete build-profile record.'))
+
+            if ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
+                $resolvedProfilePath = Resolve-RecoveryBuildValidationPath `
+                    -Path $BuildProfilePath
+                $profileFileExists = [System.IO.File]::Exists($resolvedProfilePath)
+                $actualProfileHash = $null
+                if ($profileFileExists) {
+                    $actualProfileHash = Get-RecoveryBuildValidationHash `
+                        -LiteralPath $resolvedProfilePath
+                }
+                $profileHashMatches = $profileFileExists -and
+                    $profileRecordValid -and
+                    $actualProfileHash -eq $profileHash
+                $checks.Add((New-RecoveryBuildValidationCheck `
+                            -Name 'BuildProfileSha256' `
+                            -Passed $profileHashMatches `
+                            -Required $true `
+                            -Detail $(if ($profileHashMatches) {
+                                    "Build-profile SHA-256 verified: $actualProfileHash"
+                                }
+                                else {
+                                    'Explicit build profile does not match provenance.'
+                                })))
+            }
+        }
+        elseif ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
+            $checks.Add((New-RecoveryBuildValidationCheck `
+                        -Name 'BuildProfileSha256' `
+                        -Passed $false `
+                        -Required $true `
+                        -Detail 'The provenance schema does not record a supported build profile.'))
+        }
 
         $planIdValue = [string](Get-RecoveryBuildValidationProperty `
             -InputObject $manifest `
@@ -546,6 +664,12 @@ function Test-RecoveryBuildArtifact {
         OutputWim = $resolvedOutput
         OutputSha256 = $outputHash
         ProvenancePath = $resolvedProvenance
+        BuildProfilePath = $(if ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
+                Resolve-RecoveryBuildValidationPath -Path $BuildProfilePath
+            }
+            else {
+                $null
+            })
         Checks = $checks.ToArray()
         IsValid = $failedRequiredChecks.Count -eq 0
         IsReadOnly = $true

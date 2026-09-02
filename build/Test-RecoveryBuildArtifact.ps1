@@ -10,6 +10,8 @@ param (
 
     [string]$SourceWim,
 
+    [string]$BuildProfilePath,
+
     [switch]$AsJson
 )
 
@@ -29,6 +31,9 @@ if ($PSBoundParameters.ContainsKey('ProvenancePath')) {
 }
 if ($PSBoundParameters.ContainsKey('SourceWim')) {
     $parameters.SourceWim = $SourceWim
+}
+if ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
+    $parameters.BuildProfilePath = $BuildProfilePath
 }
 
 $result = Test-RecoveryBuildArtifact @parameters

@@ -32,8 +32,10 @@ a product requirement, not merely a user-interface concern.
   directory without the matching marker.
 - Mount failures attempt discard. If discard fails, the work directory is kept
   for manual recovery rather than deleting a potentially active mount.
-- Optional components are explicit local CAB inputs with recorded hashes. The
-  build never downloads or bundles them automatically.
+- Required optional components come from a versioned repository profile and an
+  explicit local CAB root. Their hashes and order are recorded. Before package
+  installation, DISM metadata must match the planned identity, architecture,
+  language, and version. The build never downloads or bundles packages.
 - Preflight and post-build verification are read-only. The marked Windows
   integration harness refuses a source inside its disposable work/output root
   and verifies the source hash again after execution.

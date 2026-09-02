@@ -14,6 +14,10 @@ param (
     [ValidateNotNullOrEmpty()]
     [string]$IntegrationRoot,
 
+    [string]$OptionalComponentRoot,
+
+    [string]$BuildProfilePath,
+
     [string[]]$OptionalComponentPath = @(),
 
     [switch]$AllowOutputReplacement,
@@ -27,6 +31,11 @@ $markerContent = 'WINPE_RECOVERY_DISPOSABLE_BUILD_ROOT'
 $repositoryRoot = [System.IO.Path]::GetFullPath(
     (Join-Path $PSScriptRoot '../..')
 )
+if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
+    $BuildProfilePath = Join-Path `
+        $repositoryRoot `
+        'build/profiles/WinPE-Recovery.amd64.psd1'
+}
 
 function Resolve-IntegrationPath {
     param ([Parameter(Mandatory)][string]$Path)
@@ -88,9 +97,17 @@ $buildScript = Join-Path $repositoryRoot 'build/Invoke-RecoveryBuild.ps1'
 Import-Module $imageManagementPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
+if ([string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
+    throw 'OptionalComponentRoot is required for a confirmed integration build.'
+}
+$buildProfile = Import-RecoveryWinPEBuildProfile `
+    -ProfilePath $BuildProfilePath `
+    -OptionalComponentRoot $OptionalComponentRoot
+
 $preflight = Test-RecoveryBuildPrerequisite `
     -SourceWim $resolvedSource `
     -ImageIndex $ImageIndex `
+    -BuildProfile $buildProfile `
     -OptionalComponentPath $OptionalComponentPath
 if (-not $preflight.Ready) {
     $failures = @(
@@ -123,6 +140,8 @@ $buildParameters = @{
     PlatformRoot = $repositoryRoot
     WorkRoot = $workRoot
     OutputWim = $outputWim
+    OptionalComponentRoot = $OptionalComponentRoot
+    BuildProfilePath = $BuildProfilePath
     OptionalComponentPath = $OptionalComponentPath
     AllowOutputReplacement = $AllowOutputReplacement
     Confirm = $false
@@ -146,7 +165,8 @@ if ($sourceMetadataAfter.Sha256 -ne $sourceHashBefore) {
 
 $verification = Test-RecoveryBuildArtifact `
     -OutputWim $outputWim `
-    -SourceWim $resolvedSource
+    -SourceWim $resolvedSource `
+    -BuildProfilePath $BuildProfilePath
 if (-not $verification.IsValid) {
     throw 'Generated WIM failed post-build provenance verification.'
 }

@@ -22,7 +22,8 @@
 
 ## 2. Build pipeline (implementation started)
 
-- Pin supported Windows ADK/WinPE versions and architectures.
+- The initial AMD64, ADK `10.1.26100.2454`, and `en-US` optional-component
+  profile is pinned by ADR 0001 and enforced during planning and execution.
 - Validate isolated mount/copy/customize/unmount behavior on Windows.
 - Run the marked integration harness against licensed test inputs and inspect
   the primary WIM; provenance and checksum verification are implemented.

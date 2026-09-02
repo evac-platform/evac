@@ -10,6 +10,10 @@ param (
     [ValidateRange(1, [int]::MaxValue)]
     [int]$ImageIndex,
 
+    [string]$OptionalComponentRoot,
+
+    [string]$BuildProfilePath,
+
     [string[]]$OptionalComponentPath = @(),
 
     [switch]$ValidateOnly,
@@ -26,7 +30,16 @@ if (-not $ValidateOnly) {
     throw 'Build.ps1 is a validation-only compatibility entry. Use Invoke-RecoveryBuild.ps1 for a confirmed build.'
 }
 
-& (Join-Path $PSScriptRoot 'Test-RecoveryBuildPrerequisite.ps1') `
-    -SourceWim $SourceWim `
-    -ImageIndex $ImageIndex `
-    -OptionalComponentPath $OptionalComponentPath
+$parameters = @{
+    SourceWim = $SourceWim
+    ImageIndex = $ImageIndex
+    OptionalComponentPath = $OptionalComponentPath
+}
+if ($PSBoundParameters.ContainsKey('OptionalComponentRoot')) {
+    $parameters.OptionalComponentRoot = $OptionalComponentRoot
+}
+if ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
+    $parameters.BuildProfilePath = $BuildProfilePath
+}
+
+& (Join-Path $PSScriptRoot 'Test-RecoveryBuildPrerequisite.ps1') @parameters

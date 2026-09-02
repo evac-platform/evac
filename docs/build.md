@@ -9,9 +9,11 @@ component CABs. `build/Build.ps1` remains a validation-only compatibility entry.
 
 ```powershell
 $sourceWim = Read-Host 'Path to your source WIM'
+$ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
 ./build/Test-RecoveryBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
-    -ImageIndex 1
+    -ImageIndex 1 `
+    -OptionalComponentRoot $ocRoot
 ```
 
 There is intentionally no default `boot.wim`. A user may keep the input inside
@@ -26,8 +28,22 @@ is not approval to execute and cannot be used to infer a storage target.
 ```powershell
 ./build/New-RecoveryBuildPlan.ps1 `
     -SourceWim $sourceWim `
-    -ImageIndex 1
+    -ImageIndex 1 `
+    -OptionalComponentRoot $ocRoot
 ```
+
+The default repository profile is
+`build/profiles/WinPE-Recovery.amd64.psd1`. It targets patched ADK
+`10.1.26100.2454`, AMD64 Windows PE build `10.0.26100`, and `en-US`. The ordered
+package set is WMI, NetFX, Scripting, PowerShell, StorageWMI, and DismCmdlets,
+with each neutral CAB immediately followed by its matching language CAB. The
+profile and every resolved CAB are hashed. See
+[ADR 0001](decisions/0001-supported-winpe-build-profile.md).
+
+Read-only planning and source-only preflight may omit
+`-OptionalComponentRoot`. Actual execution requires it. Additional
+`-OptionalComponentPath` values are explicit supplemental packages installed
+after the required profile packages.
 
 `build/Invoke-RecoveryBuild.ps1` is the guarded Windows-only executor. It has
 mocked unit coverage but has not yet passed Windows/ADK integration or boot
@@ -41,18 +57,22 @@ an unchanged source hash, native DISM PowerShell commands, and the explicit
 ./build/Invoke-RecoveryBuild.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
+    -OptionalComponentRoot $ocRoot `
     -WhatIf
 
 # Run only after reviewing the plan above on an isolated Windows build host.
 ./build/Invoke-RecoveryBuild.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
+    -OptionalComponentRoot $ocRoot `
     -ConfirmBuild
 ```
 
 The executor creates a marked workspace, copies the source WIM, verifies the
-copy, mounts only that copy, adds only explicitly supplied optional-component
-CABs, copies the project payload, and generates `startnet.cmd` using
+copy, and mounts only that copy. Before installing the first profile package,
+it checks every DISM package identity, architecture, language, and version
+against the selected WIM and profile. It then adds the explicitly supplied
+components, copies the project payload, and generates `startnet.cmd` using
 `%SystemDrive%` rather than a fixed drive letter. Before committing, it verifies
 that the launcher, every planned module directory, and the exact generated
 startup content exist in the mounted image. It then commits and verifies the
@@ -65,12 +85,15 @@ After a build, verify the generated WIM and provenance independently:
 ```powershell
 ./build/Test-RecoveryBuildArtifact.ps1 `
     -OutputWim ./dist/WinPE-Recovery.wim `
-    -SourceWim $sourceWim
+    -SourceWim $sourceWim `
+    -BuildProfilePath ./build/profiles/WinPE-Recovery.amd64.psd1
 ```
 
-The verifier checks the provenance schema and output SHA-256. If the explicit
-source is provided, it also checks the source SHA-256. When `Get-WindowsImage`
-is available, it confirms the recorded index is inspectable in the output.
+The verifier checks the provenance schema and output SHA-256. Profiled builds
+use schema 1.1 and record the profile ID, ADK target, architecture, language,
+and profile SHA-256. If explicit source and profile files are provided, it also
+checks both hashes. When `Get-WindowsImage` is available, it confirms the
+recorded index is inspectable in the output.
 
 The opt-in Windows integration harness is
 `tests/integration/Invoke-RecoveryImageBuildIntegration.ps1`. It requires an
@@ -85,7 +108,8 @@ The operator will install a supported Windows ADK and Windows PE add-on locally.
 The guarded executor models these steps, but Windows integration remains to be
 completed:
 
-1. validate Windows, elevation, architecture, ADK/WinPE paths, and free space;
+1. validate Windows, elevation, the selected WIM, profile, local ADK packages,
+   and free space;
 2. copy an ADK-provided base image into an isolated working directory;
 3. mount the copy and add explicitly configured optional components;
 4. copy project bootstrap, launcher, modules, and approved plugin payloads;

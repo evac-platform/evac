@@ -96,6 +96,273 @@ function Get-RecoveryImageSha256 {
 }
 
 
+function Get-RecoveryBuildProfileValue {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$Profile,
+
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    if (-not $Profile.Contains($Name)) {
+        throw "Build profile is missing required property '$Name'."
+    }
+
+    return $Profile[$Name]
+}
+
+
+function ConvertTo-RecoveryImageArchitecture {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Architecture
+    )
+
+    if ($null -eq $Architecture) {
+        return $null
+    }
+
+    switch ([string]$Architecture.ToString().ToLowerInvariant()) {
+        '0' { return 'x86' }
+        'x86' { return 'x86' }
+        '9' { return 'amd64' }
+        'amd64' { return 'amd64' }
+        'x64' { return 'amd64' }
+        '12' { return 'arm64' }
+        'arm64' { return 'arm64' }
+        default { return $null }
+    }
+}
+
+
+function Import-RecoveryWinPEBuildProfile {
+    <#
+    .SYNOPSIS
+    Resolves and validates a repository-owned WinPE build profile.
+
+    .DESCRIPTION
+    Reads a PowerShell data file, validates its schema and ordered component
+    declarations, and resolves every CAB beneath an explicit operator-supplied
+    WinPE optional-component root. The function is read-only and records hashes
+    for the profile and every package.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ProfilePath,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$OptionalComponentRoot
+    )
+
+    $resolvedProfile = Resolve-RecoveryImagePath -Path $ProfilePath
+    if (-not (Test-Path -LiteralPath $resolvedProfile -PathType Leaf)) {
+        throw "WinPE build profile was not found: $resolvedProfile"
+    }
+    if ([System.IO.Path]::GetExtension($resolvedProfile) -ine '.psd1') {
+        throw "WinPE build profile must be a PowerShell data file: $resolvedProfile"
+    }
+
+    $resolvedRoot = Resolve-RecoveryImagePath -Path $OptionalComponentRoot
+    if (-not (Test-Path -LiteralPath $resolvedRoot -PathType Container)) {
+        throw "WinPE optional-component root was not found: $resolvedRoot"
+    }
+
+    $profile = Import-PowerShellDataFile -Path $resolvedProfile -ErrorAction Stop
+    $schemaVersion = [string](Get-RecoveryBuildProfileValue `
+        -Profile $profile -Name 'SchemaVersion')
+    $profileId = [string](Get-RecoveryBuildProfileValue `
+        -Profile $profile -Name 'Id')
+    $architecture = [string](Get-RecoveryBuildProfileValue `
+        -Profile $profile -Name 'Architecture')
+    $adkVersion = [string](Get-RecoveryBuildProfileValue `
+        -Profile $profile -Name 'AdkVersion')
+    $imageVersionPrefix = [string](Get-RecoveryBuildProfileValue `
+        -Profile $profile -Name 'ImageVersionPrefix')
+    $language = [string](Get-RecoveryBuildProfileValue `
+        -Profile $profile -Name 'Language')
+    $declaredComponents = @(
+        Get-RecoveryBuildProfileValue `
+            -Profile $profile `
+            -Name 'OptionalComponents'
+    )
+
+    if ($schemaVersion -ne '1.0') {
+        throw "Unsupported WinPE build-profile schema '$schemaVersion'."
+    }
+    if ($profileId -notmatch '^[a-z0-9][a-z0-9.-]+$') {
+        throw "WinPE build-profile ID is invalid: '$profileId'."
+    }
+    if ($architecture -notin @('amd64', 'arm64')) {
+        throw "Unsupported WinPE build-profile architecture '$architecture'."
+    }
+    if ($adkVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+        throw "WinPE build-profile ADK version is invalid: '$adkVersion'."
+    }
+    if ($imageVersionPrefix -notmatch '^\d+\.\d+\.\d+\.$') {
+        throw "WinPE image-version prefix is invalid: '$imageVersionPrefix'."
+    }
+    if ($language -notmatch '^[a-z]{2}-[A-Z]{2}$') {
+        throw "WinPE build-profile language is invalid: '$language'."
+    }
+    if ($declaredComponents.Count -eq 0) {
+        throw 'WinPE build profile must declare at least one optional component.'
+    }
+
+    $resolvedComponents = New-Object System.Collections.Generic.List[object]
+    $knownPaths = New-Object 'System.Collections.Generic.HashSet[string]' `
+        ([StringComparer]::OrdinalIgnoreCase)
+    $knownNames = New-Object 'System.Collections.Generic.HashSet[string]' `
+        ([StringComparer]::OrdinalIgnoreCase)
+    $sequence = 0
+    foreach ($declaration in $declaredComponents) {
+        if (-not ($declaration -is [System.Collections.IDictionary])) {
+            throw 'Every build-profile component must be a data-file dictionary.'
+        }
+
+        $sequence++
+        $name = [string](Get-RecoveryBuildProfileValue `
+            -Profile $declaration -Name 'Name')
+        $relativePath = [string](Get-RecoveryBuildProfileValue `
+            -Profile $declaration -Name 'RelativePath')
+        $packageNamePattern = [string](Get-RecoveryBuildProfileValue `
+            -Profile $declaration -Name 'PackageNamePattern')
+        $componentLanguage = [string](Get-RecoveryBuildProfileValue `
+            -Profile $declaration -Name 'Language')
+        $dependencies = @(
+            Get-RecoveryBuildProfileValue `
+                -Profile $declaration -Name 'DependsOn'
+        )
+
+        if ([string]::IsNullOrWhiteSpace($name) -or
+                [string]::IsNullOrWhiteSpace($relativePath) -or
+                [string]::IsNullOrWhiteSpace($packageNamePattern)) {
+            throw "Build-profile component $sequence has an empty required value."
+        }
+        if ([System.IO.Path]::IsPathRooted($relativePath)) {
+            throw "Build-profile component path must be relative: $relativePath"
+        }
+        $segments = @($relativePath -split '[\\/]')
+        if ($segments.Count -eq 0 -or
+                @($segments | Where-Object {
+                    [string]::IsNullOrWhiteSpace($_) -or $_ -in @('.', '..')
+                }).Count -gt 0) {
+            throw "Build-profile component path contains traversal: $relativePath"
+        }
+        if ([System.IO.Path]::GetExtension($relativePath) -ine '.cab') {
+            throw "Build-profile component must be a CAB file: $relativePath"
+        }
+        if ($componentLanguage -and
+                -not $componentLanguage.Equals(
+                    $language,
+                    [StringComparison]::OrdinalIgnoreCase
+                )) {
+            throw "Component '$name' uses unexpected language '$componentLanguage'."
+        }
+        if ($knownNames.Contains($name)) {
+            throw "Build-profile component name is duplicated: $name"
+        }
+        foreach ($dependency in $dependencies) {
+            if ([string]::IsNullOrWhiteSpace([string]$dependency)) {
+                throw "Build-profile component '$name' has an empty dependency."
+            }
+            if (-not $knownNames.Contains([string]$dependency)) {
+                throw "Build-profile component '$name' must follow dependency '$dependency'."
+            }
+        }
+        [void]$knownNames.Add($name)
+
+        $nativeRelativePath = $segments -join `
+            [System.IO.Path]::DirectorySeparatorChar
+        $componentPath = Resolve-RecoveryImagePath `
+            -Path $nativeRelativePath `
+            -BasePath $resolvedRoot
+        if (-not (Test-RecoveryImagePathWithin `
+                    -Path $componentPath `
+                    -Directory $resolvedRoot)) {
+            throw "Build-profile component escapes its root: $relativePath"
+        }
+        if (-not $knownPaths.Add($componentPath)) {
+            throw "Build-profile component path is duplicated: $relativePath"
+        }
+        if (-not (Test-Path -LiteralPath $componentPath -PathType Leaf)) {
+            throw "Required WinPE optional component was not found: $componentPath"
+        }
+
+        $file = Get-Item -LiteralPath $componentPath -ErrorAction Stop
+        $resolvedComponents.Add([pscustomobject]@{
+                Sequence = $sequence
+                Name = $name
+                RelativePath = $relativePath
+                Path = $componentPath
+                SizeBytes = [UInt64]$file.Length
+                Sha256 = Get-RecoveryImageSha256 -LiteralPath $componentPath
+                PackageNamePattern = $packageNamePattern
+                Language = $componentLanguage
+                DependsOn = $dependencies
+            })
+    }
+
+    return [pscustomobject]@{
+        SchemaVersion = $schemaVersion
+        Id = $profileId
+        ProfilePath = $resolvedProfile
+        ProfileSha256 = Get-RecoveryImageSha256 -LiteralPath $resolvedProfile
+        Architecture = $architecture
+        AdkVersion = $adkVersion
+        ImageVersionPrefix = $imageVersionPrefix
+        Language = $language
+        OptionalComponentRoot = $resolvedRoot
+        OptionalComponents = $resolvedComponents.ToArray()
+    }
+}
+
+
+function Assert-RecoveryBuildProfileImage {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$BuildProfile,
+
+        [Parameter(Mandatory)]
+        [object]$Image
+    )
+
+    $actualArchitecture = ConvertTo-RecoveryImageArchitecture `
+        -Architecture $Image.Architecture
+    if ([string]::IsNullOrWhiteSpace($actualArchitecture)) {
+        throw "Selected WIM architecture '$($Image.Architecture)' is not recognized."
+    }
+    if ($actualArchitecture -ne $BuildProfile.Architecture) {
+        throw "Selected WIM architecture '$actualArchitecture' does not match build profile '$($BuildProfile.Architecture)'."
+    }
+
+    $actualVersion = [string]$Image.Version
+    if (-not $actualVersion.StartsWith(
+            $BuildProfile.ImageVersionPrefix,
+            [StringComparison]::OrdinalIgnoreCase
+        )) {
+        throw "Selected WIM version '$actualVersion' does not match profile prefix '$($BuildProfile.ImageVersionPrefix)'."
+    }
+
+    $imageLanguages = @($Image.Languages | Where-Object { $_ })
+    if ($imageLanguages.Count -gt 0 -and
+            @($imageLanguages | Where-Object {
+                ([string]$_).Equals(
+                    $BuildProfile.Language,
+                    [StringComparison]::OrdinalIgnoreCase
+                )
+            }).Count -eq 0) {
+        throw "Selected WIM does not contain profile language '$($BuildProfile.Language)'."
+    }
+}
+
+
 function Invoke-RecoveryWindowsImageQuery {
     [CmdletBinding()]
     param (
@@ -232,8 +499,12 @@ function New-RecoveryImageBuildPlan {
     copied. The default does not include or assume a drive letter.
 
     .PARAMETER OptionalComponentPath
-    Explicit paths to locally supplied WinPE optional-component CAB files.
-    Components are hashed for provenance and are never downloaded.
+    Explicit paths to supplemental locally supplied WinPE CAB files. Components
+    are hashed for provenance and are never downloaded.
+
+    .PARAMETER BuildProfile
+    Profile returned by Import-RecoveryWinPEBuildProfile. Its required packages
+    precede supplemental optional components in the generated plan.
     #>
     [CmdletBinding()]
     param (
@@ -260,7 +531,9 @@ function New-RecoveryImageBuildPlan {
         [ValidateNotNullOrEmpty()]
         [string]$PayloadRelativePath = 'RecoveryPlatform',
 
-        [string[]]$OptionalComponentPath = @()
+        [string[]]$OptionalComponentPath = @(),
+
+        [object]$BuildProfile
     )
 
     $platformPath = Resolve-RecoveryImagePath -Path $PlatformRoot
@@ -430,6 +703,11 @@ function New-RecoveryImageBuildPlan {
         if ($matchingImage.Count -eq 0) {
             throw "Image index $ImageIndex was not found in '$sourcePath'."
         }
+        if ($null -ne $BuildProfile) {
+            Assert-RecoveryBuildProfileImage `
+                -BuildProfile $BuildProfile `
+                -Image $matchingImage[0]
+        }
         $indexValidated = $true
     }
 
@@ -444,16 +722,47 @@ function New-RecoveryImageBuildPlan {
 
     $optionalComponents = New-Object System.Collections.Generic.List[object]
     $componentNumber = 0
+    $componentInputs = New-Object System.Collections.Generic.List[object]
+    if ($null -ne $BuildProfile) {
+        foreach ($profileComponent in @($BuildProfile.OptionalComponents)) {
+            $componentInputs.Add([pscustomobject]@{
+                    Path = $profileComponent.Path
+                    IsProfileComponent = $true
+                    ProfileName = $profileComponent.Name
+                    PackageNamePattern = $profileComponent.PackageNamePattern
+                    ExpectedArchitecture = $BuildProfile.Architecture
+                    ExpectedLanguage = $profileComponent.Language
+                    ExpectedVersionPrefix = $BuildProfile.ImageVersionPrefix
+                })
+        }
+    }
     foreach ($componentPath in $OptionalComponentPath) {
+        $componentInputs.Add([pscustomobject]@{
+                Path = $componentPath
+                IsProfileComponent = $false
+                ProfileName = $null
+                PackageNamePattern = $null
+                ExpectedArchitecture = $null
+                ExpectedLanguage = $null
+                ExpectedVersionPrefix = $null
+            })
+    }
+
+    $plannedComponentPaths = New-Object 'System.Collections.Generic.HashSet[string]' `
+        ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($componentInput in $componentInputs) {
         $componentNumber++
         $resolvedComponentPath = Resolve-RecoveryImagePath `
-            -Path $componentPath `
+            -Path $componentInput.Path `
             -BasePath $platformPath
         if ([System.IO.Path]::GetExtension($resolvedComponentPath) -ine '.cab') {
             throw "Optional component must be a CAB file: $resolvedComponentPath"
         }
         if (-not (Test-Path -LiteralPath $resolvedComponentPath -PathType Leaf)) {
             throw "Optional component was not found: $resolvedComponentPath"
+        }
+        if (-not $plannedComponentPaths.Add($resolvedComponentPath)) {
+            throw "Optional component was supplied more than once: $resolvedComponentPath"
         }
 
         $component = Get-Item -LiteralPath $resolvedComponentPath -ErrorAction Stop
@@ -468,6 +777,12 @@ function New-RecoveryImageBuildPlan {
                 SizeBytes  = [UInt64]$component.Length
                 Sha256     = Get-RecoveryImageSha256 `
                     -LiteralPath $resolvedComponentPath
+                IsProfileComponent = $componentInput.IsProfileComponent
+                ProfileName = $componentInput.ProfileName
+                PackageNamePattern = $componentInput.PackageNamePattern
+                ExpectedArchitecture = $componentInput.ExpectedArchitecture
+                ExpectedLanguage = $componentInput.ExpectedLanguage
+                ExpectedVersionPrefix = $componentInput.ExpectedVersionPrefix
             })
     }
 
@@ -632,6 +947,7 @@ function New-RecoveryImageBuildPlan {
         PayloadRelativePath     = $normalizedPayloadPath
         MountedPayloadPath      = $mountedPayloadPath
         StartnetPath            = $startnetPath
+        BuildProfile            = $BuildProfile
         OptionalComponents      = $optionalComponents.ToArray()
         WorkRoot                = $workPath
         StagedWim               = $stagedWimPath
@@ -646,6 +962,8 @@ function New-RecoveryImageBuildPlan {
 
 
 Export-ModuleMember -Function @(
+    'Assert-RecoveryBuildProfileImage'
     'Get-RecoveryWimMetadata'
+    'Import-RecoveryWinPEBuildProfile'
     'New-RecoveryImageBuildPlan'
 )

@@ -19,6 +19,15 @@ param (
     [ValidateNotNullOrEmpty()]
     [string]$PayloadRelativePath = 'RecoveryPlatform',
 
+    [Parameter(Mandatory)]
+    [ValidateNotNullOrEmpty()]
+    [string]$OptionalComponentRoot,
+
+    [ValidateNotNullOrEmpty()]
+    [string]$BuildProfilePath = (Join-Path `
+        $PSScriptRoot `
+        'profiles/WinPE-Recovery.amd64.psd1'),
+
     [string[]]$OptionalComponentPath = @(),
 
     [switch]$AllowOutputReplacement,
@@ -38,12 +47,17 @@ $imageBuildPath = Join-Path $PSScriptRoot 'Recovery.ImageBuild.psm1'
 Import-Module $imageManagementPath -Force -ErrorAction Stop
 Import-Module $imageBuildPath -Force -ErrorAction Stop
 
+$buildProfile = Import-RecoveryWinPEBuildProfile `
+    -ProfilePath $BuildProfilePath `
+    -OptionalComponentRoot $OptionalComponentRoot
+
 $planParameters = @{
     SourceWim = $SourceWim
     ImageIndex = $ImageIndex
     PlatformRoot = $PlatformRoot
     PayloadRelativePath = $PayloadRelativePath
     OptionalComponentPath = $OptionalComponentPath
+    BuildProfile = $buildProfile
 }
 if ($PSBoundParameters.ContainsKey('WorkRoot')) {
     $planParameters.WorkRoot = $WorkRoot
@@ -60,6 +74,9 @@ Write-Host "Plan ID:       $($plan.PlanId)"
 Write-Host "Source WIM:    $($plan.SourceWim.Path)"
 Write-Host "Source SHA256: $($plan.SourceWim.Sha256)"
 Write-Host "Image index:   $($plan.ImageIndex)"
+Write-Host "Build profile: $($plan.BuildProfile.Id)"
+Write-Host "Architecture:  $($plan.BuildProfile.Architecture)"
+Write-Host "ADK version:   $($plan.BuildProfile.AdkVersion)"
 Write-Host "Working root:  $($plan.WorkRoot)"
 Write-Host "Output WIM:    $($plan.OutputWim)"
 Write-Host ''

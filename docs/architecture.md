@@ -31,9 +31,11 @@ confirmed step. Bootstrap and launcher orchestrate those contracts without
 embedding disk logic. Initializers return context objects to bootstrap rather
 than sharing mutable global state between modules.
 
-## Pending decisions
+## Decisions and pending decisions
 
-The launcher technology, plugin manifest/API, configuration evolution,
-supported architectures, optional WinPE packages, long-term structured logging
-schema, and release-signing model require future architecture decisions. No
+The initial AMD64 ADK and optional-component profile is accepted in
+[ADR 0001](decisions/0001-supported-winpe-build-profile.md). Additional
+architectures and languages require separate decisions and qualification. The
+launcher technology, plugin manifest/API, configuration evolution, long-term
+structured logging schema, and release-signing model remain pending. No
 higher-level GUI framework has been selected.

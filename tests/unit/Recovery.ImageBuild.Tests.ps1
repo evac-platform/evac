@@ -100,6 +100,88 @@ Describe 'Recovery.ImageBuild' {
         }
     }
 
+    It 'validates profile package identities before servicing' {
+        $profilePlan = [pscustomobject]@{
+            BuildProfile = [pscustomobject]@{ Id = 'test-profile' }
+            MountPath = Join-Path $TestDrive 'profile-mount'
+            OptionalComponents = @(
+                [pscustomobject]@{
+                    IsProfileComponent = $true
+                    ProfileName = 'WinPE-WMI'
+                    StagedPath = 'neutral.cab'
+                    PackageNamePattern = '*WinPE-WMI-Package*'
+                    ExpectedArchitecture = 'amd64'
+                    ExpectedLanguage = ''
+                    ExpectedVersionPrefix = '10.0.26100.'
+                }
+                [pscustomobject]@{
+                    IsProfileComponent = $true
+                    ProfileName = 'WinPE-WMI-en-US'
+                    StagedPath = 'language.cab'
+                    PackageNamePattern = '*WinPE-WMI-Package*'
+                    ExpectedArchitecture = 'amd64'
+                    ExpectedLanguage = 'en-US'
+                    ExpectedVersionPrefix = '10.0.26100.'
+                }
+            )
+        }
+
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            ProfilePlan = $profilePlan
+        } {
+            param($ProfilePlan)
+
+            Mock Get-RecoveryOptionalComponentMetadata {
+                $language = if ($PackagePath -eq 'language.cab') {
+                    'en-US'
+                }
+                else {
+                    ''
+                }
+                [pscustomobject]@{
+                    PackageName = 'Microsoft-Windows-WinPE-WMI-Package~31bf3856ad364e35~amd64~{0}~10.0.26100.1' -f $language
+                }
+            }
+
+            {
+                Assert-RecoveryProfileOptionalComponents -Plan $ProfilePlan
+            } | Should -Not -Throw
+            Should -Invoke Get-RecoveryOptionalComponentMetadata -Times 2
+        }
+    }
+
+    It 'rejects a profile package with the wrong architecture' {
+        $profilePlan = [pscustomobject]@{
+            BuildProfile = [pscustomobject]@{ Id = 'test-profile' }
+            MountPath = Join-Path $TestDrive 'profile-mount'
+            OptionalComponents = @([pscustomobject]@{
+                    IsProfileComponent = $true
+                    ProfileName = 'WinPE-WMI'
+                    StagedPath = 'neutral.cab'
+                    PackageNamePattern = '*WinPE-WMI-Package*'
+                    ExpectedArchitecture = 'amd64'
+                    ExpectedLanguage = ''
+                    ExpectedVersionPrefix = '10.0.26100.'
+                })
+        }
+
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            ProfilePlan = $profilePlan
+        } {
+            param($ProfilePlan)
+
+            Mock Get-RecoveryOptionalComponentMetadata {
+                [pscustomobject]@{
+                    PackageName = 'Microsoft-Windows-WinPE-WMI-Package~31bf3856ad364e35~arm64~~10.0.26100.1'
+                }
+            }
+
+            {
+                Assert-RecoveryProfileOptionalComponents -Plan $ProfilePlan
+            } | Should -Throw '*architecture*does not match*'
+        }
+    }
+
     It 'requires a matching plan confirmation token' {
         {
             Invoke-RecoveryImageBuild -Plan $plan -Confirm:$false

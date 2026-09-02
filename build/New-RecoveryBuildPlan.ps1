@@ -23,6 +23,10 @@ param (
     [ValidateNotNullOrEmpty()]
     [string]$PayloadRelativePath = 'RecoveryPlatform',
 
+    [string]$OptionalComponentRoot,
+
+    [string]$BuildProfilePath,
+
     [string[]]$OptionalComponentPath = @(),
 
     [switch]$AsJson
@@ -43,6 +47,21 @@ if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) {
 
 Import-Module $modulePath -Force -ErrorAction Stop
 
+$buildProfile = $null
+if (-not [string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
+    if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
+        $BuildProfilePath = Join-Path `
+            $PSScriptRoot `
+            'profiles/WinPE-Recovery.amd64.psd1'
+    }
+    $buildProfile = Import-RecoveryWinPEBuildProfile `
+        -ProfilePath $BuildProfilePath `
+        -OptionalComponentRoot $OptionalComponentRoot
+}
+elseif (-not [string]::IsNullOrWhiteSpace($BuildProfilePath)) {
+    throw 'BuildProfilePath requires OptionalComponentRoot.'
+}
+
 $parameters = @{
     SourceWim   = $SourceWim
     ImageIndex  = $ImageIndex
@@ -50,6 +69,7 @@ $parameters = @{
     IncludeIso  = $IncludeIso
     PayloadRelativePath = $PayloadRelativePath
     OptionalComponentPath = $OptionalComponentPath
+    BuildProfile = $buildProfile
 }
 if ($PSBoundParameters.ContainsKey('WorkRoot')) {
     $parameters.WorkRoot = $WorkRoot

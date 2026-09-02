@@ -15,9 +15,12 @@ Verify a candidate without modifying it:
 
 ```powershell
 ./build/Test-RecoveryBuildArtifact.ps1 `
-    -OutputWim ./dist/WinPE-Recovery.wim
+    -OutputWim ./dist/WinPE-Recovery.wim `
+    -BuildProfilePath ./build/profiles/WinPE-Recovery.amd64.psd1
 ```
 
 Supplying `-SourceWim` additionally confirms that the operator-selected source
-still matches the hash recorded in provenance. A successful hash/provenance
-check is not a substitute for Windows integration and boot qualification.
+still matches the hash recorded in provenance. Profiled builds use provenance
+schema 1.1; supplying `-BuildProfilePath` confirms that the repository profile
+also matches its recorded hash. A successful hash/provenance check is not a
+substitute for Windows integration and boot qualification.

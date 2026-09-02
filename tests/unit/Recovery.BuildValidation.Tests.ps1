@@ -117,6 +117,58 @@ Describe 'Recovery.BuildValidation' {
             Should -BeFalse
     }
 
+    It 'requires package metadata inspection for a profile build' {
+        $userWim = Join-Path $TestDrive 'profile-source.wim'
+        $component = Join-Path $TestDrive 'WinPE-WMI.cab'
+        [System.IO.File]::WriteAllText($userWim, 'image')
+        [System.IO.File]::WriteAllText($component, 'component')
+        $buildProfile = [pscustomobject]@{
+            Id = 'test-amd64-profile'
+            Architecture = 'amd64'
+            ImageVersionPrefix = '10.0.26100.'
+            Language = 'en-US'
+            OptionalComponents = @(
+                [pscustomobject]@{ Path = $component }
+            )
+        }
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    Path = $userWim
+                    Sha256 = 'source-hash'
+                    MetadataAvailable = $true
+                    Images = @([pscustomobject]@{
+                            ImageIndex = 1
+                            Architecture = 9
+                            Version = [Version]'10.0.26100.1'
+                            Languages = @('en-US')
+                        })
+                }
+            }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand {
+                return $Name -ne 'Get-WindowsPackage'
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $userWim `
+            -ImageIndex 1 `
+            -BuildProfile $buildProfile
+
+        $result.Ready | Should -BeFalse
+        ($result.Checks | Where-Object {
+                $_.Name -eq 'BuildProfileImageCompatibility'
+            }).Passed | Should -BeTrue
+        ($result.Checks | Where-Object {
+                $_.Name -eq 'Command:Get-WindowsPackage'
+            }).Passed | Should -BeFalse
+    }
+
     It 'verifies output and explicit source hashes against provenance' {
         $outputWim = Join-Path $TestDrive 'generated.wim'
         $sourceWim = Join-Path $TestDrive 'operator.wim'
@@ -154,6 +206,62 @@ Describe 'Recovery.BuildValidation' {
         ($result.Checks |
                 Where-Object { $_.Name -eq 'SourceSha256' }).Passed |
             Should -BeTrue
+    }
+
+    It 'verifies schema 1.1 build-profile provenance' {
+        $outputWim = Join-Path $TestDrive 'profile-output.wim'
+        $profilePath = Join-Path $TestDrive 'profile.psd1'
+        [System.IO.File]::WriteAllText($outputWim, 'generated image')
+        [System.IO.File]::WriteAllText($profilePath, '@{ Id = ''test'' }')
+        $outputHash = (Get-FileHash `
+            -LiteralPath $outputWim `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+        $profileHash = (Get-FileHash `
+            -LiteralPath $profilePath `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+        [pscustomobject]@{
+            SchemaVersion = '1.1'
+            PlanId = [Guid]::NewGuid()
+            BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
+            ImageIndex = 1
+            SourceWim = [pscustomobject]@{
+                Path = 'source.wim'
+                Sha256 = ('a' * 64)
+            }
+            BuildProfile = [pscustomobject]@{
+                Id = 'test-amd64-profile'
+                ProfileSha256 = $profileHash
+                Architecture = 'amd64'
+                AdkVersion = '10.1.26100.2454'
+                ImageVersionPrefix = '10.0.26100.'
+                Language = 'en-US'
+            }
+            OutputWim = [pscustomobject]@{
+                Path = $outputWim
+                Sha256 = $outputHash
+            }
+        } | ConvertTo-Json -Depth 5 |
+            Set-Content -LiteralPath "$outputWim.provenance.json"
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $false }
+
+        $result = Test-RecoveryBuildArtifact `
+            -OutputWim $outputWim `
+            -BuildProfilePath $profilePath
+
+        $result.IsValid | Should -BeTrue
+        ($result.Checks | Where-Object {
+                $_.Name -eq 'BuildProfileRecord'
+            }).Passed | Should -BeTrue
+        ($result.Checks | Where-Object {
+                $_.Name -eq 'BuildProfileSha256'
+            }).Passed | Should -BeTrue
+
+        [System.IO.File]::WriteAllText($profilePath, 'changed')
+        $changedResult = Test-RecoveryBuildArtifact `
+            -OutputWim $outputWim `
+            -BuildProfilePath $profilePath
+        $changedResult.IsValid | Should -BeFalse
     }
 
     It 'detects a generated WIM changed after provenance was written' {

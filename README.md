@@ -23,8 +23,9 @@ networking, diagnostics, and installed-driver inventory now have tested initial
 implementations. Read-only WIM inspection, hashing, and build-plan generation
 are also available. A confirmation-gated staged-WIM executor, read-only
 preflight checks, artifact verification, and an explicitly marked Windows
-integration harness have mocked tests. They have not yet passed Windows/ADK
-integration or boot qualification.
+integration harness have mocked tests. A versioned AMD64 build profile now pins
+the required PowerShell, storage, and DISM optional components. The pipeline has
+not yet passed Windows/ADK integration or boot qualification.
 
 The executor can produce a staged WIM on a suitable Windows host, but the
 repository does not yet claim that output is working or bootable. Windows
@@ -42,13 +43,17 @@ Windows ADK and Windows PE add-on. The project will not download those products.
 
 Operators supply their own licensed `boot.wim` (or another `.wim`) explicitly.
 The repository copy is never selected automatically or modified in place.
+Confirmed builds also require an explicit local WinPE optional-component root;
+the repository neither discovers nor supplies ADK packages.
 
 ```powershell
 # Read-only validation; does not produce or copy an image.
 $sourceWim = Read-Host 'Path to your source WIM'
+$ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
 ./build/Test-RecoveryBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
-    -ImageIndex 1
+    -ImageIndex 1 `
+    -OptionalComponentRoot $ocRoot
 ```
 
 Generated artifacts belong under `dist/` and are never committed. The eventual
