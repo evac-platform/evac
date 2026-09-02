@@ -1,0 +1,41 @@
+# Generated release artifacts (keep dist/.gitkeep only)
+dist/*
+!dist/.gitkeep
+
+# ADK/DISM working directories
+out/
+artifacts/
+staging/
+mount/
+work/
+*.wim
+*.swm
+*.esd
+*.iso
+*.vhd
+*.vhdx
+
+# Test and analysis output
+TestResults/
+coverage/
+*.trx
+*.log
+
+# Local configuration and secrets
+.env
+.env.*
+*.pfx
+*.p12
+*.key
+*.cer
+*.pem
+
+# Editor and OS state
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]

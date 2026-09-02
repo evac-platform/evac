@@ -1,5 +1,10 @@
 # Initial project scaffold plan
 
+> **Status:** Historical planning input. The initial scaffold now implements the
+> repository structure described by the current architecture, build, safety, and
+> roadmap documents. Statements below about the repository's former contents
+> describe its state before the scaffold was created.
+
 ## Repository assessment
 
 The repository currently contains only an Apache 2.0 license. There is no

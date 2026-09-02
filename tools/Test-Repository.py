@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Dependency-free checks suitable for Linux CI."""
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+errors: list[str] = []
+
+text_extensions = {".md", ".ps1", ".psm1", ".psd1", ".yml", ".yaml", ".json"}
+for path in ROOT.rglob("*"):
+    if not path.is_file() or ".git" in path.parts or path.suffix.lower() not in text_extensions:
+        continue
+    data = path.read_bytes()
+    if b"\x00" in data:
+        errors.append(f"{path.relative_to(ROOT)}: unexpected NUL byte")
+        continue
+    text = data.decode("utf-8-sig")
+    if not text.endswith("\n"):
+        errors.append(f"{path.relative_to(ROOT)}: missing final newline")
+    if path.suffix.lower() == ".md":
+        for target in re.findall(r"\[[^]]+\]\(([^)]+)\)", text):
+            if "://" in target or target.startswith(("#", "mailto:")):
+                continue
+            resolved = (path.parent / target.split("#", 1)[0]).resolve()
+            if not resolved.exists():
+                errors.append(f"{path.relative_to(ROOT)}: broken local link {target}")
+    else:
+        for number, line in enumerate(text.splitlines(), start=1):
+            if line.endswith((" ", "\t")):
+                errors.append(f"{path.relative_to(ROOT)}:{number}: trailing whitespace")
+
+tracked = subprocess.run(
+    ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
+).stdout.split(b"\0")
+for raw in filter(None, tracked):
+    path = Path(raw.decode())
+    if path.suffix.lower() in {".wim", ".iso", ".vhd", ".vhdx", ".esd", ".swm"}:
+        errors.append(f"{path}: generated image artifact is tracked")
+
+if errors:
+    print("\n".join(errors), file=sys.stderr)
+    raise SystemExit(1)
+print("Repository validation passed.")

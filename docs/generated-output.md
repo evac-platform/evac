@@ -1,0 +1,10 @@
+# Generated output convention
+
+`dist/` is reserved for release candidates and contains no tracked artifacts.
+
+- `dist/WinPE-Recovery.wim` — primary planned release artifact.
+- `dist/WinPE-Recovery.iso` — optional future artifact.
+
+Both files are build output and are ignored by Git. The tracked `.gitkeep`
+preserves this convention. Do not place licensed source images, ADK content,
+drivers, secrets, logs, mount directories, or customer data in `dist/`.

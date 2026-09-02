@@ -1,0 +1,36 @@
+name: Safe repository checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  repository:
+    name: Documentation and repository policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate documentation, text, and tracked artifacts
+        run: python3 tools/Test-Repository.py
+
+  powershell:
+    name: PowerShell syntax and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse PowerShell sources
+        shell: pwsh
+        run: ./tools/Test-PowerShellSyntax.ps1
+      - name: Install Pester for the current CI user
+        shell: pwsh
+        run: Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force
+      - name: Run platform-independent Pester tests
+        shell: pwsh
+        run: Invoke-Pester -Path ./tests/unit -CI
+
+# ADK/DISM image assembly and boot tests intentionally run only in separately
+# provisioned Windows environments; this workflow never mutates host storage.
