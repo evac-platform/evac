@@ -26,5 +26,15 @@
         Networking = @{
             Enabled = $true
         }
+
+        # These inventories may be slower on some WinPE hardware. They are
+        # implemented but remain opt-in during bootstrap.
+        DriverLoading = @{
+            Enabled = $false
+        }
+
+        Diagnostics = @{
+            Enabled = $false
+        }
     }
 }

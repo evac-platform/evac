@@ -8,29 +8,31 @@ depend on the repository layout or on a fixed removable-media identity.
 
 ## Component boundaries
 
-| Area | Responsibility | Initial location |
+| Area | Responsibility | Location |
 | --- | --- | --- |
-| Bootstrap | Start-up sequencing, environment validation, launcher hand-off | `src/bootstrap/` |
-| Launcher | Technician workflow shell; GUI technology is not yet selected | `src/launcher/` |
-| Disk/partition discovery | Read-only enumeration and stable identity display | `src/modules/DiskDiscovery/` |
+| Bootstrap | Start-up sequencing, configuration, module initialization, launcher hand-off | `modules/Bootstrap/` |
+| Launcher | Minimal bootstrap entry point; GUI technology is not yet selected | `launcher/` |
+| Environment | Read-only WinPE, version, architecture, path, and capability detection | `modules/Environment/` |
+| Disk/partition discovery | Read-only enumeration and stable identity display | `modules/Storage/` |
 | Native WIM imaging | Capture/apply planning and eventual DISM integration | `src/modules/WimImaging/` |
-| Image management | Discover, inspect, and select image sources | `src/modules/ImageManagement/` |
-| Drivers | Enumerate and explicitly load approved drivers | `src/modules/DriverLoading/` |
+| Image management | Explicit-root WIM/ESD/SWM discovery; inspection and selection remain planned | `modules/Storage/`, `src/modules/ImageManagement/` |
+| Drivers | Read-only installed-driver inventory; explicit loading remains planned | `modules/DriverLoading/` |
 | Windows deployment | Installation planning and orchestration | `src/modules/WindowsDeployment/` |
 | Boot repair | Diagnose and explicitly repair boot configuration | `src/modules/BootRepair/` |
-| Diagnostics | Hardware and operating-system evidence collection | `src/modules/Diagnostics/` |
-| Networking | Opt-in adapter and connection setup | `src/modules/Networking/` |
-| Logging | Structured, redacted, portable operational logs | `src/modules/Logging/` |
+| Diagnostics | Read-only system, processor, memory, and firmware evidence | `modules/Diagnostics/` |
+| Networking | Read-only adapter, driver, and IP discovery; explicit connectivity probes | `modules/Networking/` |
+| Logging | Leveled, redacted, portable console and file logs | `modules/Logging/` |
 | Plugins | Documented extension points for separately reviewed tools | `src/plugins/` |
 
 Modules will expose narrow PowerShell command contracts. Discovery produces
 data; planning consumes explicit identities; execution remains a separate,
 confirmed step. Bootstrap and launcher orchestrate those contracts without
-embedding disk logic.
+embedding disk logic. Initializers return context objects to bootstrap rather
+than sharing mutable global state between modules.
 
 ## Pending decisions
 
-The launcher technology, plugin manifest/API, configuration schema, supported
-architectures, optional WinPE packages, logging format, and release-signing
-model require future architecture decisions. No higher-level GUI framework has
-been selected.
+The launcher technology, plugin manifest/API, configuration evolution,
+supported architectures, optional WinPE packages, long-term structured logging
+schema, and release-signing model require future architecture decisions. No
+higher-level GUI framework has been selected.

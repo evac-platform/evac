@@ -1,15 +1,18 @@
 # Roadmap
 
-## 0. Repository scaffold (current)
+## 0. Repository scaffold (complete)
 
 - Establish policies, component boundaries, CI, build placeholder, and tests.
 - Make no claim of producing a functional or bootable image.
 
-## 1. Read-only foundation
+## 1. Read-only foundation (current)
 
-- Define configuration, structured redacted logging, and stable device models.
-- Implement and test read-only disk, partition, image, driver, network, and
-  diagnostic discovery.
+- Initial configuration, redacted logging, environment detection, stable disk
+  and partition models, explicit-root image discovery, and network discovery
+  are implemented with unit tests.
+- Driver and diagnostic discovery are implemented and opt-in during bootstrap.
+- Native Windows integration tests and the long-term structured logging schema
+  remain to be implemented.
 - Decide the technician launcher framework through an architecture decision.
 
 ## 2. Build pipeline

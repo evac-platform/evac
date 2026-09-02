@@ -18,9 +18,11 @@ direct boot with Ventoy. An ISO may be produced as an optional output later.
 
 ## Development status
 
-**Scaffold only:** this repository does not yet build a working or bootable WIM.
-The build entry point currently validates inputs and documents the intended ADK
-pipeline. Implementation, integration testing, and boot qualification remain
+**Read-only foundation in progress:** bootstrap, logging, environment, storage,
+networking, diagnostics, and installed-driver inventory now have tested initial
+implementations. The repository does not yet build a working or bootable WIM.
+The build entry point validates inputs and documents the intended ADK pipeline;
+image assembly, Windows integration testing, and boot qualification remain
 future work. The launcher GUI framework is intentionally undecided.
 
 See [architecture](docs/architecture.md), [build](docs/build.md),

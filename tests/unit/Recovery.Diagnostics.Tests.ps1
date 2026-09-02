@@ -1,0 +1,86 @@
+#Requires -Version 5.1
+
+Describe 'Recovery.Diagnostics' {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $modulePath = Join-Path `
+            $root `
+            'modules/Diagnostics/Recovery.Diagnostics.psm1'
+    }
+
+    BeforeEach {
+        Remove-Module Recovery.Diagnostics -ErrorAction SilentlyContinue
+        Import-Module $modulePath -Force
+    }
+
+    AfterEach {
+        Remove-Module Recovery.Diagnostics -ErrorAction SilentlyContinue
+    }
+
+    It 'normalizes computer-system information' {
+        Mock -ModuleName Recovery.Diagnostics `
+            -CommandName Invoke-RecoveryDiagnosticQuery `
+            -ParameterFilter { $ClassName -eq 'Win32_ComputerSystem' } `
+            -MockWith {
+                [pscustomobject]@{
+                    Manufacturer = 'Example'
+                    Model = 'Workstation'
+                    SystemType = 'x64-based PC'
+                    TotalPhysicalMemory = [UInt64]8589934592
+                    NumberOfProcessors = 1
+                    NumberOfLogicalProcessors = 8
+                }
+            }
+
+        $system = Get-RecoveryComputerSystem
+
+        $system.Manufacturer | Should -Be 'Example'
+        $system.TotalMemoryBytes | Should -Be 8589934592
+        $system.LogicalProcessors | Should -Be 8
+    }
+
+    It 'calculates installed and available memory without changing state' {
+        Mock -ModuleName Recovery.Diagnostics `
+            -CommandName Invoke-RecoveryDiagnosticQuery `
+            -ParameterFilter { $ClassName -eq 'Win32_PhysicalMemory' } `
+            -MockWith {
+                @(
+                    [pscustomobject]@{ Capacity = [UInt64]4294967296 }
+                    [pscustomobject]@{ Capacity = [UInt64]4294967296 }
+                )
+            }
+        Mock -ModuleName Recovery.Diagnostics `
+            -CommandName Invoke-RecoveryDiagnosticQuery `
+            -ParameterFilter { $ClassName -eq 'Win32_OperatingSystem' } `
+            -MockWith {
+                [pscustomobject]@{ FreePhysicalMemory = [UInt64]1048576 }
+            }
+        Mock -ModuleName Recovery.Diagnostics `
+            -CommandName Invoke-RecoveryDiagnosticQuery `
+            -ParameterFilter { $ClassName -eq 'Win32_ComputerSystem' } `
+            -MockWith { @() }
+
+        $memory = Get-RecoveryMemorySummary
+
+        $memory.InstalledBytes | Should -Be 8589934592
+        $memory.AvailableBytes | Should -Be 1073741824
+        $memory.ModuleCount | Should -Be 2
+    }
+
+    It 'degrades to an empty inventory when no provider is available' {
+        Mock -ModuleName Recovery.Diagnostics `
+            -CommandName Get-RecoveryDiagnosticProvider `
+            -MockWith { $null }
+        Mock -ModuleName Recovery.Diagnostics `
+            -CommandName Invoke-RecoveryDiagnosticQuery `
+            -MockWith { @() }
+
+        $inventory = Initialize-RecoveryDiagnostics
+
+        $inventory.Provider | Should -BeNullOrEmpty
+        $inventory.ComputerSystem | Should -BeNullOrEmpty
+        $inventory.Processors.Count | Should -Be 0
+        $inventory.Memory.InstalledBytes | Should -BeNullOrEmpty
+        $inventory.Firmware | Should -BeNullOrEmpty
+    }
+}

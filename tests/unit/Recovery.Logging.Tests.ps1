@@ -166,4 +166,28 @@ Describe 'Recovery.Logging' {
         $lines.Count | Should -Be 1
         $lines[0] | Should -Match 'First\\r\\nSecond$'
     }
+
+    It 'redacts common secret and recovery-key patterns' {
+        $logPath = Join-Path $TestDrive 'redacted.log'
+        $configuration = @{
+            Logging = @{
+                Path = $logPath
+            }
+        }
+
+        [void] (Initialize-RecoveryLogging `
+                -PlatformRoot $testRoot `
+                -Configuration $configuration)
+
+        $recoveryKey = '111111-222222-333333-444444-555555-666666-777777-888888'
+        Write-RecoveryLog `
+            -Level Error `
+            -Message "password=hunter2 Authorization: Bearer abc123 key=$recoveryKey"
+
+        $content = Get-Content -LiteralPath $logPath -Raw
+        $content | Should -Not -Match 'hunter2|abc123|111111-222222'
+        $content | Should -Match 'password=\[REDACTED\]'
+        $content | Should -Match 'Authorization: \[REDACTED\]'
+        $content | Should -Match '\[REDACTED RECOVERY KEY\]'
+    }
 }

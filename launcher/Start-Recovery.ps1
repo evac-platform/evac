@@ -16,9 +16,14 @@ try {
 
     Import-Module $bootstrapModule -Force -ErrorAction Stop
 
-    Start-RecoveryPlatform `
+    $platformContext = Start-RecoveryPlatform `
         -PlatformRoot $platformRoot `
         -LauncherRoot $PSScriptRoot
+
+    # The context will be handed to the technician launcher after its
+    # architecture is selected. Assignment prevents diagnostic objects from
+    # being formatted as incidental console output during bootstrap.
+    $null = $platformContext
 }
 catch {
     Write-Host ''

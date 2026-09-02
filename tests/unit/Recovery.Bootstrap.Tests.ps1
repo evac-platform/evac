@@ -1,0 +1,106 @@
+#Requires -Version 5.1
+
+Describe 'Recovery.Bootstrap' {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $modulePath = Join-Path `
+            $root `
+            'modules/Bootstrap/Recovery.Bootstrap.psm1'
+    }
+
+    BeforeEach {
+        foreach ($moduleName in @(
+                'Recovery.Bootstrap'
+                'Recovery.Environment'
+                'Recovery.Logging'
+                'Recovery.Networking'
+                'Recovery.Storage'
+            )) {
+            Remove-Module $moduleName -ErrorAction SilentlyContinue
+        }
+
+        Import-Module $modulePath -Force
+    }
+
+    AfterEach {
+        foreach ($moduleName in @(
+                'Recovery.Bootstrap'
+                'Recovery.Environment'
+                'Recovery.Logging'
+                'Recovery.Networking'
+                'Recovery.Storage'
+            )) {
+            Remove-Module $moduleName -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'initializes enabled modules and returns their discovery context' {
+        $launcherRoot = Join-Path $TestDrive 'launcher'
+        $logPath = Join-Path $TestDrive 'bootstrap.log'
+        [void] (New-Item -Path $launcherRoot -ItemType Directory -Force)
+        $configuration = @"
+@{
+    Logging = @{
+        Enabled = `$true
+        Path = '$($logPath.Replace("'", "''"))'
+        MinimumLevel = 'Information'
+    }
+    Modules = @{
+        Environment = @{ Enabled = `$true }
+        Storage = @{ Enabled = `$true }
+        Networking = @{ Enabled = `$true }
+        DriverLoading = @{ Enabled = `$true }
+        Diagnostics = @{ Enabled = `$true }
+    }
+}
+"@
+        Set-Content `
+            -LiteralPath (Join-Path $launcherRoot 'config.psd1') `
+            -Value $configuration `
+            -Encoding UTF8
+
+        $context = Start-RecoveryPlatform `
+            -PlatformRoot $root `
+            -LauncherRoot $launcherRoot
+
+        $context.Modules.Environment | Should -Not -BeNullOrEmpty
+        $context.Modules.Storage | Should -Not -BeNullOrEmpty
+        $context.Modules.Networking | Should -Not -BeNullOrEmpty
+        $context.Modules.DriverLoading | Should -Not -BeNullOrEmpty
+        $context.Modules.Diagnostics | Should -Not -BeNullOrEmpty
+        Test-Path -LiteralPath $logPath | Should -BeTrue
+    }
+
+    It 'does not import or initialize a disabled module' {
+        $launcherRoot = Join-Path $TestDrive 'launcher-disabled'
+        $logPath = Join-Path $TestDrive 'bootstrap-disabled.log'
+        [void] (New-Item -Path $launcherRoot -ItemType Directory -Force)
+        $configuration = @"
+@{
+    Logging = @{
+        Enabled = `$true
+        Path = '$($logPath.Replace("'", "''"))'
+        MinimumLevel = 'Error'
+    }
+    Modules = @{
+        Environment = @{ Enabled = `$true }
+        Storage = @{ Enabled = `$true }
+        Networking = @{ Enabled = `$false }
+        DriverLoading = @{ Enabled = `$false }
+        Diagnostics = @{ Enabled = `$false }
+    }
+}
+"@
+        Set-Content `
+            -LiteralPath (Join-Path $launcherRoot 'config.psd1') `
+            -Value $configuration `
+            -Encoding UTF8
+
+        $context = Start-RecoveryPlatform `
+            -PlatformRoot $root `
+            -LauncherRoot $launcherRoot
+
+        $context.Modules.Networking | Should -BeNullOrEmpty
+        Get-Module Recovery.Networking | Should -BeNullOrEmpty
+    }
+}

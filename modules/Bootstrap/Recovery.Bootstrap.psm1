@@ -14,8 +14,10 @@ function Import-RecoveryPlatformModule {
     )
 
     $modulePath = Join-Path `
-        $PlatformRoot `
-        "modules\$Name\Recovery.$Name.psm1"
+        (Join-Path `
+            (Join-Path $PlatformRoot 'modules') `
+            $Name) `
+        "Recovery.$Name.psm1"
 
     if (-not (Test-Path -LiteralPath $modulePath)) {
         if ($Optional) {
@@ -56,6 +58,36 @@ function Get-RecoveryConfiguration {
     catch {
         throw "Unable to load recovery configuration '$configPath': $($_.Exception.Message)"
     }
+}
+
+
+function Test-RecoveryPlatformModuleEnabled {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$Configuration,
+
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    if (-not $Configuration.Contains('Modules')) {
+        return $true
+    }
+
+    $modules = $Configuration['Modules']
+    if (-not ($modules -is [System.Collections.IDictionary]) -or
+            -not $modules.Contains($Name)) {
+        return $true
+    }
+
+    $moduleConfiguration = $modules[$Name]
+    if (-not ($moduleConfiguration -is [System.Collections.IDictionary]) -or
+            -not $moduleConfiguration.Contains('Enabled')) {
+        return $true
+    }
+
+    return [bool]$moduleConfiguration['Enabled']
 }
 
 
@@ -117,32 +149,69 @@ function Start-RecoveryPlatform {
     #
 
     $coreModules = @(
-        'Environment'
-        'Storage'
-        'Networking'
+        [pscustomobject]@{
+            Name = 'Environment'
+            Initializer = 'Initialize-RecoveryEnvironment'
+        }
+        [pscustomobject]@{
+            Name = 'Storage'
+            Initializer = 'Initialize-RecoveryStorage'
+        }
+        [pscustomobject]@{
+            Name = 'Networking'
+            Initializer = 'Initialize-RecoveryNetworking'
+        }
+        [pscustomobject]@{
+            Name = 'DriverLoading'
+            Initializer = 'Initialize-RecoveryDriverLoading'
+        }
+        [pscustomobject]@{
+            Name = 'Diagnostics'
+            Initializer = 'Initialize-RecoveryDiagnostics'
+        }
     )
+    $moduleState = [ordered]@{}
 
-    foreach ($moduleName in $coreModules) {
+    foreach ($module in $coreModules) {
+        if (-not (Test-RecoveryPlatformModuleEnabled `
+                    -Configuration $configuration `
+                    -Name $module.Name)) {
+            if (Get-Command Write-RecoveryLog -ErrorAction SilentlyContinue) {
+                Write-RecoveryLog `
+                    -Level Information `
+                    -Message "Module disabled by configuration: $($module.Name)"
+            }
+
+            $moduleState[$module.Name] = $null
+            continue
+        }
 
         if (Get-Command Write-RecoveryLog -ErrorAction SilentlyContinue) {
             Write-RecoveryLog `
                 -Level Debug `
-                -Message "Loading module: $moduleName"
+                -Message "Loading module: $($module.Name)"
         }
 
         Import-RecoveryPlatformModule `
             -PlatformRoot $PlatformRoot `
-            -Name $moduleName
-    }
+            -Name $module.Name
 
-    #
-    # Future initialization sequence
-    #
-    # Initialize-RecoveryEnvironment
-    # Initialize-RecoveryStorage
-    # Initialize-RecoveryNetworking
-    # Start-RecoveryLauncher
-    #
+        $initializer = Get-Command `
+            -Name $module.Initializer `
+            -CommandType Function `
+            -ErrorAction SilentlyContinue
+        if ($null -eq $initializer) {
+            throw "Module '$($module.Name)' does not export '$($module.Initializer)'."
+        }
+
+        $moduleState[$module.Name] = & $initializer
+
+        if (Get-Command Write-RecoveryLog -ErrorAction SilentlyContinue) {
+            Write-RecoveryLog `
+                -Level Information `
+                -Message "Module initialized: $($module.Name)"
+        }
+    }
 
     if (Get-Command Write-RecoveryLog -ErrorAction SilentlyContinue) {
         Write-RecoveryLog `
@@ -151,6 +220,12 @@ function Start-RecoveryPlatform {
     }
 
     Write-Host 'Recovery platform initialized.'
+
+    return [pscustomobject]@{
+        PlatformRoot = $PlatformRoot
+        Configuration = $configuration
+        Modules = [pscustomobject]$moduleState
+    }
 }
 
 

@@ -18,6 +18,33 @@ $script:LogLevelRank = @{
 }
 
 
+function Protect-RecoveryLogMessage {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Message
+    )
+
+    $protectedMessage = [regex]::Replace(
+        $Message,
+        '\b(?:\d{6}-){7}\d{6}\b',
+        '[REDACTED RECOVERY KEY]'
+    )
+    $protectedMessage = [regex]::Replace(
+        $protectedMessage,
+        '(?i)(\bauthorization\b\s*[:=]\s*)(?:basic|bearer)\s+[^\s,;]+',
+        '$1[REDACTED]'
+    )
+    $protectedMessage = [regex]::Replace(
+        $protectedMessage,
+        '(?i)\b(password|passwd|passphrase|token|secret|api[_-]?key|recovery[_-]?key)\b\s*[:=]\s*(?:"[^"]*"|''[^'']*''|[^\s,;]+)',
+        '$1=[REDACTED]'
+    )
+
+    return $protectedMessage
+}
+
+
 function Test-RecoveryLogDirectoryWritable {
     [CmdletBinding()]
     param (
@@ -223,8 +250,10 @@ function Write-RecoveryLog {
         return
     }
 
+    $safeMessage = Protect-RecoveryLogMessage -Message $Message
+
     # Keep each event on one line so embedded newlines cannot forge log entries.
-    $safeMessage = $Message.Replace("`r", '\r').Replace("`n", '\n')
+    $safeMessage = $safeMessage.Replace("`r", '\r').Replace("`n", '\n')
     $timestamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     $line = '[{0}] [{1}] {2}' -f $timestamp, $Level.ToUpperInvariant(), $safeMessage
 
