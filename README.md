@@ -21,13 +21,15 @@ direct boot with Ventoy. An ISO may be produced as an optional output later.
 **Read-only foundation in progress:** bootstrap, logging, environment, storage,
 networking, diagnostics, and installed-driver inventory now have tested initial
 implementations. Read-only WIM inspection, hashing, and build-plan generation
-are also available. A confirmation-gated staged-WIM executor has mocked tests
-but has not yet passed Windows/ADK integration or boot qualification.
+are also available. A confirmation-gated staged-WIM executor, read-only
+preflight checks, artifact verification, and an explicitly marked Windows
+integration harness have mocked tests. They have not yet passed Windows/ADK
+integration or boot qualification.
 
-The repository does not yet build a working or bootable WIM. The build entry
-point validates inputs and the executor implements the intended guarded ADK
-pipeline; Windows integration testing and boot qualification remain future
-work. The launcher GUI framework is intentionally undecided.
+The executor can produce a staged WIM on a suitable Windows host, but the
+repository does not yet claim that output is working or bootable. Windows
+integration testing and boot qualification remain future work. The launcher
+GUI framework is intentionally undecided.
 
 See [architecture](docs/architecture.md), [build](docs/build.md),
 [safety](docs/safety.md), and the [roadmap](docs/roadmap.md).
@@ -38,9 +40,15 @@ Cross-platform documentation and source checks run on Linux. Actual image
 assembly will require a supported Windows build machine with a locally installed
 Windows ADK and Windows PE add-on. The project will not download those products.
 
+Operators supply their own licensed `boot.wim` (or another `.wim`) explicitly.
+The repository copy is never selected automatically or modified in place.
+
 ```powershell
-# Validation only; does not produce an image.
-./build/Build.ps1 -ValidateOnly
+# Read-only validation; does not produce or copy an image.
+$sourceWim = Read-Host 'Path to your source WIM'
+./build/Test-RecoveryBuildPrerequisite.ps1 `
+    -SourceWim $sourceWim `
+    -ImageIndex 1
 ```
 
 Generated artifacts belong under `dist/` and are never committed. The eventual

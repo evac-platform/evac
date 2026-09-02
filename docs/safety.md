@@ -20,7 +20,8 @@ a product requirement, not merely a user-interface concern.
 ## Image-build safeguards
 
 - A build requires an explicit source WIM and image index. Presence or ordering
-  never selects an image automatically.
+  never selects an image automatically. There is no default repository
+  `boot.wim`; operator-supplied WIM paths are first-class inputs.
 - The reference WIM is hashed when planning and immediately before execution.
   Only a verified staged copy may be mounted or serviced.
 - Plans enumerate working, mount, payload, startup, output, provenance, and
@@ -33,6 +34,9 @@ a product requirement, not merely a user-interface concern.
   for manual recovery rather than deleting a potentially active mount.
 - Optional components are explicit local CAB inputs with recorded hashes. The
   build never downloads or bundles them automatically.
+- Preflight and post-build verification are read-only. The marked Windows
+  integration harness refuses a source inside its disposable work/output root
+  and verifies the source hash again after execution.
 
 ## Threat boundaries
 

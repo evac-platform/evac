@@ -1,42 +1,32 @@
 #Requires -Version 5.1
+
 [CmdletBinding()]
-param(
-    [Parameter()]
-    [string] $AdkRoot,
+param (
+    [Parameter(Mandatory)]
+    [ValidateNotNullOrEmpty()]
+    [string]$SourceWim,
 
-    [Parameter()]
-    [switch] $ValidateOnly,
+    [Parameter(Mandatory)]
+    [ValidateRange(1, [int]::MaxValue)]
+    [int]$ImageIndex,
 
-    [Parameter()]
-    [switch] $IncludeIso
+    [string[]]$OptionalComponentPath = @(),
+
+    [switch]$ValidateOnly,
+
+    [switch]$IncludeIso
 )
 
-Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if ($env:OS -ne 'Windows_NT') {
-    throw 'WinPE image assembly requires Windows, a local ADK, and the WinPE add-on.'
-}
-
-if ([string]::IsNullOrWhiteSpace($AdkRoot)) {
-    $AdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Assessment and Deployment Kit'
-}
-
-if (-not (Test-Path -LiteralPath $AdkRoot -PathType Container)) {
-    throw "Windows ADK root was not found: $AdkRoot"
-}
-
-$winPeRoot = Join-Path $AdkRoot 'Windows Preinstallation Environment'
-if (-not (Test-Path -LiteralPath $winPeRoot -PathType Container)) {
-    throw "Windows PE add-on was not found beneath: $AdkRoot"
-}
-
-Write-Host 'Build prerequisites located. No image has been generated.'
-
-if (-not $ValidateOnly) {
-    throw 'Image assembly is not implemented. Use -ValidateOnly for prerequisite validation.'
-}
-
 if ($IncludeIso) {
-    throw 'Optional ISO generation is not implemented.'
+    throw 'Optional ISO generation is not implemented. The WIM remains the primary artifact.'
 }
+if (-not $ValidateOnly) {
+    throw 'Build.ps1 is a validation-only compatibility entry. Use Invoke-RecoveryBuild.ps1 for a confirmed build.'
+}
+
+& (Join-Path $PSScriptRoot 'Test-RecoveryBuildPrerequisite.ps1') `
+    -SourceWim $SourceWim `
+    -ImageIndex $ImageIndex `
+    -OptionalComponentPath $OptionalComponentPath

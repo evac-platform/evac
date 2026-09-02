@@ -1,0 +1,290 @@
+#Requires -Version 5.1
+
+Describe 'Recovery.BuildValidation' {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $imageManagementPath = Join-Path `
+            $root `
+            'modules/ImageManagement/Recovery.ImageManagement.psm1'
+        $validationModulePath = Join-Path `
+            $root `
+            'build/Recovery.BuildValidation.psm1'
+        $preflightScriptPath = Join-Path `
+            $root `
+            'build/Test-RecoveryBuildPrerequisite.ps1'
+        $artifactScriptPath = Join-Path `
+            $root `
+            'build/Test-RecoveryBuildArtifact.ps1'
+        $integrationScriptPath = Join-Path `
+            $root `
+            'tests/integration/Invoke-RecoveryImageBuildIntegration.ps1'
+    }
+
+    BeforeEach {
+        Remove-Module Recovery.BuildValidation -ErrorAction SilentlyContinue
+        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+        Import-Module $imageManagementPath -Force
+        Import-Module $validationModulePath -Force
+    }
+
+    AfterEach {
+        Remove-Module Recovery.BuildValidation -ErrorAction SilentlyContinue
+        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+    }
+
+    It 'accepts an explicitly supplied WIM from an arbitrary user location' {
+        $userDirectory = Join-Path $TestDrive 'operator-images'
+        [void] (New-Item -Path $userDirectory -ItemType Directory)
+        $userWim = Join-Path $userDirectory 'my-custom-boot.wim'
+        [System.IO.File]::WriteAllText($userWim, 'user supplied image')
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    Path = $userWim
+                    Sha256 = 'source-hash'
+                    MetadataAvailable = $true
+                    Images = @([pscustomobject]@{ ImageIndex = 3 })
+                }
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $userWim `
+            -ImageIndex 3
+
+        $result.Ready | Should -BeTrue
+        $result.IsReadOnly | Should -BeTrue
+        $result.SourceWim | Should -Be $userWim
+        $result.SourceMetadata.Sha256 | Should -Be 'source-hash'
+        (Get-Content -LiteralPath $userWim -Raw) |
+            Should -Be 'user supplied image'
+    }
+
+    It 'reports failed preflight checks without creating a missing source' {
+        $missingWim = Join-Path $TestDrive 'missing.wim'
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $missingWim `
+            -ImageIndex 1
+
+        $result.Ready | Should -BeFalse
+        $result.Checks.Name | Should -Contain 'SourceWimExists'
+        ($result.Checks |
+                Where-Object { $_.Name -eq 'SourceWimExists' }).Passed |
+            Should -BeFalse
+        Test-Path -LiteralPath $missingWim | Should -BeFalse
+    }
+
+    It 'requires the optional-component servicing command only when needed' {
+        $userWim = Join-Path $TestDrive 'custom.wim'
+        $component = Join-Path $TestDrive 'WinPE-WMI.cab'
+        [System.IO.File]::WriteAllText($userWim, 'image')
+        [System.IO.File]::WriteAllText($component, 'component')
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    Path = $userWim
+                    Sha256 = 'source-hash'
+                    MetadataAvailable = $true
+                    Images = @([pscustomobject]@{ ImageIndex = 1 })
+                }
+            }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand {
+                return $Name -ne 'Add-WindowsPackage'
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $userWim `
+            -ImageIndex 1 `
+            -OptionalComponentPath $component
+
+        $result.Ready | Should -BeFalse
+        $result.OptionalComponents[0].Valid | Should -BeTrue
+        ($result.Checks |
+                Where-Object { $_.Name -eq 'Command:Add-WindowsPackage' }).Passed |
+            Should -BeFalse
+    }
+
+    It 'verifies output and explicit source hashes against provenance' {
+        $outputWim = Join-Path $TestDrive 'generated.wim'
+        $sourceWim = Join-Path $TestDrive 'operator.wim'
+        [System.IO.File]::WriteAllText($outputWim, 'generated image')
+        [System.IO.File]::WriteAllText($sourceWim, 'source image')
+        $outputHash = (Get-FileHash -LiteralPath $outputWim -Algorithm SHA256).Hash.ToLowerInvariant()
+        $sourceHash = (Get-FileHash -LiteralPath $sourceWim -Algorithm SHA256).Hash.ToLowerInvariant()
+        $provenancePath = "$outputWim.provenance.json"
+        [pscustomobject]@{
+            SchemaVersion = '1.0'
+            PlanId = [Guid]::NewGuid()
+            BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
+            ImageIndex = 1
+            SourceWim = [pscustomobject]@{
+                Path = $sourceWim
+                Sha256 = $sourceHash
+            }
+            OutputWim = [pscustomobject]@{
+                Path = $outputWim
+                Sha256 = $outputHash
+            }
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $provenancePath
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $false }
+
+        $result = Test-RecoveryBuildArtifact `
+            -OutputWim $outputWim `
+            -SourceWim $sourceWim
+
+        $result.IsValid | Should -BeTrue
+        $result.IsReadOnly | Should -BeTrue
+        ($result.Checks |
+                Where-Object { $_.Name -eq 'OutputSha256' }).Passed |
+            Should -BeTrue
+        ($result.Checks |
+                Where-Object { $_.Name -eq 'SourceSha256' }).Passed |
+            Should -BeTrue
+    }
+
+    It 'detects a generated WIM changed after provenance was written' {
+        $outputWim = Join-Path $TestDrive 'generated.wim'
+        [System.IO.File]::WriteAllText($outputWim, 'original')
+        $outputHash = (Get-FileHash -LiteralPath $outputWim -Algorithm SHA256).Hash.ToLowerInvariant()
+        $provenancePath = "$outputWim.provenance.json"
+        [pscustomobject]@{
+            SchemaVersion = '1.0'
+            PlanId = [Guid]::NewGuid()
+            BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
+            ImageIndex = 1
+            SourceWim = [pscustomobject]@{ Sha256 = ('a' * 64) }
+            OutputWim = [pscustomobject]@{ Sha256 = $outputHash }
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $provenancePath
+        [System.IO.File]::WriteAllText($outputWim, 'tampered')
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $false }
+
+        $result = Test-RecoveryBuildArtifact -OutputWim $outputWim
+
+        $result.IsValid | Should -BeFalse
+        ($result.Checks |
+                Where-Object { $_.Name -eq 'OutputSha256' }).Passed |
+            Should -BeFalse
+    }
+
+    It 'rejects incomplete provenance even when the output hash matches' {
+        $outputWim = Join-Path $TestDrive 'generated.wim'
+        [System.IO.File]::WriteAllText($outputWim, 'generated')
+        $outputHash = (Get-FileHash -LiteralPath $outputWim -Algorithm SHA256).Hash.ToLowerInvariant()
+        [pscustomobject]@{
+            SchemaVersion = '1.0'
+            ImageIndex = 1
+            OutputWim = [pscustomobject]@{ Sha256 = $outputHash }
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$outputWim.provenance.json"
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $false }
+
+        $result = Test-RecoveryBuildArtifact -OutputWim $outputWim
+
+        $result.IsValid | Should -BeFalse
+        ($result.Checks |
+                Where-Object { $_.Name -eq 'PlanId' }).Passed |
+            Should -BeFalse
+        ($result.Checks |
+                Where-Object { $_.Name -eq 'RecordedSourceSha256' }).Passed |
+            Should -BeFalse
+    }
+
+    It 'exposes preflight and artifact checks through thin scripts' {
+        $missingWim = Join-Path $TestDrive 'not-there.wim'
+        $preflightJson = & $preflightScriptPath `
+            -SourceWim $missingWim `
+            -ImageIndex 1 `
+            -AsJson
+        $preflight = $preflightJson | ConvertFrom-Json
+
+        $artifactJson = & $artifactScriptPath `
+            -OutputWim $missingWim `
+            -AsJson
+        $artifact = $artifactJson | ConvertFrom-Json
+
+        $preflight.Ready | Should -BeFalse
+        $preflight.IsReadOnly | Should -BeTrue
+        $artifact.IsValid | Should -BeFalse
+        $artifact.IsReadOnly | Should -BeTrue
+    }
+
+    It 'keeps the Windows integration harness explicitly marked and confirmed' {
+        $content = Get-Content -LiteralPath $integrationScriptPath -Raw
+
+        $content | Should -Match 'WINPE_RECOVERY_DISPOSABLE_BUILD_ROOT'
+        $content | Should -Match 'ConfirmIntegrationRun'
+        $content | Should -Match 'SourceWim'
+        $content | Should -Match 'SourceUnchanged'
+        $content | Should -Not -Match '(?im)SourceWim\s*=\s*[''"]?boot\.wim'
+        $content | Should -Not -Match '(?i)[XCD]:\\'
+    }
+
+    It 'refuses an unmarked integration root before invoking image tools' {
+        $integrationRoot = Join-Path $TestDrive 'disposable'
+        [void] (New-Item -Path $integrationRoot -ItemType Directory)
+        $sourceWim = Join-Path $TestDrive 'user-source.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+
+        {
+            & $integrationScriptPath `
+                -SourceWim $sourceWim `
+                -ImageIndex 1 `
+                -IntegrationRoot $integrationRoot `
+                -ConfirmIntegrationRun
+        } | Should -Throw '*Integration root is not marked*'
+    }
+
+    It 'contains no mutation commands in validation code' {
+        $forbidden = @(
+            'Add-WindowsPackage'
+            'Copy-Item'
+            'Dismount-WindowsImage'
+            'Export-WindowsImage'
+            'Mount-WindowsImage'
+            'New-Item'
+            'Remove-Item'
+            'Set-Content'
+        )
+
+        foreach ($path in @(
+                $validationModulePath,
+                $preflightScriptPath,
+                $artifactScriptPath
+            )) {
+            $tokens = $null
+            $parseErrors = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile(
+                $path,
+                [ref]$tokens,
+                [ref]$parseErrors
+            )
+            $commands = $ast.FindAll(
+                {
+                    param($node)
+                    $node -is [Management.Automation.Language.CommandAst]
+                },
+                $true
+            ) | ForEach-Object { $_.GetCommandName() }
+
+            $parseErrors.Count | Should -Be 0
+            foreach ($command in $forbidden) {
+                $commands | Should -Not -Contain $command
+            }
+        }
+    }
+}

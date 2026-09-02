@@ -13,17 +13,19 @@
 - Driver and diagnostic discovery are implemented and opt-in during bootstrap.
 - Explicit WIM inspection, hashing, and non-mutating build planning are
   implemented.
-- A guarded staged-WIM executor has mocked coverage. Windows/ADK integration,
-  artifact inspection, and boot qualification remain outstanding.
-- Native Windows integration tests and the long-term structured logging schema
-  remain to be implemented.
+- A guarded staged-WIM executor, read-only preflight, provenance verifier, and
+  marked integration harness have mocked coverage and accept an explicit
+  operator-supplied WIM. Running that harness on Windows/ADK and boot
+  qualification remain outstanding.
+- The long-term structured logging schema remains to be implemented.
 - Decide the technician launcher framework through an architecture decision.
 
 ## 2. Build pipeline (implementation started)
 
 - Pin supported Windows ADK/WinPE versions and architectures.
 - Validate isolated mount/copy/customize/unmount behavior on Windows.
-- Produce and inspect the primary WIM; add provenance and checksums.
+- Run the marked integration harness against licensed test inputs and inspect
+  the primary WIM; provenance and checksum verification are implemented.
 
 ## 3. Guarded recovery workflows
 

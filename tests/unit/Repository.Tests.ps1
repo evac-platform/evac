@@ -9,10 +9,10 @@ Describe 'Repository safety conventions' {
         $gitIgnore | Should -Match '(?m)^\*\.iso$'
     }
 
-    It 'documents that image assembly is not implemented' {
+    It 'does not claim an unqualified image is working or bootable' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $readme = Get-Content -LiteralPath (Join-Path $root 'README.md') -Raw
 
-        $readme | Should -Match 'does not yet build a working or bootable WIM'
+        $readme | Should -Match 'does not yet claim that output is working or bootable'
     }
 }

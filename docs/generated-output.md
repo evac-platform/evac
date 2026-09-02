@@ -10,3 +10,14 @@
 Both files are build output and are ignored by Git. The tracked `.gitkeep`
 preserves this convention. Do not place licensed source images, ADK content,
 drivers, secrets, logs, mount directories, or customer data in `dist/`.
+
+Verify a candidate without modifying it:
+
+```powershell
+./build/Test-RecoveryBuildArtifact.ps1 `
+    -OutputWim ./dist/WinPE-Recovery.wim
+```
+
+Supplying `-SourceWim` additionally confirms that the operator-selected source
+still matches the hash recorded in provenance. A successful hash/provenance
+check is not a substitute for Windows integration and boot qualification.
