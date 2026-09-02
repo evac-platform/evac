@@ -21,12 +21,13 @@ direct boot with Ventoy. An ISO may be produced as an optional output later.
 **Read-only foundation in progress:** bootstrap, logging, environment, storage,
 networking, diagnostics, and installed-driver inventory now have tested initial
 implementations. Read-only WIM inspection, hashing, and build-plan generation
-are also available.
+are also available. A confirmation-gated staged-WIM executor has mocked tests
+but has not yet passed Windows/ADK integration or boot qualification.
 
 The repository does not yet build a working or bootable WIM. The build entry
-point validates inputs and documents the intended ADK pipeline; image assembly,
-Windows integration testing, and boot qualification remain future work. The
-launcher GUI framework is intentionally undecided.
+point validates inputs and the executor implements the intended guarded ADK
+pipeline; Windows integration testing and boot qualification remain future
+work. The launcher GUI framework is intentionally undecided.
 
 See [architecture](docs/architecture.md), [build](docs/build.md),
 [safety](docs/safety.md), and the [roadmap](docs/roadmap.md).

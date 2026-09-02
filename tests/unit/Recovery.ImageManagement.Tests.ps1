@@ -116,6 +116,35 @@ Describe 'Recovery.ImageManagement' {
         $plan.PlannedMutations.Action | Should -Contain 'WriteOutputIso'
     }
 
+    It 'hashes explicitly supplied optional-component packages' {
+        $componentPath = Join-Path $TestDrive 'WinPE-WMI.cab'
+        [System.IO.File]::WriteAllText($componentPath, 'component')
+
+        $plan = New-RecoveryImageBuildPlan `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot `
+            -OptionalComponentPath $componentPath
+
+        $plan.OptionalComponents.Count | Should -Be 1
+        $plan.OptionalComponents[0].Path | Should -Be $componentPath
+        $plan.OptionalComponents[0].StagedPath |
+            Should -Match 'components.+001-WinPE-WMI\.cab$'
+        $plan.OptionalComponents[0].Sha256 | Should -Not -BeNullOrEmpty
+        $plan.PlannedMutations.Action | Should -Contain 'CopyOptionalComponent'
+        $plan.PlannedMutations.Action | Should -Contain 'AddOptionalComponent'
+    }
+
+    It 'rejects unsafe payload paths before planning startup' {
+        {
+            New-RecoveryImageBuildPlan `
+                -SourceWim $sourceWim `
+                -ImageIndex 1 `
+                -PlatformRoot $platformRoot `
+                -PayloadRelativePath '..\outside'
+        } | Should -Throw '*must not be empty or contain traversal segments*'
+    }
+
     It 'rejects any plan that would overwrite the source WIM' {
         {
             New-RecoveryImageBuildPlan `
@@ -139,6 +168,20 @@ Describe 'Recovery.ImageManagement' {
                 -PlatformRoot $platformRoot `
                 -WorkRoot $workRoot
         } | Should -Throw '*must not be located beneath the working root*'
+    }
+
+    It 'rejects outputs beneath the removable working root' {
+        $workRoot = Join-Path $platformRoot 'custom-work'
+        $unsafeOutput = Join-Path $workRoot 'output.wim'
+
+        {
+            New-RecoveryImageBuildPlan `
+                -SourceWim $sourceWim `
+                -ImageIndex 1 `
+                -PlatformRoot $platformRoot `
+                -WorkRoot $workRoot `
+                -OutputWim $unsafeOutput
+        } | Should -Throw '*output WIM must not be located beneath the working root*'
     }
 
     It 'validates the explicit image index when metadata is available' {

@@ -11,3 +11,9 @@ label is assumed.
 requires an explicit source WIM and image index. Plans preserve the source,
 describe every future mutation, require confirmation, and include ISO output
 only when explicitly requested.
+
+`build/Recovery.ImageBuild.psm1` and `build/Invoke-RecoveryBuild.ps1` implement
+the guarded Windows-only executor. The executor services only a verified staged
+copy, generates startup with `%SystemDrive%`, writes provenance, and uses
+plan-marker-gated cleanup. It is not considered qualified until Windows/ADK and
+isolated boot tests pass.

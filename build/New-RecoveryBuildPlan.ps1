@@ -20,6 +20,11 @@ param (
 
     [string]$OutputIso,
 
+    [ValidateNotNullOrEmpty()]
+    [string]$PayloadRelativePath = 'RecoveryPlatform',
+
+    [string[]]$OptionalComponentPath = @(),
+
     [switch]$AsJson
 )
 
@@ -43,6 +48,8 @@ $parameters = @{
     ImageIndex  = $ImageIndex
     PlatformRoot = $PlatformRoot
     IncludeIso  = $IncludeIso
+    PayloadRelativePath = $PayloadRelativePath
+    OptionalComponentPath = $OptionalComponentPath
 }
 if ($PSBoundParameters.ContainsKey('WorkRoot')) {
     $parameters.WorkRoot = $WorkRoot

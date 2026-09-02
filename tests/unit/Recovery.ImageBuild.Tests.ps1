@@ -1,0 +1,372 @@
+#Requires -Version 5.1
+
+Describe 'Recovery.ImageBuild' {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $imageManagementPath = Join-Path `
+            $root `
+            'modules/ImageManagement/Recovery.ImageManagement.psm1'
+        $imageBuildPath = Join-Path $root 'build/Recovery.ImageBuild.psm1'
+    }
+
+    BeforeEach {
+        Remove-Module Recovery.ImageBuild -ErrorAction SilentlyContinue
+        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+        Import-Module $imageManagementPath -Force
+        Import-Module $imageBuildPath -Force
+
+        $platformRoot = Join-Path $TestDrive 'platform'
+        [void] (New-Item `
+                -Path (Join-Path $platformRoot 'launcher') `
+                -ItemType Directory `
+                -Force)
+        [void] (New-Item `
+                -Path (Join-Path $platformRoot 'modules/Example') `
+                -ItemType Directory `
+                -Force)
+        $sourceWim = Join-Path $platformRoot 'reference.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+        $plan = New-RecoveryImageBuildPlan `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot
+        $plan.ImageIndexValidated = $true
+    }
+
+    AfterEach {
+        Remove-Module Recovery.ImageBuild -ErrorAction SilentlyContinue
+        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+    }
+
+    It 'generates startup content without a fixed drive letter' {
+        InModuleScope Recovery.ImageBuild {
+            $content = New-RecoveryStartnetContent `
+                -PayloadRelativePath 'RecoveryPlatform'
+
+            $content | Should -Match '(?m)^wpeinit\r?$'
+            $content | Should -Match '%SystemDrive%\\RecoveryPlatform'
+            $content | Should -Not -Match '[Xx]:\\'
+            $content | Should -Match 'Start-Recovery\.ps1'
+        }
+    }
+
+    It 'requires a matching plan confirmation token' {
+        {
+            Invoke-RecoveryImageBuild -Plan $plan -Confirm:$false
+        } | Should -Throw '*ConfirmedPlanId must exactly match*'
+    }
+
+    It 'supports WhatIf without requiring Windows or creating a workspace' {
+        Mock -ModuleName Recovery.ImageBuild `
+            -CommandName New-RecoveryBuildWorkspace `
+            -MockWith { throw 'Workspace must not be created.' }
+
+        $result = Invoke-RecoveryImageBuild -Plan $plan -WhatIf
+
+        $result.Status | Should -Be 'WhatIf'
+        $result.SourceUnchanged | Should -BeTrue
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName New-RecoveryBuildWorkspace `
+            -Times 0
+    }
+
+    It 'executes only against a staged copy and writes provenance' {
+        Mock -ModuleName Recovery.ImageBuild `
+            -CommandName Test-RecoveryImageBuildWindows `
+            -MockWith { $true }
+        Mock -ModuleName Recovery.ImageBuild `
+            -CommandName Test-RecoveryImageBuildAdministrator `
+            -MockWith { $true }
+        Mock -ModuleName Recovery.ImageBuild `
+            -CommandName Test-RecoveryImageBuildCommand `
+            -MockWith { $true }
+        Mock -ModuleName Recovery.ImageBuild `
+            -CommandName Get-RecoveryBuildSourceMetadata `
+            -MockWith {
+                [pscustomobject]@{
+                    Sha256 = $plan.SourceWim.Sha256
+                    MetadataAvailable = $true
+                    Images = @([pscustomobject]@{ ImageIndex = 1 })
+                }
+            }
+        Mock -ModuleName Recovery.ImageBuild `
+            -CommandName Get-RecoveryBuildFileHash `
+            -MockWith {
+                return $plan.SourceWim.Sha256
+            }
+        Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
+        Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildProvenance {}
+        Mock -ModuleName Recovery.ImageBuild Remove-RecoveryBuildWorkspace {}
+
+        $result = Invoke-RecoveryImageBuild `
+            -Plan $plan `
+            -ConfirmedPlanId $plan.PlanId `
+            -Confirm:$false
+
+        $result.Status | Should -Be 'Completed'
+        $result.OutputSha256 | Should -Be $plan.SourceWim.Sha256
+        (Get-Content -LiteralPath $sourceWim -Raw) | Should -Be 'source'
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Copy-RecoveryBuildFile `
+            -ParameterFilter {
+                $Source -eq $plan.SourceWim.Path -and
+                $Destination -eq $plan.StagedWim -and
+                -not $Overwrite
+            } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Invoke-RecoveryMountStagedImage `
+            -ParameterFilter { $Plan.StagedWim -eq $plan.StagedWim } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Invoke-RecoveryDismountStagedImage `
+            -ParameterFilter { $Save } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Write-RecoveryBuildProvenance `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Remove-RecoveryBuildWorkspace `
+            -Times 1
+    }
+
+    It 'stages and verifies optional components before servicing the image' {
+        $componentPath = Join-Path $platformRoot 'WinPE-WMI.cab'
+        [System.IO.File]::WriteAllText($componentPath, 'component')
+        $componentPlan = New-RecoveryImageBuildPlan `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot `
+            -OptionalComponentPath $componentPath
+        $componentPlan.ImageIndexValidated = $true
+        $component = $componentPlan.OptionalComponents[0]
+
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
+            [pscustomobject]@{
+                Sha256 = $componentPlan.SourceWim.Sha256
+                MetadataAvailable = $true
+                Images = @([pscustomobject]@{ ImageIndex = 1 })
+            }
+        }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildFileHash {
+            if ($LiteralPath -eq $component.Path -or
+                    $LiteralPath -eq $component.StagedPath) {
+                return $component.Sha256
+            }
+            return $componentPlan.SourceWim.Sha256
+        }
+        Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryAddOptionalComponent {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
+        Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildProvenance {}
+        Mock -ModuleName Recovery.ImageBuild Remove-RecoveryBuildWorkspace {}
+
+        $result = Invoke-RecoveryImageBuild `
+            -Plan $componentPlan `
+            -ConfirmedPlanId $componentPlan.PlanId `
+            -Confirm:$false
+
+        $result.Status | Should -Be 'Completed'
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Copy-RecoveryBuildFile `
+            -ParameterFilter {
+                $Source -eq $component.Path -and
+                $Destination -eq $component.StagedPath
+            } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Invoke-RecoveryAddOptionalComponent `
+            -ParameterFilter {
+                $PackagePath -eq $component.StagedPath
+            } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Test-RecoveryImageBuildCommand `
+            -ParameterFilter { $Name -eq 'Add-WindowsPackage' } `
+            -Times 1
+    }
+
+    It 'discards a mounted image and cleans its marked workspace on failure' {
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
+            [pscustomobject]@{
+                Sha256 = $plan.SourceWim.Sha256
+                MetadataAvailable = $true
+                Images = @([pscustomobject]@{ ImageIndex = 1 })
+            }
+        }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildFileHash {
+            $plan.SourceWim.Sha256
+        }
+        Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {
+            throw 'Payload copy failed.'
+        }
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Remove-RecoveryBuildWorkspace {}
+
+        {
+            Invoke-RecoveryImageBuild `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.PlanId `
+                -Confirm:$false
+        } | Should -Throw '*Payload copy failed*'
+
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Invoke-RecoveryDismountStagedImage `
+            -ParameterFilter { -not $Save } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Remove-RecoveryBuildWorkspace `
+            -Times 1
+    }
+
+    It 'preserves the workspace if discard cleanup fails' {
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
+            [pscustomobject]@{
+                Sha256 = $plan.SourceWim.Sha256
+                MetadataAvailable = $true
+                Images = @([pscustomobject]@{ ImageIndex = 1 })
+            }
+        }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildFileHash {
+            $plan.SourceWim.Sha256
+        }
+        Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {
+            throw 'Payload copy failed.'
+        }
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {
+            throw 'Discard failed.'
+        }
+        Mock -ModuleName Recovery.ImageBuild Remove-RecoveryBuildWorkspace {}
+
+        {
+            Invoke-RecoveryImageBuild `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.PlanId `
+                -Confirm:$false
+        } | Should -Throw '*workspace was preserved*'
+
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Remove-RecoveryBuildWorkspace `
+            -Times 0
+    }
+
+    It 'rejects source changes before creating a workspace' {
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
+            [pscustomobject]@{
+                Sha256 = 'changed'
+                MetadataAvailable = $true
+                Images = @([pscustomobject]@{ ImageIndex = 1 })
+            }
+        }
+        Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
+
+        {
+            Invoke-RecoveryImageBuild `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.PlanId `
+                -Confirm:$false
+        } | Should -Throw '*SHA-256 changed*'
+
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName New-RecoveryBuildWorkspace `
+            -Times 0
+    }
+
+    It 'refuses to replace an existing output without explicit permission' {
+        [void] (New-Item `
+                -Path (Split-Path -Parent $plan.OutputWim) `
+                -ItemType Directory `
+                -Force)
+        [System.IO.File]::WriteAllText($plan.OutputWim, 'existing')
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
+            [pscustomobject]@{
+                Sha256 = $plan.SourceWim.Sha256
+                MetadataAvailable = $true
+                Images = @([pscustomobject]@{ ImageIndex = 1 })
+            }
+        }
+        Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
+
+        {
+            Invoke-RecoveryImageBuild `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.PlanId `
+                -Confirm:$false
+        } | Should -Throw '*AllowOutputReplacement is required*'
+
+        (Get-Content -LiteralPath $plan.OutputWim -Raw) |
+            Should -Be 'existing'
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName New-RecoveryBuildWorkspace `
+            -Times 0
+    }
+
+    It 'removes only a workspace carrying its matching plan marker' {
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            WorkspaceRoot = (Join-Path $TestDrive 'marked-workspace')
+        } {
+            param($WorkspaceRoot)
+
+            $workspacePlan = [pscustomobject]@{
+                PlanId = [Guid]::NewGuid()
+                WorkRoot = $WorkspaceRoot
+                StagedWim = Join-Path $WorkspaceRoot 'staging/working.wim'
+                MountPath = Join-Path $WorkspaceRoot 'mount'
+            }
+
+            New-RecoveryBuildWorkspace -Plan $workspacePlan
+            Test-Path -LiteralPath $WorkspaceRoot | Should -BeTrue
+            Remove-RecoveryBuildWorkspace -Plan $workspacePlan
+            Test-Path -LiteralPath $WorkspaceRoot | Should -BeFalse
+        }
+    }
+
+    It 'refuses to remove an unmarked directory' {
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            WorkspaceRoot = (Join-Path $TestDrive 'unmarked-workspace')
+        } {
+            param($WorkspaceRoot)
+
+            [void] (New-Item -Path $WorkspaceRoot -ItemType Directory -Force)
+            $workspacePlan = [pscustomobject]@{
+                PlanId = [Guid]::NewGuid()
+                WorkRoot = $WorkspaceRoot
+            }
+
+            {
+                Remove-RecoveryBuildWorkspace -Plan $workspacePlan
+            } | Should -Throw '*Refusing to remove unmarked build workspace*'
+            Test-Path -LiteralPath $WorkspaceRoot | Should -BeTrue
+        }
+    }
+}

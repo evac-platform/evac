@@ -1,0 +1,734 @@
+#Requires -Version 5.1
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+
+function Get-RecoveryBuildProperty {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$InputObject,
+
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    $property = $InputObject.PSObject.Properties[$Name]
+    if ($null -eq $property) {
+        return $null
+    }
+
+    return $property.Value
+}
+
+
+function Test-RecoveryBuildPathWithin {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Path,
+
+        [Parameter(Mandatory)]
+        [string]$Directory
+    )
+
+    $resolvedPath = [System.IO.Path]::GetFullPath($Path)
+    $resolvedDirectory = [System.IO.Path]::GetFullPath($Directory).TrimEnd(
+        [System.IO.Path]::DirectorySeparatorChar,
+        [System.IO.Path]::AltDirectorySeparatorChar
+    )
+
+    return $resolvedPath.StartsWith(
+        $resolvedDirectory + [System.IO.Path]::DirectorySeparatorChar,
+        [StringComparison]::OrdinalIgnoreCase
+    )
+}
+
+
+function Test-RecoveryImageBuildWindows {
+    [CmdletBinding()]
+    param()
+
+    return $env:OS -eq 'Windows_NT'
+}
+
+
+function Test-RecoveryImageBuildAdministrator {
+    [CmdletBinding()]
+    param()
+
+    try {
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+        return $principal.IsInRole(
+            [Security.Principal.WindowsBuiltInRole]::Administrator
+        )
+    }
+    catch {
+        return $false
+    }
+}
+
+
+function Test-RecoveryImageBuildCommand {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    return $null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue)
+}
+
+
+function Get-RecoveryBuildFileHash {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$LiteralPath
+    )
+
+    $stream = $null
+    $algorithm = $null
+    try {
+        $stream = [System.IO.File]::OpenRead($LiteralPath)
+        $algorithm = [Security.Cryptography.SHA256]::Create()
+        $bytes = $algorithm.ComputeHash($stream)
+        return ([BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
+    }
+    finally {
+        if ($algorithm) {
+            $algorithm.Dispose()
+        }
+        if ($stream) {
+            $stream.Dispose()
+        }
+    }
+}
+
+
+function Get-RecoveryBuildSourceMetadata {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$ImagePath
+    )
+
+    $command = Get-Command `
+        -Name 'Get-RecoveryWimMetadata' `
+        -ErrorAction SilentlyContinue
+    if ($null -eq $command) {
+        throw 'Recovery.ImageManagement must be imported before image execution.'
+    }
+
+    return & $command -ImagePath $ImagePath
+}
+
+
+function New-RecoveryStartnetContent {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$PayloadRelativePath
+    )
+
+    $runtimePath = $PayloadRelativePath.TrimStart('\', '/') -replace '/', '\'
+    $launcher = '%SystemDrive%\{0}\launcher\Start-Recovery.ps1' -f $runtimePath
+
+    return @(
+        '@echo off'
+        'wpeinit'
+        'powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $launcher
+        ''
+    ) -join "`r`n"
+}
+
+
+function New-RecoveryBuildWorkspace {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan
+    )
+
+    $markerPath = Join-Path $Plan.WorkRoot '.recovery-build.marker'
+    [void] [System.IO.Directory]::CreateDirectory($Plan.WorkRoot)
+    try {
+        [System.IO.File]::WriteAllText(
+            $markerPath,
+            ([string]$Plan.PlanId),
+            (New-Object System.Text.UTF8Encoding($false))
+        )
+        [void] [System.IO.Directory]::CreateDirectory(
+            [System.IO.Path]::GetDirectoryName($Plan.StagedWim)
+        )
+        [void] [System.IO.Directory]::CreateDirectory($Plan.MountPath)
+    }
+    catch {
+        if ([System.IO.File]::Exists($markerPath)) {
+            [System.IO.Directory]::Delete($Plan.WorkRoot, $true)
+        }
+        throw
+    }
+}
+
+
+function Remove-RecoveryBuildWorkspace {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan
+    )
+
+    $markerPath = Join-Path $Plan.WorkRoot '.recovery-build.marker'
+    if (-not [System.IO.File]::Exists($markerPath)) {
+        throw "Refusing to remove unmarked build workspace: $($Plan.WorkRoot)"
+    }
+
+    $marker = [System.IO.File]::ReadAllText($markerPath).Trim()
+    if ($marker -ne [string]$Plan.PlanId) {
+        throw "Refusing to remove a workspace owned by another plan: $($Plan.WorkRoot)"
+    }
+
+    [System.IO.Directory]::Delete($Plan.WorkRoot, $true)
+}
+
+
+function Copy-RecoveryBuildFile {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Source,
+
+        [Parameter(Mandatory)]
+        [string]$Destination,
+
+        [switch]$Overwrite
+    )
+
+    $parent = [System.IO.Path]::GetDirectoryName($Destination)
+    if (-not [System.IO.Directory]::Exists($parent)) {
+        [void] [System.IO.Directory]::CreateDirectory($parent)
+    }
+
+    [System.IO.File]::Copy($Source, $Destination, [bool]$Overwrite)
+}
+
+
+function Copy-RecoveryBuildDirectory {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Source,
+
+        [Parameter(Mandatory)]
+        [string]$Destination
+    )
+
+    if ([System.IO.Directory]::Exists($Destination)) {
+        throw "Payload destination already exists in the staged image: $Destination"
+    }
+
+    [void] [System.IO.Directory]::CreateDirectory($Destination)
+    Get-ChildItem -LiteralPath $Source -Force -ErrorAction Stop |
+        Copy-Item -Destination $Destination -Recurse -Force -ErrorAction Stop
+}
+
+
+function Write-RecoveryBuildTextFile {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$LiteralPath,
+
+        [Parameter(Mandatory)]
+        [string]$Content,
+
+        [Parameter(Mandatory)]
+        [System.Text.Encoding]$Encoding
+    )
+
+    $parent = [System.IO.Path]::GetDirectoryName($LiteralPath)
+    if (-not [System.IO.Directory]::Exists($parent)) {
+        [void] [System.IO.Directory]::CreateDirectory($parent)
+    }
+
+    [System.IO.File]::WriteAllText($LiteralPath, $Content, $Encoding)
+}
+
+
+function Invoke-RecoveryMountStagedImage {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan
+    )
+
+    Mount-WindowsImage `
+        -ImagePath $Plan.StagedWim `
+        -Index $Plan.ImageIndex `
+        -Path $Plan.MountPath `
+        -CheckIntegrity `
+        -ErrorAction Stop | Out-Null
+}
+
+
+function Invoke-RecoveryDismountStagedImage {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$MountPath,
+
+        [switch]$Save
+    )
+
+    if ($Save) {
+        Dismount-WindowsImage `
+            -Path $MountPath `
+            -Save `
+            -CheckIntegrity `
+            -ErrorAction Stop | Out-Null
+    }
+    else {
+        Dismount-WindowsImage `
+            -Path $MountPath `
+            -Discard `
+            -ErrorAction Stop | Out-Null
+    }
+}
+
+
+function Invoke-RecoveryAddOptionalComponent {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$MountPath,
+
+        [Parameter(Mandatory)]
+        [string]$PackagePath
+    )
+
+    Add-WindowsPackage `
+        -Path $MountPath `
+        -PackagePath $PackagePath `
+        -NoRestart `
+        -ErrorAction Stop | Out-Null
+}
+
+
+function Write-RecoveryBuildProvenance {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan,
+
+        [Parameter(Mandatory)]
+        [string]$OutputSha256
+    )
+
+    $manifest = [ordered]@{
+        SchemaVersion = '1.0'
+        PlanId = [string]$Plan.PlanId
+        BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
+        SourceWim = [ordered]@{
+            Path = $Plan.SourceWim.Path
+            Sha256 = $Plan.SourceWim.Sha256
+        }
+        ImageIndex = $Plan.ImageIndex
+        PayloadRelativePath = $Plan.PayloadRelativePath
+        Modules = @($Plan.ModulePayloads | ForEach-Object {
+                [System.IO.Path]::GetFileName($_)
+            })
+        OptionalComponents = @($Plan.OptionalComponents)
+        OutputWim = [ordered]@{
+            Path = $Plan.OutputWim
+            Sha256 = $OutputSha256
+        }
+    }
+
+    Write-RecoveryBuildTextFile `
+        -LiteralPath $Plan.ProvenancePath `
+        -Content ($manifest | ConvertTo-Json -Depth 8) `
+        -Encoding (New-Object System.Text.UTF8Encoding($false))
+}
+
+
+function Assert-RecoveryImageBuildPlan {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan
+    )
+
+    $requiredProperties = @(
+        'PlanId'
+        'IsReadOnlyPlan'
+        'RequiresConfirmation'
+        'SourceWim'
+        'SourceMustRemainUnchanged'
+        'ImageIndex'
+        'ImageIndexValidated'
+        'PlatformRoot'
+        'LauncherPayload'
+        'ModulePayloads'
+        'PayloadRelativePath'
+        'MountedPayloadPath'
+        'StartnetPath'
+        'OptionalComponents'
+        'WorkRoot'
+        'StagedWim'
+        'MountPath'
+        'OutputWim'
+        'OutputIso'
+        'ProvenancePath'
+        'PlannedMutations'
+    )
+    foreach ($name in $requiredProperties) {
+        if ($null -eq $Plan.PSObject.Properties[$name]) {
+            throw "Build plan is missing required property '$name'."
+        }
+    }
+
+    if (-not $Plan.IsReadOnlyPlan -or
+            -not $Plan.RequiresConfirmation -or
+            -not $Plan.SourceMustRemainUnchanged) {
+        throw 'Build plan does not contain the required source-safety contract.'
+    }
+    if ($Plan.OutputIso) {
+        throw 'ISO execution is not implemented. Build the primary WIM first.'
+    }
+
+    $sourcePath = [string](Get-RecoveryBuildProperty `
+        -InputObject $Plan.SourceWim `
+        -Name 'Path')
+    $sourceHash = [string](Get-RecoveryBuildProperty `
+        -InputObject $Plan.SourceWim `
+        -Name 'Sha256')
+    if ([string]::IsNullOrWhiteSpace($sourcePath) -or
+            [string]::IsNullOrWhiteSpace($sourceHash)) {
+        throw 'Build plan source path and SHA-256 are required.'
+    }
+
+    $workRoot = [System.IO.Path]::GetFullPath([string]$Plan.WorkRoot)
+    if ($workRoot -eq [System.IO.Path]::GetPathRoot($workRoot)) {
+        throw "Build working root must not be a filesystem root: $workRoot"
+    }
+    if (-not (Test-RecoveryBuildPathWithin `
+                -Path $Plan.StagedWim `
+                -Directory $workRoot)) {
+        throw 'Staged WIM must remain beneath the marked working root.'
+    }
+    if (-not (Test-RecoveryBuildPathWithin `
+                -Path $Plan.MountPath `
+                -Directory $workRoot)) {
+        throw 'Mount path must remain beneath the marked working root.'
+    }
+    if (-not (Test-RecoveryBuildPathWithin `
+                -Path $Plan.MountedPayloadPath `
+                -Directory $Plan.MountPath)) {
+        throw 'Mounted payload path must remain beneath the image mount.'
+    }
+    if (-not (Test-RecoveryBuildPathWithin `
+                -Path $Plan.StartnetPath `
+                -Directory $Plan.MountPath)) {
+        throw 'Startup path must remain beneath the image mount.'
+    }
+    if (Test-RecoveryBuildPathWithin `
+            -Path $sourcePath `
+            -Directory $workRoot) {
+        throw 'Source WIM must remain outside the working root.'
+    }
+    foreach ($outputPath in @($Plan.OutputWim, $Plan.ProvenancePath)) {
+        if (Test-RecoveryBuildPathWithin `
+                -Path $outputPath `
+                -Directory $workRoot) {
+            throw "Build output must remain outside the removable working root: $outputPath"
+        }
+    }
+    if ($sourcePath.Equals(
+            [string]$Plan.OutputWim,
+            [StringComparison]::OrdinalIgnoreCase
+        )) {
+        throw 'Output WIM must not overwrite the source WIM.'
+    }
+    if ($sourcePath.Equals(
+            [string]$Plan.ProvenancePath,
+            [StringComparison]::OrdinalIgnoreCase
+        )) {
+        throw 'Provenance output must not overwrite the source WIM.'
+    }
+    if ([string]$Plan.StagedWim -eq [string]$Plan.OutputWim) {
+        throw 'Staged and output WIM paths must be distinct.'
+    }
+
+    if ([string]$Plan.PayloadRelativePath -notmatch `
+            '^[A-Za-z0-9._-]+(?:\\[A-Za-z0-9._-]+)*$') {
+        throw 'PayloadRelativePath is unsafe for the generated startup command.'
+    }
+
+    $moduleRoot = Join-Path $Plan.PlatformRoot 'modules'
+    if (-not (Test-RecoveryBuildPathWithin `
+                -Path $Plan.LauncherPayload `
+                -Directory $Plan.PlatformRoot)) {
+        throw 'Launcher payload is outside the platform root.'
+    }
+    foreach ($modulePath in @($Plan.ModulePayloads)) {
+        if (-not (Test-RecoveryBuildPathWithin `
+                    -Path $modulePath `
+                    -Directory $moduleRoot)) {
+            throw "Module payload is outside the platform module root: $modulePath"
+        }
+    }
+    foreach ($component in @($Plan.OptionalComponents)) {
+        if ($null -eq $component.PSObject.Properties['Path'] -or
+                $null -eq $component.PSObject.Properties['StagedPath'] -or
+                $null -eq $component.PSObject.Properties['Sha256']) {
+            throw 'Optional-component plan data is incomplete.'
+        }
+        if (-not (Test-RecoveryBuildPathWithin `
+                    -Path $component.StagedPath `
+                    -Directory $workRoot)) {
+            throw "Staged optional component is outside the working root: $($component.StagedPath)"
+        }
+    }
+}
+
+
+function Invoke-RecoveryImageBuild {
+    <#
+    .SYNOPSIS
+    Executes a confirmed Windows-only recovery WIM build plan.
+
+    .DESCRIPTION
+    Revalidates the source hash and image index, creates a marked isolated
+    workspace, copies and mounts only the staged WIM, injects explicitly listed
+    payload and optional components, configures startup without a fixed drive
+    letter, commits the staged image, writes the output and provenance manifest,
+    and removes only its own marked workspace.
+
+    .PARAMETER Plan
+    Plan returned by New-RecoveryImageBuildPlan.
+
+    .PARAMETER ConfirmedPlanId
+    Affirmative confirmation token. It must exactly equal Plan.PlanId and is
+    required unless WhatIf is active.
+
+    .PARAMETER AllowOutputReplacement
+    Explicitly permits replacement of an existing output WIM or provenance
+    manifest. It never permits replacement of the source WIM.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan,
+
+        [Guid]$ConfirmedPlanId,
+
+        [switch]$AllowOutputReplacement
+    )
+
+    Assert-RecoveryImageBuildPlan -Plan $Plan
+
+    $description = "Build WIM '$($Plan.OutputWim)' from staged copy of '$($Plan.SourceWim.Path)'"
+    if (-not $PSCmdlet.ShouldProcess($Plan.OutputWim, $description)) {
+        return [pscustomobject]@{
+            PlanId = $Plan.PlanId
+            Status = 'WhatIf'
+            OutputWim = $Plan.OutputWim
+            SourceUnchanged = $true
+        }
+    }
+
+    if (-not $PSBoundParameters.ContainsKey('ConfirmedPlanId') -or
+            $ConfirmedPlanId -ne [Guid]$Plan.PlanId) {
+        throw 'ConfirmedPlanId must exactly match the displayed build plan.'
+    }
+    if (-not (Test-RecoveryImageBuildWindows)) {
+        throw 'Recovery image execution requires Windows and a local DISM provider.'
+    }
+    if (-not (Test-RecoveryImageBuildAdministrator)) {
+        throw 'Recovery image execution requires an elevated administrator session.'
+    }
+    $requiredCommands = @(
+        'Dismount-WindowsImage'
+        'Mount-WindowsImage'
+    )
+    if (@($Plan.OptionalComponents).Count -gt 0) {
+        $requiredCommands += 'Add-WindowsPackage'
+    }
+    foreach ($commandName in $requiredCommands) {
+        if (-not (Test-RecoveryImageBuildCommand -Name $commandName)) {
+            throw "Required DISM command is unavailable: $commandName"
+        }
+    }
+    if (-not $Plan.ImageIndexValidated) {
+        throw 'The image index must be validated by Get-WindowsImage before execution.'
+    }
+
+    $currentSource = Get-RecoveryBuildSourceMetadata `
+        -ImagePath $Plan.SourceWim.Path
+    if ($currentSource.Sha256 -ne $Plan.SourceWim.Sha256) {
+        throw 'Source WIM SHA-256 changed after the build plan was created.'
+    }
+    $matchingImage = @(
+        $currentSource.Images |
+            Where-Object { $_.ImageIndex -eq $Plan.ImageIndex }
+    )
+    if (-not $currentSource.MetadataAvailable -or $matchingImage.Count -eq 0) {
+        throw 'The planned image index could not be revalidated immediately before execution.'
+    }
+
+    foreach ($component in @($Plan.OptionalComponents)) {
+        $currentHash = Get-RecoveryBuildFileHash -LiteralPath $component.Path
+        if ($currentHash -ne $component.Sha256) {
+            throw "Optional-component SHA-256 changed: $($component.Path)"
+        }
+    }
+
+    if (Test-Path -LiteralPath $Plan.WorkRoot) {
+        throw "Build workspace already exists; refusing to reuse it: $($Plan.WorkRoot)"
+    }
+    if ((Test-Path -LiteralPath $Plan.OutputWim) -and
+            -not $AllowOutputReplacement) {
+        throw 'Output WIM exists. AllowOutputReplacement is required to replace it.'
+    }
+    if ((Test-Path -LiteralPath $Plan.ProvenancePath) -and
+            -not $AllowOutputReplacement) {
+        throw 'Provenance manifest exists. AllowOutputReplacement is required to replace it.'
+    }
+
+    $workspaceCreated = $false
+    $imageMounted = $false
+    try {
+        New-RecoveryBuildWorkspace -Plan $Plan
+        $workspaceCreated = $true
+
+        Copy-RecoveryBuildFile `
+            -Source $Plan.SourceWim.Path `
+            -Destination $Plan.StagedWim
+        $stagedHash = Get-RecoveryBuildFileHash -LiteralPath $Plan.StagedWim
+        if ($stagedHash -ne $Plan.SourceWim.Sha256) {
+            throw 'Staged WIM SHA-256 does not match the immutable source.'
+        }
+
+        foreach ($component in @($Plan.OptionalComponents)) {
+            Copy-RecoveryBuildFile `
+                -Source $component.Path `
+                -Destination $component.StagedPath
+            $stagedComponentHash = Get-RecoveryBuildFileHash `
+                -LiteralPath $component.StagedPath
+            if ($stagedComponentHash -ne $component.Sha256) {
+                throw "Staged optional-component SHA-256 mismatch: $($component.Path)"
+            }
+        }
+
+        Invoke-RecoveryMountStagedImage -Plan $Plan
+        $imageMounted = $true
+
+        foreach ($component in @($Plan.OptionalComponents)) {
+            Invoke-RecoveryAddOptionalComponent `
+                -MountPath $Plan.MountPath `
+                -PackagePath $component.StagedPath
+        }
+
+        if (Test-Path -LiteralPath $Plan.MountedPayloadPath) {
+            throw "Platform payload already exists in the staged image: $($Plan.MountedPayloadPath)"
+        }
+
+        Copy-RecoveryBuildDirectory `
+            -Source $Plan.LauncherPayload `
+            -Destination (Join-Path $Plan.MountedPayloadPath 'launcher')
+        foreach ($modulePath in @($Plan.ModulePayloads)) {
+            Copy-RecoveryBuildDirectory `
+                -Source $modulePath `
+                -Destination (Join-Path `
+                    (Join-Path $Plan.MountedPayloadPath 'modules') `
+                    ([System.IO.Path]::GetFileName($modulePath)))
+        }
+
+        $startnet = New-RecoveryStartnetContent `
+            -PayloadRelativePath $Plan.PayloadRelativePath
+        Write-RecoveryBuildTextFile `
+            -LiteralPath $Plan.StartnetPath `
+            -Content $startnet `
+            -Encoding ([Text.Encoding]::ASCII)
+
+        Invoke-RecoveryDismountStagedImage `
+            -MountPath $Plan.MountPath `
+            -Save
+        $imageMounted = $false
+
+        $sourceHashAfterBuild = Get-RecoveryBuildFileHash `
+            -LiteralPath $Plan.SourceWim.Path
+        if ($sourceHashAfterBuild -ne $Plan.SourceWim.Sha256) {
+            throw 'Source WIM changed during staged image execution.'
+        }
+        $committedStagedHash = Get-RecoveryBuildFileHash `
+            -LiteralPath $Plan.StagedWim
+
+        Copy-RecoveryBuildFile `
+            -Source $Plan.StagedWim `
+            -Destination $Plan.OutputWim `
+            -Overwrite:$AllowOutputReplacement
+        $outputHash = Get-RecoveryBuildFileHash `
+            -LiteralPath $Plan.OutputWim
+        if ($outputHash -ne $committedStagedHash) {
+            throw 'Output WIM SHA-256 does not match the committed staged WIM.'
+        }
+        Write-RecoveryBuildProvenance `
+            -Plan $Plan `
+            -OutputSha256 $outputHash
+
+        Remove-RecoveryBuildWorkspace -Plan $Plan
+        $workspaceCreated = $false
+
+        return [pscustomobject]@{
+            PlanId = $Plan.PlanId
+            Status = 'Completed'
+            OutputWim = $Plan.OutputWim
+            OutputSha256 = $outputHash
+            ProvenancePath = $Plan.ProvenancePath
+            SourceUnchanged = $true
+            WorkDirectoryRemoved = $true
+        }
+    }
+    catch {
+        $buildError = $_
+        $cleanupError = $null
+
+        if ($imageMounted) {
+            try {
+                Invoke-RecoveryDismountStagedImage `
+                    -MountPath $Plan.MountPath
+                $imageMounted = $false
+            }
+            catch {
+                $cleanupError = $_
+            }
+        }
+
+        if ($workspaceCreated -and -not $imageMounted) {
+            try {
+                Remove-RecoveryBuildWorkspace -Plan $Plan
+                $workspaceCreated = $false
+            }
+            catch {
+                if ($null -eq $cleanupError) {
+                    $cleanupError = $_
+                }
+            }
+        }
+
+        if ($cleanupError) {
+            throw "Image build failed: $($buildError.Exception.Message) Cleanup also failed; the marked workspace was preserved: $($cleanupError.Exception.Message)"
+        }
+
+        throw $buildError
+    }
+}
+
+
+Export-ModuleMember -Function @(
+    'Invoke-RecoveryImageBuild'
+)

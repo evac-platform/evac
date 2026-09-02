@@ -226,6 +226,14 @@ function New-RecoveryImageBuildPlan {
 
     .PARAMETER OutputIso
     Optional ISO output path. Requires IncludeIso.
+
+    .PARAMETER PayloadRelativePath
+    Relative path inside the mounted image where the platform payload will be
+    copied. The default does not include or assume a drive letter.
+
+    .PARAMETER OptionalComponentPath
+    Explicit paths to locally supplied WinPE optional-component CAB files.
+    Components are hashed for provenance and are never downloaded.
     #>
     [CmdletBinding()]
     param (
@@ -247,7 +255,12 @@ function New-RecoveryImageBuildPlan {
 
         [switch]$IncludeIso,
 
-        [string]$OutputIso
+        [string]$OutputIso,
+
+        [ValidateNotNullOrEmpty()]
+        [string]$PayloadRelativePath = 'RecoveryPlatform',
+
+        [string[]]$OptionalComponentPath = @()
     )
 
     $platformPath = Resolve-RecoveryImagePath -Path $PlatformRoot
@@ -266,6 +279,23 @@ function New-RecoveryImageBuildPlan {
 
     $sourceMetadata = Get-RecoveryWimMetadata -ImagePath $SourceWim
     $sourcePath = $sourceMetadata.Path
+
+    if ([System.IO.Path]::IsPathRooted($PayloadRelativePath)) {
+        throw 'PayloadRelativePath must be relative to the mounted image root.'
+    }
+    $payloadSegments = @(
+        $PayloadRelativePath -split '[\\/]' |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+    )
+    if ($payloadSegments.Count -eq 0 -or
+            @($payloadSegments | Where-Object { $_ -in @('.', '..') }).Count -gt 0) {
+        throw 'PayloadRelativePath must not be empty or contain traversal segments.'
+    }
+    $normalizedPayloadPath = $payloadSegments -join '\'
+    if ($normalizedPayloadPath -notmatch `
+            '^[A-Za-z0-9._-]+(?:\\[A-Za-z0-9._-]+)*$') {
+        throw 'PayloadRelativePath contains unsupported command-shell characters.'
+    }
 
     if ([string]::IsNullOrWhiteSpace($WorkRoot)) {
         $WorkRoot = Join-Path `
@@ -313,6 +343,13 @@ function New-RecoveryImageBuildPlan {
     $stagingPath = Join-Path $workPath 'staging'
     $mountPath = Join-Path $workPath 'mount'
     $stagedWimPath = Join-Path $stagingPath 'working.wim'
+    $mountedPayloadPath = Join-Path $mountPath $normalizedPayloadPath
+    $startnetPath = Join-Path `
+        (Join-Path `
+            (Join-Path $mountPath 'Windows') `
+            'System32') `
+        'startnet.cmd'
+    $provenancePath = $outputWimPath + '.provenance.json'
 
     $comparison = [StringComparison]::OrdinalIgnoreCase
     foreach ($generatedPath in @(
@@ -321,6 +358,7 @@ function New-RecoveryImageBuildPlan {
             $mountPath
             $stagedWimPath
             $outputWimPath
+            $provenancePath
             $outputIsoPath
         )) {
         if ($generatedPath -and $sourcePath.Equals($generatedPath, $comparison)) {
@@ -342,14 +380,35 @@ function New-RecoveryImageBuildPlan {
             -Directory $mountPath) {
         throw "The output WIM must not be located beneath the mount path: $mountPath"
     }
+    if (Test-RecoveryImagePathWithin `
+            -Path $outputWimPath `
+            -Directory $workPath) {
+        throw "The output WIM must not be located beneath the working root: $workPath"
+    }
+    if (Test-RecoveryImagePathWithin `
+            -Path $provenancePath `
+            -Directory $workPath) {
+        throw "The provenance output must not be located beneath the working root: $workPath"
+    }
     if ($outputIsoPath -and
             (Test-RecoveryImagePathWithin `
                 -Path $outputIsoPath `
                 -Directory $mountPath)) {
         throw "The output ISO must not be located beneath the mount path: $mountPath"
     }
+    if ($outputIsoPath -and
+            (Test-RecoveryImagePathWithin `
+                -Path $outputIsoPath `
+                -Directory $workPath)) {
+        throw "The output ISO must not be located beneath the working root: $workPath"
+    }
 
-    $generatedFiles = @($stagedWimPath, $outputWimPath, $outputIsoPath) |
+    $generatedFiles = @(
+        $stagedWimPath
+        $outputWimPath
+        $provenancePath
+        $outputIsoPath
+    ) |
         Where-Object { $_ }
     for ($left = 0; $left -lt $generatedFiles.Count; $left++) {
         for ($right = $left + 1; $right -lt $generatedFiles.Count; $right++) {
@@ -383,45 +442,112 @@ function New-RecoveryImageBuildPlan {
             ForEach-Object { $_.FullName }
     )
 
+    $optionalComponents = New-Object System.Collections.Generic.List[object]
+    $componentNumber = 0
+    foreach ($componentPath in $OptionalComponentPath) {
+        $componentNumber++
+        $resolvedComponentPath = Resolve-RecoveryImagePath `
+            -Path $componentPath `
+            -BasePath $platformPath
+        if ([System.IO.Path]::GetExtension($resolvedComponentPath) -ine '.cab') {
+            throw "Optional component must be a CAB file: $resolvedComponentPath"
+        }
+        if (-not (Test-Path -LiteralPath $resolvedComponentPath -PathType Leaf)) {
+            throw "Optional component was not found: $resolvedComponentPath"
+        }
+
+        $component = Get-Item -LiteralPath $resolvedComponentPath -ErrorAction Stop
+        $stagedComponentName = '{0:D3}-{1}' -f `
+            $componentNumber,
+            $component.Name
+        $optionalComponents.Add([pscustomobject]@{
+                Path       = $resolvedComponentPath
+                StagedPath = Join-Path `
+                    (Join-Path $workPath 'components') `
+                    $stagedComponentName
+                SizeBytes  = [UInt64]$component.Length
+                Sha256     = Get-RecoveryImageSha256 `
+                    -LiteralPath $resolvedComponentPath
+            })
+    }
+
     $mutations = New-Object System.Collections.Generic.List[object]
+    $sequence = 0
+    $sequence++
     $mutations.Add([pscustomobject]@{
-            Sequence = 1
+            Sequence = $sequence
             Action   = 'CreateWorkingDirectories'
             Source   = $null
             Target   = $workPath
         })
+    $sequence++
     $mutations.Add([pscustomobject]@{
-            Sequence = 2
+            Sequence = $sequence
             Action   = 'CopySourceWim'
             Source   = $sourcePath
             Target   = $stagedWimPath
         })
+    foreach ($component in $optionalComponents) {
+        $sequence++
+        $mutations.Add([pscustomobject]@{
+                Sequence = $sequence
+                Action   = 'CopyOptionalComponent'
+                Source   = $component.Path
+                Target   = $component.StagedPath
+            })
+    }
+
+    $sequence++
     $mutations.Add([pscustomobject]@{
-            Sequence = 3
+            Sequence = $sequence
             Action   = 'MountStagedWim'
             Source   = $stagedWimPath
             Target   = $mountPath
         })
+    foreach ($component in $optionalComponents) {
+        $sequence++
+        $mutations.Add([pscustomobject]@{
+                Sequence = $sequence
+                Action   = 'AddOptionalComponent'
+                Source   = $component.StagedPath
+                Target   = $mountPath
+            })
+    }
+
+    $sequence++
     $mutations.Add([pscustomobject]@{
-            Sequence = 4
+            Sequence = $sequence
             Action   = 'CopyPlatformPayload'
             Source   = $platformPath
-            Target   = $mountPath
+            Target   = $mountedPayloadPath
         })
+    $sequence++
     $mutations.Add([pscustomobject]@{
-            Sequence = 5
+            Sequence = $sequence
             Action   = 'ConfigureWinPEStartup'
             Source   = $launcherPath
-            Target   = $mountPath
+            Target   = $startnetPath
         })
+    $sequence++
     $mutations.Add([pscustomobject]@{
-            Sequence = 6
+            Sequence = $sequence
             Action   = 'CommitAndUnmountStagedWim'
             Source   = $mountPath
             Target   = $stagedWimPath
         })
+    $outputDirectory = [System.IO.Path]::GetDirectoryName($outputWimPath)
+    if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
+        $sequence++
+        $mutations.Add([pscustomobject]@{
+                Sequence = $sequence
+                Action   = 'CreateOutputDirectory'
+                Source   = $null
+                Target   = $outputDirectory
+            })
+    }
+    $sequence++
     $mutations.Add([pscustomobject]@{
-            Sequence = 7
+            Sequence = $sequence
             Action   = if (Test-Path -LiteralPath $outputWimPath) {
                 'ReplaceOutputWim'
             }
@@ -431,10 +557,39 @@ function New-RecoveryImageBuildPlan {
             Source   = $stagedWimPath
             Target   = $outputWimPath
         })
+    $sequence++
+    $mutations.Add([pscustomobject]@{
+            Sequence = $sequence
+            Action   = if (Test-Path -LiteralPath $provenancePath) {
+                'ReplaceProvenanceManifest'
+            }
+            else {
+                'WriteProvenanceManifest'
+            }
+            Source   = $outputWimPath
+            Target   = $provenancePath
+        })
 
     if ($IncludeIso) {
+        $isoDirectory = [System.IO.Path]::GetDirectoryName($outputIsoPath)
+        if (-not $isoDirectory.Equals(
+                $outputDirectory,
+                [StringComparison]::OrdinalIgnoreCase
+            ) -and
+                -not (Test-Path `
+                    -LiteralPath $isoDirectory `
+                    -PathType Container)) {
+            $sequence++
+            $mutations.Add([pscustomobject]@{
+                    Sequence = $sequence
+                    Action   = 'CreateIsoOutputDirectory'
+                    Source   = $null
+                    Target   = $isoDirectory
+                })
+        }
+        $sequence++
         $mutations.Add([pscustomobject]@{
-                Sequence = 8
+                Sequence = $sequence
                 Action   = if (Test-Path -LiteralPath $outputIsoPath) {
                     'ReplaceOutputIso'
                 }
@@ -455,6 +610,9 @@ function New-RecoveryImageBuildPlan {
     if (Test-Path -LiteralPath $outputWimPath) {
         $warnings.Add('The planned WIM output already exists and would be replaced.')
     }
+    if (Test-Path -LiteralPath $provenancePath) {
+        $warnings.Add('The planned provenance manifest already exists and would be replaced.')
+    }
     if ($outputIsoPath -and (Test-Path -LiteralPath $outputIsoPath)) {
         $warnings.Add('The planned ISO output already exists and would be replaced.')
     }
@@ -471,10 +629,15 @@ function New-RecoveryImageBuildPlan {
         PlatformRoot            = $platformPath
         LauncherPayload         = $launcherPath
         ModulePayloads          = $modulePayloads
+        PayloadRelativePath     = $normalizedPayloadPath
+        MountedPayloadPath      = $mountedPayloadPath
+        StartnetPath            = $startnetPath
+        OptionalComponents      = $optionalComponents.ToArray()
         WorkRoot                = $workPath
         StagedWim               = $stagedWimPath
         MountPath               = $mountPath
         OutputWim               = $outputWimPath
+        ProvenancePath          = $provenancePath
         OutputIso               = $outputIsoPath
         PlannedMutations        = $mutations.ToArray()
         Warnings                = $warnings.ToArray()

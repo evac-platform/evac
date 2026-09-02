@@ -17,6 +17,23 @@ a product requirement, not merely a user-interface concern.
   mutation tests run only against marked disposable media or isolated VMs.
 - Logs redact credentials, tokens, recovery keys, and sensitive user data.
 
+## Image-build safeguards
+
+- A build requires an explicit source WIM and image index. Presence or ordering
+  never selects an image automatically.
+- The reference WIM is hashed when planning and immediately before execution.
+  Only a verified staged copy may be mounted or serviced.
+- Plans enumerate working, mount, payload, startup, output, provenance, and
+  optional-component mutations before confirmation.
+- Normal execution requires a matching plan ID and affirmative confirmation.
+  Replacing an existing output requires separate explicit permission.
+- Work directories carry a plan-specific marker. Recursive cleanup refuses any
+  directory without the matching marker.
+- Mount failures attempt discard. If discard fails, the work directory is kept
+  for manual recovery rather than deleting a potentially active mount.
+- Optional components are explicit local CAB inputs with recorded hashes. The
+  build never downloads or bundles them automatically.
+
 ## Threat boundaries
 
 Future design reviews must cover the build host and supply chain, untrusted
@@ -24,6 +41,9 @@ images and drivers, removable media, local disks, network peers, plugin code,
 secrets, log export, Secure Boot/signing, and abandoned image mounts. Plugins
 are privileged code and require the same review as core modules.
 
-The scaffold contains no destructive implementation. Adding one requires an
-architecture and safety review plus tests for cancellation and wrong-target
-prevention.
+The repository contains no disk, partition, deployment, or boot-repair mutation
+implementation. The guarded image-build executor changes only marked staging,
+mounted staged-WIM, and explicit output paths; it remains unqualified until it
+passes Windows/ADK integration and isolated boot testing. Adding any storage
+mutation requires a separate architecture and safety review plus tests for
+cancellation and wrong-target prevention.

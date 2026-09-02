@@ -16,6 +16,7 @@ depend on the repository layout or on a fixed removable-media identity.
 | Disk/partition discovery | Read-only enumeration and stable identity display | `modules/Storage/` |
 | Native WIM imaging | Capture/apply planning and eventual DISM integration | `src/modules/WimImaging/` |
 | Image management | Explicit-root image discovery, WIM inspection, hashing, and read-only build planning | `modules/Storage/`, `modules/ImageManagement/` |
+| Image assembly | Confirmed Windows-only servicing of an isolated staged WIM | `build/Recovery.ImageBuild.psm1`, `build/Invoke-RecoveryBuild.ps1` |
 | Drivers | Read-only installed-driver inventory; explicit loading remains planned | `modules/DriverLoading/` |
 | Windows deployment | Installation planning and orchestration | `src/modules/WindowsDeployment/` |
 | Boot repair | Diagnose and explicitly repair boot configuration | `src/modules/BootRepair/` |

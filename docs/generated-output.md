@@ -3,6 +3,8 @@
 `dist/` is reserved for release candidates and contains no tracked artifacts.
 
 - `dist/WinPE-Recovery.wim` — primary planned release artifact.
+- `dist/WinPE-Recovery.wim.provenance.json` — source/output hashes and declared
+  build inputs for the generated WIM.
 - `dist/WinPE-Recovery.iso` — optional future artifact.
 
 Both files are build output and are ignored by Git. The tracked `.gitkeep`
