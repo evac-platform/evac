@@ -2,9 +2,21 @@
 
 ## Current state
 
-`build/Build.ps1` is a non-producing skeleton. It validates that it is running
-on Windows and locates a user-supplied ADK root; it does not mount, modify, or
-emit a WinPE image. Consequently, this scaffold cannot build a working WIM.
+`build/Build.ps1` is a non-producing prerequisite skeleton. It validates that
+it is running on Windows and locates a user-supplied ADK root; it does not mount,
+modify, or emit a WinPE image. Consequently, this repository cannot yet build a
+working WIM.
+
+`build/New-RecoveryBuildPlan.ps1` is cross-platform and read-only. Given an
+explicit source WIM and image index, it hashes the source and describes staging,
+mount, payload, output, and optional ISO actions without performing them. A plan
+is not approval to execute and cannot be used to infer a storage target.
+
+```powershell
+./build/New-RecoveryBuildPlan.ps1 `
+    -SourceWim ./boot.wim `
+    -ImageIndex 1
+```
 
 ## Intended Windows-only pipeline
 

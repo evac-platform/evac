@@ -1,0 +1,213 @@
+#Requires -Version 5.1
+
+Describe 'Recovery.ImageManagement' {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $modulePath = Join-Path `
+            $root `
+            'modules/ImageManagement/Recovery.ImageManagement.psm1'
+        $scriptPath = Join-Path $root 'build/New-RecoveryBuildPlan.ps1'
+    }
+
+    BeforeEach {
+        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+        Import-Module $modulePath -Force
+
+        $platformRoot = Join-Path $TestDrive 'platform'
+        [void] (New-Item `
+                -Path (Join-Path $platformRoot 'launcher') `
+                -ItemType Directory `
+                -Force)
+        [void] (New-Item `
+                -Path (Join-Path $platformRoot 'modules/Example') `
+                -ItemType Directory `
+                -Force)
+        $sourceWim = Join-Path $platformRoot 'reference.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'abc')
+    }
+
+    AfterEach {
+        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+    }
+
+    It 'hashes an explicitly supplied WIM without changing it' {
+        $before = Get-Item -LiteralPath $sourceWim
+
+        $metadata = Get-RecoveryWimMetadata -ImagePath $sourceWim
+
+        $metadata.Path | Should -Be $sourceWim
+        $metadata.SizeBytes | Should -Be 3
+        $metadata.Sha256 |
+            Should -Be 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+        $metadata.MetadataAvailable | Should -BeFalse
+        (Get-Item -LiteralPath $sourceWim).LastWriteTimeUtc |
+            Should -Be $before.LastWriteTimeUtc
+    }
+
+    It 'normalizes image indexes from the Windows image provider' {
+        Mock -ModuleName Recovery.ImageManagement `
+            -CommandName Get-Command `
+            -ParameterFilter { $Name -eq 'Get-WindowsImage' } `
+            -MockWith { [pscustomobject]@{ Name = 'Get-WindowsImage' } }
+        Mock -ModuleName Recovery.ImageManagement `
+            -CommandName Invoke-RecoveryWindowsImageQuery `
+            -MockWith {
+                [pscustomobject]@{
+                    ImageIndex = 1
+                    ImageName = 'Windows PE'
+                    ImageDescription = 'Test image'
+                    ImageSize = [UInt64]4096
+                    Architecture = 9
+                    Version = [Version]'10.0.1.0'
+                    Languages = @('en-US')
+                }
+            }
+
+        $metadata = Get-RecoveryWimMetadata `
+            -ImagePath $sourceWim `
+            -SkipHash
+
+        $metadata.MetadataAvailable | Should -BeTrue
+        $metadata.MetadataProvider | Should -Be 'Get-WindowsImage'
+        $metadata.Images.Count | Should -Be 1
+        $metadata.Images[0].ImageIndex | Should -Be 1
+        $metadata.Images[0].ImageName | Should -Be 'Windows PE'
+        $metadata.Images[0].Languages | Should -Contain 'en-US'
+    }
+
+    It 'rejects image paths that are not WIM files' {
+        $otherPath = Join-Path $TestDrive 'image.esd'
+        [void] (New-Item -Path $otherPath -ItemType File)
+
+        {
+            Get-RecoveryWimMetadata -ImagePath $otherPath
+        } | Should -Throw '*must identify a WIM file*'
+    }
+
+    It 'creates a detailed plan without creating or copying anything' {
+        $plan = New-RecoveryImageBuildPlan `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot
+
+        $plan.IsReadOnlyPlan | Should -BeTrue
+        $plan.RequiresConfirmation | Should -BeTrue
+        $plan.SourceMustRemainUnchanged | Should -BeTrue
+        $plan.ImageIndex | Should -Be 1
+        $plan.ImageIndexValidated | Should -BeFalse
+        $plan.SourceWim.Sha256 |
+            Should -Be 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+        $plan.PlannedMutations.Action | Should -Contain 'CopySourceWim'
+        $plan.PlannedMutations.Action | Should -Contain 'MountStagedWim'
+        $plan.OutputIso | Should -BeNullOrEmpty
+        Test-Path -LiteralPath $plan.WorkRoot | Should -BeFalse
+        Test-Path -LiteralPath $plan.OutputWim | Should -BeFalse
+        (Get-Content -LiteralPath $sourceWim -Raw) | Should -Be 'abc'
+    }
+
+    It 'adds ISO output only when explicitly requested' {
+        $plan = New-RecoveryImageBuildPlan `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot `
+            -IncludeIso
+
+        $plan.OutputIso | Should -Match 'WinPE-Recovery\.iso$'
+        $plan.PlannedMutations.Action | Should -Contain 'WriteOutputIso'
+    }
+
+    It 'rejects any plan that would overwrite the source WIM' {
+        {
+            New-RecoveryImageBuildPlan `
+                -SourceWim $sourceWim `
+                -ImageIndex 1 `
+                -PlatformRoot $platformRoot `
+                -OutputWim $sourceWim
+        } | Should -Throw '*must not overwrite the source WIM*'
+    }
+
+    It 'rejects a source WIM located beneath the working root' {
+        $workRoot = Join-Path $platformRoot 'reference-work'
+        [void] (New-Item -Path $workRoot -ItemType Directory -Force)
+        $nestedSource = Join-Path $workRoot 'nested.wim'
+        [System.IO.File]::WriteAllText($nestedSource, 'nested')
+
+        {
+            New-RecoveryImageBuildPlan `
+                -SourceWim $nestedSource `
+                -ImageIndex 1 `
+                -PlatformRoot $platformRoot `
+                -WorkRoot $workRoot
+        } | Should -Throw '*must not be located beneath the working root*'
+    }
+
+    It 'validates the explicit image index when metadata is available' {
+        Mock -ModuleName Recovery.ImageManagement `
+            -CommandName Get-RecoveryWimMetadata `
+            -MockWith {
+                [pscustomobject]@{
+                    Path = $sourceWim
+                    Sha256 = 'test'
+                    MetadataAvailable = $true
+                    Images = @(
+                        [pscustomobject]@{ ImageIndex = 2 }
+                    )
+                }
+            }
+
+        {
+            New-RecoveryImageBuildPlan `
+                -SourceWim $sourceWim `
+                -ImageIndex 1 `
+                -PlatformRoot $platformRoot
+        } | Should -Throw '*Image index 1 was not found*'
+    }
+
+    It 'exposes the plan through the thin build entry script' {
+        $json = & $scriptPath `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot `
+            -AsJson
+        $plan = $json | ConvertFrom-Json
+
+        $plan.IsReadOnlyPlan | Should -BeTrue
+        $plan.ImageIndex | Should -Be 1
+        $plan.SourceWim.Path | Should -Be $sourceWim
+    }
+
+    It 'contains no WIM or filesystem mutation commands' {
+        $forbidden = @(
+            'Add-WindowsPackage'
+            'Copy-Item'
+            'Dismount-WindowsImage'
+            'Export-WindowsImage'
+            'Mount-WindowsImage'
+            'New-Item'
+            'Remove-Item'
+            'Set-Content'
+        )
+
+        foreach ($path in @($modulePath, $scriptPath)) {
+            $tokens = $null
+            $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+                $path,
+                [ref]$tokens,
+                [ref]$parseErrors
+            )
+            $commands = $ast.FindAll(
+                {
+                    param($node)
+                    $node -is [System.Management.Automation.Language.CommandAst]
+                },
+                $true
+            ) | ForEach-Object { $_.GetCommandName() }
+
+            $parseErrors.Count | Should -Be 0
+            foreach ($command in $forbidden) {
+                $commands | Should -Not -Contain $command
+            }
+        }
+    }
+}

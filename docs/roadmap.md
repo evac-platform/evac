@@ -11,6 +11,8 @@
   and partition models, explicit-root image discovery, and network discovery
   are implemented with unit tests.
 - Driver and diagnostic discovery are implemented and opt-in during bootstrap.
+- Explicit WIM inspection, hashing, and non-mutating build planning are
+  implemented; image execution is not.
 - Native Windows integration tests and the long-term structured logging schema
   remain to be implemented.
 - Decide the technician launcher framework through an architecture decision.

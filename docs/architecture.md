@@ -15,7 +15,7 @@ depend on the repository layout or on a fixed removable-media identity.
 | Environment | Read-only WinPE, version, architecture, path, and capability detection | `modules/Environment/` |
 | Disk/partition discovery | Read-only enumeration and stable identity display | `modules/Storage/` |
 | Native WIM imaging | Capture/apply planning and eventual DISM integration | `src/modules/WimImaging/` |
-| Image management | Explicit-root WIM/ESD/SWM discovery; inspection and selection remain planned | `modules/Storage/`, `src/modules/ImageManagement/` |
+| Image management | Explicit-root image discovery, WIM inspection, hashing, and read-only build planning | `modules/Storage/`, `modules/ImageManagement/` |
 | Drivers | Read-only installed-driver inventory; explicit loading remains planned | `modules/DriverLoading/` |
 | Windows deployment | Installation planning and orchestration | `src/modules/WindowsDeployment/` |
 | Boot repair | Diagnose and explicitly repair boot configuration | `src/modules/BootRepair/` |
