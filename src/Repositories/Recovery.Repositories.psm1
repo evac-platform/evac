@@ -206,10 +206,17 @@ function Get-RecoveryImageSetAssessment {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)]
-        [System.IO.DirectoryInfo]$Directory
+        [System.IO.DirectoryInfo]$Directory,
+
+        [string]$ExpectedImageSetId
     )
 
-    $imageSetId = $Directory.Name
+    $imageSetId = if ([string]::IsNullOrWhiteSpace($ExpectedImageSetId)) {
+        $Directory.Name
+    }
+    else {
+        $ExpectedImageSetId
+    }
     $result = [ordered]@{
         ImageSetId = $imageSetId
         Path = $Directory.FullName
@@ -469,6 +476,38 @@ function Get-RecoveryImageSetAssessment {
     return [pscustomobject]$result
 }
 
+function Get-RecoveryImageSetStatus {
+    <#
+    .SYNOPSIS
+    Assesses one explicitly supplied Image Set directory without changing it.
+
+    .PARAMETER ExpectedImageSetId
+    Allows a staging directory named for an operation to be checked against its
+    intended final ImageSetId. Normal catalog discovery never uses this option.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ImageSetPath,
+
+        [string]$ExpectedImageSetId
+    )
+
+    $resolvedPath = [System.IO.Path]::GetFullPath($ImageSetPath)
+    if (-not (Test-Path -LiteralPath $resolvedPath -PathType Container)) {
+        throw "Image Set directory was not found: $resolvedPath"
+    }
+    $directory = Get-Item -LiteralPath $resolvedPath -ErrorAction Stop
+    if (($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Image Set directory must not be a reparse point: $resolvedPath"
+    }
+
+    return Get-RecoveryImageSetAssessment `
+        -Directory $directory `
+        -ExpectedImageSetId $ExpectedImageSetId
+}
+
 function Get-RecoveryImageCatalog {
     <#
     .SYNOPSIS
@@ -546,4 +585,5 @@ function Get-RecoveryImageCatalog {
 Export-ModuleMember -Function @(
     'Find-RecoveryImageRepository'
     'Get-RecoveryImageCatalog'
+    'Get-RecoveryImageSetStatus'
 )

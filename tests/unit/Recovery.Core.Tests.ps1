@@ -20,7 +20,7 @@ Describe 'Recovery.Core contracts' {
     It 'requires mutating plans to bind a provider' {
         {
             New-RecoveryOperationPlan -OperationType Apply -IsMutating $true
-        } | Should -Throw '*must bind an imaging provider*'
+        } | Should -Throw '*must bind a capability provider*'
     }
 
     It 'keeps unknown progress indeterminate' {
