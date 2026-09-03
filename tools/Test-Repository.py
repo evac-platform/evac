@@ -35,10 +35,18 @@ for path in ROOT.rglob("*"):
 tracked = subprocess.run(
     ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
 ).stdout.split(b"\0")
+prohibited_artifact_suffixes = {
+    ".wim", ".iso", ".vhd", ".vhdx", ".esd", ".swm", ".cab"
+}
+prohibited_generated_directories = {
+    "artifacts", "mount", "out", "staging", "work", "testresults"
+}
 for raw in filter(None, tracked):
     path = Path(raw.decode())
-    if path.suffix.lower() in {".wim", ".iso", ".vhd", ".vhdx", ".esd", ".swm"}:
-        errors.append(f"{path}: generated image artifact is tracked")
+    if path.suffix.lower() in prohibited_artifact_suffixes:
+        errors.append(f"{path}: generated/proprietary image artifact is tracked")
+    if any(part.lower() in prohibited_generated_directories for part in path.parts):
+        errors.append(f"{path}: generated workspace content is tracked")
 
 if errors:
     print("\n".join(errors), file=sys.stderr)

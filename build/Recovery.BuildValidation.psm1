@@ -366,6 +366,59 @@ function Test-RecoveryBuildPrerequisite {
 }
 
 
+function Get-RecoveryBuildAvailableBytes {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Path
+    )
+
+    $resolved = [System.IO.Path]::GetFullPath($Path)
+    $existing = $resolved
+    while (-not [System.IO.Directory]::Exists($existing)) {
+        $parent = [System.IO.Directory]::GetParent($existing)
+        if ($null -eq $parent) {
+            throw "Unable to resolve a filesystem for build path '$resolved'."
+        }
+        $existing = $parent.FullName
+    }
+    $root = [System.IO.Path]::GetPathRoot($existing)
+    return [UInt64](New-Object System.IO.DriveInfo($root)).AvailableFreeSpace
+}
+
+
+function Test-RecoveryBuildFreeSpace {
+    <#
+    .SYNOPSIS
+    Validates conservative free space for an isolated build workspace.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$WorkRoot,
+
+        [Parameter(Mandatory)]
+        [UInt64]$SourceWimBytes,
+
+        [UInt64]$PayloadBytes = 0,
+
+        [UInt64]$ReserveBytes = 536870912
+    )
+
+    $required = [UInt64]($SourceWimBytes * 2 + $PayloadBytes + $ReserveBytes)
+    $available = Get-RecoveryBuildAvailableBytes -Path $WorkRoot
+    return [pscustomobject][ordered]@{
+        WorkRoot = [System.IO.Path]::GetFullPath($WorkRoot)
+        RequiredBytes = $required
+        AvailableBytes = $available
+        ReserveBytes = $ReserveBytes
+        Passed = $available -ge $required
+        IsReadOnly = $true
+    }
+}
+
+
 function Test-RecoveryBuildArtifact {
     <#
     .SYNOPSIS
@@ -679,5 +732,6 @@ function Test-RecoveryBuildArtifact {
 
 Export-ModuleMember -Function @(
     'Test-RecoveryBuildArtifact'
+    'Test-RecoveryBuildFreeSpace'
     'Test-RecoveryBuildPrerequisite'
 )
