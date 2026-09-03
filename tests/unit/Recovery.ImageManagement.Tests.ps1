@@ -102,6 +102,8 @@ Describe 'Recovery.ImageManagement' {
             Should -Be 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
         $plan.PlannedMutations.Action | Should -Contain 'CopySourceWim'
         $plan.PlannedMutations.Action | Should -Contain 'MountStagedWim'
+        $plan.PlannedMutations.Action | Should -Contain 'WriteChecksum'
+        $plan.ChecksumPath | Should -Be ($plan.OutputWim + '.sha256')
         $plan.OutputIso | Should -BeNullOrEmpty
         Test-Path -LiteralPath $plan.WorkRoot | Should -BeFalse
         Test-Path -LiteralPath $plan.OutputWim | Should -BeFalse

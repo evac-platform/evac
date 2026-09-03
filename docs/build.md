@@ -134,9 +134,11 @@ project-owned material. They must not contain WinPE/ADK binaries, CABs, mounted
 images, recovery images, imported drivers, credentials, or build workspaces.
 WIM remains primary and ISO remains opt-in and currently unimplemented.
 
-Before Level 2 qualification, build hardening still needs measured free-space
-preflight, adjacent temporary-file publication with atomic replacement where
-the filesystem supports it, complete runtime payload hashes, explicit embedded
-Git/build identity, and abandoned DISM mount reporting/recovery guidance. The
+Build execution performs a conservative free-space preflight and emits the WIM,
+provenance JSON, and a conventional `.sha256` sidecar. Before Level 2
+qualification, build hardening still needs adjacent temporary-file publication
+with atomic replacement where the filesystem supports it, complete runtime
+payload hashes, explicit embedded Git/build identity, and abandoned DISM mount
+reporting/recovery guidance. The
 existing plan marker, staged-copy rule, source/output hashes, package validation,
 and cleanup preservation remain mandatory while those items are completed.

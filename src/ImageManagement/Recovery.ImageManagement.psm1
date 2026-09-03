@@ -575,6 +575,7 @@ function New-RecoveryImageBuildPlan {
             'System32') `
         'startnet.cmd'
     $provenancePath = $outputWimPath + '.provenance.json'
+    $checksumPath = $outputWimPath + '.sha256'
 
     $comparison = [StringComparison]::OrdinalIgnoreCase
     foreach ($generatedPath in @(
@@ -584,6 +585,7 @@ function New-RecoveryImageBuildPlan {
             $stagedWimPath
             $outputWimPath
             $provenancePath
+            $checksumPath
             $outputIsoPath
         )) {
         if ($generatedPath -and $sourcePath.Equals($generatedPath, $comparison)) {
@@ -615,6 +617,11 @@ function New-RecoveryImageBuildPlan {
             -Directory $workPath) {
         throw "The provenance output must not be located beneath the working root: $workPath"
     }
+    if (Test-RecoveryImagePathWithin `
+            -Path $checksumPath `
+            -Directory $workPath) {
+        throw "The checksum output must not be located beneath the working root: $workPath"
+    }
     if ($outputIsoPath -and
             (Test-RecoveryImagePathWithin `
                 -Path $outputIsoPath `
@@ -632,6 +639,7 @@ function New-RecoveryImageBuildPlan {
         $stagedWimPath
         $outputWimPath
         $provenancePath
+        $checksumPath
         $outputIsoPath
     ) |
         Where-Object { $_ }
@@ -836,6 +844,18 @@ function New-RecoveryImageBuildPlan {
             Source   = $outputWimPath
             Target   = $provenancePath
         })
+    $sequence++
+    $mutations.Add([pscustomobject]@{
+            Sequence = $sequence
+            Action = if (Test-Path -LiteralPath $checksumPath) {
+                'ReplaceChecksum'
+            }
+            else {
+                'WriteChecksum'
+            }
+            Source = $outputWimPath
+            Target = $checksumPath
+        })
 
     if ($IncludeIso) {
         $isoDirectory = [System.IO.Path]::GetDirectoryName($outputIsoPath)
@@ -880,6 +900,9 @@ function New-RecoveryImageBuildPlan {
     if (Test-Path -LiteralPath $provenancePath) {
         $warnings.Add('The planned provenance manifest already exists and would be replaced.')
     }
+    if (Test-Path -LiteralPath $checksumPath) {
+        $warnings.Add('The planned checksum file already exists and would be replaced.')
+    }
     if ($outputIsoPath -and (Test-Path -LiteralPath $outputIsoPath)) {
         $warnings.Add('The planned ISO output already exists and would be replaced.')
     }
@@ -906,6 +929,7 @@ function New-RecoveryImageBuildPlan {
         MountPath               = $mountPath
         OutputWim               = $outputWimPath
         ProvenancePath          = $provenancePath
+        ChecksumPath            = $checksumPath
         OutputIso               = $outputIsoPath
         PlannedMutations        = $mutations.ToArray()
         Warnings                = $warnings.ToArray()
