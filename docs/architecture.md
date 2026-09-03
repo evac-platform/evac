@@ -36,17 +36,16 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | `src/Core/Logging` | Redacted, leveled session logging |
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
 | `src/Imaging/Providers/Dism` | Native `Get-WindowsImage` details and WIM metadata normalization |
-| `src/ImageManagement` | Image-source validation, file hashes, external WIM façade, and legacy build-plan API |
+| `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext` |
 | `launcher/` | Shell-safe entry and retained context handoff |
 | `build/` | Windows/ADK preflight and confirmed staged-WIM assembly |
 
-The remaining build-profile and build-plan public functions in
-`src/ImageManagement` are compatibility debt. They are build-facing and will
-move to `build/` after the current entry points can import the new module
-without disrupting the qualified build sequence. Runtime WIM inspection is
-already routed through Imaging; provider details do not leak upward.
+`build/Recovery.BuildPlanning.psd1` owns build profiles and read-only build-plan
+construction. It consumes ImageManagement's public WIM inspection contract;
+runtime modules do not depend on build code. Runtime WIM inspection remains
+routed through Imaging, so provider details do not leak upward.
 
 ## Core contracts
 

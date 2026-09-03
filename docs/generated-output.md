@@ -5,6 +5,8 @@
 - `dist/WinPE-Recovery.wim` — primary planned release artifact.
 - `dist/WinPE-Recovery.wim.provenance.json` — source/output hashes and declared
   build inputs for the generated WIM.
+- `dist/WinPE-Recovery.wim.sha256` — checksum sidecar for independent output
+  verification.
 - `dist/WinPE-Recovery.iso` — optional future artifact.
 
 Both files are build output and are ignored by Git. The tracked `.gitkeep`
@@ -20,7 +22,9 @@ Verify a candidate without modifying it:
 ```
 
 Supplying `-SourceWim` additionally confirms that the operator-selected source
-still matches the hash recorded in provenance. Profiled builds use provenance
-schema 1.1; supplying `-BuildProfilePath` confirms that the repository profile
-also matches its recorded hash. A successful hash/provenance check is not a
-substitute for Windows integration and boot qualification.
+still matches the hash recorded in provenance. Current builds use provenance
+schema 1.2, which records the platform/Git identity and the hash of every
+runtime payload file. Supplying `-BuildProfilePath` confirms that the repository
+profile also matches its recorded hash. Validation also checks the adjacent
+`.sha256` sidecar. A successful hash/provenance check is not a substitute for
+Windows integration and boot qualification.

@@ -22,8 +22,9 @@
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
   Engine with the initial read-only DISM adapter.
-- Move remaining compatibility build-profile/build-plan functions out of
-  ImageManagement and complete build hardening documented in `docs/build.md`.
+- Build-profile/build-plan ownership is isolated under `build/`; runtime
+  payload hashing, embedded identity, adjacent atomic publication, checksum
+  output, free-space checks, and abandoned-mount diagnostics are implemented.
 
 ## 2. Build pipeline (implementation started)
 
