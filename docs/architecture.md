@@ -58,7 +58,7 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
 | `src/Capture` | Provider-bound offline capture and separate verification planning; no executor yet |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
-| `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication/trash plans, confirmation, and filesystem execution |
+| `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext` |
 | `launcher/` | Shell-safe entry and retained context handoff |
@@ -150,8 +150,9 @@ rather than being silently migrated. See
 [ADR 0005](decisions/0005-image-repository-catalog.md).
 
 Repository mutation is isolated from discovery. The built-in
-`builtin.repository-filesystem` provider advertises only staged publication and
-recoverable trash moves. Both use versioned core operation plans, exact UUID
+`builtin.repository-filesystem` provider advertises staged publication,
+recoverable trash moves, and exact restoration. All use versioned core operation
+plans, exact UUID
 and path binding, high-impact `ShouldProcess`, a matching plan-ID confirmation,
 and immediate repository/content revalidation. Permanent deletion is not a
 provider capability. See
@@ -163,8 +164,8 @@ Windows PowerShell 5.1-compatible baseline, WMI/CIM, Storage cmdlets, and DISM
 cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
 accepted architecture decision changes that baseline.
 
-Capture execution, deployment, layout reconstruction, BitLocker handling, permanent
-deletion, trash restoration, plugins, commands, and TUI implementation are not
+Capture execution, deployment, layout reconstruction, BitLocker handling,
+permanent deletion, plugins, commands, and TUI implementation are not
 part of this foundation. Their accepted constraints are summarized in
 [safety](safety.md) and [roadmap](roadmap.md). See
 [ADR 0002](decisions/0002-imaging-provider-architecture.md) and

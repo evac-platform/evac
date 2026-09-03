@@ -47,10 +47,10 @@
 - Versioned repository, Image Set, and disposable catalog schemas are
   implemented. Bounded marker-based discovery and read-only catalog states are
   implemented without deep image inspection.
-- Confirmed staged publication and repository-local recoverable trash moves are
-  implemented through provider-bound plans with immediate revalidation.
-- Add separately planned trash restoration later. Permanent deletion remains
-  intentionally unimplemented.
+- Confirmed staged publication, repository-local recoverable trash moves, and
+  exact-path restoration are implemented through separate provider-bound plans
+  with immediate identity, content, and collision revalidation. Permanent
+  deletion remains intentionally unimplemented.
 - Read-only, provider-bound offline capture plans cover
   GeneralizedDeployment, RecoverySnapshot, and WindowsVolumeCapture. Capture,
   verification, and publication remain separate operations; execution is not

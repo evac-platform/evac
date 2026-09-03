@@ -225,6 +225,10 @@ function Get-RecoveryRepositoryLifecycleProvider {
                 -Name TrashImageSet `
                 -IsMutating $true `
                 -Cancellation NotSupported)
+            (New-RecoveryCapability `
+                -Name RestoreImageSet `
+                -IsMutating $true `
+                -Cancellation NotSupported)
         ) `
         -Constraints @{
             PublicationModes = @('AtomicRename', 'CommitMarker')
@@ -369,7 +373,10 @@ function New-RecoveryImageSetTrashPlan {
         throw "Trash already contains this permanent ImageSetId: $destinationPath"
     }
     if (Test-Path -LiteralPath $trashRoot -PathType Container) {
-        $trashRootItem = Get-Item -LiteralPath $trashRoot -ErrorAction Stop
+        $trashRootItem = Get-Item `
+            -LiteralPath $trashRoot `
+            -Force `
+            -ErrorAction Stop
         if (($trashRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw 'Repository trash root must not be a reparse point.'
         }
@@ -408,6 +415,88 @@ function New-RecoveryImageSetTrashPlan {
         -PlannedMutations $mutations.ToArray()
 }
 
+function New-RecoveryImageSetRestorePlan {
+    <#
+    .SYNOPSIS
+    Creates a non-executing plan to restore one Image Set from trash.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$RepositoryPath,
+
+        [Parameter(Mandatory)]
+        [Guid]$ImageSetId
+    )
+
+    if ($ImageSetId -eq [Guid]::Empty) {
+        throw 'ImageSetId must be a non-empty UUID.'
+    }
+    $repository = Get-RecoveryLifecycleRepository -RepositoryPath $RepositoryPath
+    $trashRoot = Join-Path $repository.RepositoryPath '.trash'
+    $sourcePath = Join-Path $trashRoot $ImageSetId.ToString()
+    $destinationPath = Join-Path `
+        $repository.RepositoryPath `
+        $ImageSetId.ToString()
+    if (-not (Test-Path -LiteralPath $trashRoot -PathType Container)) {
+        throw "Repository trash root was not found: $trashRoot"
+    }
+    $trashRootItem = Get-Item -LiteralPath $trashRoot -Force -ErrorAction Stop
+    if (($trashRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Repository trash root must not be a reparse point.'
+    }
+    if (-not (Test-Path -LiteralPath $sourcePath -PathType Container)) {
+        throw "Trashed Image Set was not found: $sourcePath"
+    }
+    if (Test-Path -LiteralPath $destinationPath) {
+        throw "Published destination already contains this ImageSetId: $destinationPath"
+    }
+
+    $manifest = Get-RecoveryLifecycleManifest -ImageSetPath $sourcePath
+    if ([Guid][string](Get-RecoveryLifecycleProperty $manifest 'ImageSetId') -ne
+        $ImageSetId) {
+        throw 'The trashed Image Set manifest identity does not match the selected path.'
+    }
+    if ($repository.PublicationMode -eq 'CommitMarker' -and
+        -not (Test-Path -LiteralPath (Join-Path $sourcePath 'COMMITTED') `
+            -PathType Leaf)) {
+        throw 'The trashed Image Set lacks its required COMMITTED marker.'
+    }
+    $status = Get-RecoveryImageSetStatus `
+        -ImageSetPath $sourcePath `
+        -ExpectedImageSetId $ImageSetId.ToString()
+    if ($status.State -notin @('Available', 'Quarantined')) {
+        throw "Trashed Image Set is not safely restorable: $($status.State)"
+    }
+    $files = @(Get-RecoveryLifecycleFileSnapshot -RootPath $sourcePath)
+    Assert-RecoveryLifecycleChecksums `
+        -ImageSetPath $sourcePath `
+        -Files $files
+
+    return New-RecoveryOperationPlan `
+        -OperationType RestoreImageSet `
+        -IsMutating $true `
+        -ProviderId 'builtin.repository-filesystem' `
+        -Parameters @{
+            RepositoryId = $repository.RepositoryId
+            RepositoryPath = $repository.RepositoryPath
+            PublicationMode = $repository.PublicationMode
+            ImageSetId = $ImageSetId
+            SourcePath = $sourcePath
+            DestinationPath = $destinationPath
+            TrashRoot = $trashRoot
+            ManifestSha256 = Get-RecoveryLifecycleSha256 `
+                -LiteralPath (Join-Path $sourcePath 'manifest.json')
+            FileSnapshot = $files
+        } `
+        -PlannedMutations @([pscustomobject][ordered]@{
+                Action = 'RestoreImageSetFromTrash'
+                Source = $sourcePath
+                Target = $destinationPath
+            })
+}
+
 function Assert-RecoveryLifecyclePlan {
     [CmdletBinding()]
     param (
@@ -415,7 +504,7 @@ function Assert-RecoveryLifecyclePlan {
         [object]$Plan,
 
         [Parameter(Mandatory)]
-        [ValidateSet('PublishImageSet', 'TrashImageSet')]
+        [ValidateSet('PublishImageSet', 'TrashImageSet', 'RestoreImageSet')]
         [string]$OperationType
     )
 
@@ -436,20 +525,28 @@ function Assert-RecoveryLifecyclePlan {
         throw 'Repository identity or publication mode changed after planning.'
     }
 
-    $expectedSource = if ($OperationType -eq 'PublishImageSet') {
-        Join-Path `
+    if ($OperationType -eq 'PublishImageSet') {
+        $expectedSource = Join-Path `
             (Join-Path $repository.RepositoryPath '.staging') `
             ([Guid]$parameters.StagingOperationId).ToString()
+        $expectedDestination = Join-Path `
+            $repository.RepositoryPath `
+            ([Guid]$parameters.ImageSetId).ToString()
     }
-    else {
-        Join-Path $repository.RepositoryPath ([Guid]$parameters.ImageSetId).ToString()
-    }
-    $expectedDestination = if ($OperationType -eq 'PublishImageSet') {
-        Join-Path $repository.RepositoryPath ([Guid]$parameters.ImageSetId).ToString()
-    }
-    else {
-        Join-Path `
+    elseif ($OperationType -eq 'TrashImageSet') {
+        $expectedSource = Join-Path `
+            $repository.RepositoryPath `
+            ([Guid]$parameters.ImageSetId).ToString()
+        $expectedDestination = Join-Path `
             (Join-Path $repository.RepositoryPath '.trash') `
+            ([Guid]$parameters.ImageSetId).ToString()
+    }
+    else {
+        $expectedSource = Join-Path `
+            (Join-Path $repository.RepositoryPath '.trash') `
+            ([Guid]$parameters.ImageSetId).ToString()
+        $expectedDestination = Join-Path `
+            $repository.RepositoryPath `
             ([Guid]$parameters.ImageSetId).ToString()
     }
     if (-not ([IO.Path]::GetFullPath([string]$parameters.SourcePath)).Equals(
@@ -462,7 +559,7 @@ function Assert-RecoveryLifecyclePlan {
         )) {
         throw 'Repository lifecycle plan paths do not match their bound identities.'
     }
-    if ($OperationType -eq 'TrashImageSet') {
+    if ($OperationType -in @('TrashImageSet', 'RestoreImageSet')) {
         $expectedTrashRoot = Join-Path $repository.RepositoryPath '.trash'
         if (-not ([IO.Path]::GetFullPath([string]$parameters.TrashRoot)).Equals(
                 [IO.Path]::GetFullPath($expectedTrashRoot),
@@ -698,10 +795,91 @@ function Invoke-RecoveryImageSetTrash {
         })
 }
 
+function Invoke-RecoveryImageSetRestore {
+    <#
+    .SYNOPSIS
+    Executes an explicitly confirmed restoration from repository trash.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan,
+
+        [Guid]$ConfirmedPlanId
+    )
+
+    $repository = Assert-RecoveryLifecyclePlan `
+        -Plan $Plan `
+        -OperationType RestoreImageSet
+    $parameters = $Plan.Parameters
+    $description = "Restore Image Set '$($parameters.ImageSetId)' from repository trash"
+    if (-not $PSCmdlet.ShouldProcess($parameters.DestinationPath, $description)) {
+        return [pscustomobject]@{
+            OperationId = $Plan.OperationId
+            Status = 'WhatIf'
+            DestinationPath = $parameters.DestinationPath
+        }
+    }
+    if (-not $PSBoundParameters.ContainsKey('ConfirmedPlanId') -or
+        $ConfirmedPlanId -ne [Guid]$Plan.OperationId) {
+        throw 'ConfirmedPlanId must exactly match the displayed restoration plan.'
+    }
+
+    if (Test-Path -LiteralPath $parameters.DestinationPath) {
+        throw 'Published destination appeared after planning; restoration stopped.'
+    }
+    $manifest = Get-RecoveryLifecycleManifest `
+        -ImageSetPath $parameters.SourcePath
+    if ([Guid][string](Get-RecoveryLifecycleProperty $manifest 'ImageSetId') -ne
+        [Guid]$parameters.ImageSetId -or
+        (Get-RecoveryLifecycleSha256 `
+            -LiteralPath (Join-Path $parameters.SourcePath 'manifest.json')) -ne
+            $parameters.ManifestSha256) {
+        throw 'Trashed Image Set identity changed after the restoration plan was created.'
+    }
+    if ($repository.PublicationMode -eq 'CommitMarker' -and
+        -not (Test-Path -LiteralPath (Join-Path $parameters.SourcePath 'COMMITTED') `
+            -PathType Leaf)) {
+        throw 'The required COMMITTED marker changed after planning.'
+    }
+    $status = Get-RecoveryImageSetStatus `
+        -ImageSetPath $parameters.SourcePath `
+        -ExpectedImageSetId ([Guid]$parameters.ImageSetId).ToString()
+    if ($status.State -notin @('Available', 'Quarantined')) {
+        throw "Trashed Image Set state changed and is not safely restorable: $($status.State)"
+    }
+    Assert-RecoveryLifecycleSnapshot `
+        -RootPath $parameters.SourcePath `
+        -ExpectedFiles @($parameters.FileSnapshot)
+    Assert-RecoveryLifecycleChecksums `
+        -ImageSetPath $parameters.SourcePath `
+        -Files @($parameters.FileSnapshot)
+
+    [IO.Directory]::Move(
+        [string]$parameters.SourcePath,
+        [string]$parameters.DestinationPath
+    )
+
+    return New-RecoveryOperationResult `
+        -OperationId $Plan.OperationId `
+        -OperationType RestoreImageSet `
+        -Status Succeeded `
+        -ProviderId 'builtin.repository-filesystem' `
+        -Data ([pscustomobject][ordered]@{
+            RepositoryId = $parameters.RepositoryId
+            ImageSetId = $parameters.ImageSetId
+            RestoredPath = $parameters.DestinationPath
+            PublicationMode = $parameters.PublicationMode
+            Quarantined = $status.State -eq 'Quarantined'
+        })
+}
+
 Export-ModuleMember -Function @(
     'Get-RecoveryRepositoryLifecycleProvider'
     'Invoke-RecoveryImageSetPublication'
+    'Invoke-RecoveryImageSetRestore'
     'Invoke-RecoveryImageSetTrash'
     'New-RecoveryImageSetPublicationPlan'
+    'New-RecoveryImageSetRestorePlan'
     'New-RecoveryImageSetTrashPlan'
 )

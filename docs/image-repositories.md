@@ -75,7 +75,8 @@ potentially expensive operation.
 ## Guarded lifecycle operations
 
 `Recovery.RepositoryLifecycle` isolates mutations from read-only discovery and
-advertises the `builtin.repository-filesystem` provider. Publication and trash
+advertises the `builtin.repository-filesystem` provider. Publication, trash,
+and restoration
 begin with JSON-friendly `winpe-recovery.operation-plan` records. Plans bind the
 repository UUID, ImageSetId, publication mode, exact source/destination paths,
 and every planned filesystem mutation. Execution uses high-impact
@@ -99,8 +100,15 @@ Normal deletion is `New-RecoveryImageSetTrashPlan` followed by a confirmed
 then atomically moves the exact UUID directory to
 `RecoveryImages/.trash/<ImageSetId>`. The result is explicitly recoverable.
 
-Repository creation, trash restoration, permanent deletion, automatic staging
-cleanup/resume, and capture execution remain deferred. Permanent deletion is
+Restoration uses `New-RecoveryImageSetRestorePlan` followed by a confirmed
+`Invoke-RecoveryImageSetRestore`. It binds the same UUID to the exact trash and
+canonical paths, snapshots and verifies the trashed content, refuses any
+destination collision, and revalidates everything immediately before its
+same-repository atomic move. Commit-marker repositories retain and require the
+original `COMMITTED` marker.
+
+Repository creation, permanent deletion, automatic staging cleanup/resume, and
+capture execution remain deferred. Permanent deletion is
 explicitly absent from the provider capabilities. Read-only plans for the
 three capture modes are described in
 [offline capture planning](capture-planning.md); they always target repository

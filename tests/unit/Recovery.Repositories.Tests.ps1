@@ -444,6 +444,7 @@ Describe 'Recovery.Repositories' {
         $provider.ProviderId | Should -Be 'builtin.repository-filesystem'
         $provider.Capabilities.Name | Should -Contain 'PublishImageSet'
         $provider.Capabilities.Name | Should -Contain 'TrashImageSet'
+        $provider.Capabilities.Name | Should -Contain 'RestoreImageSet'
         $provider.Capabilities.IsMutating | Should -Not -Contain $false
         $provider.Constraints.SupportsPermanentDeletion | Should -BeFalse
         $provider.Constraints.PreservesFailedPublication | Should -BeTrue
@@ -651,6 +652,162 @@ Describe 'Recovery.Repositories' {
                 -Confirm:$false
         } | Should -Throw '*identity changed*'
         Test-Path -LiteralPath $imageSet.Path | Should -BeTrue
+    }
+
+    It 'restores an exact trashed Image Set only after matching confirmation' {
+        $volumeRoot = Join-Path $TestDrive 'restore'
+        $repository = New-TestRepository -Root $volumeRoot
+        $imageSet = New-TestImageSet -RepositoryPath $repository.Path
+        Import-Module $lifecycleModulePath -Force
+        $trashPlan = New-RecoveryImageSetTrashPlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        [void](Invoke-RecoveryImageSetTrash `
+                -Plan $trashPlan `
+                -ConfirmedPlanId $trashPlan.OperationId `
+                -Confirm:$false)
+
+        $restorePlan = New-RecoveryImageSetRestorePlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        $whatIf = Invoke-RecoveryImageSetRestore `
+            -Plan $restorePlan `
+            -WhatIf
+        $whatIf.Status | Should -Be 'WhatIf'
+        Test-Path -LiteralPath $restorePlan.Parameters.SourcePath |
+            Should -BeTrue
+        Test-Path -LiteralPath $restorePlan.Parameters.DestinationPath |
+            Should -BeFalse
+
+        {
+            Invoke-RecoveryImageSetRestore `
+                -Plan $restorePlan `
+                -ConfirmedPlanId ([Guid]::NewGuid()) `
+                -Confirm:$false
+        } | Should -Throw '*must exactly match*'
+
+        $result = Invoke-RecoveryImageSetRestore `
+            -Plan $restorePlan `
+            -ConfirmedPlanId $restorePlan.OperationId `
+            -Confirm:$false
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.RestoredPath | Should -Be $imageSet.Path
+        Test-Path -LiteralPath $restorePlan.Parameters.SourcePath |
+            Should -BeFalse
+        Test-Path -LiteralPath $imageSet.Path | Should -BeTrue
+        (Get-RecoveryImageCatalog -RepositoryPath $repository.Path).
+            Entries.Count | Should -Be 1
+    }
+
+    It 'refuses restoration when the published identity already exists' {
+        $volumeRoot = Join-Path $TestDrive 'restore-collision'
+        $repository = New-TestRepository -Root $volumeRoot
+        $imageSet = New-TestImageSet -RepositoryPath $repository.Path
+        Import-Module $lifecycleModulePath -Force
+        $trashPlan = New-RecoveryImageSetTrashPlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        [void](Invoke-RecoveryImageSetTrash `
+                -Plan $trashPlan `
+                -ConfirmedPlanId $trashPlan.OperationId `
+                -Confirm:$false)
+        [void][IO.Directory]::CreateDirectory($imageSet.Path)
+
+        {
+            New-RecoveryImageSetRestorePlan `
+                -RepositoryPath $repository.Path `
+                -ImageSetId $imageSet.Id
+        } | Should -Throw '*already contains this ImageSetId*'
+        Test-Path -LiteralPath $trashPlan.Parameters.DestinationPath |
+            Should -BeTrue
+    }
+
+    It 'preserves the publication marker when restoring marker-mode content' {
+        $volumeRoot = Join-Path $TestDrive 'restore-marker'
+        $repository = New-TestRepository `
+            -Root $volumeRoot `
+            -PublicationMode CommitMarker
+        $imageSet = New-TestImageSet `
+            -RepositoryPath $repository.Path `
+            -Committed
+        Import-Module $lifecycleModulePath -Force
+        $trashPlan = New-RecoveryImageSetTrashPlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        [void](Invoke-RecoveryImageSetTrash `
+                -Plan $trashPlan `
+                -ConfirmedPlanId $trashPlan.OperationId `
+                -Confirm:$false)
+        $restorePlan = New-RecoveryImageSetRestorePlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+
+        $result = Invoke-RecoveryImageSetRestore `
+            -Plan $restorePlan `
+            -ConfirmedPlanId $restorePlan.OperationId `
+            -Confirm:$false
+
+        $result.Status | Should -Be 'Succeeded'
+        Test-Path `
+            -LiteralPath (Join-Path $result.Data.RestoredPath 'COMMITTED') `
+            -PathType Leaf | Should -BeTrue
+        (Get-RecoveryImageCatalog -RepositoryPath $repository.Path).
+            Entries.Count | Should -Be 1
+    }
+
+    It 'revalidates trashed content and destination immediately before restore' {
+        $volumeRoot = Join-Path $TestDrive 'restore-revalidation'
+        $repository = New-TestRepository -Root $volumeRoot
+        $imageSet = New-TestImageSet -RepositoryPath $repository.Path
+        Import-Module $lifecycleModulePath -Force
+        $trashPlan = New-RecoveryImageSetTrashPlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        [void](Invoke-RecoveryImageSetTrash `
+                -Plan $trashPlan `
+                -ConfirmedPlanId $trashPlan.OperationId `
+                -Confirm:$false)
+        $restorePlan = New-RecoveryImageSetRestorePlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        [System.IO.File]::AppendAllText(
+            (Join-Path $restorePlan.Parameters.SourcePath 'images/windows.wim'),
+            'changed'
+        )
+
+        {
+            Invoke-RecoveryImageSetRestore `
+                -Plan $restorePlan `
+                -ConfirmedPlanId $restorePlan.OperationId `
+                -Confirm:$false
+        } | Should -Throw '*not safely restorable*'
+        Test-Path -LiteralPath $restorePlan.Parameters.SourcePath |
+            Should -BeTrue
+        Test-Path -LiteralPath $restorePlan.Parameters.DestinationPath |
+            Should -BeFalse
+
+        $imageSet2 = New-TestImageSet -RepositoryPath $repository.Path
+        $trashPlan2 = New-RecoveryImageSetTrashPlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet2.Id
+        [void](Invoke-RecoveryImageSetTrash `
+                -Plan $trashPlan2 `
+                -ConfirmedPlanId $trashPlan2.OperationId `
+                -Confirm:$false)
+        $restorePlan2 = New-RecoveryImageSetRestorePlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet2.Id
+        [void][IO.Directory]::CreateDirectory(
+            $restorePlan2.Parameters.DestinationPath
+        )
+        {
+            Invoke-RecoveryImageSetRestore `
+                -Plan $restorePlan2 `
+                -ConfirmedPlanId $restorePlan2.OperationId `
+                -Confirm:$false
+        } | Should -Throw '*appeared after planning*'
+        Test-Path -LiteralPath $restorePlan2.Parameters.SourcePath |
+            Should -BeTrue
     }
 
     It 'implements no disk mutation or permanent deletion command' {

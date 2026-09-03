@@ -15,8 +15,8 @@ repository or different Image Set.
 
 Mutation is implemented in `Recovery.RepositoryLifecycle`, separate from the
 read-only repository module. The built-in provider identity is
-`builtin.repository-filesystem`. It advertises `PublishImageSet` and
-`TrashImageSet`; permanent deletion is not supported.
+`builtin.repository-filesystem`. It advertises `PublishImageSet`,
+`TrashImageSet`, and `RestoreImageSet`; permanent deletion is not supported.
 
 Both operations use the common versioned operation-plan contract and bind the
 repository UUID, ImageSetId, publication mode, and derived paths. Execution
@@ -35,10 +35,17 @@ Trash moves only a published, identifiable Image Set to
 `.trash/<ImageSetId>` on the same repository. Existing destinations, changed
 manifest identity, unsafe state, and reparse-point trash roots fail closed.
 
+Restoration is a separate plan and confirmation. It moves only the exact
+`.trash/<ImageSetId>` back to its canonical repository path after revalidating
+repository identity, publication mode, manifest hash, the complete file
+snapshot, recorded checksums, destination absence, and any required
+`COMMITTED` marker. It never chooses a replacement identity or overwrites an
+existing published directory.
+
 ## Consequences
 
 Normal publication cannot overwrite a current or previously trashed permanent
 UUID. Marker-mode success intentionally leaves staging content for a later,
 separately designed cleanup workflow. Corrupt or unsupported sets require
-manual inspection rather than a broad deletion escape hatch. Restore and
-permanent deletion need future plans and tests.
+manual inspection rather than a broad deletion escape hatch. Permanent
+deletion remains intentionally unsupported.
