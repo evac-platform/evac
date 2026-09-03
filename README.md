@@ -47,7 +47,8 @@ repository does not yet claim that output is working or bootable. Windows
 integration testing and boot qualification remain future work. The launcher
 GUI framework is intentionally undecided.
 
-See [architecture](docs/architecture.md), [build](docs/build.md),
+See the canonical [project context](docs/project-context.md),
+[architecture](docs/architecture.md), [build](docs/build.md),
 [core operation contracts](docs/operation-contracts.md),
 [operation confirmation](docs/operation-confirmation.md),
 [image repositories](docs/image-repositories.md),
