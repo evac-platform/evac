@@ -33,6 +33,7 @@ integration testing and boot qualification remain future work. The launcher
 GUI framework is intentionally undecided.
 
 See [architecture](docs/architecture.md), [build](docs/build.md),
+[image repositories](docs/image-repositories.md),
 [safety](docs/safety.md), [testing and qualification](docs/testing-and-qualification.md),
 and the [roadmap](docs/roadmap.md).
 
