@@ -3,9 +3,7 @@
 Describe 'WinPE recovery build profile' {
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
-        $modulePath = Join-Path `
-            $root `
-            'src/ImageManagement/Recovery.ImageManagement.psm1'
+        $modulePath = Join-Path $root 'build/Recovery.BuildPlanning.psd1'
         $profilePath = Join-Path `
             $root `
             'build/profiles/WinPE-Recovery.amd64.psd1'
@@ -38,7 +36,7 @@ Describe 'WinPE recovery build profile' {
     }
 
     BeforeEach {
-        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+        Remove-Module Recovery.BuildPlanning -ErrorAction SilentlyContinue
         Import-Module $modulePath -Force
         $profileData = Import-PowerShellDataFile -Path $profilePath
         $componentRoot = Join-Path `
@@ -50,7 +48,7 @@ Describe 'WinPE recovery build profile' {
     }
 
     AfterEach {
-        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+        Remove-Module Recovery.BuildPlanning -ErrorAction SilentlyContinue
     }
 
     It 'resolves the ordered AMD64 profile and hashes every required CAB' {
@@ -171,7 +169,7 @@ Describe 'WinPE recovery build profile' {
         )
         $sourceWim = Join-Path $platformRoot 'source.wim'
         [System.IO.File]::WriteAllText($sourceWim, 'source')
-        Mock -ModuleName Recovery.ImageManagement Get-RecoveryWimMetadata {
+        Mock -ModuleName Recovery.BuildPlanning Get-RecoveryWimMetadata {
             [pscustomobject]@{
                 Path = $sourceWim
                 Sha256 = 'source-hash'
@@ -207,7 +205,7 @@ Describe 'WinPE recovery build profile' {
         )
         $sourceWim = Join-Path $platformRoot 'source.wim'
         [System.IO.File]::WriteAllText($sourceWim, 'source')
-        Mock -ModuleName Recovery.ImageManagement Get-RecoveryWimMetadata {
+        Mock -ModuleName Recovery.BuildPlanning Get-RecoveryWimMetadata {
             [pscustomobject]@{
                 Path = $sourceWim
                 Sha256 = 'source-hash'

@@ -90,11 +90,13 @@ if ($actualMarker -ne $markerContent) {
 
 $imageManagementPath = Join-Path `
     (Join-Path (Join-Path $repositoryRoot 'src') 'ImageManagement') `
-    'Recovery.ImageManagement.psm1'
+    'Recovery.ImageManagement.psd1'
+$buildPlanningPath = Join-Path $repositoryRoot 'build/Recovery.BuildPlanning.psd1'
 $validationPath = Join-Path $repositoryRoot 'build/Recovery.BuildValidation.psm1'
 $buildScript = Join-Path $repositoryRoot 'build/Invoke-RecoveryBuild.ps1'
 
 Import-Module $imageManagementPath -Force -ErrorAction Stop
+Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
 if ([string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {

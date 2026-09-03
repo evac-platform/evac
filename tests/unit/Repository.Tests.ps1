@@ -45,4 +45,17 @@ Describe 'Repository safety conventions' {
         $launcher | Should -Match '\$script:PlatformContext\s*='
         $launcher | Should -Not -Match '\$null\s*=\s*\$platformContext'
     }
+
+    It 'keeps build planning out of runtime ImageManagement' {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $runtimeModule = Get-Content `
+            -LiteralPath (Join-Path $root `
+                'src/ImageManagement/Recovery.ImageManagement.psm1') `
+            -Raw
+        $buildManifest = Join-Path $root 'build/Recovery.BuildPlanning.psd1'
+
+        $runtimeModule | Should -Not -Match 'function\s+New-RecoveryImageBuildPlan'
+        $runtimeModule | Should -Not -Match 'function\s+Import-RecoveryWinPEBuildProfile'
+        Test-Path -LiteralPath $buildManifest | Should -BeTrue
+    }
 }

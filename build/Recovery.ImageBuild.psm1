@@ -3,6 +3,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$imageManagementModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'src/ImageManagement/Recovery.ImageManagement.psd1'
+Import-Module $imageManagementModule -ErrorAction Stop
+
 
 function Get-RecoveryBuildProperty {
     [CmdletBinding()]
@@ -119,7 +123,7 @@ function Get-RecoveryBuildSourceMetadata {
         -Name 'Get-RecoveryWimMetadata' `
         -ErrorAction SilentlyContinue
     if ($null -eq $command) {
-        throw 'Recovery.ImageManagement must be imported before image execution.'
+        throw 'The ImageManagement WIM inspection contract is unavailable.'
     }
 
     return & $command -ImagePath $ImagePath
@@ -285,6 +289,25 @@ function Assert-RecoveryMountedImageContent {
         }
     }
 
+    foreach ($payloadFile in @($Plan.PayloadFiles)) {
+        $nativeRelativePath = $payloadFile.RelativePath -replace '/', `
+            [System.IO.Path]::DirectorySeparatorChar
+        $mountedFile = Join-Path $Plan.MountedPayloadPath $nativeRelativePath
+        if (-not (Test-Path -LiteralPath $mountedFile -PathType Leaf)) {
+            throw "Mounted image is missing a planned payload file: $mountedFile"
+        }
+        if ((Get-RecoveryBuildFileHash -LiteralPath $mountedFile) -ne
+                $payloadFile.Sha256) {
+            throw "Mounted payload SHA-256 mismatch: $mountedFile"
+        }
+    }
+
+    if (-not (Test-Path `
+            -LiteralPath $Plan.RuntimeBuildIdentityPath `
+            -PathType Leaf)) {
+        throw "Mounted image is missing runtime build provenance: $($Plan.RuntimeBuildIdentityPath)"
+    }
+
     if (-not (Test-Path -LiteralPath $Plan.StartnetPath -PathType Leaf)) {
         throw "Mounted image is missing its startup script: $($Plan.StartnetPath)"
     }
@@ -355,6 +378,148 @@ function Invoke-RecoveryAddOptionalComponent {
         -PackagePath $PackagePath `
         -NoRestart `
         -ErrorAction Stop | Out-Null
+}
+
+
+function Move-RecoveryBuildFileAtomic {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Source,
+
+        [Parameter(Mandatory)]
+        [string]$Destination,
+
+        [switch]$Replace
+    )
+
+    if ($Replace) {
+        [System.IO.File]::Replace($Source, $Destination, $null)
+        return
+    }
+
+    [System.IO.File]::Move($Source, $Destination)
+}
+
+
+function Write-RecoveryRuntimeBuildIdentity {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan,
+
+        [Parameter(Mandatory)]
+        [string]$BuildTimestampUtc
+    )
+
+    $identity = [ordered]@{
+        SchemaId = 'winpe-recovery.runtime-build'
+        SchemaVersion = '1.0'
+        PlatformVersion = $Plan.BuildIdentity.PlatformVersion
+        GitCommit = $Plan.BuildIdentity.GitCommit
+        SourceTreeDirty = $Plan.BuildIdentity.SourceTreeDirty
+        BuildTimestampUtc = $BuildTimestampUtc
+        BuildProfile = $(if ($null -eq $Plan.BuildProfile) { $null } else {
+                $Plan.BuildProfile.Id
+            })
+        Architecture = $(if ($null -eq $Plan.BuildProfile) { $null } else {
+                $Plan.BuildProfile.Architecture
+            })
+        AdkVersion = $(if ($null -eq $Plan.BuildProfile) { $null } else {
+                $Plan.BuildProfile.AdkVersion
+            })
+    }
+    Write-RecoveryBuildTextFile `
+        -LiteralPath $Plan.RuntimeBuildIdentityPath `
+        -Content ($identity | ConvertTo-Json -Depth 4) `
+        -Encoding (New-Object System.Text.UTF8Encoding($false))
+}
+
+
+function Publish-RecoveryBuildFile {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Source,
+
+        [Parameter(Mandatory)]
+        [string]$Destination,
+
+        [Parameter(Mandatory)]
+        [string]$ExpectedSha256,
+
+        [switch]$AllowReplacement
+    )
+
+    $destinationExists = Test-Path -LiteralPath $Destination -PathType Leaf
+    if ($destinationExists -and -not $AllowReplacement) {
+        throw "Publication target already exists: $Destination"
+    }
+    $directory = [System.IO.Path]::GetDirectoryName($Destination)
+    $temporary = Join-Path $directory (
+        '.{0}.{1}.publishing' -f `
+            [System.IO.Path]::GetFileName($Destination), `
+            [Guid]::NewGuid().ToString('N')
+    )
+    try {
+        Copy-RecoveryBuildFile -Source $Source -Destination $temporary
+        $actualHash = Get-RecoveryBuildFileHash -LiteralPath $temporary
+        if ($actualHash -ne $ExpectedSha256) {
+            throw 'Publication copy SHA-256 does not match the staged artifact.'
+        }
+        Move-RecoveryBuildFileAtomic `
+            -Source $temporary `
+            -Destination $Destination `
+            -Replace:$destinationExists
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) {
+            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+
+function Publish-RecoveryBuildTextFile {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$LiteralPath,
+
+        [Parameter(Mandatory)]
+        [string]$Content,
+
+        [Parameter(Mandatory)]
+        [System.Text.Encoding]$Encoding,
+
+        [switch]$AllowReplacement
+    )
+
+    $exists = Test-Path -LiteralPath $LiteralPath -PathType Leaf
+    if ($exists -and -not $AllowReplacement) {
+        throw "Publication target already exists: $LiteralPath"
+    }
+    $directory = [System.IO.Path]::GetDirectoryName($LiteralPath)
+    $temporary = Join-Path $directory (
+        '.{0}.{1}.publishing' -f `
+            [System.IO.Path]::GetFileName($LiteralPath), `
+            [Guid]::NewGuid().ToString('N')
+    )
+    try {
+        Write-RecoveryBuildTextFile `
+            -LiteralPath $temporary `
+            -Content $Content `
+            -Encoding $Encoding
+        Move-RecoveryBuildFileAtomic `
+            -Source $temporary `
+            -Destination $LiteralPath `
+            -Replace:$exists
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) {
+            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 
@@ -455,13 +620,51 @@ function Write-RecoveryBuildProvenance {
         [object]$Plan,
 
         [Parameter(Mandatory)]
-        [string]$OutputSha256
+        [string]$OutputSha256,
+
+        [switch]$AllowReplacement,
+
+        [Parameter(Mandatory)]
+        [string]$BuildTimestampUtc
     )
 
+    $selectedImages = @($Plan.SourceWim.Images | Where-Object {
+            $_.ImageIndex -eq $Plan.ImageIndex
+        })
+    $selectedImage = if ($selectedImages.Count -gt 0) {
+        $selectedImages[0]
+    }
+    else {
+        $null
+    }
     $manifest = [ordered]@{
-        SchemaVersion = $(if ($null -eq $Plan.BuildProfile) { '1.0' } else { '1.1' })
+        SchemaVersion = '1.2'
         PlanId = [string]$Plan.PlanId
-        BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
+        BuiltAtUtc = $BuildTimestampUtc
+        PlatformVersion = $Plan.BuildIdentity.PlatformVersion
+        GitCommit = $Plan.BuildIdentity.GitCommit
+        SourceTreeDirty = $Plan.BuildIdentity.SourceTreeDirty
+        Architecture = $(if ($null -ne $Plan.BuildProfile) {
+                $Plan.BuildProfile.Architecture
+            }
+            elseif ($null -ne $selectedImage) {
+                $selectedImage.Architecture
+            }
+            else {
+                $null
+            })
+        AdkVersion = $(if ($null -eq $Plan.BuildProfile) {
+                $null
+            }
+            else {
+                $Plan.BuildProfile.AdkVersion
+            })
+        WinPEVersion = $(if ($null -eq $selectedImage) {
+                $null
+            }
+            else {
+                [string]$selectedImage.Version
+            })
         SourceWim = [ordered]@{
             Path = $Plan.SourceWim.Path
             Sha256 = $Plan.SourceWim.Sha256
@@ -484,6 +687,13 @@ function Write-RecoveryBuildProvenance {
         Modules = @($Plan.ModulePayloads | ForEach-Object {
                 [System.IO.Path]::GetFileName($_)
             })
+        RuntimePayload = @($Plan.PayloadFiles | ForEach-Object {
+                [ordered]@{
+                    RelativePath = $_.RelativePath
+                    SizeBytes = $_.SizeBytes
+                    Sha256 = $_.Sha256
+                }
+            })
         OptionalComponents = @($Plan.OptionalComponents)
         OutputWim = [ordered]@{
             Path = $Plan.OutputWim
@@ -491,10 +701,11 @@ function Write-RecoveryBuildProvenance {
         }
     }
 
-    Write-RecoveryBuildTextFile `
+    Publish-RecoveryBuildTextFile `
         -LiteralPath $Plan.ProvenancePath `
         -Content ($manifest | ConvertTo-Json -Depth 8) `
-        -Encoding (New-Object System.Text.UTF8Encoding($false))
+        -Encoding (New-Object System.Text.UTF8Encoding($false)) `
+        -AllowReplacement:$AllowReplacement
 }
 
 
@@ -506,6 +717,8 @@ function Assert-RecoveryImageBuildPlan {
     )
 
     $requiredProperties = @(
+        'SchemaId'
+        'SchemaVersion'
         'PlanId'
         'IsReadOnlyPlan'
         'RequiresConfirmation'
@@ -519,6 +732,9 @@ function Assert-RecoveryImageBuildPlan {
         'PayloadRelativePath'
         'MountedPayloadPath'
         'StartnetPath'
+        'RuntimeBuildIdentityPath'
+        'PayloadFiles'
+        'BuildIdentity'
         'BuildProfile'
         'OptionalComponents'
         'WorkRoot'
@@ -650,6 +866,20 @@ function Assert-RecoveryImageBuildPlan {
             throw 'Profile optional-component plan data is incomplete.'
         }
     }
+
+    if ($Plan.SchemaId -ne 'winpe-recovery.build-plan' -or
+            $Plan.SchemaVersion -ne '1.0') {
+        throw 'Build plan schema is unsupported.'
+    }
+    foreach ($payloadFile in @($Plan.PayloadFiles)) {
+        if (-not (Test-Path -LiteralPath $payloadFile.SourcePath -PathType Leaf)) {
+            throw "Planned runtime payload file is missing: $($payloadFile.SourcePath)"
+        }
+        if ((Get-RecoveryBuildFileHash -LiteralPath $payloadFile.SourcePath) -ne
+                $payloadFile.Sha256) {
+            throw "Runtime payload SHA-256 changed: $($payloadFile.SourcePath)"
+        }
+    }
 }
 
 
@@ -753,6 +983,15 @@ function Invoke-RecoveryImageBuild {
             throw 'WinPE build-profile SHA-256 changed after the plan was created.'
         }
     }
+    foreach ($payloadFile in @($Plan.PayloadFiles)) {
+        if (-not (Test-Path -LiteralPath $payloadFile.SourcePath -PathType Leaf)) {
+            throw "Runtime payload file disappeared after planning: $($payloadFile.SourcePath)"
+        }
+        if ((Get-RecoveryBuildFileHash -LiteralPath $payloadFile.SourcePath) -ne
+                $payloadFile.Sha256) {
+            throw "Runtime payload SHA-256 changed after planning: $($payloadFile.SourcePath)"
+        }
+    }
 
     if (Test-Path -LiteralPath $Plan.WorkRoot) {
         throw "Build workspace already exists; refusing to reuse it: $($Plan.WorkRoot)"
@@ -772,6 +1011,7 @@ function Invoke-RecoveryImageBuild {
 
     $workspaceCreated = $false
     $imageMounted = $false
+    $buildTimestampUtc = [DateTime]::UtcNow.ToString('o')
     try {
         New-RecoveryBuildWorkspace -Plan $Plan
         $workspaceCreated = $true
@@ -827,6 +1067,9 @@ function Invoke-RecoveryImageBuild {
             -LiteralPath $Plan.StartnetPath `
             -Content $startnet `
             -Encoding ([Text.Encoding]::ASCII)
+        Write-RecoveryRuntimeBuildIdentity `
+            -Plan $Plan `
+            -BuildTimestampUtc $buildTimestampUtc
 
         Assert-RecoveryMountedImageContent `
             -Plan $Plan `
@@ -845,10 +1088,11 @@ function Invoke-RecoveryImageBuild {
         $committedStagedHash = Get-RecoveryBuildFileHash `
             -LiteralPath $Plan.StagedWim
 
-        Copy-RecoveryBuildFile `
+        Publish-RecoveryBuildFile `
             -Source $Plan.StagedWim `
             -Destination $Plan.OutputWim `
-            -Overwrite:$AllowOutputReplacement
+            -ExpectedSha256 $committedStagedHash `
+            -AllowReplacement:$AllowOutputReplacement
         $outputHash = Get-RecoveryBuildFileHash `
             -LiteralPath $Plan.OutputWim
         if ($outputHash -ne $committedStagedHash) {
@@ -856,13 +1100,16 @@ function Invoke-RecoveryImageBuild {
         }
         Write-RecoveryBuildProvenance `
             -Plan $Plan `
-            -OutputSha256 $outputHash
-        Write-RecoveryBuildTextFile `
+            -OutputSha256 $outputHash `
+            -AllowReplacement:$AllowOutputReplacement `
+            -BuildTimestampUtc $buildTimestampUtc
+        Publish-RecoveryBuildTextFile `
             -LiteralPath $Plan.ChecksumPath `
             -Content ('{0}  {1}' -f `
                 $outputHash, `
                 [System.IO.Path]::GetFileName($Plan.OutputWim)) `
-            -Encoding (New-Object System.Text.UTF8Encoding($false))
+            -Encoding (New-Object System.Text.UTF8Encoding($false)) `
+            -AllowReplacement:$AllowOutputReplacement
 
         Remove-RecoveryBuildWorkspace -Plan $Plan
         $workspaceCreated = $false

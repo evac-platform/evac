@@ -12,17 +12,15 @@ param (
 
     [string]$BuildProfilePath,
 
+    [string]$ChecksumPath,
+
     [switch]$AsJson
 )
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$imageManagementPath = Join-Path `
-    (Join-Path (Join-Path $repositoryRoot 'src') 'ImageManagement') `
-    'Recovery.ImageManagement.psm1'
 $validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
 
-Import-Module $imageManagementPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
 $parameters = @{ OutputWim = $OutputWim }
@@ -34,6 +32,9 @@ if ($PSBoundParameters.ContainsKey('SourceWim')) {
 }
 if ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
     $parameters.BuildProfilePath = $BuildProfilePath
+}
+if ($PSBoundParameters.ContainsKey('ChecksumPath')) {
+    $parameters.ChecksumPath = $ChecksumPath
 }
 
 $result = Test-RecoveryBuildArtifact @parameters

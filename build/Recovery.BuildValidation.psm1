@@ -3,6 +3,12 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$repositoryRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $repositoryRoot `
+        'src/ImageManagement/Recovery.ImageManagement.psd1') -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1') `
+    -ErrorAction Stop
+
 
 function New-RecoveryBuildValidationCheck {
     [CmdletBinding()]
@@ -116,7 +122,7 @@ function Get-RecoveryBuildValidationSourceMetadata {
 
     $command = Get-Command -Name Get-RecoveryWimMetadata -ErrorAction SilentlyContinue
     if ($null -eq $command) {
-        throw 'Recovery.ImageManagement must be imported before validation.'
+        throw 'The ImageManagement WIM inspection contract is unavailable.'
     }
 
     return & $command -ImagePath $ImagePath
@@ -256,7 +262,7 @@ function Test-RecoveryBuildPrerequisite {
                     -Name 'Assert-RecoveryBuildProfileImage' `
                     -ErrorAction SilentlyContinue
                 if ($null -eq $profileValidator) {
-                    throw 'Recovery.ImageManagement must be imported before profile validation.'
+                    throw 'The build-profile validation contract is unavailable.'
                 }
                 $selectedImage = @(
                     $sourceMetadata.Images |
@@ -419,6 +425,64 @@ function Test-RecoveryBuildFreeSpace {
 }
 
 
+function Get-RecoveryMountedWindowsImage {
+    [CmdletBinding()]
+    param()
+
+    $command = Get-Command -Name Get-WindowsImage -ErrorAction SilentlyContinue
+    if ($null -eq $command) {
+        return
+    }
+    & $command -Mounted -ErrorAction Stop
+}
+
+
+function Test-RecoveryBuildMountState {
+    <#
+    .SYNOPSIS
+    Detects but never cleans an abandoned mount at the planned path.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$MountPath
+    )
+
+    $resolvedMount = [System.IO.Path]::GetFullPath($MountPath)
+    $providerAvailable = $null -ne (
+        Get-Command -Name Get-WindowsImage -ErrorAction SilentlyContinue
+    )
+    $matching = @()
+    if ($providerAvailable) {
+        $matching = @(Get-RecoveryMountedWindowsImage | Where-Object {
+                $candidate = Get-RecoveryBuildValidationProperty `
+                    -InputObject $_ `
+                    -Name 'Path'
+                $candidate -and
+                    [System.IO.Path]::GetFullPath([string]$candidate).Equals(
+                        $resolvedMount,
+                        [StringComparison]::OrdinalIgnoreCase
+                    )
+            })
+    }
+
+    return [pscustomobject][ordered]@{
+        MountPath = $resolvedMount
+        InspectionAvailable = $providerAvailable
+        HasAbandonedMount = $matching.Count -gt 0
+        Passed = $matching.Count -eq 0
+        Guidance = if ($matching.Count -gt 0) {
+            "Inspect the mounted image and, only if safe, run Dismount-WindowsImage -Path '$resolvedMount' -Discard from an elevated Windows session."
+        }
+        else {
+            $null
+        }
+        IsReadOnly = $true
+    }
+}
+
+
 function Test-RecoveryBuildArtifact {
     <#
     .SYNOPSIS
@@ -439,7 +503,9 @@ function Test-RecoveryBuildArtifact {
 
         [string]$SourceWim,
 
-        [string]$BuildProfilePath
+        [string]$BuildProfilePath,
+
+        [string]$ChecksumPath
     )
 
     $checks = New-Object System.Collections.Generic.List[object]
@@ -448,6 +514,10 @@ function Test-RecoveryBuildArtifact {
         $ProvenancePath = "$resolvedOutput.provenance.json"
     }
     $resolvedProvenance = Resolve-RecoveryBuildValidationPath -Path $ProvenancePath
+    if ([string]::IsNullOrWhiteSpace($ChecksumPath)) {
+        $ChecksumPath = "$resolvedOutput.sha256"
+    }
+    $resolvedChecksum = Resolve-RecoveryBuildValidationPath -Path $ChecksumPath
     $manifest = $null
     $outputHash = $null
 
@@ -503,17 +573,18 @@ function Test-RecoveryBuildArtifact {
         $schemaVersion = [string](Get-RecoveryBuildValidationProperty `
             -InputObject $manifest `
             -Name 'SchemaVersion')
-        $schemaValid = $schemaVersion -in @('1.0', '1.1')
+        $schemaValid = $schemaVersion -in @('1.0', '1.1', '1.2')
         $checks.Add((New-RecoveryBuildValidationCheck `
                     -Name 'SchemaVersion' `
                     -Passed $schemaValid `
                     -Required $true `
-                    -Detail "Expected 1.0 or 1.1; found '$schemaVersion'."))
+                    -Detail "Expected 1.0, 1.1, or 1.2; found '$schemaVersion'."))
 
         $manifestProfile = Get-RecoveryBuildValidationProperty `
             -InputObject $manifest `
             -Name 'BuildProfile'
-        if ($schemaVersion -eq '1.1') {
+        if ($schemaVersion -eq '1.1' -or
+                ($schemaVersion -eq '1.2' -and $null -ne $manifestProfile)) {
             $profileId = $null
             $profileHash = $null
             $profileArchitecture = $null
@@ -571,7 +642,69 @@ function Test-RecoveryBuildArtifact {
                                 })))
             }
         }
-        elseif ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
+
+        if ($schemaVersion -eq '1.2') {
+            $platformVersion = [string](Get-RecoveryBuildValidationProperty `
+                -InputObject $manifest -Name 'PlatformVersion')
+            $gitCommit = [string](Get-RecoveryBuildValidationProperty `
+                -InputObject $manifest -Name 'GitCommit')
+            $runtimePayload = @(Get-RecoveryBuildValidationProperty `
+                -InputObject $manifest -Name 'RuntimePayload')
+            $payloadValid = $runtimePayload.Count -gt 0
+            foreach ($payloadFile in $runtimePayload) {
+                $relativePath = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $payloadFile -Name 'RelativePath')
+                $payloadHash = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $payloadFile -Name 'Sha256')
+                if ([string]::IsNullOrWhiteSpace($relativePath) -or
+                        $relativePath -match '(^|/)\.\.(/|$)' -or
+                        $payloadHash -notmatch '^[a-fA-F0-9]{64}$') {
+                    $payloadValid = $false
+                }
+            }
+            $identityValid = $platformVersion -match '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$' -and
+                ([string]::IsNullOrWhiteSpace($gitCommit) -or
+                    $gitCommit -match '^[a-fA-F0-9]{40}$')
+            $checks.Add((New-RecoveryBuildValidationCheck `
+                        -Name 'BuildIdentity' `
+                        -Passed $identityValid `
+                        -Required $true `
+                        -Detail 'Schema 1.2 requires SemVer platform identity and an optional full Git commit ID.'))
+            $checks.Add((New-RecoveryBuildValidationCheck `
+                        -Name 'RuntimePayloadHashes' `
+                        -Passed $payloadValid `
+                        -Required $true `
+                        -Detail 'Schema 1.2 requires a non-empty runtime payload hash manifest.'))
+
+            $checksumExists = [System.IO.File]::Exists($resolvedChecksum)
+            $checksumValid = $false
+            if ($checksumExists -and $outputHash) {
+                $checksumContent = [System.IO.File]::ReadAllText(
+                    $resolvedChecksum
+                ).Trim()
+                $expectedChecksum = '{0}  {1}' -f `
+                    $outputHash, `
+                    [System.IO.Path]::GetFileName($resolvedOutput)
+                $checksumValid = $checksumContent.Equals(
+                    $expectedChecksum,
+                    [StringComparison]::OrdinalIgnoreCase
+                )
+            }
+            $checks.Add((New-RecoveryBuildValidationCheck `
+                        -Name 'ChecksumSidecar' `
+                        -Passed $checksumValid `
+                        -Required $true `
+                        -Detail $(if ($checksumValid) {
+                                "Checksum sidecar verified: $resolvedChecksum"
+                            }
+                            else {
+                                "Checksum sidecar is missing or invalid: $resolvedChecksum"
+                            })))
+        }
+        if ($PSBoundParameters.ContainsKey('BuildProfilePath') -and
+                -not ($schemaVersion -eq '1.1' -or
+                    ($schemaVersion -eq '1.2' -and
+                        $null -ne $manifestProfile))) {
             $checks.Add((New-RecoveryBuildValidationCheck `
                         -Name 'BuildProfileSha256' `
                         -Passed $false `
@@ -717,6 +850,7 @@ function Test-RecoveryBuildArtifact {
         OutputWim = $resolvedOutput
         OutputSha256 = $outputHash
         ProvenancePath = $resolvedProvenance
+        ChecksumPath = $resolvedChecksum
         BuildProfilePath = $(if ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
                 Resolve-RecoveryBuildValidationPath -Path $BuildProfilePath
             }
@@ -733,5 +867,6 @@ function Test-RecoveryBuildArtifact {
 Export-ModuleMember -Function @(
     'Test-RecoveryBuildArtifact'
     'Test-RecoveryBuildFreeSpace'
+    'Test-RecoveryBuildMountState'
     'Test-RecoveryBuildPrerequisite'
 )

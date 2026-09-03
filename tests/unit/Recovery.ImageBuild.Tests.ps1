@@ -3,16 +3,14 @@
 Describe 'Recovery.ImageBuild' {
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
-        $imageManagementPath = Join-Path `
-            $root `
-            'src/ImageManagement/Recovery.ImageManagement.psm1'
+        $buildPlanningPath = Join-Path $root 'build/Recovery.BuildPlanning.psd1'
         $imageBuildPath = Join-Path $root 'build/Recovery.ImageBuild.psm1'
     }
 
     BeforeEach {
         Remove-Module Recovery.ImageBuild -ErrorAction SilentlyContinue
-        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
-        Import-Module $imageManagementPath -Force
+        Remove-Module Recovery.BuildPlanning -ErrorAction SilentlyContinue
+        Import-Module $buildPlanningPath -Force
         Import-Module $imageBuildPath -Force
 
         $platformRoot = Join-Path `
@@ -37,7 +35,7 @@ Describe 'Recovery.ImageBuild' {
 
     AfterEach {
         Remove-Module Recovery.ImageBuild -ErrorAction SilentlyContinue
-        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+        Remove-Module Recovery.BuildPlanning -ErrorAction SilentlyContinue
     }
 
     It 'generates startup content without a fixed drive letter' {
@@ -80,6 +78,9 @@ Describe 'Recovery.ImageBuild' {
                 -LiteralPath $ValidationPlan.StartnetPath `
                 -Content $expected `
                 -Encoding ([Text.Encoding]::ASCII)
+            Write-RecoveryRuntimeBuildIdentity `
+                -Plan $ValidationPlan `
+                -BuildTimestampUtc ([DateTime]::UtcNow.ToString('o'))
 
             {
                 Assert-RecoveryMountedImageContent `
@@ -228,6 +229,8 @@ Describe 'Recovery.ImageBuild' {
             }
         Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Publish-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Publish-RecoveryBuildTextFile {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
@@ -301,6 +304,8 @@ Describe 'Recovery.ImageBuild' {
         }
         Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Publish-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Publish-RecoveryBuildTextFile {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryAddOptionalComponent {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
@@ -466,6 +471,52 @@ Describe 'Recovery.ImageBuild' {
         Should -Invoke -ModuleName Recovery.ImageBuild `
             -CommandName New-RecoveryBuildWorkspace `
             -Times 0
+    }
+
+    It 'publishes a verified file by adjacent atomic rename' {
+        $source = Join-Path $TestDrive 'publish-source.wim'
+        $destination = Join-Path $TestDrive 'output/published.wim'
+        [System.IO.File]::WriteAllText($source, 'published content')
+        $expected = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            SourcePath = $source
+            DestinationPath = $destination
+            ExpectedHash = $expected
+        } {
+            param($SourcePath, $DestinationPath, $ExpectedHash)
+
+            Publish-RecoveryBuildFile `
+                -Source $SourcePath `
+                -Destination $DestinationPath `
+                -ExpectedSha256 $ExpectedHash
+        }
+
+        (Get-Content -LiteralPath $destination -Raw) | Should -Be 'published content'
+        @(Get-ChildItem -LiteralPath (Split-Path -Parent $destination) `
+                -Filter '*.publishing').Count | Should -Be 0
+    }
+
+    It 'does not publish a copy with an unexpected hash' {
+        $source = Join-Path $TestDrive 'bad-publish-source.wim'
+        $destination = Join-Path $TestDrive 'bad-output/published.wim'
+        [System.IO.File]::WriteAllText($source, 'content')
+
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            SourcePath = $source
+            DestinationPath = $destination
+        } {
+            param($SourcePath, $DestinationPath)
+
+            {
+                Publish-RecoveryBuildFile `
+                    -Source $SourcePath `
+                    -Destination $DestinationPath `
+                    -ExpectedSha256 ('0' * 64)
+            } | Should -Throw '*does not match*'
+        }
+
+        Test-Path -LiteralPath $destination | Should -BeFalse
     }
 
     It 'removes only a workspace carrying its matching plan marker' {

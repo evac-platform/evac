@@ -5,13 +5,18 @@ Describe 'Recovery.ImageManagement' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'src/ImageManagement/Recovery.ImageManagement.psm1'
+            'src/ImageManagement/Recovery.ImageManagement.psd1'
+        $buildPlanningPath = Join-Path `
+            $root `
+            'build/Recovery.BuildPlanning.psd1'
         $scriptPath = Join-Path $root 'build/New-RecoveryBuildPlan.ps1'
     }
 
     BeforeEach {
         Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+        Remove-Module Recovery.BuildPlanning -ErrorAction SilentlyContinue
         Import-Module $modulePath -Force
+        Import-Module $buildPlanningPath -Force
 
         $platformRoot = Join-Path $TestDrive 'platform'
         [void] (New-Item `
@@ -28,6 +33,7 @@ Describe 'Recovery.ImageManagement' {
 
     AfterEach {
         Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
+        Remove-Module Recovery.BuildPlanning -ErrorAction SilentlyContinue
     }
 
     It 'hashes an explicitly supplied WIM without changing it' {
@@ -94,6 +100,8 @@ Describe 'Recovery.ImageManagement' {
             -PlatformRoot $platformRoot
 
         $plan.IsReadOnlyPlan | Should -BeTrue
+        $plan.SchemaId | Should -Be 'winpe-recovery.build-plan'
+        $plan.SchemaVersion | Should -Be '1.0'
         $plan.RequiresConfirmation | Should -BeTrue
         $plan.SourceMustRemainUnchanged | Should -BeTrue
         $plan.ImageIndex | Should -Be 1
@@ -138,6 +146,30 @@ Describe 'Recovery.ImageManagement' {
         $plan.OptionalComponents[0].Sha256 | Should -Not -BeNullOrEmpty
         $plan.PlannedMutations.Action | Should -Contain 'CopyOptionalComponent'
         $plan.PlannedMutations.Action | Should -Contain 'AddOptionalComponent'
+    }
+
+    It 'records hashes for every runtime payload file' {
+        $launcherFile = Join-Path $platformRoot 'launcher/Start-Recovery.ps1'
+        $moduleFile = Join-Path $platformRoot 'src/Example/Example.psm1'
+        [System.IO.File]::WriteAllText($launcherFile, 'launcher')
+        [System.IO.File]::WriteAllText($moduleFile, 'module')
+
+        $payloadPlan = New-RecoveryImageBuildPlan `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot `
+            -PlatformVersion '1.2.3' `
+            -GitCommit ('a' * 40)
+
+        $payloadPlan.PayloadFiles.RelativePath |
+            Should -Contain 'launcher/Start-Recovery.ps1'
+        $payloadPlan.PayloadFiles.RelativePath |
+            Should -Contain 'src/Example/Example.psm1'
+        @($payloadPlan.PayloadFiles | Where-Object {
+                $_.Sha256 -notmatch '^[a-f0-9]{64}$'
+            }).Count | Should -Be 0
+        $payloadPlan.BuildIdentity.PlatformVersion | Should -Be '1.2.3'
+        $payloadPlan.BuildIdentity.GitCommit | Should -Be ('a' * 40)
     }
 
     It 'rejects unsafe payload paths before planning startup' {
@@ -190,7 +222,7 @@ Describe 'Recovery.ImageManagement' {
     }
 
     It 'validates the explicit image index when metadata is available' {
-        Mock -ModuleName Recovery.ImageManagement `
+        Mock -ModuleName Recovery.BuildPlanning `
             -CommandName Get-RecoveryWimMetadata `
             -MockWith {
                 [pscustomobject]@{

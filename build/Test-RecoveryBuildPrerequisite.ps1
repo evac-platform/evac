@@ -21,12 +21,10 @@ param (
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$imageManagementPath = Join-Path `
-    (Join-Path (Join-Path $repositoryRoot 'src') 'ImageManagement') `
-    'Recovery.ImageManagement.psm1'
+$buildPlanningPath = Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1'
 $validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
 
-Import-Module $imageManagementPath -Force -ErrorAction Stop
+Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
 $buildProfile = $null

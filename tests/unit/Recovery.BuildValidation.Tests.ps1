@@ -3,9 +3,6 @@
 Describe 'Recovery.BuildValidation' {
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
-        $imageManagementPath = Join-Path `
-            $root `
-            'src/ImageManagement/Recovery.ImageManagement.psm1'
         $validationModulePath = Join-Path `
             $root `
             'build/Recovery.BuildValidation.psm1'
@@ -22,14 +19,11 @@ Describe 'Recovery.BuildValidation' {
 
     BeforeEach {
         Remove-Module Recovery.BuildValidation -ErrorAction SilentlyContinue
-        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
-        Import-Module $imageManagementPath -Force
         Import-Module $validationModulePath -Force
     }
 
     AfterEach {
         Remove-Module Recovery.BuildValidation -ErrorAction SilentlyContinue
-        Remove-Module Recovery.ImageManagement -ErrorAction SilentlyContinue
     }
 
     It 'accepts an explicitly supplied WIM from an arbitrary user location' {
@@ -94,6 +88,23 @@ Describe 'Recovery.BuildValidation' {
         $result.RequiredBytes | Should -Be 1100
         $result.AvailableBytes | Should -Be 1000
         $result.Passed | Should -BeFalse
+        $result.IsReadOnly | Should -BeTrue
+    }
+
+    It 'reports an abandoned planned mount without cleaning it' {
+        $mountPath = Join-Path $TestDrive 'mount'
+        Mock -ModuleName Recovery.BuildValidation Get-Command {
+            [pscustomobject]@{ Name = 'Get-WindowsImage' }
+        } -ParameterFilter { $Name -eq 'Get-WindowsImage' }
+        Mock -ModuleName Recovery.BuildValidation Get-RecoveryMountedWindowsImage {
+            [pscustomobject]@{ Path = $mountPath; MountStatus = 'NeedsRemount' }
+        }
+
+        $result = Test-RecoveryBuildMountState -MountPath $mountPath
+
+        $result.HasAbandonedMount | Should -BeTrue
+        $result.Passed | Should -BeFalse
+        $result.Guidance | Should -Match 'Dismount-WindowsImage'
         $result.IsReadOnly | Should -BeTrue
     }
 
@@ -278,6 +289,62 @@ Describe 'Recovery.BuildValidation' {
             -OutputWim $outputWim `
             -BuildProfilePath $profilePath
         $changedResult.IsValid | Should -BeFalse
+    }
+
+    It 'verifies schema 1.2 build identity and runtime payload hashes' {
+        $outputWim = Join-Path $TestDrive 'identity-output.wim'
+        [System.IO.File]::WriteAllText($outputWim, 'generated image')
+        $outputHash = (Get-FileHash `
+            -LiteralPath $outputWim `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+        [pscustomobject]@{
+            SchemaVersion = '1.2'
+            PlanId = [Guid]::NewGuid()
+            BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
+            PlatformVersion = '0.1.0'
+            GitCommit = ('a' * 40)
+            ImageIndex = 1
+            SourceWim = [pscustomobject]@{ Sha256 = ('b' * 64) }
+            BuildProfile = [pscustomobject]@{
+                Id = 'test-amd64-profile'
+                ProfileSha256 = ('c' * 64)
+                Architecture = 'amd64'
+                AdkVersion = '10.1.26100.2454'
+                ImageVersionPrefix = '10.0.26100.'
+                Language = 'en-US'
+            }
+            RuntimePayload = @([pscustomobject]@{
+                    RelativePath = 'launcher/Start-Recovery.ps1'
+                    SizeBytes = 10
+                    Sha256 = ('d' * 64)
+                })
+            OutputWim = [pscustomobject]@{ Sha256 = $outputHash }
+        } | ConvertTo-Json -Depth 6 |
+            Set-Content -LiteralPath "$outputWim.provenance.json"
+        Set-Content `
+            -LiteralPath "$outputWim.sha256" `
+            -Value ('{0}  {1}' -f `
+                $outputHash, `
+                [System.IO.Path]::GetFileName($outputWim))
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $false }
+
+        $result = Test-RecoveryBuildArtifact -OutputWim $outputWim
+
+        $result.IsValid | Should -BeTrue
+        ($result.Checks | Where-Object Name -eq 'BuildIdentity').Passed |
+            Should -BeTrue
+        ($result.Checks | Where-Object Name -eq 'RuntimePayloadHashes').Passed |
+            Should -BeTrue
+        ($result.Checks | Where-Object Name -eq 'ChecksumSidecar').Passed |
+            Should -BeTrue
+
+        [System.IO.File]::WriteAllText("$outputWim.sha256", 'invalid')
+        $invalidChecksum = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $invalidChecksum.IsValid | Should -BeFalse
+        ($invalidChecksum.Checks |
+                Where-Object Name -eq 'ChecksumSidecar').Passed |
+            Should -BeFalse
     }
 
     It 'detects a generated WIM changed after provenance was written' {
