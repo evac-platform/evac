@@ -27,19 +27,22 @@ Run preflight and review its checks before integration:
 
 ```powershell
 $sourceWim = Read-Host 'Path to your source WIM'
-$ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
 ./build/Test-RecoveryBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
-    -ImageIndex 1 `
-    -OptionalComponentRoot $ocRoot
+    -ImageIndex 1
 
 ./tests/integration/Invoke-RecoveryImageBuildIntegration.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -IntegrationRoot $integrationRoot `
-    -OptionalComponentRoot $ocRoot `
     -WhatIf
 ```
+
+These commands may run from a normal elevated Windows PowerShell 5.1 session.
+They resolve ADK and WinPE tools from the canonical installation tree rather
+than requiring `copype.cmd` or `MakeWinPEMedia.cmd` on `PATH`. Supply `-AdkRoot`
+only for a nonstandard ADK installation; `-OptionalComponentRoot` remains an
+explicit override for the component tree.
 
 Actual execution additionally requires `-ConfirmIntegrationRun`. Existing
 generated output additionally requires `-AllowOutputReplacement`. The harness

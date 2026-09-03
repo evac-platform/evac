@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/build-environment-qualification-1.0.json",
+  "title": "WinPE Recovery build environment qualification",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "CheckedAtUtc",
+    "Host",
+    "SourceWim",
+    "ImageIndex",
+    "Checks",
+    "Ready",
+    "IsReadOnly"
+  ],
+  "properties": {
+    "SchemaId": {
+      "const": "winpe-recovery.build-environment-qualification"
+    },
+    "SchemaVersion": {
+      "const": "1.0"
+    },
+    "CheckedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "Host": {
+      "type": "object",
+      "required": [
+        "OperatingSystem",
+        "PowerShellEdition",
+        "PowerShellVersion"
+      ],
+      "properties": {
+        "OperatingSystem": { "type": "string" },
+        "PowerShellEdition": { "type": "string" },
+        "PowerShellVersion": { "type": "string" },
+        "DismVersion": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "SourceWim": { "type": "string" },
+    "SourceMetadata": { "type": ["object", "null"] },
+    "ImageIndex": { "type": "integer", "minimum": 1 },
+    "BuildProfile": { "type": ["object", "null"] },
+    "AdkEnvironment": { "type": ["object", "null"] },
+    "OptionalComponents": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "Checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["Name", "Passed", "Required", "Detail"],
+        "properties": {
+          "Name": { "type": "string", "minLength": 1 },
+          "Passed": { "type": "boolean" },
+          "Required": { "type": "boolean" },
+          "Detail": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "Ready": { "type": "boolean" },
+    "IsReadOnly": { "const": true }
+  },
+  "additionalProperties": false
+}

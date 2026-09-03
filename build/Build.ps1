@@ -10,6 +10,8 @@ param (
     [ValidateRange(1, [int]::MaxValue)]
     [int]$ImageIndex,
 
+    [string]$AdkRoot,
+
     [string]$OptionalComponentRoot,
 
     [string]$BuildProfilePath,
@@ -37,6 +39,9 @@ $parameters = @{
 }
 if ($PSBoundParameters.ContainsKey('OptionalComponentRoot')) {
     $parameters.OptionalComponentRoot = $OptionalComponentRoot
+}
+if ($PSBoundParameters.ContainsKey('AdkRoot')) {
+    $parameters.AdkRoot = $AdkRoot
 }
 if ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
     $parameters.BuildProfilePath = $BuildProfilePath

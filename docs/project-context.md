@@ -51,6 +51,10 @@ The build executor has mocked coverage but has not yet passed real Windows/ADK
 integration or boot qualification. The project therefore does not yet claim a
 working or bootable WIM.
 
+Initial Windows-side environment validation confirmed the pinned ADK/WinPE
+installation layout, Windows PowerShell 5.1, DISM availability, and a readable
+AMD64 `en-US` base image. It has not yet qualified a staged build.
+
 ## Planned but not implemented
 
 Immutable, provider-bound planning exists for the following workflows, but

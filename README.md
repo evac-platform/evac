@@ -75,12 +75,15 @@ the repository neither discovers nor supplies ADK packages.
 ```powershell
 # Read-only validation; does not produce or copy an image.
 $sourceWim = Read-Host 'Path to your source WIM'
-$ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
 ./build/Test-RecoveryBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
-    -ImageIndex 1 `
-    -OptionalComponentRoot $ocRoot
+    -ImageIndex 1
 ```
+
+The prerequisite command supports a normal elevated Windows PowerShell 5.1
+session and resolves the canonical ADK/WinPE tree itself; `copype.cmd` and
+`MakeWinPEMedia.cmd` do not need to be on `PATH`. Supply `-AdkRoot` only for a
+nonstandard ADK installation.
 
 Generated artifacts belong under `dist/` and are never committed. The eventual
 defaults are `dist/WinPE-Recovery.wim` and, only when requested,

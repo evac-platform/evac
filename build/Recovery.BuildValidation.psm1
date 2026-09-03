@@ -148,6 +148,242 @@ function Get-RecoveryBuildValidationProperty {
 }
 
 
+function Get-RecoveryBuildValidationCommandVersion {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    $command = Get-Command -Name $Name -ErrorAction SilentlyContinue
+    if ($null -eq $command) {
+        return $null
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$command.Source) -and
+            [System.IO.File]::Exists([string]$command.Source)) {
+        try {
+            $versionInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo(
+                [string]$command.Source
+            )
+            if (-not [string]::IsNullOrWhiteSpace($versionInfo.FileVersion)) {
+                return $versionInfo.FileVersion
+            }
+        }
+        catch {
+            # Fall back to command metadata below.
+        }
+    }
+    if ($null -ne $command.Version) {
+        return [string]$command.Version
+    }
+    return $null
+}
+
+
+function Test-RecoveryBuildValidationPowerShell51 {
+    [CmdletBinding()]
+    param()
+
+    return $PSVersionTable.PSEdition -eq 'Desktop' -and
+        $PSVersionTable.PSVersion.Major -eq 5 -and
+        $PSVersionTable.PSVersion.Minor -eq 1
+}
+
+
+function Get-RecoveryInstalledAdkVersion {
+    [CmdletBinding()]
+    param (
+        [string]$AdkRoot
+    )
+
+    if (-not (Test-RecoveryBuildValidationWindows)) {
+        return $null
+    }
+
+    $uninstallRoots = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    foreach ($uninstallRoot in $uninstallRoots) {
+        try {
+            foreach ($entry in @(Get-ItemProperty `
+                        -Path $uninstallRoot `
+                        -ErrorAction SilentlyContinue)) {
+                if ([string]$entry.DisplayName -notlike
+                        'Windows Assessment and Deployment Kit*') {
+                    continue
+                }
+                if ([string]$entry.DisplayName -like '*Preinstallation Environment*') {
+                    continue
+                }
+                if (-not [string]::IsNullOrWhiteSpace($AdkRoot) -and
+                        -not [string]::IsNullOrWhiteSpace(
+                            [string]$entry.InstallLocation
+                        )) {
+                    $installedRoot = Resolve-RecoveryBuildValidationPath `
+                        -Path ([string]$entry.InstallLocation)
+                    if (-not $installedRoot.TrimEnd('\').Equals(
+                            $AdkRoot.TrimEnd('\'),
+                            [StringComparison]::OrdinalIgnoreCase
+                        )) {
+                        continue
+                    }
+                }
+                $version = [string]$entry.DisplayVersion
+                if ($version -match '^\d+\.\d+\.\d+\.\d+$') {
+                    return $version
+                }
+            }
+        }
+        catch {
+            # A missing registry provider or inaccessible uninstall key is
+            # reported as an unknown version by the qualification checks.
+        }
+    }
+    return $null
+}
+
+
+function Resolve-RecoveryAdkEnvironment {
+    <#
+    .SYNOPSIS
+    Resolves the canonical ADK and WinPE paths without relying on PATH.
+    #>
+    [CmdletBinding()]
+    param (
+        [string]$AdkRoot,
+
+        [ValidateSet('amd64', 'arm64')]
+        [string]$Architecture = 'amd64',
+
+        [ValidatePattern('^[a-z]{2}-[A-Z]{2}$')]
+        [string]$Language = 'en-US'
+    )
+
+    $discovery = 'Explicit'
+    if ([string]::IsNullOrWhiteSpace($AdkRoot)) {
+        $programFilesX86 = [Environment]::GetEnvironmentVariable(
+            'ProgramFiles(x86)'
+        )
+        if ([string]::IsNullOrWhiteSpace($programFilesX86)) {
+            $AdkRoot = Join-Path `
+                ([System.IO.Path]::GetPathRoot((Get-Location).ProviderPath)) `
+                'Program Files (x86)/Windows Kits/10/Assessment and Deployment Kit'
+        }
+        else {
+            $AdkRoot = Join-Path `
+                $programFilesX86 `
+                'Windows Kits/10/Assessment and Deployment Kit'
+        }
+        $discovery = 'CanonicalProgramFiles'
+    }
+
+    $resolvedAdkRoot = Resolve-RecoveryBuildValidationPath -Path $AdkRoot
+    $winPeRoot = Join-Path $resolvedAdkRoot 'Windows Preinstallation Environment'
+    $architectureRoot = Join-Path $winPeRoot $Architecture
+    $optionalComponentRoot = Join-Path $architectureRoot 'WinPE_OCs'
+    $baseWim = Join-Path `
+        (Join-Path $architectureRoot $Language.ToLowerInvariant()) `
+        'winpe.wim'
+
+    return [pscustomobject][ordered]@{
+        Discovery = $discovery
+        AdkRoot = $resolvedAdkRoot
+        DetectedAdkVersion = Get-RecoveryInstalledAdkVersion `
+            -AdkRoot $resolvedAdkRoot
+        WinPERoot = $winPeRoot
+        Architecture = $Architecture
+        ArchitectureRoot = $architectureRoot
+        Language = $Language
+        BaseWim = $baseWim
+        OptionalComponentRoot = $optionalComponentRoot
+        CopypePath = Join-Path $winPeRoot 'copype.cmd'
+        MakeWinPEMediaPath = Join-Path $winPeRoot 'MakeWinPEMedia.cmd'
+    }
+}
+
+
+function Format-RecoveryBuildQualificationReport {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory, ValueFromPipeline)]
+        [object]$InputObject
+    )
+
+    process {
+        $lines = New-Object System.Collections.Generic.List[string]
+        $lines.Add('WinPE Recovery build environment qualification')
+        $lines.Add(('Checked: {0}' -f $InputObject.CheckedAtUtc))
+        $lines.Add(('Overall: {0}' -f $(if ($InputObject.Ready) {
+                        'PASS'
+                    }
+                    else {
+                        'FAIL'
+                    })))
+        $categories = [ordered]@{
+            'Host' = @('WindowsPowerShell51', 'WindowsHost', 'ElevatedAdministrator')
+            'ADK' = @('AdkRoot', 'AdkVersionMatchesProfile')
+            'WinPE runtime' = @(
+                'WinPEAddon',
+                'WinPEArchitectureRoot',
+                'WinPEOptionalComponentRoot',
+                'BaseWinPEWim',
+                'BaseWinPEWimReadable',
+                'RequiredPackageCompatibility',
+                'OptionalComponent:'
+            )
+            'Required tools' = @('Command:', 'Tool:', 'DismFunctional')
+            'Source WIM' = @(
+                'SourceWimExists',
+                'SourceWimExtension',
+                'SourceWimReadable',
+                'ImageMetadataAvailable',
+                'ImageIndexExists',
+                'BuildProfileImageCompatibility'
+            )
+            'Repository' = @('RepositoryPrerequisites')
+        }
+        $reportedNames = New-Object `
+            'System.Collections.Generic.HashSet[string]' `
+            ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($category in $categories.GetEnumerator()) {
+            $categoryChecks = @($InputObject.Checks | Where-Object {
+                    $name = [string]$_.Name
+                    @($category.Value | Where-Object {
+                            $name.StartsWith(
+                                [string]$_,
+                                [StringComparison]::OrdinalIgnoreCase
+                            )
+                        }).Count -gt 0
+                })
+            if ($categoryChecks.Count -eq 0) {
+                continue
+            }
+            $categoryPassed = @($categoryChecks | Where-Object {
+                    $_.Required -and -not $_.Passed
+                }).Count -eq 0
+            $lines.Add(('{0}: {1}' -f `
+                        $category.Key,
+                        $(if ($categoryPassed) { 'PASS' } else { 'FAIL' })))
+            foreach ($check in $categoryChecks) {
+                [void]$reportedNames.Add([string]$check.Name)
+                $state = if ($check.Passed) { 'PASS' } else { 'FAIL' }
+                $lines.Add(('  [{0}] {1} - {2}' -f `
+                            $state, $check.Name, $check.Detail))
+            }
+        }
+        foreach ($check in @($InputObject.Checks | Where-Object {
+                    -not $reportedNames.Contains([string]$_.Name)
+                })) {
+            $state = if ($check.Passed) { 'PASS' } else { 'FAIL' }
+            $lines.Add(('[{0}] {1} - {2}' -f `
+                        $state, $check.Name, $check.Detail))
+        }
+        return $lines.ToArray()
+    }
+}
+
+
 function Get-RecoveryBuildValidationPackageMetadata {
     [CmdletBinding()]
     param (
@@ -223,10 +459,12 @@ function Test-RecoveryBuildPrerequisite {
 
     .DESCRIPTION
     Accepts any explicit local WIM path. It hashes and inspects the source,
-    validates the requested image index, and checks the Windows, elevation, and
-    DISM command prerequisites used by the guarded executor. When supplied, a
-    resolved build profile adds WIM compatibility and required-CAB checks. The
-    function never mounts, copies, or modifies the source WIM.
+    validates the requested image index, and checks Windows PowerShell 5.1,
+    Windows, elevation, and DISM prerequisites used by the guarded executor.
+    When supplied, a resolved build profile adds WIM compatibility and
+    required-CAB checks. An ADK environment adds canonical ADK, WinPE add-on,
+    base-WIM, and tool checks without relying on PATH. The function never
+    mounts, copies, or modifies the source WIM.
     #>
     [CmdletBinding()]
     param (
@@ -239,6 +477,8 @@ function Test-RecoveryBuildPrerequisite {
         [int]$ImageIndex,
 
         [object]$BuildProfile,
+
+        [object]$AdkEnvironment,
 
         [string[]]$OptionalComponentPath = @()
     )
@@ -356,6 +596,17 @@ function Test-RecoveryBuildPrerequisite {
     $isWindows = Test-RecoveryBuildValidationWindows
     $isAdministrator = $isWindows -and
         (Test-RecoveryBuildValidationAdministrator)
+    $isPowerShell51 = Test-RecoveryBuildValidationPowerShell51
+    $checks.Add((New-RecoveryBuildValidationCheck `
+                -Name 'WindowsPowerShell51' `
+                -Passed $isPowerShell51 `
+                -Required $true `
+                -Detail $(if ($isPowerShell51) {
+                        'Windows PowerShell 5.1 is active.'
+                    }
+                    else {
+                        'Build qualification requires Windows PowerShell 5.1 Desktop edition.'
+                    })))
     $checks.Add((New-RecoveryBuildValidationCheck `
                 -Name 'WindowsHost' `
                 -Passed $isWindows `
@@ -367,7 +618,27 @@ function Test-RecoveryBuildPrerequisite {
                 -Required $true `
                 -Detail 'Image execution requires an elevated administrator session.'))
 
+    $repositoryPrerequisites = @(
+        (Join-Path $repositoryRoot 'launcher/Start-Recovery.ps1')
+        (Join-Path $repositoryRoot 'src')
+        (Join-Path $PSScriptRoot 'profiles/WinPE-Recovery.amd64.psd1')
+    )
+    $repositoryReady = @($repositoryPrerequisites | Where-Object {
+            -not (Test-Path -LiteralPath $_)
+        }).Count -eq 0
+    $checks.Add((New-RecoveryBuildValidationCheck `
+                -Name 'RepositoryPrerequisites' `
+                -Passed $repositoryReady `
+                -Required $true `
+                -Detail $(if ($repositoryReady) {
+                        'Launcher, runtime source, and pinned build profile are present.'
+                    }
+                    else {
+                        'Launcher, runtime source, or pinned build profile is missing.'
+                    })))
+
     $requiredCommands = @(
+        'dism.exe'
         'Get-WindowsImage'
         'Mount-WindowsImage'
         'Dismount-WindowsImage'
@@ -393,6 +664,158 @@ function Test-RecoveryBuildPrerequisite {
                         })))
     }
 
+    $dismFunctional = $metadataAvailable -and
+        (Test-RecoveryBuildValidationCommand -Name 'Get-WindowsImage')
+    $checks.Add((New-RecoveryBuildValidationCheck `
+                -Name 'DismFunctional' `
+                -Passed $dismFunctional `
+                -Required $true `
+                -Detail $(if ($dismFunctional) {
+                        'DISM inspected the explicitly selected source WIM.'
+                    }
+                    else {
+                        'DISM must be available and able to inspect the source WIM.'
+                    })))
+
+    if ($null -ne $AdkEnvironment) {
+        $adkChecks = @(
+            [pscustomobject]@{
+                Name = 'AdkRoot'
+                Path = [string]$AdkEnvironment.AdkRoot
+                IsDirectory = $true
+            }
+            [pscustomobject]@{
+                Name = 'WinPEAddon'
+                Path = [string]$AdkEnvironment.WinPERoot
+                IsDirectory = $true
+            }
+            [pscustomobject]@{
+                Name = 'WinPEArchitectureRoot'
+                Path = [string]$AdkEnvironment.ArchitectureRoot
+                IsDirectory = $true
+            }
+            [pscustomobject]@{
+                Name = 'WinPEOptionalComponentRoot'
+                Path = [string]$AdkEnvironment.OptionalComponentRoot
+                IsDirectory = $true
+            }
+            [pscustomobject]@{
+                Name = 'BaseWinPEWim'
+                Path = [string]$AdkEnvironment.BaseWim
+                IsDirectory = $false
+            }
+            [pscustomobject]@{
+                Name = 'Tool:copype.cmd'
+                Path = [string]$AdkEnvironment.CopypePath
+                IsDirectory = $false
+            }
+            [pscustomobject]@{
+                Name = 'Tool:MakeWinPEMedia.cmd'
+                Path = [string]$AdkEnvironment.MakeWinPEMediaPath
+                IsDirectory = $false
+            }
+        )
+        foreach ($adkCheck in $adkChecks) {
+            $exists = if ($adkCheck.IsDirectory) {
+                [System.IO.Directory]::Exists($adkCheck.Path)
+            }
+            else {
+                [System.IO.File]::Exists($adkCheck.Path)
+            }
+            $checks.Add((New-RecoveryBuildValidationCheck `
+                        -Name $adkCheck.Name `
+                        -Passed $exists `
+                        -Required $true `
+                        -Detail $(if ($exists) {
+                                "Resolved directly from the ADK installation: $($adkCheck.Path)"
+                            }
+                            else {
+                                "Required ADK/WinPE path was not found: $($adkCheck.Path)"
+                            })))
+        }
+
+        $expectedAdkVersion = if ($null -ne $BuildProfile) {
+            [string]$BuildProfile.AdkVersion
+        }
+        else {
+            $null
+        }
+        $detectedAdkVersion = [string]$AdkEnvironment.DetectedAdkVersion
+        $adkVersionMatches = -not [string]::IsNullOrWhiteSpace(
+            $expectedAdkVersion
+        ) -and $detectedAdkVersion -eq $expectedAdkVersion
+        $checks.Add((New-RecoveryBuildValidationCheck `
+                    -Name 'AdkVersionMatchesProfile' `
+                    -Passed $adkVersionMatches `
+                    -Required $true `
+                    -Detail $(if ($adkVersionMatches) {
+                            "Detected pinned ADK version $detectedAdkVersion."
+                        }
+                        elseif ([string]::IsNullOrWhiteSpace($detectedAdkVersion)) {
+                            "Unable to detect the installed ADK version; profile requires '$expectedAdkVersion'."
+                        }
+                        else {
+                            "Detected ADK '$detectedAdkVersion'; profile requires '$expectedAdkVersion'."
+                        })))
+
+        $baseMetadata = $null
+        $baseWimReadable = $false
+        $baseWimDetail = 'The base WinPE WIM was not found.'
+        if ([System.IO.File]::Exists([string]$AdkEnvironment.BaseWim)) {
+            try {
+                $baseMetadata = if ($resolvedSource.Equals(
+                        [string]$AdkEnvironment.BaseWim,
+                        [StringComparison]::OrdinalIgnoreCase
+                    )) {
+                    $sourceMetadata
+                }
+                else {
+                    Get-RecoveryBuildValidationSourceMetadata `
+                        -ImagePath ([string]$AdkEnvironment.BaseWim)
+                }
+                $baseWimReadable = $null -ne $baseMetadata -and
+                    [bool]$baseMetadata.MetadataAvailable -and
+                    @($baseMetadata.Images).Count -gt 0
+                $baseWimDetail = if ($baseWimReadable) {
+                    'Get-WindowsImage successfully inspected the base WinPE WIM.'
+                }
+                else {
+                    'Get-WindowsImage returned no readable image metadata for the base WinPE WIM.'
+                }
+            }
+            catch {
+                $baseWimDetail = $_.Exception.Message
+            }
+        }
+        $checks.Add((New-RecoveryBuildValidationCheck `
+                    -Name 'BaseWinPEWimReadable' `
+                    -Passed $baseWimReadable `
+                    -Required $true `
+                    -Detail $baseWimDetail))
+
+        $baseWimCompatible = $false
+        $baseCompatibilityDetail =
+            'Readable base WinPE metadata is required for profile validation.'
+        if ($baseWimReadable -and $null -ne $BuildProfile) {
+            try {
+                Assert-RecoveryBuildProfileImage `
+                    -BuildProfile $BuildProfile `
+                    -Image @($baseMetadata.Images)[0]
+                $baseWimCompatible = $true
+                $baseCompatibilityDetail =
+                    "Base WinPE WIM matches profile '$($BuildProfile.Id)'."
+            }
+            catch {
+                $baseCompatibilityDetail = $_.Exception.Message
+            }
+        }
+        $checks.Add((New-RecoveryBuildValidationCheck `
+                    -Name 'BaseWinPEWimProfileCompatibility' `
+                    -Passed $baseWimCompatible `
+                    -Required $true `
+                    -Detail $baseCompatibilityDetail))
+    }
+
     if ($null -ne $BuildProfile) {
         $packageMetadataValid = $false
         $packageMetadataDetail = 'Package metadata inspection requires Windows and Get-WindowsPackage.'
@@ -415,15 +838,32 @@ function Test-RecoveryBuildPrerequisite {
     }
 
     $components = New-Object System.Collections.Generic.List[object]
-    $componentPaths = @()
+    $componentRecords = @()
     if ($null -ne $BuildProfile) {
-        $componentPaths += @($BuildProfile.OptionalComponents | ForEach-Object {
-                $_.Path
+        $componentRecords += @($BuildProfile.OptionalComponents | ForEach-Object {
+                $componentName = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $_ `
+                    -Name 'Name')
+                if ([string]::IsNullOrWhiteSpace($componentName)) {
+                    $componentName = [System.IO.Path]::GetFileName(
+                        [string]$_.Path
+                    )
+                }
+                [pscustomobject]@{
+                    Name = $componentName
+                    Path = [string]$_.Path
+                }
             })
     }
-    $componentPaths += @($OptionalComponentPath)
-    foreach ($componentPath in $componentPaths) {
-        $resolvedComponent = Resolve-RecoveryBuildValidationPath -Path $componentPath
+    $componentRecords += @($OptionalComponentPath | ForEach-Object {
+            [pscustomobject]@{
+                Name = [System.IO.Path]::GetFileName([string]$_)
+                Path = [string]$_
+            }
+        })
+    foreach ($componentRecord in $componentRecords) {
+        $resolvedComponent = Resolve-RecoveryBuildValidationPath `
+            -Path $componentRecord.Path
         $componentExists = [System.IO.File]::Exists($resolvedComponent)
         $componentExtensionValid = [System.IO.Path]::GetExtension($resolvedComponent) -ieq '.cab'
         $componentValid = $componentExists -and $componentExtensionValid
@@ -438,7 +878,7 @@ function Test-RecoveryBuildPrerequisite {
                 Valid = $componentValid
             })
         $checks.Add((New-RecoveryBuildValidationCheck `
-                    -Name "OptionalComponent:$resolvedComponent" `
+                    -Name "OptionalComponent:$($componentRecord.Name)" `
                     -Passed $componentValid `
                     -Required $true `
                     -Detail 'Optional components must be existing .cab files supplied by the operator.'))
@@ -448,11 +888,21 @@ function Test-RecoveryBuildPrerequisite {
         $checks | Where-Object { $_.Required -and -not $_.Passed }
     )
     return [pscustomobject]@{
+        SchemaId = 'winpe-recovery.build-environment-qualification'
+        SchemaVersion = '1.0'
         CheckedAtUtc = [DateTime]::UtcNow.ToString('o')
+        Host = [pscustomobject][ordered]@{
+            OperatingSystem = [Environment]::OSVersion.VersionString
+            PowerShellEdition = [string]$PSVersionTable.PSEdition
+            PowerShellVersion = [string]$PSVersionTable.PSVersion
+            DismVersion = Get-RecoveryBuildValidationCommandVersion `
+                -Name 'dism.exe'
+        }
         SourceWim = $resolvedSource
         SourceMetadata = $sourceMetadata
         ImageIndex = $ImageIndex
         BuildProfile = $BuildProfile
+        AdkEnvironment = $AdkEnvironment
         OptionalComponents = $components.ToArray()
         Checks = $checks.ToArray()
         Ready = $failedRequiredChecks.Count -eq 0
@@ -1012,6 +1462,8 @@ function Test-RecoveryBuildArtifact {
 
 
 Export-ModuleMember -Function @(
+    'Format-RecoveryBuildQualificationReport'
+    'Resolve-RecoveryAdkEnvironment'
     'Test-RecoveryBuildArtifact'
     'Test-RecoveryBuildFreeSpace'
     'Test-RecoveryBuildMountState'

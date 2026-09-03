@@ -10,13 +10,17 @@ param (
     [ValidateRange(1, [int]::MaxValue)]
     [int]$ImageIndex,
 
+    [string]$AdkRoot,
+
     [string]$OptionalComponentRoot,
 
     [string]$BuildProfilePath,
 
     [string[]]$OptionalComponentPath = @(),
 
-    [switch]$AsJson
+    [switch]$AsJson,
+
+    [switch]$PassThru
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,30 +31,38 @@ $validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
 Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
-$buildProfile = $null
-if (-not [string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
-    if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
-        $BuildProfilePath = Join-Path `
-            $PSScriptRoot `
-            'profiles/WinPE-Recovery.amd64.psd1'
-    }
-    $buildProfile = Import-RecoveryWinPEBuildProfile `
-        -ProfilePath $BuildProfilePath `
-        -OptionalComponentRoot $OptionalComponentRoot
+$adkParameters = @{}
+if ($PSBoundParameters.ContainsKey('AdkRoot')) {
+    $adkParameters.AdkRoot = $AdkRoot
 }
-elseif (-not [string]::IsNullOrWhiteSpace($BuildProfilePath)) {
-    throw 'BuildProfilePath requires OptionalComponentRoot.'
+$adkEnvironment = Resolve-RecoveryAdkEnvironment @adkParameters
+
+if ([string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
+    $OptionalComponentRoot = $adkEnvironment.OptionalComponentRoot
 }
+if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
+    $BuildProfilePath = Join-Path `
+        $PSScriptRoot `
+        'profiles/WinPE-Recovery.amd64.psd1'
+}
+$buildProfile = Import-RecoveryWinPEBuildProfile `
+    -ProfilePath $BuildProfilePath `
+    -OptionalComponentRoot $OptionalComponentRoot `
+    -AllowMissingPackages
 
 $result = Test-RecoveryBuildPrerequisite `
     -SourceWim $SourceWim `
     -ImageIndex $ImageIndex `
     -BuildProfile $buildProfile `
+    -AdkEnvironment $adkEnvironment `
     -OptionalComponentPath $OptionalComponentPath
 
 if ($AsJson) {
-    $result | ConvertTo-Json -Depth 8
+    $result | ConvertTo-Json -Depth 10
+}
+elseif ($PassThru) {
+    $result
 }
 else {
-    $result
+    Format-RecoveryBuildQualificationReport -InputObject $result
 }

@@ -21,6 +21,22 @@ exercise mount/unmount and
 failure cleanup, inspect the final image, verify provenance/SHA-256, and check
 for abandoned mounts. Never publish Microsoft-derived test artifacts.
 
+The first Windows-side environment validation established this
+non-host-specific baseline:
+
+- Windows 11 Pro for Workstations;
+- Windows PowerShell 5.1;
+- DISM `10.0.26100.x`;
+- Windows ADK `10.1.26100.2454` (December 2024) and its matching WinPE add-on;
+- AMD64 and `en-US`; and
+- a base `winpe.wim` readable as `Microsoft Windows PE (amd64)`.
+
+That validation also confirmed that `copype.cmd` and `MakeWinPEMedia.cmd` exist
+beneath the Windows Preinstallation Environment directory but are not normally
+on `PATH`. Qualification resolves them from the ADK root and does not require
+the Microsoft ADK shell shortcut. This is prerequisite evidence, not a
+successful image-build or boot-qualification claim.
+
 ## Level 3: VM boot and functional qualification
 
 Boot the actual candidate WIM in a disposable UEFI VM. Run the embedded

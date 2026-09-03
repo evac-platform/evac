@@ -244,7 +244,9 @@ function Import-RecoveryWinPEBuildProfile {
     Reads a PowerShell data file, validates its schema and ordered component
     declarations, and resolves every CAB beneath an explicit operator-supplied
     WinPE optional-component root. The function is read-only and records hashes
-    for the profile and every package.
+    for the profile and every package. AllowMissingPackages is reserved for
+    read-only qualification reporting; such a profile cannot be used to create
+    a build plan.
     #>
     [CmdletBinding()]
     param (
@@ -254,7 +256,9 @@ function Import-RecoveryWinPEBuildProfile {
 
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
-        [string]$OptionalComponentRoot
+        [string]$OptionalComponentRoot,
+
+        [switch]$AllowMissingPackages
     )
 
     $resolvedProfile = Resolve-RecoveryImagePath -Path $ProfilePath
@@ -266,7 +270,8 @@ function Import-RecoveryWinPEBuildProfile {
     }
 
     $resolvedRoot = Resolve-RecoveryImagePath -Path $OptionalComponentRoot
-    if (-not (Test-Path -LiteralPath $resolvedRoot -PathType Container)) {
+    if (-not (Test-Path -LiteralPath $resolvedRoot -PathType Container) -and
+            -not $AllowMissingPackages) {
         throw "WinPE optional-component root was not found: $resolvedRoot"
     }
 
@@ -410,18 +415,33 @@ function Import-RecoveryWinPEBuildProfile {
         if (-not $knownPaths.Add($componentPath)) {
             throw "Build-profile component path is duplicated: $relativePath"
         }
-        if (-not (Test-Path -LiteralPath $componentPath -PathType Leaf)) {
+        $componentExists = Test-Path -LiteralPath $componentPath -PathType Leaf
+        if (-not $componentExists -and -not $AllowMissingPackages) {
             throw "Required WinPE optional component was not found: $componentPath"
         }
 
-        $file = Get-Item -LiteralPath $componentPath -ErrorAction Stop
+        $file = $null
+        if ($componentExists) {
+            $file = Get-Item -LiteralPath $componentPath -ErrorAction Stop
+        }
         $resolvedComponents.Add([pscustomobject]@{
                 Sequence = $sequence
                 Name = $name
                 RelativePath = $relativePath
                 Path = $componentPath
-                SizeBytes = [UInt64]$file.Length
-                Sha256 = Get-RecoveryImageSha256 -LiteralPath $componentPath
+                Exists = $componentExists
+                SizeBytes = $(if ($componentExists) {
+                        [UInt64]$file.Length
+                    }
+                    else {
+                        [UInt64]0
+                    })
+                Sha256 = $(if ($componentExists) {
+                        Get-RecoveryImageSha256 -LiteralPath $componentPath
+                    }
+                    else {
+                        $null
+                    })
                 PackageNamePattern = $packageNamePattern
                 Language = $componentLanguage
                 DependsOn = $dependencies
@@ -457,6 +477,9 @@ function Import-RecoveryWinPEBuildProfile {
         RequiredComponents = $script:RecoveryMandatoryWinPEComponents
         OptionalComponentRoot = $resolvedRoot
         OptionalComponents = $resolvedComponents.ToArray()
+        AllPackagesPresent = @($resolvedComponents | Where-Object {
+                -not $_.Exists
+            }).Count -eq 0
     }
 }
 
@@ -594,6 +617,15 @@ function New-RecoveryImageBuildPlan {
 
     $sourceMetadata = Get-RecoveryWimMetadata -ImagePath $SourceWim
     $sourcePath = $sourceMetadata.Path
+
+    if ($null -ne $BuildProfile) {
+        $allPackagesPresentProperty =
+            $BuildProfile.PSObject.Properties['AllPackagesPresent']
+        if ($null -ne $allPackagesPresentProperty -and
+                -not [bool]$allPackagesPresentProperty.Value) {
+            throw 'A qualification-only build profile with missing packages cannot be used to create a build plan.'
+        }
+    }
 
     if ([System.IO.Path]::IsPathRooted($PayloadRelativePath)) {
         throw 'PayloadRelativePath must be relative to the mounted image root.'

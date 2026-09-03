@@ -16,11 +16,11 @@ param (
 
     [string]$OutputWim,
 
+    [string]$AdkRoot,
+
     [ValidateNotNullOrEmpty()]
     [string]$PayloadRelativePath = 'RecoveryPlatform',
 
-    [Parameter(Mandatory)]
-    [ValidateNotNullOrEmpty()]
     [string]$OptionalComponentRoot,
 
     [ValidateNotNullOrEmpty()]
@@ -45,6 +45,15 @@ Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $imageBuildPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
+$adkParameters = @{}
+if ($PSBoundParameters.ContainsKey('AdkRoot')) {
+    $adkParameters.AdkRoot = $AdkRoot
+}
+$adkEnvironment = Resolve-RecoveryAdkEnvironment @adkParameters
+if ([string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
+    $OptionalComponentRoot = $adkEnvironment.OptionalComponentRoot
+}
+
 $buildProfile = Import-RecoveryWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
     -OptionalComponentRoot $OptionalComponentRoot
@@ -54,6 +63,7 @@ if (-not $WhatIfPreference) {
         -SourceWim $SourceWim `
         -ImageIndex $ImageIndex `
         -BuildProfile $buildProfile `
+        -AdkEnvironment $adkEnvironment `
         -OptionalComponentPath $OptionalComponentPath
     if (-not $preflight.Ready) {
         $failures = @($preflight.Checks | Where-Object {

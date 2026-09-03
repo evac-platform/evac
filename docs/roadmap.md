@@ -17,6 +17,10 @@
   marked integration harness have mocked coverage and accept an explicit
   operator-supplied WIM. Running that harness on Windows/ADK and boot
   qualification remain outstanding.
+- First Windows-side environment validation confirmed the pinned ADK/WinPE
+  layout. Preflight now resolves ADK tools without relying on `PATH`, validates
+  the complete environment, and emits human-readable or JSON qualification
+  evidence. A real staged build remains outstanding.
 - Versioned structured JSON Lines log events are written beside the human text
   log; richer workflow correlation can build on the optional operation ID.
 - Decide the technician launcher framework through an architecture decision.

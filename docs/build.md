@@ -4,17 +4,37 @@
 
 `build/Test-RecoveryBuildPrerequisite.ps1` is the canonical read-only preflight.
 It accepts an explicit operator-supplied WIM, verifies its hash and selected
-image index, and checks Windows, elevation, native DISM commands, and optional
-component CABs. `build/Build.ps1` remains a validation-only compatibility entry.
+image index, and checks Windows PowerShell 5.1, Windows, elevation, native DISM
+commands, the pinned ADK version, the matching WinPE add-on, the AMD64 base
+image, ADK tools, and optional-component CABs. It prints a concise PASS/FAIL
+report by default and supports JSON evidence with `-AsJson`. `build/Build.ps1`
+remains a validation-only compatibility entry.
+
+JSON output uses the versioned
+[`build-environment-qualification` schema](../schemas/build-environment-qualification.schema.json).
 
 ```powershell
 $sourceWim = Read-Host 'Path to your source WIM'
-$ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
+./build/Test-RecoveryBuildPrerequisite.ps1 `
+    -SourceWim $sourceWim `
+    -ImageIndex 1
+
+# Retain structured qualification evidence at an explicit destination.
 ./build/Test-RecoveryBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
-    -OptionalComponentRoot $ocRoot
+    -AsJson | Set-Content -LiteralPath C:\Qualification\environment.json
 ```
+
+The default ADK root is
+`%ProgramFiles(x86)%\Windows Kits\10\Assessment and Deployment Kit`. Supply
+`-AdkRoot` for a nonstandard installation. The project resolves
+`Windows Preinstallation Environment\copype.cmd`, `MakeWinPEMedia.cmd`,
+`amd64\en-us\winpe.wim`, and `amd64\WinPE_OCs` beneath that root directly.
+Neither command must be on `PATH`. A normal elevated Windows PowerShell 5.1
+session is supported; the Deployment and Imaging Tools Environment shortcut is
+not required. `-OptionalComponentRoot` remains an explicit override, but it
+does not relax the pinned profile or ADK-version checks.
 
 There is intentionally no default `boot.wim`. A user may keep the input inside
 or outside the repository, but must select it explicitly. Planning, preflight,
@@ -26,6 +46,7 @@ mount, payload, output, and optional ISO actions without performing them. A plan
 is not approval to execute and cannot be used to infer a storage target.
 
 ```powershell
+$ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
 ./build/New-RecoveryBuildPlan.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
@@ -43,10 +64,10 @@ profile cannot silently remove PowerShell or one of its dependencies. The
 profile and every resolved CAB are hashed. See
 [ADR 0001](decisions/0001-supported-winpe-build-profile.md).
 
-Read-only planning and source-only preflight may omit
-`-OptionalComponentRoot`. Actual execution requires it. Additional
-`-OptionalComponentPath` values are explicit supplemental packages installed
-after the required profile packages.
+Read-only planning may omit `-OptionalComponentRoot`. Preflight and execution
+derive it from the ADK root when omitted. Additional `-OptionalComponentPath`
+values are explicit supplemental packages installed after the required profile
+packages.
 
 `build/Invoke-RecoveryBuild.ps1` is the guarded Windows-only executor. It has
 mocked unit coverage but has not yet passed Windows/ADK integration or boot
@@ -60,14 +81,12 @@ an unchanged source hash, native DISM PowerShell commands, and the explicit
 ./build/Invoke-RecoveryBuild.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
-    -OptionalComponentRoot $ocRoot `
     -WhatIf
 
 # Run only after reviewing the plan above on an isolated Windows build host.
 ./build/Invoke-RecoveryBuild.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
-    -OptionalComponentRoot $ocRoot `
     -ConfirmBuild
 ```
 

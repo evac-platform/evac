@@ -15,6 +15,70 @@ Describe 'Recovery.BuildValidation' {
         $integrationScriptPath = Join-Path `
             $root `
             'tests/integration/Invoke-RecoveryImageBuildIntegration.ps1'
+
+        function New-TestAdkQualificationFixture {
+            param (
+                [Parameter(Mandatory)]
+                [string]$FixtureRoot,
+
+                [string]$DetectedAdkVersion = '10.1.26100.2454'
+            )
+
+            $winPeRoot = Join-Path `
+                $FixtureRoot `
+                'Windows Preinstallation Environment'
+            $architectureRoot = Join-Path $winPeRoot 'amd64'
+            $componentRoot = Join-Path $architectureRoot 'WinPE_OCs'
+            $languageRoot = Join-Path $architectureRoot 'en-us'
+            foreach ($directory in @(
+                    $FixtureRoot,
+                    $winPeRoot,
+                    $architectureRoot,
+                    $componentRoot,
+                    $languageRoot
+                )) {
+                [void][System.IO.Directory]::CreateDirectory($directory)
+            }
+            $baseWim = Join-Path $languageRoot 'winpe.wim'
+            $copype = Join-Path $winPeRoot 'copype.cmd'
+            $makeMedia = Join-Path $winPeRoot 'MakeWinPEMedia.cmd'
+            foreach ($file in @($baseWim, $copype, $makeMedia)) {
+                [System.IO.File]::WriteAllText($file, 'fixture')
+            }
+
+            return [pscustomobject]@{
+                Discovery = 'Explicit'
+                AdkRoot = $FixtureRoot
+                DetectedAdkVersion = $DetectedAdkVersion
+                WinPERoot = $winPeRoot
+                Architecture = 'amd64'
+                ArchitectureRoot = $architectureRoot
+                Language = 'en-US'
+                BaseWim = $baseWim
+                OptionalComponentRoot = $componentRoot
+                CopypePath = $copype
+                MakeWinPEMediaPath = $makeMedia
+            }
+        }
+
+        function New-TestQualificationProfile {
+            param (
+                [Parameter(Mandatory)]
+                [string]$ComponentRoot,
+
+                [object[]]$OptionalComponents = @()
+            )
+
+            return [pscustomobject]@{
+                Id = 'winpe-recovery-amd64-26100'
+                Architecture = 'amd64'
+                AdkVersion = '10.1.26100.2454'
+                ImageVersionPrefix = '10.0.26100.'
+                Language = 'en-US'
+                OptionalComponentRoot = $ComponentRoot
+                OptionalComponents = $OptionalComponents
+            }
+        }
     }
 
     BeforeEach {
@@ -36,6 +100,8 @@ Describe 'Recovery.BuildValidation' {
             Test-RecoveryBuildValidationWindows { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationCommand { $true }
         Mock -ModuleName Recovery.BuildValidation `
@@ -73,6 +139,298 @@ Describe 'Recovery.BuildValidation' {
                 Where-Object { $_.Name -eq 'SourceWimExists' }).Passed |
             Should -BeFalse
         Test-Path -LiteralPath $missingWim | Should -BeFalse
+    }
+
+    It 'resolves ADK tools from canonical paths when they are absent from PATH' {
+        $adkRoot = Join-Path $TestDrive 'ADK'
+        [void](New-TestAdkQualificationFixture -FixtureRoot $adkRoot)
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryInstalledAdkVersion { '10.1.26100.2454' }
+        $environment = Resolve-RecoveryAdkEnvironment -AdkRoot $adkRoot
+        $sourceWim = Join-Path $TestDrive 'source.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+        $profile = New-TestQualificationProfile `
+            -ComponentRoot $environment.OptionalComponentRoot
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand {
+                return $Name -notin @('copype.cmd', 'MakeWinPEMedia.cmd')
+            }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    Path = $ImagePath
+                    Sha256 = 'source-hash'
+                    MetadataAvailable = $true
+                    Images = @([pscustomobject]@{
+                            ImageIndex = 1
+                            Architecture = 9
+                            Version = [Version]'10.0.26100.1'
+                            Languages = @('en-US')
+                        })
+                }
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -BuildProfile $profile `
+            -AdkEnvironment $environment
+
+        $result.Ready | Should -BeTrue
+        ($result.Checks | Where-Object Name -eq 'Tool:copype.cmd').Passed |
+            Should -BeTrue
+        ($result.Checks |
+                Where-Object Name -eq 'Tool:MakeWinPEMedia.cmd').Passed |
+            Should -BeTrue
+        Should -Invoke -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand `
+            -ParameterFilter { $Name -eq 'copype.cmd' } `
+            -Times 0
+    }
+
+    It 'reports a missing required neutral optional component' {
+        $environment = New-TestAdkQualificationFixture `
+            -FixtureRoot (Join-Path $TestDrive 'ADK-neutral')
+        $missingCab = Join-Path `
+            $environment.OptionalComponentRoot `
+            'WinPE-PowerShell.cab'
+        $profile = New-TestQualificationProfile `
+            -ComponentRoot $environment.OptionalComponentRoot `
+            -OptionalComponents @([pscustomobject]@{
+                    Name = 'WinPE-PowerShell'
+                    Path = $missingCab
+                })
+        $sourceWim = Join-Path $TestDrive 'neutral-source.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    MetadataAvailable = $true
+                    Sha256 = 'hash'
+                    Images = @([pscustomobject]@{
+                            ImageIndex = 1
+                            Architecture = 9
+                            Version = [Version]'10.0.26100.1'
+                            Languages = @('en-US')
+                        })
+                }
+            }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationPackageMetadata {
+                throw 'CAB is missing.'
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -BuildProfile $profile `
+            -AdkEnvironment $environment
+
+        $result.Ready | Should -BeFalse
+        ($result.Checks |
+                Where-Object Name -eq 'OptionalComponent:WinPE-PowerShell').Passed |
+            Should -BeFalse
+    }
+
+    It 'reports a missing matching en-US component CAB' {
+        $environment = New-TestAdkQualificationFixture `
+            -FixtureRoot (Join-Path $TestDrive 'ADK-language')
+        $missingCab = Join-Path `
+            (Join-Path $environment.OptionalComponentRoot 'en-us') `
+            'WinPE-PowerShell_en-us.cab'
+        $profile = New-TestQualificationProfile `
+            -ComponentRoot $environment.OptionalComponentRoot `
+            -OptionalComponents @([pscustomobject]@{
+                    Name = 'WinPE-PowerShell-en-US'
+                    Path = $missingCab
+                })
+        $sourceWim = Join-Path $TestDrive 'language-source.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    MetadataAvailable = $true
+                    Sha256 = 'hash'
+                    Images = @([pscustomobject]@{
+                            ImageIndex = 1
+                            Architecture = 9
+                            Version = [Version]'10.0.26100.1'
+                            Languages = @('en-US')
+                        })
+                }
+            }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationPackageMetadata {
+                throw 'Language CAB is missing.'
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -BuildProfile $profile `
+            -AdkEnvironment $environment
+
+        ($result.Checks | Where-Object {
+                $_.Name -eq 'OptionalComponent:WinPE-PowerShell-en-US'
+            }).Passed |
+            Should -BeFalse
+    }
+
+    It 'reports an unreadable base WinPE WIM' {
+        $environment = New-TestAdkQualificationFixture `
+            -FixtureRoot (Join-Path $TestDrive 'ADK-unreadable')
+        $sourceWim = Join-Path $TestDrive 'readable-source.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+        $profile = New-TestQualificationProfile `
+            -ComponentRoot $environment.OptionalComponentRoot
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                if ($ImagePath -eq $environment.BaseWim) {
+                    throw 'The base WIM could not be read.'
+                }
+                [pscustomobject]@{
+                    MetadataAvailable = $true
+                    Sha256 = 'hash'
+                    Images = @([pscustomobject]@{
+                            ImageIndex = 1
+                            Architecture = 9
+                            Version = [Version]'10.0.26100.1'
+                            Languages = @('en-US')
+                        })
+                }
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -BuildProfile $profile `
+            -AdkEnvironment $environment
+
+        $result.Ready | Should -BeFalse
+        ($result.Checks | Where-Object Name -eq 'BaseWinPEWimReadable').Passed |
+            Should -BeFalse
+    }
+
+    It 'reports a detected ADK version that differs from the pinned profile' {
+        $environment = New-TestAdkQualificationFixture `
+            -FixtureRoot (Join-Path $TestDrive 'ADK-version') `
+            -DetectedAdkVersion '10.1.25398.1'
+        $sourceWim = Join-Path $TestDrive 'version-source.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+        $profile = New-TestQualificationProfile `
+            -ComponentRoot $environment.OptionalComponentRoot
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    MetadataAvailable = $true
+                    Sha256 = 'hash'
+                    Images = @([pscustomobject]@{
+                            ImageIndex = 1
+                            Architecture = 9
+                            Version = [Version]'10.0.26100.1'
+                            Languages = @('en-US')
+                        })
+                }
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -BuildProfile $profile `
+            -AdkEnvironment $environment
+
+        $versionCheck = $result.Checks |
+            Where-Object Name -eq 'AdkVersionMatchesProfile'
+        $versionCheck.Passed | Should -BeFalse
+        $versionCheck.Detail | Should -Match '10\.1\.25398\.1'
+        $versionCheck.Detail | Should -Match '10\.1\.26100\.2454'
+    }
+
+    It 'formats a successful human-readable environment report' {
+        $environment = New-TestAdkQualificationFixture `
+            -FixtureRoot (Join-Path $TestDrive 'ADK-report')
+        $sourceWim = Join-Path $TestDrive 'report-source.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+        $profile = New-TestQualificationProfile `
+            -ComponentRoot $environment.OptionalComponentRoot
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    MetadataAvailable = $true
+                    Sha256 = 'hash'
+                    Images = @([pscustomobject]@{
+                            ImageIndex = 1
+                            Architecture = 9
+                            Version = [Version]'10.0.26100.1'
+                            Languages = @('en-US')
+                        })
+                }
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -BuildProfile $profile `
+            -AdkEnvironment $environment
+        $report = Format-RecoveryBuildQualificationReport `
+            -InputObject $result
+
+        $result.Ready | Should -BeTrue
+        $report | Should -Contain 'Overall: PASS'
+        ($report -join [Environment]::NewLine) |
+            Should -Match '\[PASS\] Tool:copype\.cmd'
     }
 
     It 'fails conservative free-space validation below the required reserve' {
@@ -585,6 +943,9 @@ Describe 'Recovery.BuildValidation' {
 
         $preflight.Ready | Should -BeFalse
         $preflight.IsReadOnly | Should -BeTrue
+        $preflight.SchemaId | Should -Be `
+            'winpe-recovery.build-environment-qualification'
+        $preflight.SchemaVersion | Should -Be '1.0'
         $artifact.IsValid | Should -BeFalse
         $artifact.IsReadOnly | Should -BeTrue
     }

@@ -14,6 +14,8 @@ param (
     [ValidateNotNullOrEmpty()]
     [string]$IntegrationRoot,
 
+    [string]$AdkRoot,
+
     [string]$OptionalComponentRoot,
 
     [string]$BuildProfilePath,
@@ -99,8 +101,13 @@ Import-Module $imageManagementPath -Force -ErrorAction Stop
 Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
+$adkParameters = @{}
+if ($PSBoundParameters.ContainsKey('AdkRoot')) {
+    $adkParameters.AdkRoot = $AdkRoot
+}
+$adkEnvironment = Resolve-RecoveryAdkEnvironment @adkParameters
 if ([string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
-    throw 'OptionalComponentRoot is required for a confirmed integration build.'
+    $OptionalComponentRoot = $adkEnvironment.OptionalComponentRoot
 }
 $buildProfile = Import-RecoveryWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
@@ -110,6 +117,7 @@ $preflight = Test-RecoveryBuildPrerequisite `
     -SourceWim $resolvedSource `
     -ImageIndex $ImageIndex `
     -BuildProfile $buildProfile `
+    -AdkEnvironment $adkEnvironment `
     -OptionalComponentPath $OptionalComponentPath
 if (-not $preflight.Ready) {
     $failures = @(
@@ -147,6 +155,9 @@ $buildParameters = @{
     OptionalComponentPath = $OptionalComponentPath
     AllowOutputReplacement = $AllowOutputReplacement
     Confirm = $false
+}
+if ($PSBoundParameters.ContainsKey('AdkRoot')) {
+    $buildParameters.AdkRoot = $AdkRoot
 }
 if ($WhatIfPreference) {
     $buildParameters.WhatIf = $true
