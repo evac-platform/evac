@@ -3,6 +3,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:RecoveryBuildRepositoryRoot = [System.IO.Path]::GetFullPath(
+    (Join-Path $PSScriptRoot '..')
+)
+
 $script:RecoveryMandatoryWinPEComponents = @(
     'WinPE-WMI'
     'WinPE-NetFX'
@@ -159,22 +163,26 @@ function Get-RecoveryBuildIdentity {
     }
 
     $sourceTreeDirty = $null
+    $gitRoot = $script:RecoveryBuildRepositoryRoot
+    $gitMetadataPath = Join-Path $gitRoot '.git'
+    $gitRepositoryAvailable = Test-Path -LiteralPath $gitMetadataPath
     if ([string]::IsNullOrWhiteSpace($GitCommit)) {
         $GitCommit = [Environment]::GetEnvironmentVariable('GITHUB_SHA')
     }
-    if ([string]::IsNullOrWhiteSpace($GitCommit)) {
+    if ([string]::IsNullOrWhiteSpace($GitCommit) -and
+            $gitRepositoryAvailable) {
         $git = Get-Command -Name git -ErrorAction SilentlyContinue
         if ($null -ne $git) {
-            $candidate = @(& $git.Source -C $PlatformPath rev-parse HEAD 2>$null)
+            $candidate = @(& $git.Source -C $gitRoot rev-parse HEAD 2>$null)
             if ($LASTEXITCODE -eq 0 -and $candidate.Count -eq 1) {
                 $GitCommit = [string]$candidate[0]
             }
         }
     }
     $gitCommand = Get-Command -Name git -ErrorAction SilentlyContinue
-    if ($null -ne $gitCommand) {
+    if ($null -ne $gitCommand -and $gitRepositoryAvailable) {
         $status = @(& $gitCommand.Source `
-                -C $PlatformPath `
+                -C $gitRoot `
                 status --porcelain --untracked-files=no 2>$null)
         if ($LASTEXITCODE -eq 0) {
             $sourceTreeDirty = $status.Count -gt 0

@@ -83,6 +83,14 @@ function Get-RecoveryWimMetadata {
         -Parameters @{ ImagePath = $resolvedPath }
     $metadataAvailable = $inspection.Status -eq 'Succeeded'
     $inspectionData = if ($metadataAvailable) { $inspection.Data } else { $null }
+    $images = @()
+    $inspectionErrors = @()
+    if ($metadataAvailable) {
+        $images = @($inspectionData.Images)
+    }
+    else {
+        $inspectionErrors = @($inspection.Errors)
+    }
     $sha256 = if ($SkipHash) {
         $null
     }
@@ -103,8 +111,8 @@ function Get-RecoveryWimMetadata {
             $null
         }
         MetadataAvailable = $metadataAvailable
-        Images = if ($metadataAvailable) { @($inspectionData.Images) } else { @() }
-        InspectionErrors = if ($metadataAvailable) { @() } else { @($inspection.Errors) }
+        Images = $images
+        InspectionErrors = $inspectionErrors
     }
 }
 

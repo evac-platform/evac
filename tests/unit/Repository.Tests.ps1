@@ -1,6 +1,13 @@
 #Requires -Version 5.1
 
 Describe 'Repository safety conventions' {
+    It 'runs under a supported Pester version' {
+        $pester = Get-Module -Name Pester
+
+        $pester | Should -Not -BeNullOrEmpty
+        $pester.Version | Should -BeGreaterOrEqual ([Version]'5.5.0')
+    }
+
     It 'ignores generated WIM and ISO artifacts' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $gitIgnore = Get-Content -LiteralPath (Join-Path $root '.gitignore') -Raw
@@ -64,10 +71,11 @@ Describe 'Repository safety conventions' {
         foreach ($tree in @('src', 'plugins')) {
             $scripts = @(Get-ChildItem `
                     -LiteralPath (Join-Path $root $tree) `
-                    -Include '*.ps1', '*.psm1', '*.psd1' `
                     -File `
                     -Recurse `
-                    -ErrorAction Stop)
+                    -ErrorAction Stop | Where-Object {
+                        $_.Extension -in @('.ps1', '.psm1', '.psd1')
+                    })
             foreach ($script in $scripts) {
                 $content = Get-Content -LiteralPath $script.FullName -Raw
                 $content = $content.Replace('\', '/')

@@ -78,6 +78,7 @@ Describe 'Recovery.ImageManagement' {
 
         $metadata.MetadataAvailable | Should -BeTrue
         $metadata.MetadataProvider | Should -Be 'microsoft.dism'
+        ($metadata.Images -is [object[]]) | Should -BeTrue
         $metadata.Images.Count | Should -Be 1
         $metadata.Images[0].ImageIndex | Should -Be 1
         $metadata.Images[0].ImageName | Should -Be 'Windows PE'
@@ -116,6 +117,25 @@ Describe 'Recovery.ImageManagement' {
         Test-Path -LiteralPath $plan.WorkRoot | Should -BeFalse
         Test-Path -LiteralPath $plan.OutputWim | Should -BeFalse
         (Get-Content -LiteralPath $sourceWim -Raw) | Should -Be 'abc'
+    }
+
+    It 'discovers Git identity independently of the caller working directory' {
+        $originalLocation = Get-Location
+        try {
+            Set-Location -LiteralPath $TestDrive
+
+            $plan = New-RecoveryImageBuildPlan `
+                -SourceWim $sourceWim `
+                -ImageIndex 1 `
+                -PlatformRoot $platformRoot
+        }
+        finally {
+            Set-Location -LiteralPath $originalLocation
+        }
+
+        $plan.IsReadOnlyPlan | Should -BeTrue
+        $plan.BuildIdentity.GitCommit | Should -Match '^[a-f0-9]{40}$'
+        Test-Path -LiteralPath $plan.WorkRoot | Should -BeFalse
     }
 
     It 'adds ISO output only when explicitly requested' {
