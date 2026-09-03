@@ -21,7 +21,9 @@ direct boot with Ventoy. An ISO may be produced as an optional output later.
 **Read-only foundation in progress:** bootstrap, logging, environment, storage,
 networking, diagnostics, and installed-driver inventory now have tested initial
 implementations. Read-only WIM inspection, hashing, and build-plan generation
-are also available. A confirmation-gated staged-WIM executor, read-only
+are also available. Bounded Image Set catalogs and confirmation-gated
+repository publication/trash lifecycle operations are implemented. A guarded
+staged-WIM executor, read-only
 preflight checks, artifact verification, and an explicitly marked Windows
 integration harness have mocked tests. A versioned AMD64 build profile now pins
 the required PowerShell, storage, and DISM optional components. The pipeline has
