@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-set-checksums-1.0.json",
+  "title": "WinPE Recovery Image Set checksums",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "ImageSetId", "Algorithm", "Files"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.image-set-checksums" },
+    "SchemaVersion": { "const": "1.0" },
+    "ImageSetId": { "type": "string", "format": "uuid" },
+    "Algorithm": { "const": "SHA-256" },
+    "Files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["Path", "SizeBytes", "Sha256"],
+        "properties": {
+          "Path": { "type": "string", "pattern": "^(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+$" },
+          "SizeBytes": { "type": "integer", "minimum": 0 },
+          "Sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

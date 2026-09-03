@@ -58,4 +58,31 @@ Describe 'Repository safety conventions' {
         $runtimeModule | Should -Not -Match 'function\s+Import-RecoveryWinPEBuildProfile'
         Test-Path -LiteralPath $buildManifest | Should -BeTrue
     }
+
+    It 'tracks independent repository and Image Set schema contracts' {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $contracts = @{
+            'repository.schema.json' = 'winpe-recovery.repository'
+            'image-set-manifest.schema.json' =
+                'winpe-recovery.image-set-manifest'
+            'image-set-metadata.schema.json' =
+                'winpe-recovery.image-set-metadata'
+            'image-set-checksums.schema.json' =
+                'winpe-recovery.image-set-checksums'
+            'image-set-layout.schema.json' =
+                'winpe-recovery.image-set-layout'
+            'image-catalog.schema.json' = 'winpe-recovery.image-catalog'
+        }
+
+        foreach ($name in $contracts.Keys) {
+            $schemaPath = Join-Path (Join-Path $root 'schemas') $name
+            $schema = Get-Content -LiteralPath $schemaPath -Raw |
+                ConvertFrom-Json
+
+            $schema.'$schema' | Should -Be `
+                'https://json-schema.org/draft/2020-12/schema'
+            $schema.properties.SchemaId.const | Should -Be $contracts[$name]
+            $schema.properties.SchemaVersion.const | Should -Be '1.0'
+        }
+    }
 }

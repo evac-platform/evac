@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-catalog-1.0.json",
+  "title": "Disposable WinPE Recovery image catalog",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "RepositoryId", "RepositoryPath", "GeneratedAtUtc", "IsDisposable", "Entries"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.image-catalog" },
+    "SchemaVersion": { "const": "1.0" },
+    "RepositoryId": { "type": "string", "format": "uuid" },
+    "RepositoryPath": { "type": "string" },
+    "GeneratedAtUtc": { "type": "string", "format": "date-time" },
+    "IsDisposable": { "const": true },
+    "Entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ImageSetId", "Path", "State"],
+        "properties": {
+          "ImageSetId": { "type": "string" },
+          "Path": { "type": "string" },
+          "State": { "enum": ["Available", "Incomplete", "Corrupt", "UnsupportedFormat", "Unverified", "Quarantined"] },
+          "FriendlyName": { "type": ["string", "null"] },
+          "Version": { "type": ["string", "null"] },
+          "CaptureType": { "type": ["string", "null"] },
+          "ImageFormat": { "type": ["string", "null"] },
+          "VerificationStatus": { "type": ["string", "null"] },
+          "Reason": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

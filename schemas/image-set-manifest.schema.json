@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-set-manifest-1.0.json",
+  "title": "Immutable WinPE Recovery Image Set provenance",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "ImageSetId", "CreatedAtUtc", "CaptureType", "VerificationStatus", "Images", "Provenance"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.image-set-manifest" },
+    "SchemaVersion": { "const": "1.0" },
+    "ImageSetId": { "type": "string", "format": "uuid" },
+    "CreatedAtUtc": { "type": "string", "format": "date-time" },
+    "CaptureType": { "enum": ["GeneralizedDeployment", "RecoverySnapshot", "WindowsVolumeCapture"] },
+    "VerificationStatus": { "enum": ["NotRun", "Passed", "Failed"] },
+    "ParentImageSetId": { "type": ["string", "null"], "format": "uuid" },
+    "Images": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["Path", "Format", "ImageIndex", "SizeBytes"],
+        "properties": {
+          "Path": { "type": "string", "pattern": "^(?!.*(?:^|/)\\.\\.(?:/|$))images/[A-Za-z0-9._/-]+$" },
+          "Format": { "enum": ["WIM", "ESD", "SplitWIM"] },
+          "ImageIndex": { "type": "integer", "minimum": 1 },
+          "SizeBytes": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "Provenance": {
+      "type": "object",
+      "required": ["OperationId", "PlatformVersion"],
+      "properties": {
+        "OperationId": { "type": "string", "format": "uuid" },
+        "PlatformVersion": { "type": "string" },
+        "GitCommit": { "type": ["string", "null"], "pattern": "^[a-fA-F0-9]{40}$" },
+        "ProviderId": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "GeneralizationDeclaration": {
+      "type": ["object", "null"],
+      "properties": {
+        "DeclaredByTechnician": { "const": true },
+        "DeclaredAtUtc": { "type": "string", "format": "date-time" },
+        "ConflictingEvidenceOverride": { "type": "boolean" }
+      },
+      "required": ["DeclaredByTechnician", "DeclaredAtUtc", "ConflictingEvidenceOverride"],
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "CaptureType": { "const": "GeneralizedDeployment" } } },
+      "then": { "required": ["GeneralizationDeclaration"] }
+    }
+  ],
+  "additionalProperties": false
+}
