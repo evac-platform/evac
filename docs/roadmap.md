@@ -51,10 +51,12 @@
   implemented through provider-bound plans with immediate revalidation.
 - Add separately planned trash restoration later. Permanent deletion remains
   intentionally unimplemented.
-- Add offline capture plans for GeneralizedDeployment, RecoverySnapshot, and
-  WindowsVolumeCapture. Keep capture and verification as separate results.
-- Support single WIM first and split SWM when an advertised filesystem limit
-  requires it. Balanced compression is the default.
+- Read-only, provider-bound offline capture plans cover
+  GeneralizedDeployment, RecoverySnapshot, and WindowsVolumeCapture. Capture,
+  verification, and publication remain separate operations; execution is not
+  implemented yet.
+- Planning defaults to balanced single-WIM output and selects split WIM when an
+  advertised repository file limit requires it.
 
 ## 4. Guarded recovery workflows
 

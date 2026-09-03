@@ -56,6 +56,7 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
 | `src/Imaging/Providers/Dism` | Native `Get-WindowsImage` details and WIM metadata normalization |
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
+| `src/Capture` | Provider-bound offline capture and separate verification planning; no executor yet |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication/trash plans, confirmation, and filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
@@ -162,7 +163,7 @@ Windows PowerShell 5.1-compatible baseline, WMI/CIM, Storage cmdlets, and DISM
 cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
 accepted architecture decision changes that baseline.
 
-Capture, deployment, layout reconstruction, BitLocker handling, permanent
+Capture execution, deployment, layout reconstruction, BitLocker handling, permanent
 deletion, trash restoration, plugins, commands, and TUI implementation are not
 part of this foundation. Their accepted constraints are summarized in
 [safety](safety.md) and [roadmap](roadmap.md). See

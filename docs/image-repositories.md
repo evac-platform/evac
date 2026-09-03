@@ -100,5 +100,8 @@ then atomically moves the exact UUID directory to
 `RecoveryImages/.trash/<ImageSetId>`. The result is explicitly recoverable.
 
 Repository creation, trash restoration, permanent deletion, automatic staging
-cleanup/resume, and capture remain deferred. Permanent deletion is explicitly
-absent from the provider capabilities.
+cleanup/resume, and capture execution remain deferred. Permanent deletion is
+explicitly absent from the provider capabilities. Read-only plans for the
+three capture modes are described in
+[offline capture planning](capture-planning.md); they always target repository
+staging and do not imply that capture, verification, or publication occurred.
