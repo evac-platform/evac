@@ -58,6 +58,7 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
 | `src/Capture` | Provider-bound offline capture and separate verification planning; no executor yet |
 | `src/Deployment` | Guarded existing-layout UEFI deployment and separate offline verification planning; no executor yet |
+| `src/BootRepair` | Bounded offline boot diagnosis, immutable repair planning, and separate verification planning; no executor yet |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
@@ -165,12 +166,13 @@ Windows PowerShell 5.1-compatible baseline, WMI/CIM, Storage cmdlets, and DISM
 cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
 accepted architecture decision changes that baseline.
 
-Capture and deployment execution, layout reconstruction, BitLocker handling,
-permanent deletion, plugins, commands, and TUI implementation are not part of
-this foundation. Deployment planning is limited to explicit existing GPT/UEFI
-targets and a verified generalized Image Set. Its accepted constraints are
-described in [offline deployment planning](deployment-planning.md) and
-summarized in
+Capture, deployment, and boot-repair execution, layout reconstruction,
+BitLocker handling, permanent deletion, plugins, commands, and TUI
+implementation are not part of this foundation. Deployment and boot-repair
+planning are limited to explicit existing GPT/UEFI targets. Their accepted
+constraints are described in
+[offline deployment planning](deployment-planning.md),
+[boot-repair planning](boot-repair-planning.md), and summarized in
 [safety](safety.md) and [roadmap](roadmap.md). See
 [ADR 0002](decisions/0002-imaging-provider-architecture.md) and
 [ADR 0003](decisions/0003-canonical-runtime-tree.md).

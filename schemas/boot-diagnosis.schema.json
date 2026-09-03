@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/boot-diagnosis-1.0.json",
+  "title": "Bounded offline GPT/UEFI boot diagnosis",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "DiagnosisId",
+    "DiagnosedAtUtc",
+    "State",
+    "RecommendedAction",
+    "Reason",
+    "Evidence",
+    "EvidenceFingerprint",
+    "LayoutSnapshot"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.boot-diagnosis" },
+    "SchemaVersion": { "const": "1.0" },
+    "DiagnosisId": { "type": "string", "format": "uuid" },
+    "DiagnosedAtUtc": { "type": "string", "format": "date-time" },
+    "State": {
+      "enum": ["Repairable", "Unsupported", "ArtifactsPresent"]
+    },
+    "RecommendedAction": {
+      "enum": ["None", "RebuildUefiBootFiles"]
+    },
+    "Reason": { "type": "string", "minLength": 1 },
+    "Evidence": {
+      "type": "object",
+      "required": [
+        "DiskStableId",
+        "WindowsPartitionStableId",
+        "SystemPartitionStableId",
+        "WindowsRoot",
+        "SystemRoot",
+        "SystemHivePresent",
+        "SoftwareHivePresent",
+        "WindowsLoaderPresent",
+        "BcdStorePresent",
+        "UefiBootManagerPresent"
+      ],
+      "properties": {
+        "DiskStableId": { "type": "string", "minLength": 1 },
+        "WindowsPartitionStableId": { "type": "string", "minLength": 1 },
+        "SystemPartitionStableId": { "type": "string", "minLength": 1 },
+        "WindowsRoot": { "type": "string", "minLength": 1 },
+        "SystemRoot": { "type": "string", "minLength": 1 },
+        "SystemHivePresent": { "type": "boolean" },
+        "SoftwareHivePresent": { "type": "boolean" },
+        "WindowsLoaderPresent": { "type": "boolean" },
+        "BcdStorePresent": { "type": "boolean" },
+        "UefiBootManagerPresent": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "EvidenceFingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "LayoutSnapshot": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "State": { "const": "Repairable" } },
+        "required": ["State"]
+      },
+      "then": {
+        "properties": {
+          "RecommendedAction": { "const": "RebuildUefiBootFiles" }
+        }
+      },
+      "else": {
+        "properties": { "RecommendedAction": { "const": "None" } }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

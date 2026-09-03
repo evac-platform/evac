@@ -79,6 +79,15 @@ on an existing system partition. A future executor must require both the plan
 identity and `DEPLOY <TargetDiskStableId>`, then immediately revalidate every
 bound identity before mutation.
 
+Boot repair begins with a bounded, read-only diagnosis of one explicit
+GPT/UEFI disk, Windows partition, and system partition. The diagnosis checks
+only required offline file presence and fingerprints its identity/path evidence;
+it does not parse BCD or claim boot health. A repair plan accepts only
+`Repairable` evidence, declares one UEFI boot-file mutation, and formats or
+repartitions nothing. An existing BCD store requires separate replacement
+acknowledgement. A future executor must require the plan identity and
+`REPAIR BOOT <DiskStableId>`, then repeat identity and evidence validation.
+
 ## Image-build safeguards
 
 - A build requires an explicit source WIM and image index. Presence or ordering
@@ -110,8 +119,8 @@ secrets, log export, Secure Boot/signing, and abandoned image mounts. Plugins
 are privileged code and require the same review as core modules.
 
 The repository contains no disk, partition, deployment, or boot-repair mutation
-implementation. It contains deployment and verification plans only. The
-guarded image-build executor changes only marked staging,
+implementation. It contains deployment, boot-repair, and verification plans
+only. The guarded image-build executor changes only marked staging,
 mounted staged-WIM, and explicit output paths; it remains unqualified until it
 passes Windows/ADK integration and isolated boot testing. Adding any storage
 mutation requires a separate architecture and safety review plus tests for
@@ -120,5 +129,6 @@ cancellation and wrong-target prevention.
 Deployment success will require separate apply, Windows filesystem, offline
 registry/OS, boot files/BCD, and boot-critical-driver checks and will be named
 `OfflineDeploymentVerification: Passed`; it is not a claim that Windows booted.
-Boot repair similarly separates Diagnose, immutable BootRepairPlan, approval,
-mutation, and structured result.
+Boot repair separates bounded diagnosis, immutable BootRepairPlan, approval,
+future mutation, and structured verification. Artifact presence is not a boot
+claim.

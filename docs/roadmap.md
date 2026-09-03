@@ -65,8 +65,12 @@
   and system-partition identities. The plan enumerates image application and
   boot-file mutations, records the deliberate target-bound confirmation phrase,
   and has a separate offline verification plan. Execution is not implemented.
-- Add plan/summary/confirm contracts before installation, boot repair, disk
-  layout reconstruction, or any other storage mutation.
+- Bounded GPT/UEFI boot diagnosis and immutable repair planning now bind exact
+  stable disk/partition identities, fingerprint diagnostic evidence, require a
+  target-bound confirmation phrase, and define separate verification. Neither
+  repair execution nor semantic BCD inspection is implemented.
+- Add plan/summary/confirm contracts before installation, disk layout
+  reconstruction, or any other storage mutation.
 - Exercise all destructive paths only in disposable integration environments.
 
 ## 5. Qualification and release
