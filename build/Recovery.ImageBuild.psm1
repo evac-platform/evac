@@ -278,7 +278,7 @@ function Assert-RecoveryMountedImageContent {
     foreach ($modulePath in @($Plan.ModulePayloads)) {
         $moduleName = [System.IO.Path]::GetFileName($modulePath)
         $mountedModulePath = Join-Path `
-            (Join-Path $Plan.MountedPayloadPath 'modules') `
+            (Join-Path $Plan.MountedPayloadPath 'src') `
             $moduleName
         if (-not (Test-Path -LiteralPath $mountedModulePath -PathType Container)) {
             throw "Mounted image is missing a planned module: $mountedModulePath"
@@ -612,7 +612,7 @@ function Assert-RecoveryImageBuildPlan {
         throw 'PayloadRelativePath is unsafe for the generated startup command.'
     }
 
-    $moduleRoot = Join-Path $Plan.PlatformRoot 'modules'
+    $moduleRoot = Join-Path $Plan.PlatformRoot 'src'
     if (-not (Test-RecoveryBuildPathWithin `
                 -Path $Plan.LauncherPayload `
                 -Directory $Plan.PlatformRoot)) {
@@ -808,7 +808,7 @@ function Invoke-RecoveryImageBuild {
             Copy-RecoveryBuildDirectory `
                 -Source $modulePath `
                 -Destination (Join-Path `
-                    (Join-Path $Plan.MountedPayloadPath 'modules') `
+                    (Join-Path $Plan.MountedPayloadPath 'src') `
                     ([System.IO.Path]::GetFileName($modulePath)))
         }
 

@@ -5,7 +5,7 @@ Describe 'Recovery.Networking' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'modules/Networking/Recovery.Networking.psm1'
+            'src/Networking/Recovery.Networking.psm1'
     }
 
     BeforeEach {

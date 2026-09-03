@@ -5,7 +5,7 @@ Describe 'Recovery.ImageBuild' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $imageManagementPath = Join-Path `
             $root `
-            'modules/ImageManagement/Recovery.ImageManagement.psm1'
+            'src/ImageManagement/Recovery.ImageManagement.psm1'
         $imageBuildPath = Join-Path $root 'build/Recovery.ImageBuild.psm1'
     }
 
@@ -23,7 +23,7 @@ Describe 'Recovery.ImageBuild' {
                 -ItemType Directory `
                 -Force)
         [void] (New-Item `
-                -Path (Join-Path $platformRoot 'modules/Example') `
+                -Path (Join-Path $platformRoot 'src/Example') `
                 -ItemType Directory `
                 -Force)
         $sourceWim = Join-Path $platformRoot 'reference.wim'
@@ -69,7 +69,7 @@ Describe 'Recovery.ImageBuild' {
             foreach ($modulePath in @($ValidationPlan.ModulePayloads)) {
                 [void] (New-Item `
                         -Path (Join-Path `
-                            (Join-Path $ValidationPlan.MountedPayloadPath 'modules') `
+                            (Join-Path $ValidationPlan.MountedPayloadPath 'src') `
                             ([System.IO.Path]::GetFileName($modulePath))) `
                         -ItemType Directory `
                         -Force)

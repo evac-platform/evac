@@ -5,7 +5,7 @@ Describe 'Recovery.Bootstrap' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'modules/Bootstrap/Recovery.Bootstrap.psm1'
+            'src/Bootstrap/Recovery.Bootstrap.psm1'
     }
 
     BeforeEach {
@@ -40,6 +40,8 @@ Describe 'Recovery.Bootstrap' {
         [void] (New-Item -Path $launcherRoot -ItemType Directory -Force)
         $configuration = @"
 @{
+    SchemaId = 'winpe-recovery.platform-config'
+    SchemaVersion = '1.0'
     Logging = @{
         Enabled = `$true
         Path = '$($logPath.Replace("'", "''"))'
@@ -68,6 +70,12 @@ Describe 'Recovery.Bootstrap' {
         $context.Modules.Networking | Should -Not -BeNullOrEmpty
         $context.Modules.DriverLoading | Should -Not -BeNullOrEmpty
         $context.Modules.Diagnostics | Should -Not -BeNullOrEmpty
+        $context.ContextVersion | Should -Be '1.0'
+        $context.SessionId | Should -BeOfType ([Guid])
+        $context.Environment | Should -Be $context.Modules.Environment
+        $context.Providers.ProviderId | Should -Contain 'microsoft.dism'
+        $context.Repositories.Count | Should -Be 0
+        $context.PlatformDataCandidates.Count | Should -Be 0
         Test-Path -LiteralPath $logPath | Should -BeTrue
     }
 
@@ -77,6 +85,8 @@ Describe 'Recovery.Bootstrap' {
         [void] (New-Item -Path $launcherRoot -ItemType Directory -Force)
         $configuration = @"
 @{
+    SchemaId = 'winpe-recovery.platform-config'
+    SchemaVersion = '1.0'
     Logging = @{
         Enabled = `$true
         Path = '$($logPath.Replace("'", "''"))'

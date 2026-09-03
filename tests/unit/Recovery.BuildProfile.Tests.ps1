@@ -5,7 +5,7 @@ Describe 'WinPE recovery build profile' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'modules/ImageManagement/Recovery.ImageManagement.psm1'
+            'src/ImageManagement/Recovery.ImageManagement.psm1'
         $profilePath = Join-Path `
             $root `
             'build/profiles/WinPE-Recovery.amd64.psd1'
@@ -167,7 +167,7 @@ Describe 'WinPE recovery build profile' {
             (Join-Path $platformRoot 'launcher')
         )
         [void] [System.IO.Directory]::CreateDirectory(
-            (Join-Path $platformRoot 'modules/Example')
+            (Join-Path $platformRoot 'src/Example')
         )
         $sourceWim = Join-Path $platformRoot 'source.wim'
         [System.IO.File]::WriteAllText($sourceWim, 'source')
@@ -203,7 +203,7 @@ Describe 'WinPE recovery build profile' {
             (Join-Path $platformRoot 'launcher')
         )
         [void] [System.IO.Directory]::CreateDirectory(
-            (Join-Path $platformRoot 'modules/Example')
+            (Join-Path $platformRoot 'src/Example')
         )
         $sourceWim = Join-Path $platformRoot 'source.wim'
         [System.IO.File]::WriteAllText($sourceWim, 'source')
@@ -244,7 +244,7 @@ Describe 'WinPE recovery build profile' {
             (Join-Path $platformRoot 'launcher')
         )
         [void] [System.IO.Directory]::CreateDirectory(
-            (Join-Path $platformRoot 'modules/Example')
+            (Join-Path $platformRoot 'src/Example')
         )
         $sourceWim = Join-Path $platformRoot 'source.wim'
         [System.IO.File]::WriteAllText($sourceWim, 'source')

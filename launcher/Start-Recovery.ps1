@@ -8,7 +8,7 @@ try {
 
     $bootstrapModule = Join-Path `
         $platformRoot `
-        'modules\Bootstrap\Recovery.Bootstrap.psm1'
+        'src\Bootstrap\Recovery.Bootstrap.psd1'
 
     if (-not (Test-Path -LiteralPath $bootstrapModule)) {
         throw "Recovery bootstrap module was not found: $bootstrapModule"
@@ -16,14 +16,13 @@ try {
 
     Import-Module $bootstrapModule -Force -ErrorAction Stop
 
-    $platformContext = Start-RecoveryPlatform `
+    $script:PlatformContext = Start-RecoveryPlatform `
         -PlatformRoot $platformRoot `
         -LauncherRoot $PSScriptRoot
 
-    # The context will be handed to the technician launcher after its
-    # architecture is selected. Assignment prevents diagnostic objects from
-    # being formatted as incidental console output during bootstrap.
-    $null = $platformContext
+    # This script-scoped handoff is the retained root for the future command
+    # host/TUI. No native tools or destructive operations are invoked here.
+    Write-Host "Platform context retained for session $($script:PlatformContext.SessionId)."
 }
 catch {
     Write-Host ''

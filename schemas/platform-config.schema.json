@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/platform-config-1.0.json",
+  "title": "WinPE Recovery Platform configuration",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion"],
+  "properties": {
+    "SchemaId": {
+      "const": "winpe-recovery.platform-config"
+    },
+    "SchemaVersion": {
+      "const": "1.0"
+    },
+    "Platform": {
+      "type": "object"
+    },
+    "Logging": {
+      "type": "object"
+    },
+    "Modules": {
+      "type": "object"
+    },
+    "PlatformData": {
+      "type": "object",
+      "properties": {
+        "SelectedIdentity": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "not": {
+    "required": ["Credentials"]
+  },
+  "additionalProperties": false
+}

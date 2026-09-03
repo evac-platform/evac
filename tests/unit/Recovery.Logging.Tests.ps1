@@ -3,7 +3,7 @@
 Describe 'Recovery.Logging' {
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
-        $modulePath = Join-Path $root 'modules/Logging/Recovery.Logging.psm1'
+        $modulePath = Join-Path $root 'src/Core/Logging/Recovery.Logging.psm1'
     }
 
     BeforeEach {

@@ -1,4 +1,7 @@
 @{
+    SchemaId = 'winpe-recovery.platform-config'
+    SchemaVersion = '1.0'
+
     Platform = @{
         Name    = 'WinPE Recovery Platform'
         Version = '0.1.0'
@@ -36,5 +39,11 @@
         Diagnostics = @{
             Enabled = $false
         }
+    }
+
+    PlatformData = @{
+        # Selection/discovery is deliberately deferred. Credentials never
+        # belong in this file.
+        SelectedIdentity = $null
     }
 }

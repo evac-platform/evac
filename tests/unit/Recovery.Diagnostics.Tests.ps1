@@ -5,7 +5,7 @@ Describe 'Recovery.Diagnostics' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'modules/Diagnostics/Recovery.Diagnostics.psm1'
+            'src/Diagnostics/Recovery.Diagnostics.psm1'
     }
 
     BeforeEach {
