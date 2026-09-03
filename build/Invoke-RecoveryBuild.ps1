@@ -37,15 +37,11 @@ param (
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$imageManagementPath = Join-Path `
-    (Join-Path `
-        (Join-Path $repositoryRoot 'src') `
-        'ImageManagement') `
-    'Recovery.ImageManagement.psm1'
+$buildPlanningPath = Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1'
 $imageBuildPath = Join-Path $PSScriptRoot 'Recovery.ImageBuild.psm1'
 $validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
 
-Import-Module $imageManagementPath -Force -ErrorAction Stop
+Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $imageBuildPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
@@ -87,6 +83,10 @@ $freeSpace = Test-RecoveryBuildFreeSpace `
 if (-not $freeSpace.Passed) {
     throw "Insufficient build workspace space. Required $($freeSpace.RequiredBytes) bytes; available $($freeSpace.AvailableBytes) bytes."
 }
+$mountState = Test-RecoveryBuildMountState -MountPath $plan.MountPath
+if (-not $mountState.Passed) {
+    throw "The planned mount path is already registered as mounted. $($mountState.Guidance)"
+}
 
 Write-Host ''
 Write-Host 'Recovery WIM build plan' -ForegroundColor Cyan
@@ -100,6 +100,9 @@ Write-Host "ADK version:   $($plan.BuildProfile.AdkVersion)"
 Write-Host "Working root:  $($plan.WorkRoot)"
 Write-Host "Output WIM:    $($plan.OutputWim)"
 Write-Host "Free space:    $($freeSpace.AvailableBytes) bytes available"
+if (-not $mountState.InspectionAvailable) {
+    Write-Warning 'Mounted-image state cannot be inspected on this host; execution will require Windows DISM.'
+}
 Write-Host ''
 Write-Host 'Planned mutations:' -ForegroundColor Yellow
 foreach ($mutation in $plan.PlannedMutations) {

@@ -35,14 +35,10 @@ param (
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$modulePath = Join-Path `
-    (Join-Path `
-        (Join-Path $repositoryRoot 'src') `
-        'ImageManagement') `
-    'Recovery.ImageManagement.psm1'
+$modulePath = Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1'
 
 if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) {
-    throw "Image management module was not found: $modulePath"
+    throw "Build planning module was not found: $modulePath"
 }
 
 Import-Module $modulePath -Force -ErrorAction Stop

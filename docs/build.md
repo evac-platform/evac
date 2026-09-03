@@ -89,11 +89,12 @@ After a build, verify the generated WIM and provenance independently:
     -BuildProfilePath ./build/profiles/WinPE-Recovery.amd64.psd1
 ```
 
-The verifier checks the provenance schema and output SHA-256. Profiled builds
-use schema 1.1 and record the profile ID, ADK target, architecture, language,
-and profile SHA-256. If explicit source and profile files are provided, it also
-checks both hashes. When `Get-WindowsImage` is available, it confirms the
-recorded index is inspectable in the output.
+The verifier checks the provenance schema and output SHA-256. New builds use
+schema 1.2 and record the platform version, full Git commit when available,
+runtime payload path/size/SHA-256 records, profile ID, ADK target, architecture,
+language, and profile SHA-256. Schemas 1.0 and 1.1 remain readable. If explicit
+source and profile files are provided, the verifier checks both hashes. When
+`Get-WindowsImage` is available, it confirms the recorded index is inspectable.
 
 The opt-in Windows integration harness is
 `tests/integration/Invoke-RecoveryImageBuildIntegration.ps1`. It requires an
@@ -135,10 +136,15 @@ images, recovery images, imported drivers, credentials, or build workspaces.
 WIM remains primary and ISO remains opt-in and currently unimplemented.
 
 Build execution performs a conservative free-space preflight and emits the WIM,
-provenance JSON, and a conventional `.sha256` sidecar. Before Level 2
-qualification, build hardening still needs adjacent temporary-file publication
-with atomic replacement where the filesystem supports it, complete runtime
-payload hashes, explicit embedded Git/build identity, and abandoned DISM mount
-reporting/recovery guidance. The
-existing plan marker, staged-copy rule, source/output hashes, package validation,
-and cleanup preservation remain mandatory while those items are completed.
+provenance JSON, and a conventional `.sha256` sidecar. Each output is first
+written to an adjacent unique temporary file and hash-checked where applicable,
+then published with same-filesystem atomic rename or replacement. Runtime files
+are hashed during planning, revalidated before execution and after injection,
+and recorded in provenance. `build-provenance.json` is embedded with platform,
+Git, timestamp, profile, architecture, and ADK identity.
+
+Preflight detects a registered image at the planned mount path but never cleans
+it automatically. It stops with exact-path discard guidance for technician
+review. The plan marker, staged-copy rule, source/output hashes, package
+validation, and cleanup preservation remain mandatory. These mechanics still
+require Level 2 Windows/ADK qualification.
