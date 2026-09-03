@@ -16,6 +16,40 @@ a product requirement, not merely a user-interface concern.
 - Unit tests mock all disk, partition, boot, and image mutation commands. Real
   mutation tests run only against marked disposable media or isolated VMs.
 - Logs redact credentials, tokens, recovery keys, and sensitive user data.
+- There is no universal `--force` bypass. Risk-tiered confirmation ranges from
+  none for read-only work to a deliberate phrase such as `ERASE` for a reviewed
+  disk-destructive plan. Stable target identity is revalidated immediately
+  before the first destructive command.
+
+## Runtime operation rules
+
+Capture source records use stable disk, partition, and volume identities plus a
+current access path; a drive letter is never durable identity. A capture cannot
+write to its source volume. A different partition on the same physical disk is
+allowed only with a strong warning; another physical disk is preferred.
+
+BitLocker is a separate Storage capability. Reading encrypted content requires
+an unlocked volume. An approved bare-metal plan may erase a locked target only
+when it explicitly states that encrypted contents will be destroyed. Recovery
+secrets are never persisted, serialized, or logged.
+
+Mutations use immutable plans and checkpoint journals. A journal does not imply
+resumability: capture is restart-only initially, interrupted deployment needs
+target reinspection, and unattended work stops unless an exact continuation
+path has been designed and qualified. DISM is not force-killed for ordinary
+cancellation.
+
+Unattended activation is explicit and fails closed on hardware, image,
+repository, target, or boot-source ambiguity. Profiles do not activate merely
+by being present. Guarded activation should bind to the physical boot device
+when it can be verified; `Unknown` confidence falls back to the TUI. Persistent
+per-machine/profile state prevents failure retry loops and redeployment after
+success.
+
+Startup may initialize hardware and DHCP. It does not mount SMB, authenticate,
+unlock a vault, probe the Internet, check for updates, or send telemetry.
+Plugins are manifest-driven and never executed merely because a script exists.
+Trusting a technician plugin binds the exact version and content hash.
 
 ## Image-build safeguards
 
@@ -53,3 +87,9 @@ mounted staged-WIM, and explicit output paths; it remains unqualified until it
 passes Windows/ADK integration and isolated boot testing. Adding any storage
 mutation requires a separate architecture and safety review plus tests for
 cancellation and wrong-target prevention.
+
+Deployment success will require separate apply, Windows filesystem, offline
+registry/OS, boot files/BCD, and boot-critical-driver checks and will be named
+`OfflineDeploymentVerification: Passed`; it is not a claim that Windows booted.
+Boot repair similarly separates Diagnose, immutable BootRepairPlan, approval,
+mutation, and structured result.

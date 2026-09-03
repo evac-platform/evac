@@ -112,7 +112,7 @@ completed:
    and free space;
 2. copy an ADK-provided base image into an isolated working directory;
 3. mount the copy and add explicitly configured optional components;
-4. copy project bootstrap, launcher, modules, and approved plugin payloads;
+4. copy the canonical `src/` runtime, launcher, and approved plugin payloads;
 5. configure startup, validate content, and safely unmount;
 6. write `dist/WinPE-Recovery.wim` as the primary artifact; and
 7. optionally write `dist/WinPE-Recovery.iso` only when explicitly requested.
@@ -127,3 +127,16 @@ Documentation checks, repository-policy checks, and PowerShell parsing can run
 on Linux CI using PowerShell Core for syntax validation. Pester compatibility
 tests can run without ADK where behavior is mocked. Image assembly, DISM
 integration, Windows PowerShell 5.1 validation, and boot tests require Windows.
+
+Expected local outputs are the WIM, its SHA-256, provenance JSON, and an optional
+ISO under ignored `dist/`. Official source releases contain only redistributable
+project-owned material. They must not contain WinPE/ADK binaries, CABs, mounted
+images, recovery images, imported drivers, credentials, or build workspaces.
+WIM remains primary and ISO remains opt-in and currently unimplemented.
+
+Before Level 2 qualification, build hardening still needs measured free-space
+preflight, adjacent temporary-file publication with atomic replacement where
+the filesystem supports it, complete runtime payload hashes, explicit embedded
+Git/build identity, and abandoned DISM mount reporting/recovery guidance. The
+existing plan marker, staged-copy rule, source/output hashes, package validation,
+and cleanup preservation remain mandatory while those items are completed.

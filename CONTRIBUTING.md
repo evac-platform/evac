@@ -13,6 +13,11 @@ Use four spaces in PowerShell files, LF line endings in source, and UTF-8 text.
 Public PowerShell commands should use approved verbs and include help. Keep host
 interactions behind functions that Pester can mock.
 
+Follow the qualification levels in
+[docs/testing-and-qualification.md](docs/testing-and-qualification.md). A green
+Linux suite is Level 1 evidence only; report Windows/ADK, VM boot, physical, and
+Ventoy qualification separately.
+
 ## Safety requirements
 
 Discovery and planning must remain read-only. Never infer a target from Disk 0,
