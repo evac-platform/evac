@@ -12,7 +12,8 @@ explicitly import the runtime WIM-inspection contract they consume.
 Plans hash every file under the launcher and canonical `src/` payload and
 record platform and Git identity. Execution revalidates source payloads before
 mutation and mounted payloads before WIM commit. It embeds a versioned runtime
-build record. Provenance schema 1.2 records payload hashes and build identity.
+build record. Provenance schema 1.3 records payload hashes, build identity, the
+versioned profile, resolved mandatory packages, and plugin identities.
 
 Final WIM, provenance, and checksum files are written to unique adjacent files
 and published using same-filesystem atomic rename or replacement. A hash

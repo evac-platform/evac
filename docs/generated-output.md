@@ -23,8 +23,9 @@ Verify a candidate without modifying it:
 
 Supplying `-SourceWim` additionally confirms that the operator-selected source
 still matches the hash recorded in provenance. Current builds use provenance
-schema 1.2, which records the platform/Git identity and the hash of every
-runtime payload file. Supplying `-BuildProfilePath` confirms that the repository
+schema 1.3, which records platform/Git identity, every runtime payload hash,
+and resolved mandatory-package identities and hashes. Supplying
+`-BuildProfilePath` confirms that the repository
 profile also matches its recorded hash. Validation also checks the adjacent
 `.sha256` sidecar. A successful hash/provenance check is not a substitute for
 Windows integration and boot qualification.

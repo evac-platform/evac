@@ -25,8 +25,10 @@ are also available. Bounded Image Set catalogs and confirmation-gated
 repository publication/trash lifecycle operations are implemented. A guarded
 staged-WIM executor, read-only
 preflight checks, artifact verification, and an explicitly marked Windows
-integration harness have mocked tests. A versioned AMD64 build profile now pins
-the required PowerShell, storage, and DISM optional components. The pipeline has
+integration harness have mocked tests. A versioned AMD64 build profile now
+enforces PowerShell and all dependency/language components, verifies installed
+package state and offline runtime files before commit, and embeds their
+provenance. A booted PowerShell self-test harness is included. The pipeline has
 not yet passed Windows/ADK integration or boot qualification.
 
 The executor can produce a staged WIM on a suitable Windows host, but the

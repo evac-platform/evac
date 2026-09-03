@@ -49,6 +49,22 @@ $buildProfile = Import-RecoveryWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
     -OptionalComponentRoot $OptionalComponentRoot
 
+if (-not $WhatIfPreference) {
+    $preflight = Test-RecoveryBuildPrerequisite `
+        -SourceWim $SourceWim `
+        -ImageIndex $ImageIndex `
+        -BuildProfile $buildProfile `
+        -OptionalComponentPath $OptionalComponentPath
+    if (-not $preflight.Ready) {
+        $failures = @($preflight.Checks | Where-Object {
+                $_.Required -and -not $_.Passed
+            } | ForEach-Object {
+                '[{0}] {1}' -f $_.Name, $_.Detail
+            }) -join [Environment]::NewLine
+        throw "Build prerequisites failed before staging:$([Environment]::NewLine)$failures"
+    }
+}
+
 $planParameters = @{
     SourceWim = $SourceWim
     ImageIndex = $ImageIndex

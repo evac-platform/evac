@@ -59,6 +59,23 @@ Describe 'Repository safety conventions' {
         Test-Path -LiteralPath $buildManifest | Should -BeTrue
     }
 
+    It 'enforces monorepo runtime and plugin dependency direction' {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        foreach ($tree in @('src', 'plugins')) {
+            $scripts = @(Get-ChildItem `
+                    -LiteralPath (Join-Path $root $tree) `
+                    -Include '*.ps1', '*.psm1', '*.psd1' `
+                    -File `
+                    -Recurse `
+                    -ErrorAction Stop)
+            foreach ($script in $scripts) {
+                $content = Get-Content -LiteralPath $script.FullName -Raw
+                $content = $content.Replace('\', '/')
+                $content | Should -Not -Match '(?i)(?:^|[/''"`])build/'
+            }
+        }
+    }
+
     It 'tracks independent repository and Image Set schema contracts' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $contracts = @{
@@ -72,6 +89,11 @@ Describe 'Repository safety conventions' {
             'image-set-layout.schema.json' =
                 'winpe-recovery.image-set-layout'
             'image-catalog.schema.json' = 'winpe-recovery.image-catalog'
+            'build-provenance.schema.json' =
+                'winpe-recovery.build-provenance'
+            'log-event.schema.json' = 'winpe-recovery.log-event'
+            'runtime-qualification.schema.json' =
+                'winpe-recovery.runtime-qualification'
         }
 
         foreach ($name in $contracts.Keys) {
@@ -82,7 +104,13 @@ Describe 'Repository safety conventions' {
             $schema.'$schema' | Should -Be `
                 'https://json-schema.org/draft/2020-12/schema'
             $schema.properties.SchemaId.const | Should -Be $contracts[$name]
-            $schema.properties.SchemaVersion.const | Should -Be '1.0'
+            $expectedVersion = if ($name -eq 'build-provenance.schema.json') {
+                '1.3'
+            }
+            else {
+                '1.0'
+            }
+            $schema.properties.SchemaVersion.const | Should -Be $expectedVersion
         }
     }
 }

@@ -32,11 +32,14 @@ is not approval to execute and cannot be used to infer a storage target.
     -OptionalComponentRoot $ocRoot
 ```
 
-The default repository profile is
+PowerShell is mandatory core infrastructure for every supported official
+build. There is no switch to disable it. The default repository profile is
 `build/profiles/WinPE-Recovery.amd64.psd1`. It targets patched ADK
 `10.1.26100.2454`, AMD64 Windows PE build `10.0.26100`, and `en-US`. The ordered
-package set is WMI, NetFX, Scripting, PowerShell, StorageWMI, and DismCmdlets,
+package set is WMI, NetFX, Scripting, PowerShell, DismCmdlets, and StorageWMI,
 with each neutral CAB immediately followed by its matching language CAB. The
+builder independently enforces this complete list, pairing, and order, so a
+profile cannot silently remove PowerShell or one of its dependencies. The
 profile and every resolved CAB are hashed. See
 [ADR 0001](decisions/0001-supported-winpe-build-profile.md).
 
@@ -68,14 +71,18 @@ an unchanged source hash, native DISM PowerShell commands, and the explicit
     -ConfirmBuild
 ```
 
-The executor creates a marked workspace, copies the source WIM, verifies the
+Confirmed execution repeats preflight before creating the workspace. Preflight
+requires every neutral and selected-language CAB and validates package identity,
+architecture, language, and profile/image version compatibility. The executor
+then creates a marked workspace, copies the source WIM, verifies the
 copy, and mounts only that copy. Before installing the first profile package,
 it checks every DISM package identity, architecture, language, and version
 against the selected WIM and profile. It then adds the explicitly supplied
 components, copies the project payload, and generates `startnet.cmd` using
 `%SystemDrive%` rather than a fixed drive letter. Before committing, it verifies
-that the launcher, every planned module directory, and the exact generated
-startup content exist in the mounted image. It then commits and verifies the
+that every required package is actually in `Installed` state, and checks the
+offline `powershell.exe`, Storage module, DISM module, launcher, every planned
+module directory, and exact generated startup content. It then commits and verifies the
 staged WIM, writes the primary WIM plus provenance, and removes only a workspace
 whose marker matches the current plan. Failures discard a mounted image before
 cleanup; if discard fails, the workspace is preserved for manual recovery.
@@ -90,9 +97,11 @@ After a build, verify the generated WIM and provenance independently:
 ```
 
 The verifier checks the provenance schema and output SHA-256. New builds use
-schema 1.2 and record the platform version, full Git commit when available,
+schema 1.3 and record the platform version, full Git commit when available,
 runtime payload path/size/SHA-256 records, profile ID, ADK target, architecture,
-language, and profile SHA-256. Schemas 1.0 and 1.1 remain readable. If explicit
+language, profile version/SHA-256, resolved required-package identities/hashes,
+and plugin identities (currently empty). Schemas 1.0 through 1.2 remain
+readable. If explicit
 source and profile files are provided, the verifier checks both hashes. When
 `Get-WindowsImage` is available, it confirms the recorded index is inspectable.
 
@@ -112,7 +121,8 @@ completed:
 1. validate Windows, elevation, the selected WIM, profile, local ADK packages,
    and free space;
 2. copy an ADK-provided base image into an isolated working directory;
-3. mount the copy and add explicitly configured optional components;
+3. mount the copy, validate CAB metadata, add packages in deterministic order,
+   and query the mounted image to prove every mandatory package is installed;
 4. copy the canonical `src/` runtime, launcher, and approved plugin payloads;
 5. configure startup, validate content, and safely unmount;
 6. write `dist/WinPE-Recovery.wim` as the primary artifact; and
@@ -128,6 +138,11 @@ Documentation checks, repository-policy checks, and PowerShell parsing can run
 on Linux CI using PowerShell Core for syntax validation. Pester compatibility
 tests can run without ADK where behavior is mocked. Image assembly, DISM
 integration, Windows PowerShell 5.1 validation, and boot tests require Windows.
+Package/preflight validation proves that the selected inputs satisfy the pinned
+contract. Mounted-image validation proves DISM package state and expected
+offline files. Neither proves that cmdlets execute after boot; that evidence
+comes only from the booted runtime qualification described in
+[`../tests/qualification/README.md`](../tests/qualification/README.md).
 
 Expected local outputs are the WIM, its SHA-256, provenance JSON, and an optional
 ISO under ignored `dist/`. Official source releases contain only redistributable
@@ -141,7 +156,8 @@ written to an adjacent unique temporary file and hash-checked where applicable,
 then published with same-filesystem atomic rename or replacement. Runtime files
 are hashed during planning, revalidated before execution and after injection,
 and recorded in provenance. `build-provenance.json` is embedded with platform,
-Git, timestamp, profile, architecture, and ADK identity.
+Git, timestamp, profile, architecture, ADK, required-package, runtime-payload,
+and plugin identity data for future About/System Information consumers.
 
 Preflight detects a registered image at the planned mount path but never cleans
 it automatically. It stops with exact-path discard guidance for technician

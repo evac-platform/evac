@@ -183,6 +183,82 @@ Describe 'Recovery.ImageBuild' {
         }
     }
 
+    It 'detects a required package absent from the mounted image' {
+        $profilePlan = [pscustomobject]@{
+            BuildProfile = [pscustomobject]@{ Id = 'test-profile' }
+            MountPath = Join-Path $TestDrive 'profile-mount'
+            OptionalComponents = @([pscustomobject]@{
+                    IsProfileComponent = $true
+                    ProfileName = 'WinPE-PowerShell'
+                    ResolvedPackageIdentity = 'Microsoft-Windows-WinPE-PowerShell-Package~31bf3856ad364e35~amd64~~10.0.26100.1'
+                })
+        }
+
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            ProfilePlan = $profilePlan
+        } {
+            param($ProfilePlan)
+
+            Mock Get-RecoveryInstalledOptionalComponents {
+                [pscustomobject]@{
+                    PackageName = 'Microsoft-Windows-WinPE-WMI-Package~31bf3856ad364e35~amd64~~10.0.26100.1'
+                    PackageState = 'Installed'
+                }
+            }
+
+            {
+                Assert-RecoveryMountedOptionalComponents -Plan $ProfilePlan
+            } | Should -Throw '*WinPE-PowerShell*is not installed*'
+        }
+    }
+
+    It 'detects a missing offline powershell executable' {
+        $runtimePlan = $plan
+        $runtimePlan.BuildProfile = [pscustomobject]@{ Id = 'test-profile' }
+
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            RuntimePlan = $runtimePlan
+        } {
+            param($RuntimePlan)
+
+            [void][System.IO.Directory]::CreateDirectory(
+                (Join-Path $RuntimePlan.MountedPayloadPath 'launcher')
+            )
+            [System.IO.File]::WriteAllText(
+                (Join-Path $RuntimePlan.MountedPayloadPath 'launcher/Start-Recovery.ps1'),
+                'launcher'
+            )
+            foreach ($modulePath in @($RuntimePlan.ModulePayloads)) {
+                [void][System.IO.Directory]::CreateDirectory(
+                    (Join-Path `
+                        (Join-Path $RuntimePlan.MountedPayloadPath 'src') `
+                        ([System.IO.Path]::GetFileName($modulePath)))
+                )
+            }
+            $expected = New-RecoveryStartnetContent `
+                -PayloadRelativePath $RuntimePlan.PayloadRelativePath
+            Write-RecoveryBuildTextFile `
+                -LiteralPath $RuntimePlan.StartnetPath `
+                -Content $expected `
+                -Encoding ([Text.Encoding]::ASCII)
+            [void][System.IO.Directory]::CreateDirectory(
+                [System.IO.Path]::GetDirectoryName(
+                    $RuntimePlan.RuntimeBuildIdentityPath
+                )
+            )
+            [System.IO.File]::WriteAllText(
+                $RuntimePlan.RuntimeBuildIdentityPath,
+                '{}'
+            )
+
+            {
+                Assert-RecoveryMountedImageContent `
+                    -Plan $RuntimePlan `
+                    -ExpectedStartnetContent $expected
+            } | Should -Throw '*powershell.exe*'
+        }
+    }
+
     It 'requires a matching plan confirmation token' {
         {
             Invoke-RecoveryImageBuild -Plan $plan -Confirm:$false
@@ -203,7 +279,18 @@ Describe 'Recovery.ImageBuild' {
             -Times 0
     }
 
+    It 'cannot report success without the mandatory PowerShell baseline' {
+        {
+            Invoke-RecoveryImageBuild `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.PlanId `
+                -Confirm:$false
+        } | Should -Throw '*mandatory PowerShell baseline is required*'
+    }
+
     It 'executes only against a staged copy and writes provenance' {
+        Mock -ModuleName Recovery.ImageBuild `
+            -CommandName Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild `
             -CommandName Test-RecoveryImageBuildWindows `
             -MockWith { $true }
@@ -285,6 +372,7 @@ Describe 'Recovery.ImageBuild' {
         $componentPlan.ImageIndexValidated = $true
         $component = $componentPlan.OptionalComponents[0]
 
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
@@ -341,6 +429,7 @@ Describe 'Recovery.ImageBuild' {
     }
 
     It 'discards a mounted image and cleans its marked workspace on failure' {
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
@@ -380,6 +469,7 @@ Describe 'Recovery.ImageBuild' {
     }
 
     It 'preserves the workspace if discard cleanup fails' {
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
@@ -417,6 +507,7 @@ Describe 'Recovery.ImageBuild' {
     }
 
     It 'rejects source changes before creating a workspace' {
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
@@ -447,6 +538,7 @@ Describe 'Recovery.ImageBuild' {
                 -ItemType Directory `
                 -Force)
         [System.IO.File]::WriteAllText($plan.OutputWim, 'existing')
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }

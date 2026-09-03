@@ -148,6 +148,74 @@ function Get-RecoveryBuildValidationProperty {
 }
 
 
+function Get-RecoveryBuildValidationPackageMetadata {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$PackagePath
+    )
+
+    return Get-WindowsPackage `
+        -Online `
+        -PackagePath $PackagePath `
+        -ErrorAction Stop
+}
+
+
+function Test-RecoveryBuildProfilePackages {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$BuildProfile
+    )
+
+    $neutralVersions = @{}
+    foreach ($component in @($BuildProfile.OptionalComponents)) {
+        $metadata = @(Get-RecoveryBuildValidationPackageMetadata `
+                -PackagePath $component.Path)
+        if ($metadata.Count -ne 1) {
+            throw "Expected one package identity for '$($component.Name)'; found $($metadata.Count)."
+        }
+        $packageName = [string](Get-RecoveryBuildValidationProperty `
+            -InputObject $metadata[0] `
+            -Name 'PackageName')
+        $identity = @($packageName -split '~')
+        if ($identity.Count -lt 5 -or
+                $packageName -notlike $component.PackageNamePattern) {
+            throw "Package identity does not match '$($component.Name)': $packageName"
+        }
+        $actualArchitecture = $identity[2].ToLowerInvariant()
+        if ($actualArchitecture -eq 'x64') {
+            $actualArchitecture = 'amd64'
+        }
+        if ($actualArchitecture -ne $BuildProfile.Architecture) {
+            throw "Package '$($component.Name)' architecture '$actualArchitecture' does not match '$($BuildProfile.Architecture)'."
+        }
+        if (-not ([string]$identity[3]).Equals(
+                [string]$component.Language,
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw "Package '$($component.Name)' language '$($identity[3])' does not match '$($component.Language)'."
+        }
+        $actualVersion = [string]$identity[4]
+        if (-not $actualVersion.StartsWith(
+                $BuildProfile.ImageVersionPrefix,
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw "Package '$($component.Name)' version '$actualVersion' is incompatible with profile '$($BuildProfile.Id)'."
+        }
+        $versionKey = [string]$component.PackageNamePattern
+        if ([string]::IsNullOrWhiteSpace([string]$component.Language)) {
+            $neutralVersions[$versionKey] = $actualVersion
+        }
+        elseif (-not $neutralVersions.ContainsKey($versionKey) -or
+                $neutralVersions[$versionKey] -ne $actualVersion) {
+            throw "Language package '$($component.Name)' does not match its neutral package version."
+        }
+    }
+}
+
+
 function Test-RecoveryBuildPrerequisite {
     <#
     .SYNOPSIS
@@ -323,6 +391,27 @@ function Test-RecoveryBuildPrerequisite {
                         else {
                             "$commandName is unavailable."
                         })))
+    }
+
+    if ($null -ne $BuildProfile) {
+        $packageMetadataValid = $false
+        $packageMetadataDetail = 'Package metadata inspection requires Windows and Get-WindowsPackage.'
+        if ($isWindows -and
+                (Test-RecoveryBuildValidationCommand -Name 'Get-WindowsPackage')) {
+            try {
+                Test-RecoveryBuildProfilePackages -BuildProfile $BuildProfile
+                $packageMetadataValid = $true
+                $packageMetadataDetail = 'Every required CAB identity, architecture, language, and version matches the selected profile.'
+            }
+            catch {
+                $packageMetadataDetail = $_.Exception.Message
+            }
+        }
+        $checks.Add((New-RecoveryBuildValidationCheck `
+                    -Name 'RequiredPackageCompatibility' `
+                    -Passed $packageMetadataValid `
+                    -Required $true `
+                    -Detail $packageMetadataDetail))
     }
 
     $components = New-Object System.Collections.Generic.List[object]
@@ -573,24 +662,27 @@ function Test-RecoveryBuildArtifact {
         $schemaVersion = [string](Get-RecoveryBuildValidationProperty `
             -InputObject $manifest `
             -Name 'SchemaVersion')
-        $schemaValid = $schemaVersion -in @('1.0', '1.1', '1.2')
+        $schemaValid = $schemaVersion -in @('1.0', '1.1', '1.2', '1.3')
         $checks.Add((New-RecoveryBuildValidationCheck `
                     -Name 'SchemaVersion' `
                     -Passed $schemaValid `
                     -Required $true `
-                    -Detail "Expected 1.0, 1.1, or 1.2; found '$schemaVersion'."))
+                    -Detail "Expected 1.0, 1.1, 1.2, or 1.3; found '$schemaVersion'."))
 
         $manifestProfile = Get-RecoveryBuildValidationProperty `
             -InputObject $manifest `
             -Name 'BuildProfile'
         if ($schemaVersion -eq '1.1' -or
-                ($schemaVersion -eq '1.2' -and $null -ne $manifestProfile)) {
+                ($schemaVersion -in @('1.2', '1.3') -and
+                    $null -ne $manifestProfile)) {
             $profileId = $null
             $profileHash = $null
             $profileArchitecture = $null
             $profileAdkVersion = $null
             $profileImageVersion = $null
             $profileLanguage = $null
+            $profileVersion = $null
+            $profileSchemaVersion = $null
             if ($null -ne $manifestProfile) {
                 $profileId = [string](Get-RecoveryBuildValidationProperty `
                     -InputObject $manifestProfile -Name 'Id')
@@ -604,6 +696,10 @@ function Test-RecoveryBuildArtifact {
                     -InputObject $manifestProfile -Name 'ImageVersionPrefix')
                 $profileLanguage = [string](Get-RecoveryBuildValidationProperty `
                     -InputObject $manifestProfile -Name 'Language')
+                $profileVersion = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'Version')
+                $profileSchemaVersion = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'SchemaVersion')
             }
             $profileRecordValid = `
                 $profileId -match '^[a-z0-9][a-z0-9.-]+$' -and `
@@ -612,6 +708,11 @@ function Test-RecoveryBuildArtifact {
                 $profileAdkVersion -match '^\d+\.\d+\.\d+\.\d+$' -and `
                 $profileImageVersion -match '^\d+\.\d+\.\d+\.$' -and `
                 $profileLanguage -match '^[a-z]{2}-[A-Z]{2}$'
+            if ($schemaVersion -eq '1.3') {
+                $profileRecordValid = $profileRecordValid -and
+                    $profileVersion -match '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$' -and
+                    $profileSchemaVersion -eq '1.1'
+            }
             $checks.Add((New-RecoveryBuildValidationCheck `
                         -Name 'BuildProfileRecord' `
                         -Passed $profileRecordValid `
@@ -643,7 +744,7 @@ function Test-RecoveryBuildArtifact {
             }
         }
 
-        if ($schemaVersion -eq '1.2') {
+        if ($schemaVersion -in @('1.2', '1.3')) {
             $platformVersion = [string](Get-RecoveryBuildValidationProperty `
                 -InputObject $manifest -Name 'PlatformVersion')
             $gitCommit = [string](Get-RecoveryBuildValidationProperty `
@@ -701,9 +802,55 @@ function Test-RecoveryBuildArtifact {
                                 "Checksum sidecar is missing or invalid: $resolvedChecksum"
                             })))
         }
+        if ($schemaVersion -eq '1.3') {
+            $schemaId = [string](Get-RecoveryBuildValidationProperty `
+                -InputObject $manifest -Name 'SchemaId')
+            $baselineLanguage = $null
+            if ($null -ne $manifestProfile) {
+                $baselineLanguage = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $manifestProfile -Name 'Language')
+            }
+            $requiredComponents = @(Get-RecoveryBuildValidationProperty `
+                -InputObject $manifest -Name 'RequiredComponents')
+            $requiredNames = @($requiredComponents | ForEach-Object {
+                    [string](Get-RecoveryBuildValidationProperty `
+                        -InputObject $_ -Name 'Name')
+                })
+            $baselineNames = New-Object System.Collections.Generic.List[string]
+            foreach ($baseName in @(
+                    'WinPE-WMI'
+                    'WinPE-NetFX'
+                    'WinPE-Scripting'
+                    'WinPE-PowerShell'
+                    'WinPE-DismCmdlets'
+                    'WinPE-StorageWMI'
+                )) {
+                $baselineNames.Add($baseName)
+                $baselineNames.Add(('{0}-{1}' -f $baseName, $baselineLanguage))
+            }
+            $baselineValid = $schemaId -eq 'winpe-recovery.build-provenance' -and
+                $requiredNames.Count -eq $baselineNames.Count
+            for ($index = 0;
+                    $baselineValid -and $index -lt $baselineNames.Count;
+                    $index++) {
+                $record = $requiredComponents[$index]
+                $identity = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $record -Name 'PackageIdentity')
+                $hash = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $record -Name 'Sha256')
+                $baselineValid = $requiredNames[$index] -eq $baselineNames[$index] -and
+                    $identity -match '^.+~.+~(?:amd64|arm64|x86)~.*~\d+\.\d+\.\d+\.\d+$' -and
+                    $hash -match '^[a-fA-F0-9]{64}$'
+            }
+            $checks.Add((New-RecoveryBuildValidationCheck `
+                        -Name 'RequiredPowerShellBaseline' `
+                        -Passed $baselineValid `
+                        -Required $true `
+                        -Detail 'Schema 1.3 requires the complete resolved PowerShell package baseline in deterministic order.'))
+        }
         if ($PSBoundParameters.ContainsKey('BuildProfilePath') -and
                 -not ($schemaVersion -eq '1.1' -or
-                    ($schemaVersion -eq '1.2' -and
+                    ($schemaVersion -in @('1.2', '1.3') -and
                         $null -ne $manifestProfile))) {
             $checks.Add((New-RecoveryBuildValidationCheck `
                         -Name 'BuildProfileSha256' `

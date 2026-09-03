@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/log-event-1.0.json",
+  "title": "WinPE Recovery Platform log event",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "TimestampUtc",
+    "Level",
+    "Component",
+    "OperationId",
+    "Message",
+    "ProcessId"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.log-event" },
+    "SchemaVersion": { "const": "1.0" },
+    "TimestampUtc": { "type": "string", "format": "date-time" },
+    "Level": { "enum": ["Debug", "Information", "Warning", "Error"] },
+    "Component": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "OperationId": { "type": ["string", "null"], "format": "uuid" },
+    "Message": { "type": "string" },
+    "ProcessId": { "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": false
+}

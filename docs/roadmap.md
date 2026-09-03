@@ -17,7 +17,8 @@
   marked integration harness have mocked coverage and accept an explicit
   operator-supplied WIM. Running that harness on Windows/ADK and boot
   qualification remain outstanding.
-- The long-term structured logging schema remains to be implemented.
+- Versioned structured JSON Lines log events are written beside the human text
+  log; richer workflow correlation can build on the optional operation ID.
 - Decide the technician launcher framework through an architecture decision.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
@@ -25,14 +26,21 @@
 - Build-profile/build-plan ownership is isolated under `build/`; runtime
   payload hashing, embedded identity, adjacent atomic publication, checksum
   output, free-space checks, and abandoned-mount diagnostics are implemented.
+- The modular-monorepo boundaries are explicit: runtime cannot depend on build
+  tooling, and the reserved plugin tree may consume only future public runtime
+  contracts.
 
 ## 2. Build pipeline (implementation started)
 
 - The initial AMD64, ADK `10.1.26100.2454`, and `en-US` optional-component
-  profile is pinned by ADR 0001 and enforced during planning and execution.
+  profile is pinned by ADR 0001. Its mandatory PowerShell baseline is enforced
+  during profile resolution and preflight; mounted-image package state and
+  offline PowerShell/Storage/DISM files are checked before commit.
 - Validate isolated mount/copy/customize/unmount behavior on Windows.
 - Run the marked integration harness against licensed test inputs and inspect
   the primary WIM; provenance and checksum verification are implemented.
+- Run the embedded PowerShell self-test after boot and retain its JSON evidence;
+  the harness exists, but no real WinPE result has been claimed.
 
 ## 3. Image catalog and offline capture
 

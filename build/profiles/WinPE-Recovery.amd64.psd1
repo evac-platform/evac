@@ -1,10 +1,20 @@
 @{
-    SchemaVersion = '1.0'
+    SchemaVersion = '1.1'
     Id = 'winpe-recovery-amd64-26100'
+    ProfileVersion = '1.0.0'
     Architecture = 'amd64'
     AdkVersion = '10.1.26100.2454'
     ImageVersionPrefix = '10.0.26100.'
     Language = 'en-US'
+
+    RequiredComponents = @(
+        'WinPE-WMI'
+        'WinPE-NetFX'
+        'WinPE-Scripting'
+        'WinPE-PowerShell'
+        'WinPE-DismCmdlets'
+        'WinPE-StorageWMI'
+    )
 
     OptionalComponents = @(
         @{
@@ -64,20 +74,6 @@
             DependsOn = @('WinPE-PowerShell')
         }
         @{
-            Name = 'WinPE-StorageWMI'
-            RelativePath = 'WinPE-StorageWMI.cab'
-            PackageNamePattern = '*WinPE-StorageWMI-Package*'
-            Language = ''
-            DependsOn = @('WinPE-PowerShell')
-        }
-        @{
-            Name = 'WinPE-StorageWMI-en-US'
-            RelativePath = 'en-us\WinPE-StorageWMI_en-us.cab'
-            PackageNamePattern = '*WinPE-StorageWMI-Package*'
-            Language = 'en-US'
-            DependsOn = @('WinPE-StorageWMI')
-        }
-        @{
             Name = 'WinPE-DismCmdlets'
             RelativePath = 'WinPE-DismCmdlets.cab'
             PackageNamePattern = '*WinPE-DismCmdlets-Package*'
@@ -90,6 +86,20 @@
             PackageNamePattern = '*WinPE-DismCmdlets-Package*'
             Language = 'en-US'
             DependsOn = @('WinPE-DismCmdlets')
+        }
+        @{
+            Name = 'WinPE-StorageWMI'
+            RelativePath = 'WinPE-StorageWMI.cab'
+            PackageNamePattern = '*WinPE-StorageWMI-Package*'
+            Language = ''
+            DependsOn = @('WinPE-PowerShell')
+        }
+        @{
+            Name = 'WinPE-StorageWMI-en-US'
+            RelativePath = 'en-us\WinPE-StorageWMI_en-us.cab'
+            PackageNamePattern = '*WinPE-StorageWMI-Package*'
+            Language = 'en-US'
+            DependsOn = @('WinPE-StorageWMI')
         }
     )
 }

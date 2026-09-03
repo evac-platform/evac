@@ -22,8 +22,8 @@ order:
 2. WinPE-NetFX
 3. WinPE-Scripting
 4. WinPE-PowerShell
-5. WinPE-StorageWMI
-6. WinPE-DismCmdlets
+5. WinPE-DismCmdlets
+6. WinPE-StorageWMI
 
 Each neutral package is immediately followed by its language package. This
 provides the PowerShell runtime used by `startnet.cmd`, the storage cmdlets used
@@ -34,7 +34,9 @@ SHA-256, and rejects traversal, duplicate paths, or unexpected schema values.
 Planning rejects a selected WIM whose architecture or version does not match
 the profile. After mounting the isolated staged WIM, execution uses DISM package
 metadata to verify every profile CAB's identity, architecture, language, and
-version before the first package is installed.
+version before the first package is installed. After servicing, it separately
+queries mounted-image package state and validates the offline PowerShell,
+Storage, and DISM payload before commit.
 
 ## Consequences
 

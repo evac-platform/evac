@@ -15,14 +15,19 @@ current environment.
 ## Level 2: Windows and ADK build
 
 On a supported elevated Windows host with legitimate local ADK/WinPE inputs:
-assemble the real WIM, validate packages and payload, exercise mount/unmount and
+assemble the real WIM, validate every CAB before servicing, query the mounted
+image for every installed mandatory package, validate offline PowerShell files,
+exercise mount/unmount and
 failure cleanup, inspect the final image, verify provenance/SHA-256, and check
 for abandoned mounts. Never publish Microsoft-derived test artifacts.
 
 ## Level 3: VM boot and functional qualification
 
-Boot the actual candidate WIM in a disposable UEFI VM. Verify `wpeinit`,
-bootstrap, context/command host, shell fallback, storage, networking, logging,
+Boot the actual candidate WIM in a disposable UEFI VM. Run the embedded
+`src/Qualification/Test-RecoveryPlatform.ps1` self-test to verify Windows
+PowerShell startup/version, Storage and DISM modules/cmdlets, WMI/CIM queries,
+and core platform-module imports. Also verify `wpeinit`, bootstrap,
+context/command host, shell fallback, storage, networking, logging,
 and recovery UI. Later imaging releases require a disposable capture, verify,
 blank-disk restore, offline verify, and successful restored-Windows boot.
 

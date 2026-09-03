@@ -45,3 +45,8 @@ Actual execution additionally requires `-ConfirmIntegrationRun`. Existing
 generated output additionally requires `-AllowOutputReplacement`. The harness
 uses only the marked directory for work and output; it performs no disk or boot
 mutation. Keep this test disabled in ordinary unit-test and CI runs.
+
+This is Level 2 Windows/ADK validation, not boot qualification. After building,
+boot that exact candidate in a disposable VM and follow
+[`../qualification/README.md`](../qualification/README.md) to capture the
+PowerShell runtime self-test evidence.

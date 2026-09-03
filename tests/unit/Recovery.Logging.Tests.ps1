@@ -36,9 +36,35 @@ Describe 'Recovery.Logging' {
         $state.Enabled | Should -BeTrue
         $state.MinimumLevel | Should -Be 'Debug'
         $state.LogPath | Should -Match 'Recovery-\d{8}-\d{6}-\d+\.log$'
+        $state.StructuredLogPath | Should -Match `
+            'Recovery-\d{8}-\d{6}-\d+\.jsonl$'
         Test-Path -LiteralPath $state.LogPath | Should -BeTrue
         Get-Content -LiteralPath $state.LogPath -Raw |
             Should -Match '\[INFORMATION\] Platform started\.'
+    }
+
+    It 'writes a versioned redacted JSON Lines event beside the text log' {
+        $logPath = Join-Path $TestDrive 'structured.log'
+        $configuration = @{ Logging = @{ Path = $logPath } }
+        $state = Initialize-RecoveryLogging `
+            -PlatformRoot $testRoot `
+            -Configuration $configuration
+        $operationId = [Guid]::NewGuid()
+
+        Write-RecoveryLog `
+            -Level Warning `
+            -Component Storage `
+            -OperationId $operationId `
+            -Message 'token=do-not-record'
+
+        $events = @(Get-Content -LiteralPath $state.StructuredLogPath |
+                ForEach-Object { $_ | ConvertFrom-Json })
+        $events.Count | Should -Be 1
+        $events[0].SchemaId | Should -Be 'winpe-recovery.log-event'
+        $events[0].SchemaVersion | Should -Be '1.0'
+        $events[0].Component | Should -Be 'Storage'
+        $events[0].OperationId | Should -Be ([string]$operationId)
+        $events[0].Message | Should -Be 'token=[REDACTED]'
     }
 
     It 'uses an exact configured log file path' {
@@ -125,6 +151,7 @@ Describe 'Recovery.Logging' {
 
         $state.Enabled | Should -BeFalse
         $state.LogPath | Should -BeNullOrEmpty
+        $state.StructuredLogPath | Should -BeNullOrEmpty
         Test-Path -LiteralPath $configuration.Logging.Path | Should -BeFalse
     }
 

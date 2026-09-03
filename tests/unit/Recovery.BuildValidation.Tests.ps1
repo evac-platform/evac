@@ -196,6 +196,96 @@ Describe 'Recovery.BuildValidation' {
             }).Passed | Should -BeFalse
     }
 
+    It 'rejects preflight package metadata with the wrong architecture' {
+        $component = [pscustomobject]@{
+            Name = 'WinPE-PowerShell'
+            Path = 'PowerShell.cab'
+            PackageNamePattern = '*WinPE-PowerShell-Package*'
+            Language = ''
+        }
+        $profile = [pscustomobject]@{
+            Id = 'test-profile'
+            Architecture = 'amd64'
+            ImageVersionPrefix = '10.0.26100.'
+            OptionalComponents = @($component)
+        }
+
+        InModuleScope Recovery.BuildValidation -Parameters @{
+            Profile = $profile
+        } {
+            param($Profile)
+
+            Mock Get-RecoveryBuildValidationPackageMetadata {
+                [pscustomobject]@{
+                    PackageName = 'Microsoft-Windows-WinPE-PowerShell-Package~31bf3856ad364e35~arm64~~10.0.26100.1'
+                }
+            }
+            {
+                Test-RecoveryBuildProfilePackages -BuildProfile $Profile
+            } | Should -Throw '*architecture*does not match*'
+        }
+    }
+
+    It 'rejects preflight package metadata with the wrong language' {
+        $component = [pscustomobject]@{
+            Name = 'WinPE-PowerShell-en-US'
+            Path = 'PowerShell_en-us.cab'
+            PackageNamePattern = '*WinPE-PowerShell-Package*'
+            Language = 'en-US'
+        }
+        $profile = [pscustomobject]@{
+            Id = 'test-profile'
+            Architecture = 'amd64'
+            ImageVersionPrefix = '10.0.26100.'
+            OptionalComponents = @($component)
+        }
+
+        InModuleScope Recovery.BuildValidation -Parameters @{
+            Profile = $profile
+        } {
+            param($Profile)
+
+            Mock Get-RecoveryBuildValidationPackageMetadata {
+                [pscustomobject]@{
+                    PackageName = 'Microsoft-Windows-WinPE-PowerShell-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.1'
+                }
+            }
+            {
+                Test-RecoveryBuildProfilePackages -BuildProfile $Profile
+            } | Should -Throw '*language*does not match*'
+        }
+    }
+
+    It 'rejects preflight package metadata incompatible with the profile version' {
+        $component = [pscustomobject]@{
+            Name = 'WinPE-PowerShell'
+            Path = 'PowerShell.cab'
+            PackageNamePattern = '*WinPE-PowerShell-Package*'
+            Language = ''
+        }
+        $profile = [pscustomobject]@{
+            Id = 'test-profile'
+            Architecture = 'amd64'
+            ImageVersionPrefix = '10.0.26100.'
+            OptionalComponents = @($component)
+        }
+
+        InModuleScope Recovery.BuildValidation -Parameters @{
+            Profile = $profile
+        } {
+            param($Profile)
+
+            Mock Get-RecoveryBuildValidationPackageMetadata {
+                [pscustomobject]@{
+                    PackageName = 'Microsoft-Windows-WinPE-PowerShell-Package~31bf3856ad364e35~amd64~~10.0.25398.1'
+                }
+            }
+            {
+                Test-RecoveryBuildProfilePackages -BuildProfile $Profile
+            } | Should -Throw '*incompatible with profile*'
+        }
+    }
+
     It 'verifies output and explicit source hashes against provenance' {
         $outputWim = Join-Path $TestDrive 'generated.wim'
         $sourceWim = Join-Path $TestDrive 'operator.wim'
@@ -344,6 +434,91 @@ Describe 'Recovery.BuildValidation' {
         $invalidChecksum.IsValid | Should -BeFalse
         ($invalidChecksum.Checks |
                 Where-Object Name -eq 'ChecksumSidecar').Passed |
+            Should -BeFalse
+    }
+
+    It 'requires complete resolved package provenance in schema 1.3' {
+        $outputWim = Join-Path $TestDrive 'baseline-output.wim'
+        [System.IO.File]::WriteAllText($outputWim, 'generated image')
+        $outputHash = (Get-FileHash `
+            -LiteralPath $outputWim `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+        $names = @(
+            'WinPE-WMI'
+            'WinPE-WMI-en-US'
+            'WinPE-NetFX'
+            'WinPE-NetFX-en-US'
+            'WinPE-Scripting'
+            'WinPE-Scripting-en-US'
+            'WinPE-PowerShell'
+            'WinPE-PowerShell-en-US'
+            'WinPE-DismCmdlets'
+            'WinPE-DismCmdlets-en-US'
+            'WinPE-StorageWMI'
+            'WinPE-StorageWMI-en-US'
+        )
+        $required = @($names | ForEach-Object {
+                $baseName = $_ -replace '-en-US$', ''
+                $language = if ($_ -like '*-en-US') { 'en-US' } else { '' }
+                [pscustomobject]@{
+                    Name = $_
+                    PackageIdentity = 'Microsoft-Windows-{0}-Package~31bf3856ad364e35~amd64~{1}~10.0.26100.1' -f `
+                        $baseName, $language
+                    Version = '10.0.26100.1'
+                    Sha256 = ('d' * 64)
+                }
+            })
+        $manifest = [pscustomobject]@{
+            SchemaId = 'winpe-recovery.build-provenance'
+            SchemaVersion = '1.3'
+            PlanId = [Guid]::NewGuid()
+            BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
+            PlatformVersion = '0.1.0'
+            GitCommit = ('a' * 40)
+            ImageIndex = 1
+            SourceWim = [pscustomobject]@{ Sha256 = ('b' * 64) }
+            BuildProfile = [pscustomobject]@{
+                Id = 'test-amd64-profile'
+                Version = '1.0.0'
+                SchemaVersion = '1.1'
+                ProfileSha256 = ('c' * 64)
+                Architecture = 'amd64'
+                AdkVersion = '10.1.26100.2454'
+                ImageVersionPrefix = '10.0.26100.'
+                Language = 'en-US'
+            }
+            RuntimePayload = @([pscustomobject]@{
+                    RelativePath = 'launcher/Start-Recovery.ps1'
+                    SizeBytes = 10
+                    Sha256 = ('e' * 64)
+                })
+            RequiredComponents = $required
+            Plugins = @()
+            OutputWim = [pscustomobject]@{ Sha256 = $outputHash }
+        }
+        $manifest | ConvertTo-Json -Depth 8 |
+            Set-Content -LiteralPath "$outputWim.provenance.json"
+        Set-Content `
+            -LiteralPath "$outputWim.sha256" `
+            -Value ('{0}  {1}' -f `
+                $outputHash, `
+                [System.IO.Path]::GetFileName($outputWim))
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $false }
+
+        $valid = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $valid.IsValid | Should -BeTrue
+        ($valid.Checks | Where-Object Name -eq 'RequiredPowerShellBaseline').Passed |
+            Should -BeTrue
+
+        $manifest.RequiredComponents = @($required | Where-Object {
+                $_.Name -ne 'WinPE-PowerShell'
+            })
+        $manifest | ConvertTo-Json -Depth 8 |
+            Set-Content -LiteralPath "$outputWim.provenance.json"
+        $invalid = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $invalid.IsValid | Should -BeFalse
+        ($invalid.Checks | Where-Object Name -eq 'RequiredPowerShellBaseline').Passed |
             Should -BeFalse
     }
 

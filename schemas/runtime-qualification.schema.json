@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/runtime-qualification-1.0.json",
+  "title": "WinPE Recovery Platform runtime qualification evidence",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "QualifiedAtUtc",
+    "PowerShellVersion",
+    "IsWinPE",
+    "Passed",
+    "Checks"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.runtime-qualification" },
+    "SchemaVersion": { "const": "1.0" },
+    "QualifiedAtUtc": { "type": "string", "format": "date-time" },
+    "ComputerName": { "type": ["string", "null"] },
+    "PowerShellVersion": { "type": "string" },
+    "IsWinPE": { "const": true },
+    "Passed": { "const": true },
+    "Checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["Name", "Passed", "Detail"],
+        "properties": {
+          "Name": { "type": "string" },
+          "Passed": { "type": "boolean" },
+          "Detail": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

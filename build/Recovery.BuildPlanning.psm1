@@ -3,6 +3,15 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:RecoveryMandatoryWinPEComponents = @(
+    'WinPE-WMI'
+    'WinPE-NetFX'
+    'WinPE-Scripting'
+    'WinPE-PowerShell'
+    'WinPE-DismCmdlets'
+    'WinPE-StorageWMI'
+)
+
 $imageManagementModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'src/ImageManagement/Recovery.ImageManagement.psd1'
 Import-Module $imageManagementModule -ErrorAction Stop
@@ -266,6 +275,8 @@ function Import-RecoveryWinPEBuildProfile {
         -Profile $profile -Name 'SchemaVersion')
     $profileId = [string](Get-RecoveryBuildProfileValue `
         -Profile $profile -Name 'Id')
+    $profileVersion = [string](Get-RecoveryBuildProfileValue `
+        -Profile $profile -Name 'ProfileVersion')
     $architecture = [string](Get-RecoveryBuildProfileValue `
         -Profile $profile -Name 'Architecture')
     $adkVersion = [string](Get-RecoveryBuildProfileValue `
@@ -274,17 +285,25 @@ function Import-RecoveryWinPEBuildProfile {
         -Profile $profile -Name 'ImageVersionPrefix')
     $language = [string](Get-RecoveryBuildProfileValue `
         -Profile $profile -Name 'Language')
+    $requiredComponents = @(
+        Get-RecoveryBuildProfileValue `
+            -Profile $profile `
+            -Name 'RequiredComponents'
+    )
     $declaredComponents = @(
         Get-RecoveryBuildProfileValue `
             -Profile $profile `
             -Name 'OptionalComponents'
     )
 
-    if ($schemaVersion -ne '1.0') {
+    if ($schemaVersion -ne '1.1') {
         throw "Unsupported WinPE build-profile schema '$schemaVersion'."
     }
     if ($profileId -notmatch '^[a-z0-9][a-z0-9.-]+$') {
         throw "WinPE build-profile ID is invalid: '$profileId'."
+    }
+    if ($profileVersion -notmatch '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$') {
+        throw "WinPE build-profile version is invalid: '$profileVersion'."
     }
     if ($architecture -notin @('amd64', 'arm64')) {
         throw "Unsupported WinPE build-profile architecture '$architecture'."
@@ -300,6 +319,19 @@ function Import-RecoveryWinPEBuildProfile {
     }
     if ($declaredComponents.Count -eq 0) {
         throw 'WinPE build profile must declare at least one optional component.'
+    }
+    if ($requiredComponents.Count -ne $script:RecoveryMandatoryWinPEComponents.Count) {
+        throw 'WinPE build profile must declare the complete mandatory PowerShell component baseline.'
+    }
+    for ($requiredIndex = 0;
+            $requiredIndex -lt $script:RecoveryMandatoryWinPEComponents.Count;
+            $requiredIndex++) {
+        if (-not ([string]$requiredComponents[$requiredIndex]).Equals(
+                $script:RecoveryMandatoryWinPEComponents[$requiredIndex],
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw 'WinPE build profile must declare the complete mandatory PowerShell component baseline in dependency-safe order.'
+        }
     }
 
     $resolvedComponents = New-Object System.Collections.Generic.List[object]
@@ -396,15 +428,33 @@ function Import-RecoveryWinPEBuildProfile {
             })
     }
 
+    foreach ($requiredName in $script:RecoveryMandatoryWinPEComponents) {
+        $neutral = @($resolvedComponents | Where-Object {
+                $_.Name.Equals($requiredName, [StringComparison]::OrdinalIgnoreCase)
+            })
+        $localizedName = '{0}-{1}' -f $requiredName, $language
+        $localized = @($resolvedComponents | Where-Object {
+                $_.Name.Equals($localizedName, [StringComparison]::OrdinalIgnoreCase)
+            })
+        if ($neutral.Count -ne 1 -or $localized.Count -ne 1) {
+            throw "Mandatory WinPE component '$requiredName' requires one neutral and one '$language' package."
+        }
+        if ($localized[0].Sequence -ne ($neutral[0].Sequence + 1)) {
+            throw "Mandatory WinPE component '$requiredName' must be immediately followed by its '$language' package."
+        }
+    }
+
     return [pscustomobject]@{
         SchemaVersion = $schemaVersion
         Id = $profileId
+        ProfileVersion = $profileVersion
         ProfilePath = $resolvedProfile
         ProfileSha256 = Get-RecoveryImageSha256 -LiteralPath $resolvedProfile
         Architecture = $architecture
         AdkVersion = $adkVersion
         ImageVersionPrefix = $imageVersionPrefix
         Language = $language
+        RequiredComponents = $script:RecoveryMandatoryWinPEComponents
         OptionalComponentRoot = $resolvedRoot
         OptionalComponents = $resolvedComponents.ToArray()
     }
@@ -743,6 +793,7 @@ function New-RecoveryImageBuildPlan {
                     ExpectedArchitecture = $BuildProfile.Architecture
                     ExpectedLanguage = $profileComponent.Language
                     ExpectedVersionPrefix = $BuildProfile.ImageVersionPrefix
+                    IsRequired = $true
                 })
         }
     }
@@ -755,6 +806,7 @@ function New-RecoveryImageBuildPlan {
                 ExpectedArchitecture = $null
                 ExpectedLanguage = $null
                 ExpectedVersionPrefix = $null
+                IsRequired = $false
             })
     }
 
@@ -793,6 +845,7 @@ function New-RecoveryImageBuildPlan {
                 ExpectedArchitecture = $componentInput.ExpectedArchitecture
                 ExpectedLanguage = $componentInput.ExpectedLanguage
                 ExpectedVersionPrefix = $componentInput.ExpectedVersionPrefix
+                IsRequired = $componentInput.IsRequired
             })
     }
 

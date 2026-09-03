@@ -1,0 +1,61 @@
+#Requires -Version 5.1
+
+Describe 'WinPE runtime qualification contract' {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $scriptPath = Join-Path `
+            $root `
+            'src/Qualification/Test-RecoveryPlatform.ps1'
+        $content = Get-Content -LiteralPath $scriptPath -Raw
+    }
+
+    It 'requires a real WinPE environment and the PowerShell capabilities' {
+        $content | Should -Match 'MiniNT'
+        $content | Should -Match '\$PSVersionTable'
+        foreach ($commandName in @(
+                'Get-Disk'
+                'Get-Partition'
+                'Get-Volume'
+                'Get-WindowsImage'
+                'Get-WmiObject'
+                'Get-CimInstance'
+            )) {
+            $content | Should -Match ([regex]::Escape($commandName))
+        }
+        foreach ($moduleName in @('Storage', 'Dism', 'Recovery.Bootstrap')) {
+            $content | Should -Match ([regex]::Escape($moduleName))
+        }
+    }
+
+    It 'contains no disk or image mutation commands' {
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [Management.Automation.Language.Parser]::ParseFile(
+            $scriptPath,
+            [ref]$tokens,
+            [ref]$parseErrors
+        )
+        $commands = @($ast.FindAll(
+                {
+                    param($node)
+                    $node -is [Management.Automation.Language.CommandAst]
+                },
+                $true
+            ) | ForEach-Object { $_.GetCommandName() })
+
+        $parseErrors.Count | Should -Be 0
+        foreach ($forbidden in @(
+                'Add-WindowsPackage'
+                'Clear-Disk'
+                'Dismount-WindowsImage'
+                'Format-Volume'
+                'Initialize-Disk'
+                'Mount-WindowsImage'
+                'New-Partition'
+                'Remove-Partition'
+                'Set-Partition'
+            )) {
+            $commands | Should -Not -Contain $forbidden
+        }
+    }
+}

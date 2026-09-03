@@ -7,6 +7,7 @@ $script:LoggingState = [ordered]@{
     Enabled      = $false
     Initialized  = $false
     LogPath      = $null
+    StructuredLogPath = $null
     MinimumLevel = 'Information'
 }
 
@@ -210,16 +211,23 @@ function Initialize-RecoveryLogging {
     $script:LoggingState.Initialized = $true
     $script:LoggingState.MinimumLevel = $minimumLevel
     $script:LoggingState.LogPath = $null
+    $script:LoggingState.StructuredLogPath = $null
 
     if ($enabled) {
         $script:LoggingState.LogPath = Resolve-RecoveryLogTarget `
             -PlatformRoot $PlatformRoot `
             -ConfiguredPath $configuredPath
+        $script:LoggingState.StructuredLogPath = `
+            [System.IO.Path]::ChangeExtension(
+                $script:LoggingState.LogPath,
+                '.jsonl'
+            )
     }
 
     return [pscustomobject]@{
         Enabled      = $script:LoggingState.Enabled
         LogPath      = $script:LoggingState.LogPath
+        StructuredLogPath = $script:LoggingState.StructuredLogPath
         MinimumLevel = $script:LoggingState.MinimumLevel
     }
 }
@@ -234,7 +242,12 @@ function Write-RecoveryLog {
 
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
-        [string]$Message
+        [string]$Message,
+
+        [ValidatePattern('^[A-Za-z0-9._-]+$')]
+        [string]$Component = 'Platform',
+
+        [Nullable[Guid]]$OperationId
     )
 
     if (-not $script:LoggingState.Initialized) {
@@ -256,6 +269,21 @@ function Write-RecoveryLog {
     $safeMessage = $safeMessage.Replace("`r", '\r').Replace("`n", '\n')
     $timestamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     $line = '[{0}] [{1}] {2}' -f $timestamp, $Level.ToUpperInvariant(), $safeMessage
+    $event = [ordered]@{
+        SchemaId = 'winpe-recovery.log-event'
+        SchemaVersion = '1.0'
+        TimestampUtc = $timestamp
+        Level = $Level
+        Component = $Component
+        OperationId = $(if ($null -eq $OperationId) {
+                $null
+            }
+            else {
+                [string]$OperationId
+            })
+        Message = $safeMessage
+        ProcessId = $PID
+    }
 
     switch ($Level) {
         'Warning' { Write-Host $line -ForegroundColor Yellow }
@@ -269,6 +297,11 @@ function Write-RecoveryLog {
         [System.IO.File]::AppendAllText(
             $script:LoggingState.LogPath,
             $line + [Environment]::NewLine,
+            $encoding
+        )
+        [System.IO.File]::AppendAllText(
+            $script:LoggingState.StructuredLogPath,
+            (($event | ConvertTo-Json -Compress) + [Environment]::NewLine),
             $encoding
         )
     }

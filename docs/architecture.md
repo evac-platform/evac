@@ -1,5 +1,24 @@
 # Architecture
 
+## Monorepo boundaries
+
+This project remains one modular Git repository. Its top-level ownership and
+dependency rules are explicit:
+
+| Tree | Ownership and allowed dependencies |
+| --- | --- |
+| `src/` | Recovery runtime only; it must not depend on `build/` or know how its WIM was assembled. |
+| `build/` | Windows/ADK host tooling; it may consume project-owned runtime, plugin, schema, configuration, and launcher payloads. Build-only code is not copied into WinPE. |
+| `plugins/` | Official plugins and future SDK contracts; plugins may use only documented public runtime contracts/services, never build code or private implementation details. |
+| `schemas/` | Shared machine-readable persistence and exchange contracts. |
+| `tests/` | Unit, contract, Windows/ADK integration, and WinPE boot-qualification tests. Test helpers are not runtime payload. |
+| `docs/` | Architecture, safety, build, developer, and technician guidance. |
+
+These boundaries keep the runtime independent of artifact assembly and allow
+builder or plugin ownership to move later without redesigning runtime
+contracts. Such a move is not planned now. Dependencies flow from host-side
+build tooling toward payloads; never from runtime back toward the builder.
+
 ## Runtime boundaries
 
 `src/` is the only authoritative runtime source tree. Build tooling, tests,
@@ -33,7 +52,7 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | --- | --- |
 | `src/Core/Operations` | JSON-friendly operation, result, error, progress, capability, and provider contracts |
 | `src/Core/Configuration` | Built-in safe defaults and platform-config schema validation |
-| `src/Core/Logging` | Redacted, leveled session logging |
+| `src/Core/Logging` | Redacted, leveled text logging plus versioned JSON Lines events |
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
 | `src/Imaging/Providers/Dism` | Native `Get-WindowsImage` details and WIM metadata normalization |
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
@@ -43,6 +62,7 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext` |
 | `launcher/` | Shell-safe entry and retained context handoff |
 | `build/` | Windows/ADK preflight and confirmed staged-WIM assembly |
+| `plugins/` | Official plugin source and public-contract consumers; currently a reserved boundary |
 
 `build/Recovery.BuildPlanning.psd1` owns build profiles and read-only build-plan
 construction. It consumes ImageManagement's public WIM inspection contract;
@@ -135,6 +155,12 @@ and path binding, high-impact `ShouldProcess`, a matching plan-ID confirmation,
 and immediate repository/content revalidation. Permanent deletion is not a
 provider capability. See
 [ADR 0006](decisions/0006-repository-lifecycle.md).
+
+PowerShell is mandatory platform infrastructure, not a plugin or an optional
+convenience. Runtime modules may rely on the supported profile providing the
+Windows PowerShell 5.1-compatible baseline, WMI/CIM, Storage cmdlets, and DISM
+cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
+accepted architecture decision changes that baseline.
 
 Capture, deployment, layout reconstruction, BitLocker handling, permanent
 deletion, trash restoration, plugins, commands, and TUI implementation are not

@@ -319,6 +319,22 @@ function Assert-RecoveryMountedImageContent {
     if ($actualStartnetContent -cne $ExpectedStartnetContent) {
         throw "Mounted image startup script does not match the planned content: $($Plan.StartnetPath)"
     }
+
+    if ($null -ne $Plan.BuildProfile) {
+        $powerShellRoot = Join-Path `
+            (Join-Path (Join-Path $Plan.MountPath 'Windows') 'System32') `
+            'WindowsPowerShell\v1.0'
+        $requiredRuntimeFiles = @(
+            (Join-Path $powerShellRoot 'powershell.exe')
+            (Join-Path $powerShellRoot 'Modules\Storage\Storage.psd1')
+            (Join-Path $powerShellRoot 'Modules\Dism\Dism.psd1')
+        )
+        foreach ($requiredRuntimeFile in $requiredRuntimeFiles) {
+            if (-not (Test-Path -LiteralPath $requiredRuntimeFile -PathType Leaf)) {
+                throw "Mounted image is missing mandatory PowerShell runtime content: $requiredRuntimeFile"
+            }
+        }
+    }
 }
 
 
@@ -414,13 +430,17 @@ function Write-RecoveryRuntimeBuildIdentity {
 
     $identity = [ordered]@{
         SchemaId = 'winpe-recovery.runtime-build'
-        SchemaVersion = '1.0'
+        SchemaVersion = '1.1'
         PlatformVersion = $Plan.BuildIdentity.PlatformVersion
         GitCommit = $Plan.BuildIdentity.GitCommit
         SourceTreeDirty = $Plan.BuildIdentity.SourceTreeDirty
         BuildTimestampUtc = $BuildTimestampUtc
         BuildProfile = $(if ($null -eq $Plan.BuildProfile) { $null } else {
-                $Plan.BuildProfile.Id
+                [ordered]@{
+                    Id = $Plan.BuildProfile.Id
+                    Version = $Plan.BuildProfile.ProfileVersion
+                    SchemaVersion = $Plan.BuildProfile.SchemaVersion
+                }
             })
         Architecture = $(if ($null -eq $Plan.BuildProfile) { $null } else {
                 $Plan.BuildProfile.Architecture
@@ -428,6 +448,28 @@ function Write-RecoveryRuntimeBuildIdentity {
         AdkVersion = $(if ($null -eq $Plan.BuildProfile) { $null } else {
                 $Plan.BuildProfile.AdkVersion
             })
+        WinPEVersion = $(if ($null -eq $Plan.BuildProfile) { $null } else {
+                $Plan.BuildProfile.ImageVersionPrefix
+            })
+        Language = $(if ($null -eq $Plan.BuildProfile) { $null } else {
+                $Plan.BuildProfile.Language
+            })
+        RequiredComponents = @($Plan.OptionalComponents | Where-Object {
+                $_.IsProfileComponent
+            } | ForEach-Object {
+                [ordered]@{
+                    Name = $_.ProfileName
+                    PackageIdentity = $_.ResolvedPackageIdentity
+                    Sha256 = $_.Sha256
+                }
+            })
+        RuntimePayload = @($Plan.PayloadFiles | ForEach-Object {
+                [ordered]@{
+                    RelativePath = $_.RelativePath
+                    Sha256 = $_.Sha256
+                }
+            })
+        Plugins = @()
     }
     Write-RecoveryBuildTextFile `
         -LiteralPath $Plan.RuntimeBuildIdentityPath `
@@ -609,6 +651,67 @@ function Assert-RecoveryProfileOptionalComponents {
         elseif ($neutralVersions[$versionKey] -ne $actualVersion) {
             throw "Language package '$($component.ProfileName)' does not match its neutral package version."
         }
+
+        $component | Add-Member `
+            -NotePropertyName ResolvedPackageIdentity `
+            -NotePropertyValue $packageName `
+            -Force
+        $component | Add-Member `
+            -NotePropertyName ResolvedPackageVersion `
+            -NotePropertyValue $actualVersion `
+            -Force
+    }
+}
+
+
+function Get-RecoveryInstalledOptionalComponents {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$MountPath
+    )
+
+    return Get-WindowsPackage -Path $MountPath -ErrorAction Stop
+}
+
+
+function Assert-RecoveryMountedOptionalComponents {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan
+    )
+
+    if ($null -eq $Plan.BuildProfile) {
+        return
+    }
+
+    $installedPackages = @(Get-RecoveryInstalledOptionalComponents `
+            -MountPath $Plan.MountPath)
+    foreach ($component in @($Plan.OptionalComponents | Where-Object {
+                $_.IsProfileComponent
+            })) {
+        $expectedIdentity = [string](Get-RecoveryBuildProperty `
+            -InputObject $component `
+            -Name 'ResolvedPackageIdentity')
+        if ([string]::IsNullOrWhiteSpace($expectedIdentity)) {
+            throw "Required package '$($component.ProfileName)' was not identity-validated before servicing."
+        }
+        $matches = @($installedPackages | Where-Object {
+                $candidateName = [string](Get-RecoveryBuildProperty `
+                    -InputObject $_ `
+                    -Name 'PackageName')
+                $candidateState = [string](Get-RecoveryBuildProperty `
+                    -InputObject $_ `
+                    -Name 'PackageState')
+                $candidateName.Equals(
+                    $expectedIdentity,
+                    [StringComparison]::OrdinalIgnoreCase
+                ) -and $candidateState -eq 'Installed'
+            })
+        if ($matches.Count -ne 1) {
+            throw "Required package '$($component.ProfileName)' is not installed in the mounted image: $expectedIdentity"
+        }
     }
 }
 
@@ -638,7 +741,8 @@ function Write-RecoveryBuildProvenance {
         $null
     }
     $manifest = [ordered]@{
-        SchemaVersion = '1.2'
+        SchemaId = 'winpe-recovery.build-provenance'
+        SchemaVersion = '1.3'
         PlanId = [string]$Plan.PlanId
         BuiltAtUtc = $BuildTimestampUtc
         PlatformVersion = $Plan.BuildIdentity.PlatformVersion
@@ -677,6 +781,8 @@ function Write-RecoveryBuildProvenance {
             else {
                 [ordered]@{
                     Id = $Plan.BuildProfile.Id
+                    Version = $Plan.BuildProfile.ProfileVersion
+                    SchemaVersion = $Plan.BuildProfile.SchemaVersion
                     ProfileSha256 = $Plan.BuildProfile.ProfileSha256
                     Architecture = $Plan.BuildProfile.Architecture
                     AdkVersion = $Plan.BuildProfile.AdkVersion
@@ -695,6 +801,17 @@ function Write-RecoveryBuildProvenance {
                 }
             })
         OptionalComponents = @($Plan.OptionalComponents)
+        RequiredComponents = @($Plan.OptionalComponents | Where-Object {
+                $_.IsProfileComponent
+            } | ForEach-Object {
+                [ordered]@{
+                    Name = $_.ProfileName
+                    PackageIdentity = $_.ResolvedPackageIdentity
+                    Version = $_.ResolvedPackageVersion
+                    Sha256 = $_.Sha256
+                }
+            })
+        Plugins = @()
         OutputWim = [ordered]@{
             Path = $Plan.OutputWim
             Sha256 = $OutputSha256
@@ -883,6 +1000,58 @@ function Assert-RecoveryImageBuildPlan {
 }
 
 
+function Assert-RecoveryPowerShellBaselinePlan {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan
+    )
+
+    if ($null -eq $Plan.BuildProfile) {
+        throw 'A supported build profile with the mandatory PowerShell baseline is required.'
+    }
+    $requiredBaseNames = @(
+        'WinPE-WMI'
+        'WinPE-NetFX'
+        'WinPE-Scripting'
+        'WinPE-PowerShell'
+        'WinPE-DismCmdlets'
+        'WinPE-StorageWMI'
+    )
+    $declaredRequired = @($Plan.BuildProfile.RequiredComponents)
+    if ($declaredRequired.Count -ne $requiredBaseNames.Count) {
+        throw 'The build plan does not contain the complete mandatory PowerShell baseline.'
+    }
+    $expectedNames = New-Object System.Collections.Generic.List[string]
+    for ($index = 0; $index -lt $requiredBaseNames.Count; $index++) {
+        if (-not ([string]$declaredRequired[$index]).Equals(
+                $requiredBaseNames[$index],
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw 'The build plan mandatory PowerShell baseline is incomplete or out of order.'
+        }
+        $expectedNames.Add($requiredBaseNames[$index])
+        $expectedNames.Add(('{0}-{1}' -f `
+                    $requiredBaseNames[$index], `
+                    $Plan.BuildProfile.Language))
+    }
+    $profileComponents = @($Plan.OptionalComponents | Where-Object {
+            $_.IsProfileComponent -and $_.IsRequired
+        })
+    if ($profileComponents.Count -ne $expectedNames.Count) {
+        throw 'The build plan does not contain every required neutral and language package.'
+    }
+    for ($index = 0; $index -lt $expectedNames.Count; $index++) {
+        if (-not ([string]$profileComponents[$index].ProfileName).Equals(
+                $expectedNames[$index],
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw 'The build plan required package order does not satisfy the PowerShell baseline.'
+        }
+    }
+}
+
+
 function Invoke-RecoveryImageBuild {
     <#
     .SYNOPSIS
@@ -932,6 +1101,7 @@ function Invoke-RecoveryImageBuild {
             $ConfirmedPlanId -ne [Guid]$Plan.PlanId) {
         throw 'ConfirmedPlanId must exactly match the displayed build plan.'
     }
+    Assert-RecoveryPowerShellBaselinePlan -Plan $Plan
     if (-not (Test-RecoveryImageBuildWindows)) {
         throw 'Recovery image execution requires Windows and a local DISM provider.'
     }
@@ -1045,6 +1215,8 @@ function Invoke-RecoveryImageBuild {
                 -MountPath $Plan.MountPath `
                 -PackagePath $component.StagedPath
         }
+
+        Assert-RecoveryMountedOptionalComponents -Plan $Plan
 
         if (Test-Path -LiteralPath $Plan.MountedPayloadPath) {
             throw "Platform payload already exists in the staged image: $($Plan.MountedPayloadPath)"

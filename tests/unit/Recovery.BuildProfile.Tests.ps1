@@ -57,6 +57,7 @@ Describe 'WinPE recovery build profile' {
             -OptionalComponentRoot $componentRoot
 
         $profile.Id | Should -Be 'winpe-recovery-amd64-26100'
+        $profile.ProfileVersion | Should -Be '1.0.0'
         $profile.Architecture | Should -Be 'amd64'
         $profile.AdkVersion | Should -Be '10.1.26100.2454'
         $profile.Language | Should -Be 'en-US'
@@ -70,10 +71,18 @@ Describe 'WinPE recovery build profile' {
             'WinPE-Scripting-en-US'
             'WinPE-PowerShell'
             'WinPE-PowerShell-en-US'
-            'WinPE-StorageWMI'
-            'WinPE-StorageWMI-en-US'
             'WinPE-DismCmdlets'
             'WinPE-DismCmdlets-en-US'
+            'WinPE-StorageWMI'
+            'WinPE-StorageWMI-en-US'
+        )
+        $profile.RequiredComponents | Should -Be @(
+            'WinPE-WMI'
+            'WinPE-NetFX'
+            'WinPE-Scripting'
+            'WinPE-PowerShell'
+            'WinPE-DismCmdlets'
+            'WinPE-StorageWMI'
         )
         foreach ($component in $profile.OptionalComponents) {
             $component.Sha256 | Should -Match '^[a-f0-9]{64}$'
@@ -93,18 +102,57 @@ Describe 'WinPE recovery build profile' {
         } | Should -Throw '*Required WinPE optional component was not found*'
     }
 
+    It 'rejects a profile root missing the mandatory PowerShell CAB' {
+        $incompleteRoot = Join-Path $TestDrive 'missing-powershell'
+        New-TestOptionalComponentRoot `
+            -Path $incompleteRoot `
+            -Declarations @($profileData.OptionalComponents | Where-Object {
+                    $_.Name -ne 'WinPE-PowerShell'
+                })
+
+        {
+            Import-RecoveryWinPEBuildProfile `
+                -ProfilePath $profilePath `
+                -OptionalComponentRoot $incompleteRoot
+        } | Should -Throw '*WinPE-PowerShell.cab*'
+    }
+
+    It 'rejects a profile root missing a mandatory dependency CAB' {
+        $incompleteRoot = Join-Path $TestDrive 'missing-wmi'
+        New-TestOptionalComponentRoot `
+            -Path $incompleteRoot `
+            -Declarations @($profileData.OptionalComponents | Where-Object {
+                    $_.Name -ne 'WinPE-WMI'
+                })
+
+        {
+            Import-RecoveryWinPEBuildProfile `
+                -ProfilePath $profilePath `
+                -OptionalComponentRoot $incompleteRoot
+        } | Should -Throw '*WinPE-WMI.cab*'
+    }
+
     It 'rejects a component declared before its dependency' {
         $invalidProfile = Join-Path $TestDrive 'invalid-order.psd1'
         $emptyRoot = Join-Path $TestDrive 'invalid-order-components'
         [void] [System.IO.Directory]::CreateDirectory($emptyRoot)
         [System.IO.File]::WriteAllText($invalidProfile, @'
 @{
-    SchemaVersion = '1.0'
+    SchemaVersion = '1.1'
     Id = 'invalid-order'
+    ProfileVersion = '1.0.0'
     Architecture = 'amd64'
     AdkVersion = '10.1.26100.2454'
     ImageVersionPrefix = '10.0.26100.'
     Language = 'en-US'
+    RequiredComponents = @(
+        'WinPE-WMI'
+        'WinPE-NetFX'
+        'WinPE-Scripting'
+        'WinPE-PowerShell'
+        'WinPE-DismCmdlets'
+        'WinPE-StorageWMI'
+    )
     OptionalComponents = @(
         @{
             Name = 'WinPE-PowerShell'
@@ -122,6 +170,25 @@ Describe 'WinPE recovery build profile' {
                 -ProfilePath $invalidProfile `
                 -OptionalComponentRoot $emptyRoot
         } | Should -Throw '*must follow dependency*'
+    }
+
+    It 'does not allow a profile to make PowerShell optional' {
+        $invalidProfile = Join-Path $TestDrive 'powerShell-optional.psd1'
+        $profileText = Get-Content -LiteralPath $profilePath -Raw
+        $profileText = $profileText.Replace(
+            "        'WinPE-PowerShell'`r`n",
+            ''
+        ).Replace(
+            "        'WinPE-PowerShell'`n",
+            ''
+        )
+        [System.IO.File]::WriteAllText($invalidProfile, $profileText)
+
+        {
+            Import-RecoveryWinPEBuildProfile `
+                -ProfilePath $invalidProfile `
+                -OptionalComponentRoot $componentRoot
+        } | Should -Throw '*complete mandatory PowerShell component baseline*'
     }
 
     It 'validates selected WIM architecture version and language' {
@@ -229,7 +296,7 @@ Describe 'WinPE recovery build profile' {
         $plan.OptionalComponents.Count | Should -Be 12
         $plan.OptionalComponents[0].ProfileName | Should -Be 'WinPE-WMI'
         $plan.OptionalComponents[-1].ProfileName |
-            Should -Be 'WinPE-DismCmdlets-en-US'
+            Should -Be 'WinPE-StorageWMI-en-US'
         @($plan.OptionalComponents | Where-Object {
                 -not $_.IsProfileComponent
             }).Count | Should -Be 0

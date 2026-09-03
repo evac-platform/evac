@@ -32,6 +32,18 @@ for path in ROOT.rglob("*"):
             if line.endswith((" ", "\t")):
                 errors.append(f"{path.relative_to(ROOT)}:{number}: trailing whitespace")
 
+    relative = path.relative_to(ROOT)
+    if path.suffix.lower() in {".ps1", ".psm1", ".psd1"}:
+        normalized = text.replace("\\", "/").lower()
+        if relative.parts[0] == "src" and re.search(
+            r"(?:^|[/'\"`])build/", normalized
+        ):
+            errors.append(f"{relative}: runtime code must not depend on build/")
+        if relative.parts[0] == "plugins" and re.search(
+            r"(?:^|[/'\"`])build/", normalized
+        ):
+            errors.append(f"{relative}: plugin code must not depend on build/")
+
 tracked = subprocess.run(
     ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
 ).stdout.split(b"\0")
