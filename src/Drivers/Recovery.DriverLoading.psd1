@@ -1,0 +1,1 @@
+@{ RootModule = 'Recovery.DriverLoading.psm1'; ModuleVersion = '0.1.0'; GUID = 'a1d8fede-63ac-4c8a-9387-4e19a321c83b'; PowerShellVersion = '5.1'; FunctionsToExport = @('Get-RecoveryDriver', 'Get-RecoveryDriverInventory', 'Initialize-RecoveryDriverLoading'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }

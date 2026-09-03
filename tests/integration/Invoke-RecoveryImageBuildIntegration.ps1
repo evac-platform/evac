@@ -89,7 +89,7 @@ if ($actualMarker -ne $markerContent) {
 }
 
 $imageManagementPath = Join-Path `
-    (Join-Path (Join-Path $repositoryRoot 'modules') 'ImageManagement') `
+    (Join-Path (Join-Path $repositoryRoot 'src') 'ImageManagement') `
     'Recovery.ImageManagement.psm1'
 $validationPath = Join-Path $repositoryRoot 'build/Recovery.BuildValidation.psm1'
 $buildScript = Join-Path $repositoryRoot 'build/Invoke-RecoveryBuild.ps1'

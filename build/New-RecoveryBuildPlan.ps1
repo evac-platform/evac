@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $modulePath = Join-Path `
     (Join-Path `
-        (Join-Path $repositoryRoot 'modules') `
+        (Join-Path $repositoryRoot 'src') `
         'ImageManagement') `
     'Recovery.ImageManagement.psm1'
 

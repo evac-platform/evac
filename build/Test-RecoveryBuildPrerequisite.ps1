@@ -22,7 +22,7 @@ param (
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $imageManagementPath = Join-Path `
-    (Join-Path (Join-Path $repositoryRoot 'modules') 'ImageManagement') `
+    (Join-Path (Join-Path $repositoryRoot 'src') 'ImageManagement') `
     'Recovery.ImageManagement.psm1'
 $validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
 

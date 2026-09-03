@@ -5,7 +5,7 @@ Describe 'Recovery.DriverLoading' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'modules/DriverLoading/Recovery.DriverLoading.psm1'
+            'src/Drivers/Recovery.DriverLoading.psm1'
     }
 
     BeforeEach {

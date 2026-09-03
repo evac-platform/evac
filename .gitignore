@@ -14,6 +14,12 @@ work/
 *.iso
 *.vhd
 *.vhdx
+*.cab
+
+# Imported drivers and generated recovery repositories
+drivers/imported/
+RecoveryImages/
+PlatformData/credentials/
 
 # Test and analysis output
 TestResults/

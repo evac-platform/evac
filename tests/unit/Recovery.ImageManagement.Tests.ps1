@@ -5,7 +5,7 @@ Describe 'Recovery.ImageManagement' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'modules/ImageManagement/Recovery.ImageManagement.psm1'
+            'src/ImageManagement/Recovery.ImageManagement.psm1'
         $scriptPath = Join-Path $root 'build/New-RecoveryBuildPlan.ps1'
     }
 
@@ -19,7 +19,7 @@ Describe 'Recovery.ImageManagement' {
                 -ItemType Directory `
                 -Force)
         [void] (New-Item `
-                -Path (Join-Path $platformRoot 'modules/Example') `
+                -Path (Join-Path $platformRoot 'src/Example') `
                 -ItemType Directory `
                 -Force)
         $sourceWim = Join-Path $platformRoot 'reference.wim'
@@ -46,20 +46,23 @@ Describe 'Recovery.ImageManagement' {
 
     It 'normalizes image indexes from the Windows image provider' {
         Mock -ModuleName Recovery.ImageManagement `
-            -CommandName Get-Command `
-            -ParameterFilter { $Name -eq 'Get-WindowsImage' } `
-            -MockWith { [pscustomobject]@{ Name = 'Get-WindowsImage' } }
-        Mock -ModuleName Recovery.ImageManagement `
-            -CommandName Invoke-RecoveryWindowsImageQuery `
+            -CommandName Invoke-RecoveryImagingOperation `
             -MockWith {
                 [pscustomobject]@{
-                    ImageIndex = 1
-                    ImageName = 'Windows PE'
-                    ImageDescription = 'Test image'
-                    ImageSize = [UInt64]4096
-                    Architecture = 9
-                    Version = [Version]'10.0.1.0'
-                    Languages = @('en-US')
+                    Status = 'Succeeded'
+                    ProviderId = 'microsoft.dism'
+                    Data = [pscustomobject]@{
+                        Images = @([pscustomobject]@{
+                                ImageIndex = 1
+                                ImageName = 'Windows PE'
+                                ImageDescription = 'Test image'
+                                ImageSizeBytes = [UInt64]4096
+                                Architecture = 9
+                                Version = [Version]'10.0.1.0'
+                                Languages = @('en-US')
+                            })
+                    }
+                    Errors = @()
                 }
             }
 
@@ -68,7 +71,7 @@ Describe 'Recovery.ImageManagement' {
             -SkipHash
 
         $metadata.MetadataAvailable | Should -BeTrue
-        $metadata.MetadataProvider | Should -Be 'Get-WindowsImage'
+        $metadata.MetadataProvider | Should -Be 'microsoft.dism'
         $metadata.Images.Count | Should -Be 1
         $metadata.Images[0].ImageIndex | Should -Be 1
         $metadata.Images[0].ImageName | Should -Be 'Windows PE'
@@ -99,6 +102,8 @@ Describe 'Recovery.ImageManagement' {
             Should -Be 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
         $plan.PlannedMutations.Action | Should -Contain 'CopySourceWim'
         $plan.PlannedMutations.Action | Should -Contain 'MountStagedWim'
+        $plan.PlannedMutations.Action | Should -Contain 'WriteChecksum'
+        $plan.ChecksumPath | Should -Be ($plan.OutputWim + '.sha256')
         $plan.OutputIso | Should -BeNullOrEmpty
         Test-Path -LiteralPath $plan.WorkRoot | Should -BeFalse
         Test-Path -LiteralPath $plan.OutputWim | Should -BeFalse

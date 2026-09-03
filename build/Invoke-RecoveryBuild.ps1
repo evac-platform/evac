@@ -39,13 +39,15 @@ $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $imageManagementPath = Join-Path `
     (Join-Path `
-        (Join-Path $repositoryRoot 'modules') `
+        (Join-Path $repositoryRoot 'src') `
         'ImageManagement') `
     'Recovery.ImageManagement.psm1'
 $imageBuildPath = Join-Path $PSScriptRoot 'Recovery.ImageBuild.psm1'
+$validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
 
 Import-Module $imageManagementPath -Force -ErrorAction Stop
 Import-Module $imageBuildPath -Force -ErrorAction Stop
+Import-Module $validationPath -Force -ErrorAction Stop
 
 $buildProfile = Import-RecoveryWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
@@ -67,6 +69,24 @@ if ($PSBoundParameters.ContainsKey('OutputWim')) {
 }
 
 $plan = New-RecoveryImageBuildPlan @planParameters
+$payloadBytes = [UInt64]0
+foreach ($payloadFile in @(Get-ChildItem `
+            -LiteralPath $plan.LauncherPayload, (Join-Path $plan.PlatformRoot 'src') `
+            -File `
+            -Recurse `
+            -ErrorAction Stop)) {
+    $payloadBytes += [UInt64]$payloadFile.Length
+}
+foreach ($component in @($plan.OptionalComponents)) {
+    $payloadBytes += [UInt64]$component.SizeBytes
+}
+$freeSpace = Test-RecoveryBuildFreeSpace `
+    -WorkRoot $plan.WorkRoot `
+    -SourceWimBytes $plan.SourceWim.SizeBytes `
+    -PayloadBytes $payloadBytes
+if (-not $freeSpace.Passed) {
+    throw "Insufficient build workspace space. Required $($freeSpace.RequiredBytes) bytes; available $($freeSpace.AvailableBytes) bytes."
+}
 
 Write-Host ''
 Write-Host 'Recovery WIM build plan' -ForegroundColor Cyan
@@ -79,6 +99,7 @@ Write-Host "Architecture:  $($plan.BuildProfile.Architecture)"
 Write-Host "ADK version:   $($plan.BuildProfile.AdkVersion)"
 Write-Host "Working root:  $($plan.WorkRoot)"
 Write-Host "Output WIM:    $($plan.OutputWim)"
+Write-Host "Free space:    $($freeSpace.AvailableBytes) bytes available"
 Write-Host ''
 Write-Host 'Planned mutations:' -ForegroundColor Yellow
 foreach ($mutation in $plan.PlannedMutations) {

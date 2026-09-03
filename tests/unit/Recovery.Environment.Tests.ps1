@@ -5,7 +5,7 @@ Describe 'Recovery.Environment' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'modules/Environment/Recovery.Environment.psm1'
+            'src/Environment/Recovery.Environment.psm1'
     }
 
     BeforeEach {

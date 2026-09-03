@@ -5,7 +5,7 @@
 - Establish policies, component boundaries, CI, build placeholder, and tests.
 - Make no claim of producing a functional or bootable image.
 
-## 1. Read-only foundation (current)
+## 1. Architecture and imaging foundation (current)
 
 - Initial configuration, redacted logging, environment detection, stable disk
   and partition models, explicit-root image discovery, and network discovery
@@ -19,6 +19,11 @@
   qualification remain outstanding.
 - The long-term structured logging schema remains to be implemented.
 - Decide the technician launcher framework through an architecture decision.
+- The runtime has one authoritative `src/` tree, versioned core contracts and
+  configuration, retained PlatformContext, and a provider-neutral Imaging
+  Engine with the initial read-only DISM adapter.
+- Move remaining compatibility build-profile/build-plan functions out of
+  ImageManagement and complete build hardening documented in `docs/build.md`.
 
 ## 2. Build pipeline (implementation started)
 
@@ -28,13 +33,22 @@
 - Run the marked integration harness against licensed test inputs and inspect
   the primary WIM; provenance and checksum verification are implemented.
 
-## 3. Guarded recovery workflows
+## 3. Image catalog and offline capture
+
+- Implement versioned repository and Image Set schemas, bounded marker-based
+  discovery, disposable catalog states, staged publication, and trash.
+- Add offline capture plans for GeneralizedDeployment, RecoverySnapshot, and
+  WindowsVolumeCapture. Keep capture and verification as separate results.
+- Support single WIM first and split SWM when an advertised filesystem limit
+  requires it. Balanced compression is the default.
+
+## 4. Guarded recovery workflows
 
 - Add plan/summary/confirm contracts before WIM deployment, installation, boot
   repair, or any storage mutation.
 - Exercise all destructive paths only in disposable integration environments.
 
-## 4. Qualification and release
+## 5. Qualification and release
 
 - Boot WIMs directly through Ventoy and in disposable UEFI VMs.
 - Test offline/networked scenarios and supported hardware/storage layouts.

@@ -1,0 +1,1 @@
+@{ RootModule = 'Recovery.Logging.psm1'; ModuleVersion = '0.1.0'; GUID = '2066a566-0f5a-468f-b099-a06555287828'; PowerShellVersion = '5.1'; FunctionsToExport = @('Initialize-RecoveryLogging', 'Write-RecoveryLog'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }

@@ -278,7 +278,7 @@ function Assert-RecoveryMountedImageContent {
     foreach ($modulePath in @($Plan.ModulePayloads)) {
         $moduleName = [System.IO.Path]::GetFileName($modulePath)
         $mountedModulePath = Join-Path `
-            (Join-Path $Plan.MountedPayloadPath 'modules') `
+            (Join-Path $Plan.MountedPayloadPath 'src') `
             $moduleName
         if (-not (Test-Path -LiteralPath $mountedModulePath -PathType Container)) {
             throw "Mounted image is missing a planned module: $mountedModulePath"
@@ -527,6 +527,7 @@ function Assert-RecoveryImageBuildPlan {
         'OutputWim'
         'OutputIso'
         'ProvenancePath'
+        'ChecksumPath'
         'PlannedMutations'
     )
     foreach ($name in $requiredProperties) {
@@ -584,7 +585,11 @@ function Assert-RecoveryImageBuildPlan {
             -Directory $workRoot) {
         throw 'Source WIM must remain outside the working root.'
     }
-    foreach ($outputPath in @($Plan.OutputWim, $Plan.ProvenancePath)) {
+    foreach ($outputPath in @(
+            $Plan.OutputWim,
+            $Plan.ProvenancePath,
+            $Plan.ChecksumPath
+        )) {
         if (Test-RecoveryBuildPathWithin `
                 -Path $outputPath `
                 -Directory $workRoot) {
@@ -612,7 +617,7 @@ function Assert-RecoveryImageBuildPlan {
         throw 'PayloadRelativePath is unsafe for the generated startup command.'
     }
 
-    $moduleRoot = Join-Path $Plan.PlatformRoot 'modules'
+    $moduleRoot = Join-Path $Plan.PlatformRoot 'src'
     if (-not (Test-RecoveryBuildPathWithin `
                 -Path $Plan.LauncherPayload `
                 -Directory $Plan.PlatformRoot)) {
@@ -760,6 +765,10 @@ function Invoke-RecoveryImageBuild {
             -not $AllowOutputReplacement) {
         throw 'Provenance manifest exists. AllowOutputReplacement is required to replace it.'
     }
+    if ((Test-Path -LiteralPath $Plan.ChecksumPath) -and
+            -not $AllowOutputReplacement) {
+        throw 'Checksum file exists. AllowOutputReplacement is required to replace it.'
+    }
 
     $workspaceCreated = $false
     $imageMounted = $false
@@ -808,7 +817,7 @@ function Invoke-RecoveryImageBuild {
             Copy-RecoveryBuildDirectory `
                 -Source $modulePath `
                 -Destination (Join-Path `
-                    (Join-Path $Plan.MountedPayloadPath 'modules') `
+                    (Join-Path $Plan.MountedPayloadPath 'src') `
                     ([System.IO.Path]::GetFileName($modulePath)))
         }
 
@@ -848,6 +857,12 @@ function Invoke-RecoveryImageBuild {
         Write-RecoveryBuildProvenance `
             -Plan $Plan `
             -OutputSha256 $outputHash
+        Write-RecoveryBuildTextFile `
+            -LiteralPath $Plan.ChecksumPath `
+            -Content ('{0}  {1}' -f `
+                $outputHash, `
+                [System.IO.Path]::GetFileName($Plan.OutputWim)) `
+            -Encoding (New-Object System.Text.UTF8Encoding($false))
 
         Remove-RecoveryBuildWorkspace -Plan $Plan
         $workspaceCreated = $false
@@ -858,6 +873,7 @@ function Invoke-RecoveryImageBuild {
             OutputWim = $Plan.OutputWim
             OutputSha256 = $outputHash
             ProvenancePath = $Plan.ProvenancePath
+            ChecksumPath = $Plan.ChecksumPath
             SourceUnchanged = $true
             WorkDirectoryRemoved = $true
         }

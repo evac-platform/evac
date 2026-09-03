@@ -1,0 +1,256 @@
+#Requires -Version 5.1
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function New-RecoveryOperationId {
+    [CmdletBinding()]
+    param()
+
+    return [Guid]::NewGuid()
+}
+
+function New-RecoveryOperationPlan {
+    [CmdletBinding()]
+    param (
+        [Guid]$OperationId = [Guid]::NewGuid(),
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$OperationType,
+
+        [Parameter(Mandatory)]
+        [bool]$IsMutating,
+
+        [string]$ProviderId,
+
+        [hashtable]$Parameters = @{},
+
+        [object[]]$PlannedMutations = @(),
+
+        [string[]]$Warnings = @()
+    )
+
+    if ($IsMutating -and [string]::IsNullOrWhiteSpace($ProviderId)) {
+        throw 'Mutating operation plans must bind an imaging provider.'
+    }
+
+    return [pscustomobject][ordered]@{
+        SchemaId = 'winpe-recovery.operation-plan'
+        SchemaVersion = '1.0'
+        OperationId = $OperationId
+        OperationType = $OperationType
+        CreatedAtUtc = [DateTime]::UtcNow
+        IsMutating = $IsMutating
+        ProviderId = $ProviderId
+        Parameters = [pscustomobject]$Parameters
+        PlannedMutations = @($PlannedMutations)
+        Warnings = @($Warnings)
+    }
+}
+
+function New-RecoveryOperationError {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Code,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('Validation', 'Safety', 'Storage', 'Imaging', 'Provider',
+            'Network', 'Authentication', 'Integrity', 'Configuration',
+            'Cancelled', 'Internal')]
+        [string]$Category,
+
+        [ValidateSet('Information', 'Warning', 'Error', 'Critical')]
+        [string]$Severity = 'Error',
+
+        [string]$Stage,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Message,
+
+        [string]$TechnicalDetails,
+
+        [string]$ProviderId,
+
+        [string]$ProviderErrorCode,
+
+        [bool]$IsRetryable = $false,
+
+        [string]$SuggestedAction
+    )
+
+    return [pscustomobject][ordered]@{
+        SchemaId = 'winpe-recovery.operation-error'
+        SchemaVersion = '1.0'
+        Code = $Code
+        Category = $Category
+        Severity = $Severity
+        Stage = $Stage
+        Message = $Message
+        TechnicalDetails = $TechnicalDetails
+        ProviderId = $ProviderId
+        ProviderErrorCode = $ProviderErrorCode
+        IsRetryable = $IsRetryable
+        SuggestedAction = $SuggestedAction
+        TimestampUtc = [DateTime]::UtcNow
+    }
+}
+
+function New-RecoveryOperationResult {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [Guid]$OperationId,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$OperationType,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('Succeeded', 'SucceededWithWarnings', 'Failed', 'Cancelled')]
+        [string]$Status,
+
+        [string]$ProviderId,
+
+        [object]$Data,
+
+        [object[]]$Errors = @(),
+
+        [string[]]$Warnings = @()
+    )
+
+    return [pscustomobject][ordered]@{
+        SchemaId = 'winpe-recovery.operation-result'
+        SchemaVersion = '1.0'
+        OperationId = $OperationId
+        OperationType = $OperationType
+        Status = $Status
+        ProviderId = $ProviderId
+        Data = $Data
+        Errors = @($Errors)
+        Warnings = @($Warnings)
+        CompletedAtUtc = [DateTime]::UtcNow
+    }
+}
+
+function New-RecoveryOperationProgress {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [Guid]$OperationId,
+
+        [Parameter(Mandatory)]
+        [string]$OperationType,
+
+        [Parameter(Mandatory)]
+        [string]$Stage,
+
+        [Nullable[double]]$StageProgress,
+
+        [Nullable[double]]$OverallProgress,
+
+        [ValidateSet('Running', 'CancellationRequested', 'Cancelling',
+            'Cancelled', 'Completed', 'Failed')]
+        [string]$Status = 'Running',
+
+        [string]$Message,
+
+        [Nullable[UInt64]]$BytesProcessed,
+
+        [Nullable[UInt64]]$BytesTotal,
+
+        [string]$CurrentItem
+    )
+
+    foreach ($value in @($StageProgress, $OverallProgress)) {
+        if ($null -ne $value -and ($value -lt 0 -or $value -gt 100)) {
+            throw 'Progress percentages must be between 0 and 100 or null.'
+        }
+    }
+
+    return [pscustomobject][ordered]@{
+        SchemaId = 'winpe-recovery.operation-progress'
+        SchemaVersion = '1.0'
+        OperationId = $OperationId
+        OperationType = $OperationType
+        Stage = $Stage
+        StageProgress = $StageProgress
+        OverallProgress = $OverallProgress
+        Status = $Status
+        Message = $Message
+        BytesProcessed = $BytesProcessed
+        BytesTotal = $BytesTotal
+        CurrentItem = $CurrentItem
+        TimestampUtc = [DateTime]::UtcNow
+    }
+}
+
+function New-RecoveryCapability {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Name,
+
+        [bool]$IsMutating = $false,
+
+        [ValidateSet('Safe', 'StageDependent', 'NotSupported')]
+        [string]$Cancellation = 'NotSupported',
+
+        [string[]]$Formats = @(),
+
+        [hashtable]$Constraints = @{}
+    )
+
+    return [pscustomobject][ordered]@{
+        Name = $Name
+        IsMutating = $IsMutating
+        Cancellation = $Cancellation
+        Formats = @($Formats)
+        Constraints = [pscustomobject]$Constraints
+    }
+}
+
+function New-RecoveryProviderDescriptor {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [ValidatePattern('^[a-z0-9][a-z0-9.-]+$')]
+        [string]$ProviderId,
+
+        [Parameter(Mandatory)]
+        [string]$Name,
+
+        [Parameter(Mandatory)]
+        [string]$Version,
+
+        [object[]]$Capabilities = @(),
+
+        [hashtable]$Constraints = @{},
+
+        [hashtable]$Handlers = @{}
+    )
+
+    return [pscustomobject][ordered]@{
+        ContractVersion = '1.0'
+        ProviderId = $ProviderId
+        Name = $Name
+        Version = $Version
+        Capabilities = @($Capabilities)
+        Constraints = [pscustomobject]$Constraints
+        Handlers = $Handlers
+    }
+}
+
+Export-ModuleMember -Function @(
+    'New-RecoveryCapability'
+    'New-RecoveryOperationError'
+    'New-RecoveryOperationId'
+    'New-RecoveryOperationPlan'
+    'New-RecoveryOperationProgress'
+    'New-RecoveryOperationResult'
+    'New-RecoveryProviderDescriptor'
+)

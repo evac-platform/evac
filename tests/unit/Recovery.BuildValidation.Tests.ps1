@@ -5,7 +5,7 @@ Describe 'Recovery.BuildValidation' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $imageManagementPath = Join-Path `
             $root `
-            'modules/ImageManagement/Recovery.ImageManagement.psm1'
+            'src/ImageManagement/Recovery.ImageManagement.psm1'
         $validationModulePath = Join-Path `
             $root `
             'build/Recovery.BuildValidation.psm1'
@@ -79,6 +79,22 @@ Describe 'Recovery.BuildValidation' {
                 Where-Object { $_.Name -eq 'SourceWimExists' }).Passed |
             Should -BeFalse
         Test-Path -LiteralPath $missingWim | Should -BeFalse
+    }
+
+    It 'fails conservative free-space validation below the required reserve' {
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildAvailableBytes { [UInt64]1000 }
+
+        $result = Test-RecoveryBuildFreeSpace `
+            -WorkRoot (Join-Path $TestDrive 'future-work') `
+            -SourceWimBytes 400 `
+            -PayloadBytes 100 `
+            -ReserveBytes 200
+
+        $result.RequiredBytes | Should -Be 1100
+        $result.AvailableBytes | Should -Be 1000
+        $result.Passed | Should -BeFalse
+        $result.IsReadOnly | Should -BeTrue
     }
 
     It 'requires the optional-component servicing command only when needed' {

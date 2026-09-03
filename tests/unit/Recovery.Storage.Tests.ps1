@@ -5,7 +5,7 @@ Describe 'Recovery.Storage' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path `
             $root `
-            'modules/Storage/Recovery.Storage.psm1'
+            'src/Storage/Recovery.Storage.psm1'
     }
 
     BeforeEach {
