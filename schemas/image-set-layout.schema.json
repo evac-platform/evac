@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-set-layout-1.0.json",
+  "title": "WinPE Recovery Image Set semantic layout",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "ImageSetId", "LayoutKind", "Partitions"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.image-set-layout" },
+    "SchemaVersion": { "const": "1.0" },
+    "ImageSetId": { "type": "string", "format": "uuid" },
+    "LayoutKind": { "enum": ["NotApplicable", "WindowsVolume", "SemanticDisk"] },
+    "BootMode": { "type": ["string", "null"], "enum": ["UEFI", "BIOS", null] },
+    "PartitionStyle": { "type": ["string", "null"], "enum": ["GPT", "MBR", null] },
+    "DiskSizeBytes": { "type": ["integer", "null"], "minimum": 0 },
+    "LogicalSectorSize": { "type": ["integer", "null"], "minimum": 0 },
+    "PhysicalSectorSize": { "type": ["integer", "null"], "minimum": 0 },
+    "Partitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["Order", "Role", "SizeBytes"],
+        "properties": {
+          "Order": { "type": "integer", "minimum": 1 },
+          "Role": { "enum": ["EFI", "MSR", "Windows", "WinRE", "Data", "Other"] },
+          "Type": { "type": ["string", "null"] },
+          "OffsetBytes": { "type": ["integer", "null"], "minimum": 0 },
+          "SizeBytes": { "type": "integer", "minimum": 0 },
+          "Filesystem": { "type": ["string", "null"] },
+          "GptAttributes": { "type": ["string", "null"] },
+          "HistoricalGuid": { "type": ["string", "null"] },
+          "HistoricalDriveLetter": { "type": ["string", "null"], "pattern": "^[A-Za-z]$" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

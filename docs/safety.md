@@ -51,6 +51,12 @@ unlock a vault, probe the Internet, check for updates, or send telemetry.
 Plugins are manifest-driven and never executed merely because a script exists.
 Trusting a technician plugin binds the exact version and content hash.
 
+Repository browsing probes only `RecoveryImages/repository.json` beneath
+explicit roots and enumerates only immediate Image Set directories. It does not
+recursively crawl volumes, hash WIMs, or inspect user content. `.staging` and
+`.trash` are excluded, and a commit-marker repository never exposes an Image
+Set without `COMMITTED`. Catalog creation performs no repository mutation.
+
 ## Image-build safeguards
 
 - A build requires an explicit source WIM and image index. Presence or ordering

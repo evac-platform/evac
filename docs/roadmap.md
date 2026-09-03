@@ -36,8 +36,11 @@
 
 ## 3. Image catalog and offline capture
 
-- Implement versioned repository and Image Set schemas, bounded marker-based
-  discovery, disposable catalog states, staged publication, and trash.
+- Versioned repository, Image Set, and disposable catalog schemas are
+  implemented. Bounded marker-based discovery and read-only catalog states are
+  implemented without deep image inspection.
+- Implement confirmed staged publication and repository-local trash operations;
+  their on-disk boundaries are defined but no mutation command exists yet.
 - Add offline capture plans for GeneralizedDeployment, RecoverySnapshot, and
   WindowsVolumeCapture. Keep capture and verification as separate results.
 - Support single WIM first and split SWM when an advertised filesystem limit

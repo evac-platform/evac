@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-set-metadata-1.0.json",
+  "title": "Editable WinPE Recovery Image Set metadata",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "ImageSetId", "FriendlyName", "UpdatedAtUtc", "Tags"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.image-set-metadata" },
+    "SchemaVersion": { "const": "1.0" },
+    "ImageSetId": { "type": "string", "format": "uuid" },
+    "FriendlyName": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "Version": { "type": ["string", "null"], "maxLength": 100 },
+    "Description": { "type": ["string", "null"], "maxLength": 2000 },
+    "Tags": { "type": "array", "items": { "type": "string", "maxLength": 100 }, "uniqueItems": true },
+    "UpdatedAtUtc": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

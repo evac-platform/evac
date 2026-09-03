@@ -37,6 +37,7 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
 | `src/Imaging/Providers/Dism` | Native `Get-WindowsImage` details and WIM metadata normalization |
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
+| `src/Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext` |
 | `launcher/` | Shell-safe entry and retained context handoff |
@@ -90,7 +91,10 @@ the bundled PowerShell data file uses the same schema identity and version.
 
 ## Image Sets and repositories
 
-A native Image Set has a permanent UUID and is published as:
+A repository marker is stored at `RecoveryImages/repository.json`. Discovery
+checks only that known location beneath technician-supplied roots (or directly
+inside an explicitly supplied `RecoveryImages` path); it never recursively
+crawls a volume. A native Image Set has a permanent UUID and is published as:
 
 ```text
 RecoveryImages/<ImageSetId>/
@@ -114,8 +118,18 @@ staged under `RecoveryImages/.staging/<OperationId>` and becomes discoverable
 only by atomic rename or a `COMMITTED` marker. Crash-state staging is preserved.
 Normal deletion moves to repository-local `.trash/<ImageSetId>`.
 
-Capture, deployment, layout reconstruction, BitLocker handling, repositories,
-plugins, commands, and TUI implementation are not part of this foundation
-branch. Their accepted constraints are summarized in [safety](safety.md) and
-[roadmap](roadmap.md). See [ADR 0002](decisions/0002-imaging-provider-architecture.md)
-and [ADR 0003](decisions/0003-canonical-runtime-tree.md).
+The read-only repository foundation implements marker discovery and immediate
+child classification as `Available`, `Incomplete`, `Corrupt`,
+`UnsupportedFormat`, `Unverified`, or `Quarantined`. It reads declared file
+sizes and recorded checksums but does not hash or deeply inspect WIM content
+during catalog browsing. Unknown schema versions remain visible as unsupported
+rather than being silently migrated. See
+[image repositories](image-repositories.md) and
+[ADR 0005](decisions/0005-image-repository-catalog.md).
+
+Capture, deployment, layout reconstruction, BitLocker handling, repository
+mutation, plugins, commands, and TUI implementation are not part of this
+foundation branch. Their accepted constraints are summarized in
+[safety](safety.md) and [roadmap](roadmap.md). See
+[ADR 0002](decisions/0002-imaging-provider-architecture.md) and
+[ADR 0003](decisions/0003-canonical-runtime-tree.md).

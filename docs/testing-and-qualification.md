@@ -7,8 +7,9 @@ recovery workflow is safe. Release notes must state the exact levels completed.
 
 Runs on Linux where practical: repository policy, prohibited-artifact checks,
 PowerShell parsing, Pester with mocked host mutation, schema and contract tests,
-planning/safety logic, and documentation links. This is the only level run for
-the imaging-foundation refactor in the current environment.
+planning/safety logic, bounded repository discovery, disposable catalog-state
+classification, and documentation links. This is the only level available in
+the current environment.
 
 ## Level 2: Windows and ADK build
 
