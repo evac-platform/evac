@@ -57,14 +57,27 @@ recursively crawl volumes, hash WIMs, or inspect user content. `.staging` and
 `.trash` are excluded, and a commit-marker repository never exposes an Image
 Set without `COMMITTED`. Catalog creation performs no repository mutation.
 
-Repository publication and trash are separate high-impact commands. Planning
+Repository publication, trash, and restoration are separate high-impact
+commands. Planning
 binds the repository UUID, permanent ImageSetId, publication mode, and exact
 paths. Execution requires the displayed plan ID and immediately revalidates the
 repository and selected Image Set. Publication calculates actual staged hashes
 and refuses content drift or a UUID already present in either the repository or
 trash. Marker-mode copy failures remain uncommitted and undiscoverable for
-technician inspection. Trash is an exact atomic move beneath the same
-repository; there is no permanent-delete implementation.
+technician inspection. Trash and restoration are exact atomic moves beneath the
+same repository; there is no permanent-delete implementation.
+
+Offline deployment planning accepts only an available generalized Image Set
+and one explicit image index. It binds recorded image integrity to stable
+repository disk/partition and target disk/partition identities. Disk numbers
+and drive letters are never durable identities. A semantic layout snapshot must
+bind both target partitions to the selected GPT/UEFI disk. The repository
+partition cannot be a target, existing Windows replacement requires a separate
+acknowledgement, and the plan formats or repartitions nothing. Its effects are
+image application to an existing Windows partition and UEFI boot-file creation
+on an existing system partition. A future executor must require both the plan
+identity and `DEPLOY <TargetDiskStableId>`, then immediately revalidate every
+bound identity before mutation.
 
 ## Image-build safeguards
 
@@ -97,7 +110,8 @@ secrets, log export, Secure Boot/signing, and abandoned image mounts. Plugins
 are privileged code and require the same review as core modules.
 
 The repository contains no disk, partition, deployment, or boot-repair mutation
-implementation. The guarded image-build executor changes only marked staging,
+implementation. It contains deployment and verification plans only. The
+guarded image-build executor changes only marked staging,
 mounted staged-WIM, and explicit output paths; it remains unqualified until it
 passes Windows/ADK integration and isolated boot testing. Adding any storage
 mutation requires a separate architecture and safety review plus tests for

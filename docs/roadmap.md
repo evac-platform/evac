@@ -60,8 +60,13 @@
 
 ## 4. Guarded recovery workflows
 
-- Add plan/summary/confirm contracts before WIM deployment, installation, boot
-  repair, or any storage mutation.
+- Existing-layout GPT/UEFI deployment planning now binds a verified generalized
+  image and image index to explicit stable repository, disk, Windows-partition,
+  and system-partition identities. The plan enumerates image application and
+  boot-file mutations, records the deliberate target-bound confirmation phrase,
+  and has a separate offline verification plan. Execution is not implemented.
+- Add plan/summary/confirm contracts before installation, boot repair, disk
+  layout reconstruction, or any other storage mutation.
 - Exercise all destructive paths only in disposable integration environments.
 
 ## 5. Qualification and release

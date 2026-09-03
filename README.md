@@ -22,8 +22,8 @@ direct boot with Ventoy. An ISO may be produced as an optional output later.
 networking, diagnostics, and installed-driver inventory now have tested initial
 implementations. Read-only WIM inspection, hashing, and build-plan generation
 are also available. Bounded Image Set catalogs and confirmation-gated
-repository publication/trash/restoration lifecycle operations are implemented. A guarded
-staged-WIM executor, read-only
+repository publication/trash/restoration lifecycle operations are implemented.
+A guarded staged-WIM executor, read-only
 preflight checks, artifact verification, and an explicitly marked Windows
 integration harness have mocked tests. A versioned AMD64 build profile now
 enforces PowerShell and all dependency/language components, verifies installed
@@ -33,7 +33,9 @@ not yet passed Windows/ADK integration or boot qualification.
 
 Provider-bound offline capture and separate verification plans now cover the
 three Image Set capture modes. Capture execution remains intentionally
-unimplemented pending isolated Windows integration work.
+unimplemented pending isolated Windows integration work. Existing-layout
+GPT/UEFI deployment and offline verification plans bind exact generalized-image
+and stable target identities; deployment execution is also intentionally absent.
 
 The executor can produce a staged WIM on a suitable Windows host, but the
 repository does not yet claim that output is working or bootable. Windows
@@ -43,6 +45,7 @@ GUI framework is intentionally undecided.
 See [architecture](docs/architecture.md), [build](docs/build.md),
 [image repositories](docs/image-repositories.md),
 [offline capture planning](docs/capture-planning.md),
+[offline deployment planning](docs/deployment-planning.md),
 [safety](docs/safety.md), [testing and qualification](docs/testing-and-qualification.md),
 and the [roadmap](docs/roadmap.md).
 
