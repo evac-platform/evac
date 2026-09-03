@@ -39,8 +39,10 @@
 - Versioned repository, Image Set, and disposable catalog schemas are
   implemented. Bounded marker-based discovery and read-only catalog states are
   implemented without deep image inspection.
-- Implement confirmed staged publication and repository-local trash operations;
-  their on-disk boundaries are defined but no mutation command exists yet.
+- Confirmed staged publication and repository-local recoverable trash moves are
+  implemented through provider-bound plans with immediate revalidation.
+- Add separately planned trash restoration later. Permanent deletion remains
+  intentionally unimplemented.
 - Add offline capture plans for GeneralizedDeployment, RecoverySnapshot, and
   WindowsVolumeCapture. Keep capture and verification as separate results.
 - Support single WIM first and split SWM when an advertised filesystem limit

@@ -72,10 +72,33 @@ Catalog generation deliberately does not calculate file hashes, open WIMs, or
 recursively inventory content. Explicit integrity verification is a separate,
 potentially expensive operation.
 
-## Deferred mutations
+## Guarded lifecycle operations
 
-This foundation does not create repositories, publish staging directories,
-resume interrupted work, quarantine sets, move sets to `.trash`, or permanently
-delete content. Those operations require immutable plans, explicit mutation
-summaries, confirmation, identity revalidation, and isolated tests before they
-are added.
+`Recovery.RepositoryLifecycle` isolates mutations from read-only discovery and
+advertises the `builtin.repository-filesystem` provider. Publication and trash
+begin with JSON-friendly `winpe-recovery.operation-plan` records. Plans bind the
+repository UUID, ImageSetId, publication mode, exact source/destination paths,
+and every planned filesystem mutation. Execution uses high-impact
+`ShouldProcess` and requires `ConfirmedPlanId` to exactly match the displayed
+plan.
+
+Publication accepts only
+`RecoveryImages/.staging/<CaptureOperationId>`. The staging directory must agree
+with manifest provenance, its Image Set must have passed verification, and its
+actual files must match `checksums.json`. A plan snapshots every staged file;
+execution recalculates the snapshot immediately before publication.
+
+- `AtomicRename` moves the complete staging directory to its permanent UUID.
+- `CommitMarker` copies the snapshot, verifies the copy, and creates
+  `COMMITTED` last. The source staging directory is preserved. If copying or
+  verification fails, the uncommitted destination is preserved and remains
+  invisible to the normal catalog for technician inspection.
+
+Normal deletion is `New-RecoveryImageSetTrashPlan` followed by a confirmed
+`Invoke-RecoveryImageSetTrash`. It revalidates repository and manifest identity,
+then atomically moves the exact UUID directory to
+`RecoveryImages/.trash/<ImageSetId>`. The result is explicitly recoverable.
+
+Repository creation, trash restoration, permanent deletion, automatic staging
+cleanup/resume, and capture remain deferred. Permanent deletion is explicitly
+absent from the provider capabilities.

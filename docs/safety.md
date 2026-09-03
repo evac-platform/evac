@@ -57,6 +57,15 @@ recursively crawl volumes, hash WIMs, or inspect user content. `.staging` and
 `.trash` are excluded, and a commit-marker repository never exposes an Image
 Set without `COMMITTED`. Catalog creation performs no repository mutation.
 
+Repository publication and trash are separate high-impact commands. Planning
+binds the repository UUID, permanent ImageSetId, publication mode, and exact
+paths. Execution requires the displayed plan ID and immediately revalidates the
+repository and selected Image Set. Publication calculates actual staged hashes
+and refuses content drift or a UUID already present in either the repository or
+trash. Marker-mode copy failures remain uncommitted and undiscoverable for
+technician inspection. Trash is an exact atomic move beneath the same
+repository; there is no permanent-delete implementation.
+
 ## Image-build safeguards
 
 - A build requires an explicit source WIM and image index. Presence or ordering

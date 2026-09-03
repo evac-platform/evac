@@ -37,7 +37,8 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
 | `src/Imaging/Providers/Dism` | Native `Get-WindowsImage` details and WIM metadata normalization |
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
-| `src/Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
+| `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
+| `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication/trash plans, confirmation, and filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext` |
 | `launcher/` | Shell-safe entry and retained context handoff |
@@ -127,9 +128,17 @@ rather than being silently migrated. See
 [image repositories](image-repositories.md) and
 [ADR 0005](decisions/0005-image-repository-catalog.md).
 
-Capture, deployment, layout reconstruction, BitLocker handling, repository
-mutation, plugins, commands, and TUI implementation are not part of this
-foundation branch. Their accepted constraints are summarized in
+Repository mutation is isolated from discovery. The built-in
+`builtin.repository-filesystem` provider advertises only staged publication and
+recoverable trash moves. Both use versioned core operation plans, exact UUID
+and path binding, high-impact `ShouldProcess`, a matching plan-ID confirmation,
+and immediate repository/content revalidation. Permanent deletion is not a
+provider capability. See
+[ADR 0006](decisions/0006-repository-lifecycle.md).
+
+Capture, deployment, layout reconstruction, BitLocker handling, permanent
+deletion, trash restoration, plugins, commands, and TUI implementation are not
+part of this foundation. Their accepted constraints are summarized in
 [safety](safety.md) and [roadmap](roadmap.md). See
 [ADR 0002](decisions/0002-imaging-provider-architecture.md) and
 [ADR 0003](decisions/0003-canonical-runtime-tree.md).

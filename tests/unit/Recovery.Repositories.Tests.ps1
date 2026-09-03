@@ -6,6 +6,12 @@ Describe 'Recovery.Repositories' {
         $modulePath = Join-Path `
             $root `
             'src/Repositories/Recovery.Repositories.psd1'
+        $lifecycleModulePath = Join-Path `
+            $root `
+            'src/Repositories/Recovery.RepositoryLifecycle.psd1'
+        $lifecycleSourcePath = Join-Path `
+            $root `
+            'src/Repositories/Recovery.RepositoryLifecycle.psm1'
 
         function Write-TestJson {
             param (
@@ -20,6 +26,27 @@ Describe 'Recovery.Repositories' {
                 $Path,
                 ($Value | ConvertTo-Json -Depth 12)
             )
+        }
+
+        function Get-TestSha256 {
+            param (
+                [Parameter(Mandatory)]
+                [string]$Path
+            )
+
+            $stream = $null
+            $algorithm = $null
+            try {
+                $stream = [System.IO.File]::OpenRead($Path)
+                $algorithm = [Security.Cryptography.SHA256]::Create()
+                return ([BitConverter]::ToString(
+                        $algorithm.ComputeHash($stream)
+                    )).Replace('-', '').ToLowerInvariant()
+            }
+            finally {
+                if ($algorithm) { $algorithm.Dispose() }
+                if ($stream) { $stream.Dispose() }
+            }
         }
 
         function New-TestRepository {
@@ -59,13 +86,20 @@ Describe 'Recovery.Repositories' {
 
                 [string]$ImageSetId = [Guid]::NewGuid().ToString(),
 
+                [string]$DirectoryName,
+
+                [Guid]$OperationId = [Guid]::NewGuid(),
+
                 [ValidateSet('NotRun', 'Passed', 'Failed')]
                 [string]$VerificationStatus = 'Passed',
 
                 [switch]$Committed
             )
 
-            $imageSetPath = Join-Path $RepositoryPath $ImageSetId
+            if ([string]::IsNullOrWhiteSpace($DirectoryName)) {
+                $DirectoryName = $ImageSetId
+            }
+            $imageSetPath = Join-Path $RepositoryPath $DirectoryName
             $imagesPath = Join-Path $imageSetPath 'images'
             [void] (New-Item -Path $imagesPath -ItemType Directory -Force)
             $imagePath = Join-Path $imagesPath 'windows.wim'
@@ -87,7 +121,7 @@ Describe 'Recovery.Repositories' {
                             SizeBytes = 5
                         })
                     Provenance = [ordered]@{
-                        OperationId = [Guid]::NewGuid().ToString()
+                        OperationId = $OperationId.ToString()
                         PlatformVersion = '0.1.0'
                         GitCommit = $null
                         ProviderId = 'microsoft.dism'
@@ -115,7 +149,7 @@ Describe 'Recovery.Repositories' {
                     Files = @([ordered]@{
                             Path = 'images/windows.wim'
                             SizeBytes = 5
-                            Sha256 = ('a' * 64)
+                            Sha256 = Get-TestSha256 -Path $imagePath
                         })
                 })
             Write-TestJson `
@@ -140,16 +174,22 @@ Describe 'Recovery.Repositories' {
                 )
             }
 
-            return [pscustomobject]@{ Id = $ImageSetId; Path = $imageSetPath }
+            return [pscustomobject]@{
+                Id = $ImageSetId
+                Path = $imageSetPath
+                OperationId = $OperationId
+            }
         }
     }
 
     BeforeEach {
+        Remove-Module Recovery.RepositoryLifecycle -ErrorAction SilentlyContinue
         Remove-Module Recovery.Repositories -ErrorAction SilentlyContinue
         Import-Module $modulePath -Force
     }
 
     AfterEach {
+        Remove-Module Recovery.RepositoryLifecycle -ErrorAction SilentlyContinue
         Remove-Module Recovery.Repositories -ErrorAction SilentlyContinue
     }
 
@@ -363,5 +403,282 @@ Describe 'Recovery.Repositories' {
 
         $source = Get-Content -LiteralPath $modulePath -Raw
         $source | Should -Not -Match '-Recurse'
+    }
+
+    It 'plans publication from the exact operation staging directory' {
+        $volumeRoot = Join-Path $TestDrive 'publication-plan'
+        $repository = New-TestRepository -Root $volumeRoot
+        $operationId = [Guid]::NewGuid()
+        $stagingRoot = Join-Path $repository.Path '.staging'
+        [void] (New-Item -Path $stagingRoot -ItemType Directory -Force)
+        $staged = New-TestImageSet `
+            -RepositoryPath $stagingRoot `
+            -DirectoryName $operationId.ToString() `
+            -OperationId $operationId
+        Import-Module $lifecycleModulePath -Force
+
+        $plan = New-RecoveryImageSetPublicationPlan `
+            -RepositoryPath $repository.Path `
+            -StagingOperationId $operationId
+
+        $plan.OperationType | Should -Be 'PublishImageSet'
+        $plan.IsMutating | Should -BeTrue
+        $plan.ProviderId | Should -Be 'builtin.repository-filesystem'
+        $plan.Parameters.RepositoryId | Should -Be $repository.Id
+        $plan.Parameters.ImageSetId | Should -Be $staged.Id
+        $plan.Parameters.SourcePath | Should -Be $staged.Path
+        $plan.Parameters.FileSnapshot.Count | Should -Be 5
+        $plan.PlannedMutations.Action |
+            Should -Contain 'AtomicRenameStagedImageSet'
+        Test-Path -LiteralPath $plan.Parameters.DestinationPath |
+            Should -BeFalse
+        { $plan | ConvertTo-Json -Depth 10 -ErrorAction Stop } |
+            Should -Not -Throw
+    }
+
+    It 'advertises bounded repository mutation capabilities' {
+        Import-Module $lifecycleModulePath -Force
+
+        $provider = Get-RecoveryRepositoryLifecycleProvider
+
+        $provider.ProviderId | Should -Be 'builtin.repository-filesystem'
+        $provider.Capabilities.Name | Should -Contain 'PublishImageSet'
+        $provider.Capabilities.Name | Should -Contain 'TrashImageSet'
+        $provider.Capabilities.IsMutating | Should -Not -Contain $false
+        $provider.Constraints.SupportsPermanentDeletion | Should -BeFalse
+        $provider.Constraints.PreservesFailedPublication | Should -BeTrue
+    }
+
+    It 'publishes by atomic rename only after matching confirmation' {
+        $volumeRoot = Join-Path $TestDrive 'atomic-publication'
+        $repository = New-TestRepository -Root $volumeRoot
+        $operationId = [Guid]::NewGuid()
+        $stagingRoot = Join-Path $repository.Path '.staging'
+        [void] (New-Item -Path $stagingRoot -ItemType Directory -Force)
+        $staged = New-TestImageSet `
+            -RepositoryPath $stagingRoot `
+            -DirectoryName $operationId.ToString() `
+            -OperationId $operationId
+        Import-Module $lifecycleModulePath -Force
+        $plan = New-RecoveryImageSetPublicationPlan `
+            -RepositoryPath $repository.Path `
+            -StagingOperationId $operationId
+
+        {
+            Invoke-RecoveryImageSetPublication `
+                -Plan $plan `
+                -ConfirmedPlanId ([Guid]::NewGuid()) `
+                -Confirm:$false
+        } | Should -Throw '*must exactly match*'
+        Test-Path -LiteralPath $staged.Path | Should -BeTrue
+
+        $result = Invoke-RecoveryImageSetPublication `
+            -Plan $plan `
+            -ConfirmedPlanId $plan.OperationId `
+            -Confirm:$false
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.StagingPreserved | Should -BeFalse
+        Test-Path -LiteralPath $staged.Path | Should -BeFalse
+        Test-Path -LiteralPath $plan.Parameters.DestinationPath |
+            Should -BeTrue
+    }
+
+    It 'uses COMMITTED as the final publication boundary when required' {
+        $volumeRoot = Join-Path $TestDrive 'marker-publication'
+        $repository = New-TestRepository `
+            -Root $volumeRoot `
+            -PublicationMode CommitMarker
+        $operationId = [Guid]::NewGuid()
+        $stagingRoot = Join-Path $repository.Path '.staging'
+        [void] (New-Item -Path $stagingRoot -ItemType Directory -Force)
+        $staged = New-TestImageSet `
+            -RepositoryPath $stagingRoot `
+            -DirectoryName $operationId.ToString() `
+            -OperationId $operationId
+        Import-Module $lifecycleModulePath -Force
+        $plan = New-RecoveryImageSetPublicationPlan `
+            -RepositoryPath $repository.Path `
+            -StagingOperationId $operationId
+
+        $result = Invoke-RecoveryImageSetPublication `
+            -Plan $plan `
+            -ConfirmedPlanId $plan.OperationId `
+            -Confirm:$false
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.StagingPreserved | Should -BeTrue
+        Test-Path -LiteralPath $staged.Path | Should -BeTrue
+        Test-Path `
+            -LiteralPath (Join-Path $plan.Parameters.DestinationPath 'COMMITTED') `
+            -PathType Leaf | Should -BeTrue
+        (Get-RecoveryImageCatalog -RepositoryPath $repository.Path).
+            Entries.Count | Should -Be 1
+    }
+
+    It 'preserves failed marker-mode publication for technician inspection' {
+        $volumeRoot = Join-Path $TestDrive 'marker-failure'
+        $repository = New-TestRepository `
+            -Root $volumeRoot `
+            -PublicationMode CommitMarker
+        $operationId = [Guid]::NewGuid()
+        $stagingRoot = Join-Path $repository.Path '.staging'
+        [void] (New-Item -Path $stagingRoot -ItemType Directory -Force)
+        $staged = New-TestImageSet `
+            -RepositoryPath $stagingRoot `
+            -DirectoryName $operationId.ToString() `
+            -OperationId $operationId
+        Import-Module $lifecycleModulePath -Force
+        $plan = New-RecoveryImageSetPublicationPlan `
+            -RepositoryPath $repository.Path `
+            -StagingOperationId $operationId
+        Mock -ModuleName Recovery.RepositoryLifecycle `
+            -CommandName Copy-RecoveryLifecycleSnapshot `
+            -MockWith {
+                param($SourcePath, $DestinationPath, $Files)
+                [void][IO.Directory]::CreateDirectory($DestinationPath)
+                [IO.File]::WriteAllText(
+                    (Join-Path $DestinationPath 'partial.txt'),
+                    'partial'
+                )
+                throw 'Simulated publication interruption.'
+            }
+
+        {
+            Invoke-RecoveryImageSetPublication `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.OperationId `
+                -Confirm:$false
+        } | Should -Throw '*Simulated publication interruption*'
+
+        Test-Path -LiteralPath $staged.Path | Should -BeTrue
+        Test-Path -LiteralPath $plan.Parameters.DestinationPath |
+            Should -BeTrue
+        Test-Path `
+            -LiteralPath (Join-Path $plan.Parameters.DestinationPath 'COMMITTED') |
+            Should -BeFalse
+        (Get-RecoveryImageCatalog -RepositoryPath $repository.Path).
+            Entries.Count | Should -Be 0
+    }
+
+    It 'refuses publication when staged content changes after planning' {
+        $volumeRoot = Join-Path $TestDrive 'publication-tamper'
+        $repository = New-TestRepository -Root $volumeRoot
+        $operationId = [Guid]::NewGuid()
+        $stagingRoot = Join-Path $repository.Path '.staging'
+        [void] (New-Item -Path $stagingRoot -ItemType Directory -Force)
+        $staged = New-TestImageSet `
+            -RepositoryPath $stagingRoot `
+            -DirectoryName $operationId.ToString() `
+            -OperationId $operationId
+        Import-Module $lifecycleModulePath -Force
+        $plan = New-RecoveryImageSetPublicationPlan `
+            -RepositoryPath $repository.Path `
+            -StagingOperationId $operationId
+        [System.IO.File]::AppendAllText(
+            (Join-Path $staged.Path 'images/windows.wim'),
+            'tampered'
+        )
+
+        {
+            Invoke-RecoveryImageSetPublication `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.OperationId `
+                -Confirm:$false
+        } | Should -Throw '*no longer publishable*'
+        Test-Path -LiteralPath $plan.Parameters.DestinationPath |
+            Should -BeFalse
+    }
+
+    It 'moves an exact published Image Set to recoverable repository trash' {
+        $volumeRoot = Join-Path $TestDrive 'trash'
+        $repository = New-TestRepository -Root $volumeRoot
+        $imageSet = New-TestImageSet -RepositoryPath $repository.Path
+        Import-Module $lifecycleModulePath -Force
+
+        $plan = New-RecoveryImageSetTrashPlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        $whatIf = Invoke-RecoveryImageSetTrash -Plan $plan -WhatIf
+
+        $whatIf.Status | Should -Be 'WhatIf'
+        Test-Path -LiteralPath $imageSet.Path | Should -BeTrue
+        $plan.PlannedMutations.Action | Should -Contain 'MoveImageSetToTrash'
+
+        $result = Invoke-RecoveryImageSetTrash `
+            -Plan $plan `
+            -ConfirmedPlanId $plan.OperationId `
+            -Confirm:$false
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.Recoverable | Should -BeTrue
+        Test-Path -LiteralPath $imageSet.Path | Should -BeFalse
+        Test-Path -LiteralPath $result.Data.TrashPath | Should -BeTrue
+        (Get-RecoveryImageCatalog -RepositoryPath $repository.Path).
+            Entries.Count | Should -Be 0
+    }
+
+    It 'rejects trash plan path and identity changes before mutation' {
+        $volumeRoot = Join-Path $TestDrive 'trash-tamper'
+        $repository = New-TestRepository -Root $volumeRoot
+        $imageSet = New-TestImageSet -RepositoryPath $repository.Path
+        Import-Module $lifecycleModulePath -Force
+        $plan = New-RecoveryImageSetTrashPlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        $plan.Parameters.TrashRoot = Join-Path $TestDrive 'outside'
+
+        {
+            Invoke-RecoveryImageSetTrash `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.OperationId `
+                -Confirm:$false
+        } | Should -Throw '*Trash root does not match*'
+        Test-Path -LiteralPath $imageSet.Path | Should -BeTrue
+        Test-Path -LiteralPath $plan.Parameters.TrashRoot | Should -BeFalse
+
+        $plan = New-RecoveryImageSetTrashPlan `
+            -RepositoryPath $repository.Path `
+            -ImageSetId $imageSet.Id
+        [System.IO.File]::AppendAllText(
+            (Join-Path $imageSet.Path 'manifest.json'),
+            ' '
+        )
+        {
+            Invoke-RecoveryImageSetTrash `
+                -Plan $plan `
+                -ConfirmedPlanId $plan.OperationId `
+                -Confirm:$false
+        } | Should -Throw '*identity changed*'
+        Test-Path -LiteralPath $imageSet.Path | Should -BeTrue
+    }
+
+    It 'implements no disk mutation or permanent deletion command' {
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            $lifecycleSourcePath,
+            [ref]$tokens,
+            [ref]$parseErrors
+        )
+        $commands = $ast.FindAll(
+            {
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst]
+            },
+            $true
+        ) | ForEach-Object { $_.GetCommandName() }
+
+        $parseErrors.Count | Should -Be 0
+        foreach ($command in @(
+                'Clear-Disk', 'Format-Volume', 'Initialize-Disk',
+                'New-Partition', 'Remove-Item', 'Remove-Partition'
+            )) {
+            $commands | Should -Not -Contain $command
+        }
+        $source = Get-Content -LiteralPath $lifecycleSourcePath -Raw
+        $source | Should -Not -Match '\[IO\.Directory\]::Delete'
+        $source | Should -Match 'SupportsShouldProcess\s*=\s*\$true'
+        $source | Should -Match "ConfirmImpact\s*=\s*'High'"
     }
 }

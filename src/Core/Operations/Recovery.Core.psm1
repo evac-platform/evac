@@ -32,7 +32,7 @@ function New-RecoveryOperationPlan {
     )
 
     if ($IsMutating -and [string]::IsNullOrWhiteSpace($ProviderId)) {
-        throw 'Mutating operation plans must bind an imaging provider.'
+        throw 'Mutating operation plans must bind a capability provider.'
     }
 
     return [pscustomobject][ordered]@{
