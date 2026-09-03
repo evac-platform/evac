@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-progress-1.0.json",
+  "title": "Recovery operation progress",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "OperationId",
+    "OperationType",
+    "Stage",
+    "StageProgress",
+    "OverallProgress",
+    "Status",
+    "Message",
+    "BytesProcessed",
+    "BytesTotal",
+    "CurrentItem",
+    "TimestampUtc"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.operation-progress" },
+    "SchemaVersion": { "const": "1.0" },
+    "OperationId": {
+      "type": "string",
+      "format": "uuid",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "OperationType": { "type": "string", "minLength": 1 },
+    "Stage": { "type": "string", "minLength": 1 },
+    "StageProgress": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "OverallProgress": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "Status": {
+      "enum": [
+        "Running",
+        "CancellationRequested",
+        "Cancelling",
+        "Cancelled",
+        "Completed",
+        "Failed"
+      ]
+    },
+    "Message": { "type": ["string", "null"] },
+    "BytesProcessed": { "type": ["integer", "null"], "minimum": 0 },
+    "BytesTotal": { "type": ["integer", "null"], "minimum": 0 },
+    "CurrentItem": { "type": ["string", "null"] },
+    "TimestampUtc": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

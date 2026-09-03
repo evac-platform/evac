@@ -293,6 +293,7 @@ function New-RecoveryImageSetPublicationPlan {
 
     $mutations = if ($repository.PublicationMode -eq 'AtomicRename') {
         @([pscustomobject][ordered]@{
+                Sequence = 1
                 Action = 'AtomicRenameStagedImageSet'
                 Source = $stagingPath
                 Target = $destinationPath
@@ -301,11 +302,13 @@ function New-RecoveryImageSetPublicationPlan {
     else {
         @(
             [pscustomobject][ordered]@{
+                Sequence = 1
                 Action = 'CopyStagedImageSet'
                 Source = $stagingPath
                 Target = $destinationPath
             }
             [pscustomobject][ordered]@{
+                Sequence = 2
                 Action = 'WriteCommitMarker'
                 Source = $null
                 Target = Join-Path $destinationPath 'COMMITTED'
@@ -384,14 +387,18 @@ function New-RecoveryImageSetTrashPlan {
 
     $manifestPath = Join-Path $sourcePath 'manifest.json'
     $mutations = New-Object System.Collections.Generic.List[object]
+    $sequence = 1
     if (-not (Test-Path -LiteralPath $trashRoot -PathType Container)) {
         $mutations.Add([pscustomobject][ordered]@{
+                Sequence = $sequence
                 Action = 'CreateTrashDirectory'
                 Source = $null
                 Target = $trashRoot
             })
+        $sequence++
     }
     $mutations.Add([pscustomobject][ordered]@{
+            Sequence = $sequence
             Action = 'MoveImageSetToTrash'
             Source = $sourcePath
             Target = $destinationPath
@@ -491,6 +498,7 @@ function New-RecoveryImageSetRestorePlan {
             FileSnapshot = $files
         } `
         -PlannedMutations @([pscustomobject][ordered]@{
+                Sequence = 1
                 Action = 'RestoreImageSetFromTrash'
                 Source = $sourcePath
                 Target = $destinationPath

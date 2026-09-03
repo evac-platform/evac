@@ -36,8 +36,11 @@ three Image Set capture modes. Capture execution remains intentionally
 unimplemented pending isolated Windows integration work. Existing-layout
 GPT/UEFI deployment and offline verification plans bind exact generalized-image
 and stable target identities. Bounded GPT/UEFI boot diagnosis, repair planning,
-and separate verification planning are also implemented. Deployment and boot
-repair execution remain intentionally absent.
+and separate verification planning are also implemented. Exact bare-metal
+GPT/UEFI layout planning and immutable checkpoint-journal snapshots cover the
+remaining shared safety contracts. Confirmation challenges bind exact plan
+content, mutation summaries, and case-sensitive target phrases. Deployment,
+boot repair, and disk-layout execution remain intentionally absent.
 
 The executor can produce a staged WIM on a suitable Windows host, but the
 repository does not yet claim that output is working or bootable. Windows
@@ -45,11 +48,16 @@ integration testing and boot qualification remain future work. The launcher
 GUI framework is intentionally undecided.
 
 See [architecture](docs/architecture.md), [build](docs/build.md),
+[core operation contracts](docs/operation-contracts.md),
+[operation confirmation](docs/operation-confirmation.md),
 [image repositories](docs/image-repositories.md),
 [offline capture planning](docs/capture-planning.md),
 [offline deployment planning](docs/deployment-planning.md),
 [boot-repair planning](docs/boot-repair-planning.md),
-[safety](docs/safety.md), [testing and qualification](docs/testing-and-qualification.md),
+[bare-metal layout planning](docs/layout-planning.md),
+[operation journals](docs/operation-journals.md),
+[safety](docs/safety.md),
+[testing and qualification](docs/testing-and-qualification.md),
 and the [roadmap](docs/roadmap.md).
 
 ## Prerequisites

@@ -51,6 +51,8 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | Boundary | Current responsibility |
 | --- | --- |
 | `src/Core/Operations` | JSON-friendly operation, result, error, progress, capability, and provider contracts |
+| `src/Core/Journaling` | Secret-minimized checkpoint state machine and immutable journal snapshot persistence |
+| `src/Core/Confirmation` | Content-bound mutation summaries and exact confirmation challenge validation |
 | `src/Core/Configuration` | Built-in safe defaults and platform-config schema validation |
 | `src/Core/Logging` | Redacted, leveled text logging plus versioned JSON Lines events |
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
@@ -59,6 +61,7 @@ host, not in the recovery runtime. The launcher framework remains undecided.
 | `src/Capture` | Provider-bound offline capture and separate verification planning; no executor yet |
 | `src/Deployment` | Guarded existing-layout UEFI deployment and separate offline verification planning; no executor yet |
 | `src/BootRepair` | Bounded offline boot diagnosis, immutable repair planning, and separate verification planning; no executor yet |
+| `src/Layout` | Exact bare-metal GPT/UEFI layout and separate verification planning; no executor yet |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
@@ -77,7 +80,10 @@ routed through Imaging, so provider details do not leak upward.
 Contracts use ordered `PSCustomObject` values and primitive fields compatible
 with Windows PowerShell 5.1 and `ConvertTo-Json`. Persistable operation plans,
 results, errors, and progress records carry independent schema identifiers and
-versions. A mutating plan must bind a provider ID. Read-only imaging calls may
+versions. A mutating plan must bind a provider ID and consecutively enumerate
+at least one bounded mutation; a read-only plan cannot enumerate mutations.
+Their schemas and invariants are documented in
+[core operation contracts](operation-contracts.md). Read-only imaging calls may
 fall back to another compatible provider; a mutating call never does so after
 planning. Unknown progress is represented by null percentages, never invented.
 
@@ -166,13 +172,17 @@ Windows PowerShell 5.1-compatible baseline, WMI/CIM, Storage cmdlets, and DISM
 cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
 accepted architecture decision changes that baseline.
 
-Capture, deployment, and boot-repair execution, layout reconstruction,
+Capture, deployment, boot-repair, and layout-reconstruction execution,
 BitLocker handling, permanent deletion, plugins, commands, and TUI
 implementation are not part of this foundation. Deployment and boot-repair
-planning are limited to explicit existing GPT/UEFI targets. Their accepted
-constraints are described in
+planning are limited to explicit existing GPT/UEFI targets. Bare-metal layout
+planning is destructive but non-executing, refuses unsafe target state, and
+uses exact sizes. Their accepted constraints are described in
 [offline deployment planning](deployment-planning.md),
-[boot-repair planning](boot-repair-planning.md), and summarized in
+[boot-repair planning](boot-repair-planning.md),
+[bare-metal layout planning](layout-planning.md), and
+[operation journals](operation-journals.md). Shared approval rules are in
+[operation confirmation](operation-confirmation.md). They are summarized in
 [safety](safety.md) and [roadmap](roadmap.md). See
 [ADR 0002](decisions/0002-imaging-provider-architecture.md) and
 [ADR 0003](decisions/0003-canonical-runtime-tree.md).

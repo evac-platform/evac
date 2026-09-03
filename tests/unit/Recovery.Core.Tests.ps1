@@ -23,6 +23,63 @@ Describe 'Recovery.Core contracts' {
         } | Should -Throw '*must bind a capability provider*'
     }
 
+    It 'enforces mutation presence and consecutive bounded actions' {
+        {
+            New-RecoveryOperationPlan `
+                -OperationType Apply `
+                -IsMutating $true `
+                -ProviderId microsoft.dism
+        } | Should -Throw '*at least one mutation*'
+
+        {
+            New-RecoveryOperationPlan `
+                -OperationType Inspect `
+                -IsMutating $false `
+                -PlannedMutations @([pscustomobject]@{
+                        Sequence = 1
+                        Action = 'UnexpectedMutation'
+                    })
+        } | Should -Throw '*cannot declare mutations*'
+
+        {
+            New-RecoveryOperationPlan `
+                -OperationType Apply `
+                -IsMutating $true `
+                -ProviderId microsoft.dism `
+                -PlannedMutations @([pscustomobject]@{
+                        Sequence = 2
+                        Action = 'ApplyImage'
+                    })
+        } | Should -Throw '*consecutive from one*'
+
+        {
+            New-RecoveryOperationPlan `
+                -OperationType Apply `
+                -IsMutating $true `
+                -ProviderId microsoft.dism `
+                -PlannedMutations @([pscustomobject]@{
+                        Sequence = 1
+                        Action = 'unsafe action text'
+                    })
+        } | Should -Throw '*bounded action name*'
+    }
+
+    It 'rejects empty operation and invalid provider identities' {
+        {
+            New-RecoveryOperationPlan `
+                -OperationId ([Guid]::Empty) `
+                -OperationType Inspect `
+                -IsMutating $false
+        } | Should -Throw '*non-empty UUID*'
+
+        {
+            New-RecoveryOperationPlan `
+                -OperationType Inspect `
+                -IsMutating $false `
+                -ProviderId 'Invalid Provider'
+        } | Should -Throw '*provider identity is invalid*'
+    }
+
     It 'keeps unknown progress indeterminate' {
         $progress = New-RecoveryOperationProgress `
             -OperationId ([Guid]::NewGuid()) `
@@ -54,5 +111,21 @@ Describe 'Recovery.Core contracts' {
         $errorRecord.Category | Should -Be 'Provider'
         $errorRecord.ProviderId | Should -Be 'microsoft.dism'
         $errorRecord.ProviderErrorCode | Should -Be '87'
+    }
+
+    It 'rejects empty result and progress operation identities' {
+        {
+            New-RecoveryOperationResult `
+                -OperationId ([Guid]::Empty) `
+                -OperationType Inspect `
+                -Status Succeeded
+        } | Should -Throw '*non-empty UUID*'
+
+        {
+            New-RecoveryOperationProgress `
+                -OperationId ([Guid]::Empty) `
+                -OperationType Inspect `
+                -Stage Start
+        } | Should -Throw '*non-empty UUID*'
     }
 }

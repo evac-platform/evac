@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-error-1.0.json",
+  "title": "Recovery operation error",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "Code",
+    "Category",
+    "Severity",
+    "Stage",
+    "Message",
+    "TechnicalDetails",
+    "ProviderId",
+    "ProviderErrorCode",
+    "IsRetryable",
+    "SuggestedAction",
+    "TimestampUtc"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.operation-error" },
+    "SchemaVersion": { "const": "1.0" },
+    "Code": { "type": "string", "minLength": 1 },
+    "Category": {
+      "enum": [
+        "Validation",
+        "Safety",
+        "Storage",
+        "Imaging",
+        "Provider",
+        "Network",
+        "Authentication",
+        "Integrity",
+        "Configuration",
+        "Cancelled",
+        "Internal"
+      ]
+    },
+    "Severity": { "enum": ["Information", "Warning", "Error", "Critical"] },
+    "Stage": { "type": ["string", "null"] },
+    "Message": { "type": "string", "minLength": 1 },
+    "TechnicalDetails": { "type": ["string", "null"] },
+    "ProviderId": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z0-9][a-z0-9.-]+$"
+    },
+    "ProviderErrorCode": { "type": ["string", "null"] },
+    "IsRetryable": { "type": "boolean" },
+    "SuggestedAction": { "type": ["string", "null"] },
+    "TimestampUtc": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

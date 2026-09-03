@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-result-1.0.json",
+  "title": "Recovery operation result",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "OperationId",
+    "OperationType",
+    "Status",
+    "ProviderId",
+    "Data",
+    "Errors",
+    "Warnings",
+    "CompletedAtUtc"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.operation-result" },
+    "SchemaVersion": { "const": "1.0" },
+    "OperationId": {
+      "type": "string",
+      "format": "uuid",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "OperationType": { "type": "string", "minLength": 1 },
+    "Status": {
+      "enum": ["Succeeded", "SucceededWithWarnings", "Failed", "Cancelled"]
+    },
+    "ProviderId": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z0-9][a-z0-9.-]+$"
+    },
+    "Data": {},
+    "Errors": { "type": "array", "items": { "type": "object" } },
+    "Warnings": { "type": "array", "items": { "type": "string" } },
+    "CompletedAtUtc": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

@@ -1,6 +1,6 @@
 @{
     RootModule = 'Recovery.Core.psm1'
-    ModuleVersion = '0.1.0'
+    ModuleVersion = '0.2.0'
     GUID = 'e7ce7cb7-84ba-43e8-9867-f1f765b96ac8'
     Author = 'WinPE Recovery Platform contributors'
     Copyright = 'Copyright contributors. Licensed under Apache-2.0.'

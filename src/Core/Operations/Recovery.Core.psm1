@@ -34,6 +34,38 @@ function New-RecoveryOperationPlan {
     if ($IsMutating -and [string]::IsNullOrWhiteSpace($ProviderId)) {
         throw 'Mutating operation plans must bind a capability provider.'
     }
+    if ($OperationId -eq [Guid]::Empty) {
+        throw 'Operation plan identity must be a non-empty UUID.'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ProviderId) -and
+            $ProviderId -notmatch '^[a-z0-9][a-z0-9.-]+$') {
+        throw 'Operation plan provider identity is invalid.'
+    }
+
+    $mutations = @($PlannedMutations)
+    if ($IsMutating -and $mutations.Count -eq 0) {
+        throw 'Mutating operation plans must declare at least one mutation.'
+    }
+    if (-not $IsMutating -and $mutations.Count -ne 0) {
+        throw 'Read-only operation plans cannot declare mutations.'
+    }
+    for ($index = 0; $index -lt $mutations.Count; $index++) {
+        $sequenceProperty = $mutations[$index].PSObject.Properties['Sequence']
+        $actionProperty = $mutations[$index].PSObject.Properties['Action']
+        $sequence = 0
+        if ($null -eq $sequenceProperty -or
+                -not [int]::TryParse(
+                    [string]$sequenceProperty.Value,
+                    [ref]$sequence) -or
+                $sequence -ne ($index + 1)) {
+            throw 'Planned mutation sequences must be consecutive from one.'
+        }
+        if ($null -eq $actionProperty -or
+                [string]$actionProperty.Value -notmatch
+                    '^[A-Za-z][A-Za-z0-9._-]*$') {
+            throw 'Every planned mutation must have a bounded action name.'
+        }
+    }
 
     return [pscustomobject][ordered]@{
         SchemaId = 'winpe-recovery.operation-plan'
@@ -42,9 +74,14 @@ function New-RecoveryOperationPlan {
         OperationType = $OperationType
         CreatedAtUtc = [DateTime]::UtcNow
         IsMutating = $IsMutating
-        ProviderId = $ProviderId
+        ProviderId = if ([string]::IsNullOrWhiteSpace($ProviderId)) {
+            $null
+        }
+        else {
+            $ProviderId
+        }
         Parameters = [pscustomobject]$Parameters
-        PlannedMutations = @($PlannedMutations)
+        PlannedMutations = $mutations
         Warnings = @($Warnings)
     }
 }
@@ -82,6 +119,11 @@ function New-RecoveryOperationError {
         [string]$SuggestedAction
     )
 
+    if (-not [string]::IsNullOrWhiteSpace($ProviderId) -and
+            $ProviderId -notmatch '^[a-z0-9][a-z0-9.-]+$') {
+        throw 'Operation error provider identity is invalid.'
+    }
+
     return [pscustomobject][ordered]@{
         SchemaId = 'winpe-recovery.operation-error'
         SchemaVersion = '1.0'
@@ -91,7 +133,12 @@ function New-RecoveryOperationError {
         Stage = $Stage
         Message = $Message
         TechnicalDetails = $TechnicalDetails
-        ProviderId = $ProviderId
+        ProviderId = if ([string]::IsNullOrWhiteSpace($ProviderId)) {
+            $null
+        }
+        else {
+            $ProviderId
+        }
         ProviderErrorCode = $ProviderErrorCode
         IsRetryable = $IsRetryable
         SuggestedAction = $SuggestedAction
@@ -122,13 +169,26 @@ function New-RecoveryOperationResult {
         [string[]]$Warnings = @()
     )
 
+    if ($OperationId -eq [Guid]::Empty) {
+        throw 'Operation result identity must be a non-empty UUID.'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ProviderId) -and
+            $ProviderId -notmatch '^[a-z0-9][a-z0-9.-]+$') {
+        throw 'Operation result provider identity is invalid.'
+    }
+
     return [pscustomobject][ordered]@{
         SchemaId = 'winpe-recovery.operation-result'
         SchemaVersion = '1.0'
         OperationId = $OperationId
         OperationType = $OperationType
         Status = $Status
-        ProviderId = $ProviderId
+        ProviderId = if ([string]::IsNullOrWhiteSpace($ProviderId)) {
+            $null
+        }
+        else {
+            $ProviderId
+        }
         Data = $Data
         Errors = @($Errors)
         Warnings = @($Warnings)
@@ -164,6 +224,10 @@ function New-RecoveryOperationProgress {
 
         [string]$CurrentItem
     )
+
+    if ($OperationId -eq [Guid]::Empty) {
+        throw 'Operation progress identity must be a non-empty UUID.'
+    }
 
     foreach ($value in @($StageProgress, $OverallProgress)) {
         if ($null -ne $value -and ($value -lt 0 -or $value -gt 100)) {

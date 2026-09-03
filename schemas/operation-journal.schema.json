@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-journal-1.0.json",
+  "title": "Immutable recovery operation checkpoint journal snapshot",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "JournalId",
+    "OperationId",
+    "OperationType",
+    "ProviderId",
+    "PlanFingerprint",
+    "PlannedMutationCount",
+    "ResumePolicy",
+    "CreatedAtUtc",
+    "State",
+    "ActiveMutationSequence",
+    "LastCompletedMutationSequence",
+    "NextCheckpointSequence",
+    "Checkpoints"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.operation-journal" },
+    "SchemaVersion": { "const": "1.0" },
+    "JournalId": {
+      "type": "string",
+      "format": "uuid",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "OperationId": {
+      "type": "string",
+      "format": "uuid",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "OperationType": { "type": "string", "minLength": 1 },
+    "ProviderId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]+$"
+    },
+    "PlanFingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "PlannedMutationCount": { "type": "integer", "minimum": 1 },
+    "ResumePolicy": { "enum": ["RestartOnly", "ReinspectRequired"] },
+    "CreatedAtUtc": { "type": "string", "format": "date-time" },
+    "State": {
+      "enum": [
+        "Prepared",
+        "Running",
+        "CancellationRequested",
+        "Completed",
+        "Failed",
+        "Cancelled"
+      ]
+    },
+    "ActiveMutationSequence": {
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "LastCompletedMutationSequence": { "type": "integer", "minimum": 0 },
+    "NextCheckpointSequence": { "type": "integer", "minimum": 1 },
+    "Checkpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "Sequence",
+          "EventType",
+          "MutationSequence",
+          "ErrorCode",
+          "TimestampUtc"
+        ],
+        "properties": {
+          "Sequence": { "type": "integer", "minimum": 1 },
+          "EventType": {
+            "enum": [
+              "OperationStarted",
+              "MutationStarted",
+              "MutationCompleted",
+              "CancellationRequested",
+              "OperationCompleted",
+              "OperationFailed",
+              "OperationCancelled"
+            ]
+          },
+          "MutationSequence": {
+            "type": ["integer", "null"],
+            "minimum": 1
+          },
+          "ErrorCode": {
+            "type": ["string", "null"],
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+          },
+          "TimestampUtc": { "type": "string", "format": "date-time" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

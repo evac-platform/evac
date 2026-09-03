@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/confirmation-challenge-1.0.json",
+  "title": "Content-bound recovery operation confirmation challenge",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "ChallengeId",
+    "OperationId",
+    "OperationType",
+    "ProviderId",
+    "PlanFingerprint",
+    "RiskTier",
+    "RequiredPhrase",
+    "Mutations",
+    "Warnings",
+    "CreatedAtUtc"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.confirmation-challenge" },
+    "SchemaVersion": { "const": "1.0" },
+    "ChallengeId": {
+      "type": "string",
+      "format": "uuid",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "OperationId": {
+      "type": "string",
+      "format": "uuid",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "OperationType": { "type": "string", "minLength": 1 },
+    "ProviderId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]+$"
+    },
+    "PlanFingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "RiskTier": { "enum": ["HighImpact", "DiskDestructive"] },
+    "RequiredPhrase": { "type": "string", "minLength": 1 },
+    "Mutations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["Sequence", "Action", "Target", "Effect"],
+        "properties": {
+          "Sequence": { "type": "integer", "minimum": 1 },
+          "Action": { "type": "string", "minLength": 1 },
+          "Target": {},
+          "Effect": {}
+        },
+        "additionalProperties": false
+      }
+    },
+    "Warnings": { "type": "array", "items": { "type": "string" } },
+    "CreatedAtUtc": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

@@ -69,8 +69,22 @@
   stable disk/partition identities, fingerprint diagnostic evidence, require a
   target-bound confirmation phrase, and define separate verification. Neither
   repair execution nor semantic BCD inspection is implemented.
-- Add plan/summary/confirm contracts before installation, disk layout
-  reconstruction, or any other storage mutation.
+- Exact bare-metal GPT/UEFI layout planning now refuses unsafe target state,
+  binds complete disk and desired-layout fingerprints, enumerates every
+  destructive mutation, requires a target-bound `ERASE` phrase, and defines
+  separate verification. Execution is not implemented.
+- Provider-bound mutating plans can use secret-minimized checkpoint journals
+  with validated transitions and immutable, linear, atomic snapshot files.
+  Journals do not authorize or imply automatic resume.
+- Core plan construction now rejects empty identities, invalid providers,
+  missing or unordered mutations, and mutations on read-only plans. Operation
+  plan, result, error, and progress schemas are published independently.
+- Content-bound confirmation challenges now fingerprint the complete displayed
+  plan, classify destructive risk, enumerate all mutation targets, and require
+  exact plan identity and case-sensitive phrase matching without an execution
+  bypass.
+- Add plan/summary/confirm contracts before any remaining installation or
+  storage mutation.
 - Exercise all destructive paths only in disposable integration environments.
 
 ## 5. Qualification and release

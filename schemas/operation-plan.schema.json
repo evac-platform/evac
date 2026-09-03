@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-plan-1.0.json",
+  "title": "Recovery operation plan",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "OperationId",
+    "OperationType",
+    "CreatedAtUtc",
+    "IsMutating",
+    "ProviderId",
+    "Parameters",
+    "PlannedMutations",
+    "Warnings"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.operation-plan" },
+    "SchemaVersion": { "const": "1.0" },
+    "OperationId": {
+      "type": "string",
+      "format": "uuid",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "OperationType": { "type": "string", "minLength": 1 },
+    "CreatedAtUtc": { "type": "string", "format": "date-time" },
+    "IsMutating": { "type": "boolean" },
+    "ProviderId": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z0-9][a-z0-9.-]+$"
+    },
+    "Parameters": { "type": "object" },
+    "PlannedMutations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["Sequence", "Action"],
+        "properties": {
+          "Sequence": { "type": "integer", "minimum": 1 },
+          "Action": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]*$"
+          }
+        }
+      }
+    },
+    "Warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "IsMutating": { "const": true } },
+        "required": ["IsMutating"]
+      },
+      "then": {
+        "properties": {
+          "ProviderId": { "type": "string" },
+          "PlannedMutations": { "minItems": 1 }
+        }
+      },
+      "else": {
+        "properties": { "PlannedMutations": { "maxItems": 0 } }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

@@ -21,6 +21,12 @@ a product requirement, not merely a user-interface concern.
   disk-destructive plan. Stable target identity is revalidated immediately
   before the first destructive command.
 
+Shared confirmation challenges fingerprint the complete displayed plan and
+repeat its operation identity, provider, warnings, and every mutation target.
+Validation requires the same plan ID, an unchanged fingerprint, and an exact,
+case-sensitive phrase. Confirmation never substitutes for immediate target
+revalidation and does not itself invoke an operation.
+
 ## Runtime operation rules
 
 Capture source records use stable disk, partition, and volume identities plus a
@@ -33,11 +39,14 @@ an unlocked volume. An approved bare-metal plan may erase a locked target only
 when it explicitly states that encrypted contents will be destroyed. Recovery
 secrets are never persisted, serialized, or logged.
 
-Mutations use immutable plans and checkpoint journals. A journal does not imply
-resumability: capture is restart-only initially, interrupted deployment needs
-target reinspection, and unattended work stops unless an exact continuation
-path has been designed and qualified. DISM is not force-killed for ordinary
-cancellation.
+Mutations use immutable plans and checkpoint journals. Journal snapshots bind
+the full plan fingerprint and enforce consecutive mutation transitions. Their
+closed fields exclude plan parameters and arbitrary messages, reducing the risk
+of persisting secrets. Immutable on-disk snapshots form a linear predecessor
+chain and are never overwritten. A journal does not imply resumability: capture
+is restart-only initially, interrupted deployment needs target reinspection,
+and unattended work stops unless an exact continuation path has been designed
+and qualified. DISM is not force-killed for ordinary cancellation.
 
 Unattended activation is explicit and fails closed on hardware, image,
 repository, target, or boot-source ambiguity. Profiles do not activate merely
@@ -88,6 +97,15 @@ repartitions nothing. An existing BCD store requires separate replacement
 acknowledgement. A future executor must require the plan identity and
 `REPAIR BOOT <DiskStableId>`, then repeat identity and evidence validation.
 
+Bare-metal layout planning is non-executing but classified as destructive. It
+binds a full current snapshot of one explicit stable disk identity and refuses
+unknown safety state, the boot/system disk, read-only media, and offline media
+without an override. Only an exact GPT/UEFI EFI/MSR/Windows/optional-WinRE
+layout is accepted. Sizes and formats are explicit, unallocated space is shown,
+and the plan enumerates every clear, initialize, create, format, and attribute
+mutation. A future executor requires `ERASE <TargetDiskStableId>` and an exact
+snapshot match immediately before clearing the disk.
+
 ## Image-build safeguards
 
 - A build requires an explicit source WIM and image index. Presence or ordering
@@ -119,8 +137,10 @@ secrets, log export, Secure Boot/signing, and abandoned image mounts. Plugins
 are privileged code and require the same review as core modules.
 
 The repository contains no disk, partition, deployment, or boot-repair mutation
-implementation. It contains deployment, boot-repair, and verification plans
-only. The guarded image-build executor changes only marked staging,
+implementation. It contains deployment, boot-repair, disk-layout, and
+verification plans only. Journal persistence changes only an explicit journal
+root and never executes a recovery mutation. The guarded image-build executor
+changes only marked staging,
 mounted staged-WIM, and explicit output paths; it remains unqualified until it
 passes Windows/ADK integration and isolated boot testing. Adding any storage
 mutation requires a separate architecture and safety review plus tests for
