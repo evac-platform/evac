@@ -84,7 +84,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
-        [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Persist exactly confirmed verification evidence after fresh read-only verification.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.publish.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready repository publication plan for verified staging.'; IsMutating = $false; Parameters = @('RepositoryPath','StagingOperationId'); RequiredParameters = @('RepositoryPath','StagingOperationId') }
@@ -225,14 +225,20 @@ function Invoke-RecoveryCommand {
                 if ($null -eq $runtimeIdentity) {
                     throw 'Capture execution requires bootstrap-owned embedded runtime identity.'
                 }
-                return Invoke-RecoveryOfflineCapture `
-                    -Plan $Parameters.Plan `
-                    -Challenge $Parameters.Challenge `
-                    -ConfirmedPlanId $Parameters.ConfirmedPlanId `
-                    -ConfirmationText $Parameters.ConfirmationText `
-                    -RuntimeIdentity $runtimeIdentity `
-                    -Providers $providers `
-                    -Confirm:$false
+                $captureParameters = @{
+                    Plan = $Parameters.Plan
+                    Challenge = $Parameters.Challenge
+                    ConfirmedPlanId = $Parameters.ConfirmedPlanId
+                    ConfirmationText = $Parameters.ConfirmationText
+                    RuntimeIdentity = $runtimeIdentity
+                    Providers = $providers
+                    Confirm = $false
+                }
+                if ($Parameters.ContainsKey('CancellationToken')) {
+                    $captureParameters.CancellationToken =
+                        $Parameters.CancellationToken
+                }
+                return Invoke-RecoveryOfflineCapture @captureParameters
             }
             if ($Name -eq 'capture.evidence.execute') {
                 return Invoke-RecoveryCaptureEvidencePersistence `

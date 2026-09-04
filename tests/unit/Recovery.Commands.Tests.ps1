@@ -269,6 +269,45 @@ Describe 'Recovery.Commands' {
         } | Should -Throw '*requires parameters*'
     }
 
+    It 'passes an optional cancellation token only to capture execution' {
+        $plan = New-RecoveryOperationPlan `
+            -OperationType CaptureOfflineWindows `
+            -IsMutating $true `
+            -ProviderId test.capture `
+            -PlannedMutations @([pscustomobject]@{
+                    Sequence = 1
+                    Action = 'Capture'
+                    Target = 'staging'
+                })
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        $cancellation = New-Object System.Threading.CancellationTokenSource
+        $cancellation.Cancel()
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryOfflineCapture {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType CaptureOfflineWindows `
+                -Status Cancelled `
+                -ProviderId $Plan.ProviderId
+        }
+
+        $result = Invoke-RecoveryCommand `
+            -Name capture.execute `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                Plan = $plan
+                Challenge = $challenge
+                ConfirmedPlanId = $plan.OperationId
+                ConfirmationText = $challenge.RequiredPhrase
+                CancellationToken = $cancellation.Token
+            }
+
+        $result.Status | Should -Be 'Cancelled'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Invoke-RecoveryOfflineCapture -Times 1 -ParameterFilter {
+                $CancellationToken.IsCancellationRequested
+            }
+    }
+
     It 'validates publication confirmation before delegating execution' {
         $plan = New-RecoveryOperationPlan `
             -OperationType PublishImageSet `

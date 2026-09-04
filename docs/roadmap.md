@@ -62,6 +62,11 @@
   provenance and checksum verification passed for that exact candidate.
 - The embedded PowerShell self-test passed after a physical Ventoy boot. All 20
   checks succeeded, including Storage, DISM, WMI/CIM, and platform imports.
+- A later capture-workflow rebuild was safely aborted before publication when
+  the current host's DISM/WinPE provider could not attach for offline package
+  servicing. The prior qualified candidate and immutable ADK source remained
+  unchanged; a patched ADK or supported servicing host is required before the
+  next artifact build.
 
 ## 3. Image catalog and offline capture
 
@@ -78,8 +83,9 @@
   single-WIM Windows-volume capture execution and read-only staged verification
   are implemented. Separately confirmed verification-evidence persistence and
   repository publication are connected through the shared command layer with
-  mocked tests. Persisted journal snapshots, cancellation, and disposable
-  Windows integration qualification remain pending.
+  mocked tests. Immutable operation-owned journal snapshots and bounded
+  stage-boundary cancellation are implemented; disposable Windows integration
+  qualification remains pending.
 - Planning defaults to balanced single-WIM output and selects split WIM when an
   advertised repository file limit requires it.
 

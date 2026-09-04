@@ -40,6 +40,12 @@ Describe 'Recovery.CaptureExecution' {
         Test-Path (Join-Path $plan.Parameters.Output.StagingPath 'manifest.json') | Should -BeTrue
         Test-Path (Join-Path $plan.Parameters.Output.StagingPath 'checksums.json') | Should -BeFalse
         $result.Data.Journal.State | Should -Be 'Completed'
+        Test-Path -LiteralPath $result.Data.LatestJournalSnapshot |
+            Should -BeTrue
+        @(Get-ChildItem `
+                -LiteralPath (Split-Path $result.Data.LatestJournalSnapshot) `
+                -File `
+                -Filter '*.json').Count | Should -Be 9
         $result.Data.VerificationPlan.OperationType | Should -Be 'VerifyCapturedImageSet'
     }
 
@@ -51,6 +57,38 @@ Describe 'Recovery.CaptureExecution' {
         $result.Data.PreservedForInspection | Should -BeTrue
         Test-Path (Join-Path $plan.Parameters.Output.StagingPath '.capture-operation.json') | Should -BeTrue
         $result.Data.Journal.State | Should -Be 'Failed'
+        Test-Path -LiteralPath $result.Data.LatestJournalSnapshot |
+            Should -BeTrue
+    }
+
+    It 'honors cancellation after provider capture and preserves staged evidence' {
+        $cancellation = New-Object System.Threading.CancellationTokenSource
+        $provider = New-RecoveryProviderDescriptor -ProviderId test.capture -Name Test -Version 1 -Capabilities @((New-RecoveryCapability -Name CaptureOfflineWindows -IsMutating $true -Formats WIM)) -Constraints @{ Available = $true } -Handlers @{ CaptureOfflineWindows = { param($SourceRoot,$ImagePath,$ImageName,$Compression); [IO.File]::WriteAllText($ImagePath, 'image'); $cancellation.Cancel(); [pscustomobject]@{ ImagePath = $ImagePath; Format = 'WIM'; SizeBytes = [UInt64](Get-Item $ImagePath).Length; ImageIndex = 1 } }.GetNewClosure() }
+
+        $result = Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @($provider) -CancellationToken $cancellation.Token -Confirm:$false
+
+        $result.Status | Should -Be 'Cancelled'
+        $result.Data.PreservedForInspection | Should -BeTrue
+        Test-Path (Join-Path $plan.Parameters.Output.StagingPath 'images\windows.wim') | Should -BeTrue
+        Test-Path (Join-Path $plan.Parameters.Output.StagingPath 'manifest.json') | Should -BeFalse
+        $result.Data.Journal.State | Should -Be 'Cancelled'
+        $result.Data.Journal.ActiveMutationSequence | Should -BeNullOrEmpty
+        Test-Path -LiteralPath $result.Data.LatestJournalSnapshot |
+            Should -BeTrue
+    }
+
+    It 'honors cancellation before mutation without creating staging' {
+        $cancellation = New-Object System.Threading.CancellationTokenSource
+        $cancellation.Cancel()
+        $provider = New-RecoveryProviderDescriptor -ProviderId test.capture -Name Test -Version 1 -Capabilities @((New-RecoveryCapability -Name CaptureOfflineWindows -IsMutating $true -Formats WIM)) -Constraints @{ Available = $true } -Handlers @{ CaptureOfflineWindows = { throw 'must not run' } }
+
+        $result = Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @($provider) -CancellationToken $cancellation.Token -Confirm:$false
+
+        $result.Status | Should -Be 'Cancelled'
+        $result.Data.PreservedForInspection | Should -BeFalse
+        $result.Data.Journal.State | Should -Be 'Cancelled'
+        $result.Data.LatestJournalSnapshot | Should -BeNullOrEmpty
+        Test-Path $plan.Parameters.Output.StagingPath | Should -BeFalse
     }
 
     It 'rejects changed identity before creating staging' {

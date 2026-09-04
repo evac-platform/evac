@@ -38,3 +38,11 @@ The format is defined by
 [`schemas/operation-journal.schema.json`](../schemas/operation-journal.schema.json).
 Actual recovery executors remain responsible for saving checkpoints at their
 defined durability boundaries and for immediate target reinspection.
+
+The initial `WindowsVolumeCapture` executor stores its complete immutable
+snapshot chain beneath `.journal/<OperationId>` in the operation-owned staging
+directory. This keeps the journal bound to the staged evidence without writing
+elsewhere in the repository. Its optional cancellation token is inspected only
+at safe stage boundaries; the synchronous imaging provider is allowed to return
+before cancellation is finalized, and any partial capture remains staged for
+inspection. Cancellation never authorizes resume or publication.

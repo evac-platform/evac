@@ -57,7 +57,10 @@ The DISM capture primitive owns no repository staging, metadata, journaling,
 or publication behavior and is not directly exposed as a command.
 The separate initial capture execution service owns those workflow concerns for
 single-WIM `WindowsVolumeCapture`; only that guarded service is reachable from
-the command layer after exact content-bound confirmation.
+the command layer after exact content-bound confirmation. Capture execution
+persists immutable checkpoint history inside operation-owned staging and can
+honor cancellation at safe stage boundaries while preserving inspection
+evidence.
 
 The build executor has mocked coverage and has passed its first real
 Windows/ADK integration run. That exact candidate subsequently booted through
@@ -76,10 +79,11 @@ subsequently passed Level 2 integration and artifact verification; see the
 
 Immutable, provider-bound planning exists for the following workflows:
 
-- offline Windows capture has guarded single-WIM Windows-volume execution and
+- offline Windows capture has guarded single-WIM Windows-volume execution,
+  immutable journal snapshots, bounded stage-boundary cancellation,
   command-exposed read-only staged verification, separately confirmed evidence
-  persistence, and repository publication orchestration; persisted journals,
-  cancellation, broader capture modes, and qualification remain;
+  persistence, and repository publication orchestration; broader capture modes
+  and disposable integration qualification remain;
 - existing-layout GPT/UEFI deployment and separate offline verification;
 - bounded GPT/UEFI boot repair and separate verification; and
 - exact bare-metal GPT/UEFI disk layout and separate verification.
@@ -103,14 +107,20 @@ boot/runtime test. Remaining qualification work is:
 Only the recorded candidate may claim the observed Ventoy boot result.
 Representative hardware compatibility remains unqualified.
 
+A later rebuild containing the guarded capture workflow was attempted on host
+build `10.0.26200`, but the installed `10.1.26100.2454` DISM/WinPE provider
+could not attach for offline package servicing. No replacement artifact was
+published and the prior candidate remained unchanged. See the
+[bounded rebuild record](qualification/2026-09-04-capture-workflow-rebuild-attempt.md).
+
 ## Work after the qualification gate
 
 After the qualification evidence is accepted as the foundation gate:
 
 1. accept an architecture decision for the launcher framework;
 2. extend the initial shared command layer for CLI, TUI, and any future GUI;
-3. add persisted journal snapshots and bounded cancellation to the guarded
-   single-WIM capture path, then qualify the end-to-end workflow;
+3. qualify persisted journal snapshots and bounded cancellation in the guarded
+   single-WIM capture path through the disposable end-to-end workflow;
 4. implement deployment and restored-Windows verification using disposable VM
    disks; and
 5. implement boot-repair and bare-metal layout execution last because they
