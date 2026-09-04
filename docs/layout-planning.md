@@ -30,6 +30,7 @@ plan.
 ## Mutation summary
 
 The immutable plan enumerates clearing the selected disk, initializing GPT,
+normalizing the automatic MSR partition that Windows Storage may create,
 creating each exact partition, formatting applicable partitions, and setting
 WinRE GPT attributes when present. Each planned partition has a plan-local
 reference for later result correlation. The plan states that all existing data
@@ -51,6 +52,11 @@ only the derived disk number and formats only partition objects created by the
 operation. It never selects by drive letter, label, ordering, or source
 location. Each mutation is journaled, and cancellation is honored only between
 native commands.
+
+Post-initialization normalization accepts only an empty disk or exactly one
+automatically created MSR partition. It removes only that partition object and
+fails closed for any unexpected partition state, allowing the displayed
+EFI/MSR/Windows order and sizes to be constructed exactly.
 
 The initial executor rejects layouts containing WinRE because the Storage
 cmdlets do not expose the required complete GPT attribute operation. It remains

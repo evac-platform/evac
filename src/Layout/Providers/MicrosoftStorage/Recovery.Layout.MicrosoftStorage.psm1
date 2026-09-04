@@ -29,6 +29,34 @@ function Invoke-RecoveryLayoutPartitionCreate {
     return $partition
 }
 
+function Invoke-RecoveryLayoutDiskNormalize {
+    param ([Parameter(Mandatory)][int]$DiskNumber)
+    $partitions = @(Get-Partition -DiskNumber $DiskNumber -ErrorAction Stop)
+    if ($partitions.Count -eq 0) {
+        return [pscustomobject]@{
+            DiskNumber = $DiskNumber
+            AutomaticMsrRemoved = $false
+        }
+    }
+    $msrType = '{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
+    $automaticMsr = @($partitions | Where-Object {
+            ([string]$_.GptType).Equals(
+                $msrType,
+                [StringComparison]::OrdinalIgnoreCase)
+        })
+    if ($partitions.Count -ne 1 -or $automaticMsr.Count -ne 1) {
+        throw 'GPT initialization produced unexpected partitions; normalization refused.'
+    }
+    Remove-Partition `
+        -InputObject $automaticMsr[0] `
+        -Confirm:$false `
+        -ErrorAction Stop
+    return [pscustomobject]@{
+        DiskNumber = $DiskNumber
+        AutomaticMsrRemoved = $true
+    }
+}
+
 function Invoke-RecoveryLayoutPartitionFormat {
     param ([Parameter(Mandatory)][object]$Partition, [string]$FileSystem)
     $volume = Format-Volume `
@@ -43,17 +71,25 @@ function Invoke-RecoveryLayoutPartitionFormat {
 function New-RecoveryMicrosoftStorageLayoutProvider {
     [CmdletBinding()]
     param()
-    $commands = @('Clear-Disk','Initialize-Disk','New-Partition','Format-Volume')
+    $commands = @(
+        'Clear-Disk'
+        'Initialize-Disk'
+        'Get-Partition'
+        'Remove-Partition'
+        'New-Partition'
+        'Format-Volume'
+    )
     $available = @($commands | Where-Object {
             $null -eq (Get-Command $_ -ErrorAction SilentlyContinue)
         }).Count -eq 0
     return New-RecoveryProviderDescriptor `
         -ProviderId microsoft.storage `
         -Name 'Microsoft Storage' `
-        -Version '1.0' `
+        -Version '1.1' `
         -Capabilities @(
             (New-RecoveryCapability -Name ClearSelectedDisk -IsMutating $true -Cancellation StageDependent)
             (New-RecoveryCapability -Name InitializeSelectedDiskGpt -IsMutating $true -Cancellation StageDependent)
+            (New-RecoveryCapability -Name NormalizeInitializedDisk -IsMutating $true -Cancellation StageDependent)
             (New-RecoveryCapability -Name CreateGptPartition -IsMutating $true -Cancellation StageDependent)
             (New-RecoveryCapability -Name FormatPlannedPartition -IsMutating $true -Cancellation StageDependent)
         ) `
@@ -61,6 +97,7 @@ function New-RecoveryMicrosoftStorageLayoutProvider {
         -Handlers @{
             ClearSelectedDisk = ${function:Invoke-RecoveryLayoutDiskClear}
             InitializeSelectedDiskGpt = ${function:Invoke-RecoveryLayoutDiskInitialize}
+            NormalizeInitializedDisk = ${function:Invoke-RecoveryLayoutDiskNormalize}
             CreateGptPartition = ${function:Invoke-RecoveryLayoutPartitionCreate}
             FormatPlannedPartition = ${function:Invoke-RecoveryLayoutPartitionFormat}
         }

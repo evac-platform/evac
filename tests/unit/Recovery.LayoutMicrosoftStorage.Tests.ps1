@@ -15,6 +15,7 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
         $provider.Capabilities.Name | Should -Be @(
             'ClearSelectedDisk'
             'InitializeSelectedDiskGpt'
+            'NormalizeInitializedDisk'
             'CreateGptPartition'
             'FormatPlannedPartition'
         )
@@ -28,6 +29,19 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
     It 'passes only an explicit disk number and returned partition object to native commands' {
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk {}
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Initialize-Disk {}
+        $automaticMsr = New-CimInstance `
+            -ClassName MSFT_Partition `
+            -Namespace root/Microsoft/Windows/Storage `
+            -ClientOnly `
+            -Property @{
+                DiskNumber = 7
+                PartitionNumber = 1
+                GptType = '{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
+            }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Get-Partition {
+            $automaticMsr
+        }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Remove-Partition {}
         $createdPartition = New-CimInstance `
             -ClassName MSFT_Partition `
             -Namespace root/Microsoft/Windows/Storage `
@@ -43,6 +57,7 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
 
         [void](& $provider.Handlers.ClearSelectedDisk -DiskNumber 7)
         [void](& $provider.Handlers.InitializeSelectedDiskGpt -DiskNumber 7)
+        [void](& $provider.Handlers.NormalizeInitializedDisk -DiskNumber 7)
         $partition = & $provider.Handlers.CreateGptPartition `
             -DiskNumber 7 `
             -SizeBytes ([UInt64]100000000) `
@@ -59,6 +74,12 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
         Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage `
             Initialize-Disk -Times 1 -ParameterFilter {
                 $Number -eq 7 -and $PartitionStyle -eq 'GPT'
+            }
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage `
+            Get-Partition -Times 1 -ParameterFilter { $DiskNumber -eq 7 }
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage `
+            Remove-Partition -Times 1 -ParameterFilter {
+                $InputObject -eq $automaticMsr -and $Confirm -eq $false
             }
         Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage `
             New-Partition -Times 1 -ParameterFilter {

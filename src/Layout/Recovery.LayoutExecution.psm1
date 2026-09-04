@@ -97,7 +97,13 @@ function Assert-RecoveryLayoutExecutionPlan {
             Action = 'InitializeSelectedDiskGpt'
             Source = $null
             Target = [string]$Plan.Parameters.Target.DiskStableId
-            Effect = 'Create a new GPT partition table.'
+            Effect = 'Create a new GPT partition table; Windows may add an automatic MSR partition.'
+        })
+    $expected.Add([pscustomobject]@{
+            Action = 'NormalizeInitializedDisk'
+            Source = $null
+            Target = [string]$Plan.Parameters.Target.DiskStableId
+            Effect = 'Remove only the automatic MSR partition, when present, before creating the exact displayed layout.'
         })
     foreach ($partition in $plannedPartitions) {
         $expected.Add([pscustomobject]@{
@@ -131,7 +137,11 @@ function Assert-RecoveryLayoutExecutionPlan {
                 -not ([string]$found.Target).Equals($wanted.Target, [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Displayed layout mutations do not match the bound partition plan.'
         }
-        if ($wanted.Action -in @('ClearSelectedDisk','InitializeSelectedDiskGpt') -and
+        if ($wanted.Action -in @(
+                'ClearSelectedDisk'
+                'InitializeSelectedDiskGpt'
+                'NormalizeInitializedDisk'
+            ) -and
                 [string]$found.Effect -ne [string]$wanted.Effect) {
             throw 'Displayed disk mutation effects do not match the bound partition plan.'
         }
@@ -272,6 +282,9 @@ function Invoke-RecoveryGptLayoutReconstruction {
                     [void](& $provider.Handlers[$mutation.Action] -DiskNumber $disk.DiskNumber)
                 }
                 'InitializeSelectedDiskGpt' {
+                    [void](& $provider.Handlers[$mutation.Action] -DiskNumber $disk.DiskNumber)
+                }
+                'NormalizeInitializedDisk' {
                     [void](& $provider.Handlers[$mutation.Action] -DiskNumber $disk.DiskNumber)
                 }
                 'CreateGptPartition' {

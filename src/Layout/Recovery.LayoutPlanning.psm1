@@ -363,7 +363,15 @@ function New-RecoveryBareMetalLayoutPlan {
             Action = 'InitializeSelectedDiskGpt'
             Source = $null
             Target = $TargetDiskStableId
-            Effect = 'Create a new GPT partition table.'
+            Effect = 'Create a new GPT partition table; Windows may add an automatic MSR partition.'
+        })
+    $sequence++
+    $mutations.Add([pscustomobject][ordered]@{
+            Sequence = $sequence
+            Action = 'NormalizeInitializedDisk'
+            Source = $null
+            Target = $TargetDiskStableId
+            Effect = 'Remove only the automatic MSR partition, when present, before creating the exact displayed layout.'
         })
 
     $plannedPartitions = New-Object System.Collections.Generic.List[object]

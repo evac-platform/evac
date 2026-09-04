@@ -56,6 +56,7 @@ Describe 'Recovery.LayoutExecution' {
             -Capabilities @(
                 (New-RecoveryCapability -Name ClearSelectedDisk -IsMutating $true)
                 (New-RecoveryCapability -Name InitializeSelectedDiskGpt -IsMutating $true)
+                (New-RecoveryCapability -Name NormalizeInitializedDisk -IsMutating $true)
                 (New-RecoveryCapability -Name CreateGptPartition -IsMutating $true)
                 (New-RecoveryCapability -Name FormatPlannedPartition -IsMutating $true)
             ) `
@@ -63,6 +64,7 @@ Describe 'Recovery.LayoutExecution' {
             -Handlers @{
                 ClearSelectedDisk = { param($DiskNumber); $script:calls.Add("clear:$DiskNumber") }
                 InitializeSelectedDiskGpt = { param($DiskNumber); $script:calls.Add("initialize:$DiskNumber") }
+                NormalizeInitializedDisk = { param($DiskNumber); $script:calls.Add("normalize:$DiskNumber") }
                 CreateGptPartition = {
                     param($DiskNumber,$SizeBytes,$GptType)
                     $script:calls.Add(('create:{0}:{1}:{2}' -f `
@@ -106,11 +108,12 @@ Describe 'Recovery.LayoutExecution' {
             -Providers @($provider) -Confirm:$false
 
         $result.Status | Should -Be 'SucceededWithWarnings'
-        $calls.Count | Should -Be 7
+        $calls.Count | Should -Be 8
         $calls[0] | Should -Be 'clear:7'
         $calls[1] | Should -Be 'initialize:7'
+        $calls[2] | Should -Be 'normalize:7'
         $result.Data.Journal.State | Should -Be 'Completed'
-        $result.Data.Journal.LastCompletedMutationSequence | Should -Be 7
+        $result.Data.Journal.LastCompletedMutationSequence | Should -Be 8
         $result.Data.VerificationPlan.OperationType | Should -Be 'VerifyGptDiskLayout'
         $result.Data.CreatedPartitionReferences.Count | Should -Be 3
     }

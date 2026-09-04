@@ -73,6 +73,7 @@ foreach ($commandName in @(
         'Clear-Disk'
         'Initialize-Disk'
         'New-Partition'
+        'Remove-Partition'
         'Format-Volume'
         'Get-WindowsImage'
         'Get-WmiObject'

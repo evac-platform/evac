@@ -106,7 +106,10 @@ and the plan enumerates every clear, initialize, create, format, and attribute
 mutation. The initial executor requires `ERASE <TargetDiskStableId>` and an
 exact snapshot match immediately before clearing the disk. It accepts only the
 EFI/MSR/Windows subset and rejects WinRE until its required GPT attributes can
-be implemented through an accepted provider contract.
+be implemented through an accepted provider contract. Because Windows Storage
+may create an automatic MSR during GPT initialization, the plan separately
+displays a bounded normalization mutation that removes only one returned MSR
+and refuses any other post-initialization partition state.
 
 ## Image-build safeguards
 

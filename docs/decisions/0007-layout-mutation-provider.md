@@ -26,6 +26,12 @@ enumeration order, are retained under plan-local references and supplied to
 format handlers. Every mutation receives journal start/completion checkpoints;
 cancellation is honored only between native commands.
 
+Windows Storage initialization may automatically create an MSR partition. The
+plan therefore displays a separate normalization mutation after GPT
+initialization. That mutation accepts either no partitions or exactly one MSR;
+it removes only that returned MSR object and fails closed for every other
+post-initialization state before the requested ordered layout is created.
+
 The initial provider supports EFI, MSR, and Windows partitions. Plans containing
 WinRE are rejected by execution because the Storage cmdlets do not expose the
 complete `0x8000000000000001` attribute operation. A raw DiskPart fallback is

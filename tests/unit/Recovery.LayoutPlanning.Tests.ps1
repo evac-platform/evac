@@ -101,6 +101,7 @@ Describe 'Recovery.LayoutPlanning' {
         $plan.PlannedMutations.Action | Should -Be @(
             'ClearSelectedDisk'
             'InitializeSelectedDiskGpt'
+            'NormalizeInitializedDisk'
             'CreateGptPartition'
             'FormatPlannedPartition'
             'CreateGptPartition'

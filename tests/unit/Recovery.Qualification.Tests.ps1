@@ -21,6 +21,7 @@ Describe 'WinPE runtime qualification contract' {
                 'Clear-Disk'
                 'Initialize-Disk'
                 'New-Partition'
+                'Remove-Partition'
                 'Format-Volume'
                 'Get-WindowsImage'
                 'Get-WmiObject'
