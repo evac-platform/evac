@@ -10,7 +10,10 @@ Describe 'Disposable capture integration harness contract' {
 
     It 'requires an exact marker and persisted plan-bound confirmation' {
         $content | Should -Match 'WINPE_RECOVERY_DISPOSABLE_CAPTURE_ROOT'
-        $content | Should -Match "ValidateSet\('Prepare','Execute'\)"
+        $content | Should -Match "'PlanEvidence'"
+        $content | Should -Match "'ExecuteEvidence'"
+        $content | Should -Match "'PlanPublication'"
+        $content | Should -Match "'ExecutePublication'"
         $content | Should -Match 'ConfirmedPlanId'
         $content | Should -Match 'ConfirmationText'
         $content | Should -Match 'New-RecoveryOperationConfirmationChallenge'
@@ -33,5 +36,14 @@ Describe 'Disposable capture integration harness contract' {
         $content | Should -Match 'EvidencePersisted = \$false'
         $content | Should -Match 'Published = \$false'
         $content | Should -Match 'SyntheticFixture = \$true'
+    }
+
+    It 'keeps evidence and publication behind separate confirmation gates' {
+        $content | Should -Match 'New-RecoveryCaptureEvidencePersistencePlan'
+        $content | Should -Match 'Invoke-RecoveryCaptureEvidencePersistence'
+        $content | Should -Match 'New-RecoveryImageSetPublicationPlan'
+        $content | Should -Match 'Invoke-RecoveryImageSetPublication'
+        $content | Should -Match 'evidence-challenge.clixml'
+        $content | Should -Match 'publication-challenge.clixml'
     }
 }

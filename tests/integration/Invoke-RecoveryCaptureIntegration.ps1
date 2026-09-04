@@ -3,7 +3,14 @@
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param (
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$IntegrationRoot,
-    [Parameter(Mandatory)][ValidateSet('Prepare','Execute')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet(
+        'Prepare',
+        'Execute',
+        'PlanEvidence',
+        'ExecuteEvidence',
+        'PlanPublication',
+        'ExecutePublication'
+    )][string]$Mode,
     [ValidateRange(512, 8192)][int]$VhdSizeMegabytes = 1024,
     [Guid]$ConfirmedPlanId,
     [string]$ConfirmationText,
@@ -74,12 +81,20 @@ $imageRepository = Join-Path $resolvedRoot 'repository\RecoveryImages'
 $planPath = Join-Path $resolvedRoot 'capture-plan.clixml'
 $challengePath = Join-Path $resolvedRoot 'capture-challenge.clixml'
 $identityPath = Join-Path $resolvedRoot 'runtime-identity.clixml'
+$verificationPlanPath = Join-Path $resolvedRoot 'verification-plan.clixml'
+$verificationResultPath = Join-Path $resolvedRoot 'verification-result.clixml'
+$evidencePlanPath = Join-Path $resolvedRoot 'evidence-plan.clixml'
+$evidenceChallengePath = Join-Path $resolvedRoot 'evidence-challenge.clixml'
+$publicationPlanPath = Join-Path $resolvedRoot 'publication-plan.clixml'
+$publicationChallengePath = Join-Path $resolvedRoot 'publication-challenge.clixml'
 
 Import-Module (Join-Path $repositoryRoot 'src/Storage/Recovery.Storage.psd1') -Force
 Import-Module (Join-Path $repositoryRoot 'src/Capture/Recovery.CapturePlanning.psd1') -Force
 Import-Module (Join-Path $repositoryRoot 'src/Capture/Recovery.CaptureExecution.psd1') -Force
 Import-Module (Join-Path $repositoryRoot 'src/Capture/Recovery.CaptureVerification.psd1') -Force
+Import-Module (Join-Path $repositoryRoot 'src/Capture/Recovery.CaptureEvidence.psd1') -Force
 Import-Module (Join-Path $repositoryRoot 'src/Core/Confirmation/Recovery.Confirmation.psd1') -Force
+Import-Module (Join-Path $repositoryRoot 'src/Repositories/Recovery.RepositoryLifecycle.psd1') -Force
 
 if ($Mode -eq 'Prepare') {
     foreach ($path in @($vhdPath, $sourceRoot, (Split-Path -Parent $imageRepository),
@@ -215,6 +230,148 @@ if ($Mode -eq 'Prepare') {
         PlannedMutations = @($challenge.Mutations)
         SyntheticFixture = $true
         BootTested = $false
+    }
+}
+
+if ($Mode -eq 'PlanEvidence') {
+    foreach ($path in @($planPath, $verificationPlanPath, $verificationResultPath,
+            $evidencePlanPath, $evidenceChallengePath)) {
+        if ($path -ne $planPath -and (Test-Path -LiteralPath $path)) {
+            throw "Capture evidence plan path already exists and will not be replaced: $path"
+        }
+    }
+    if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) {
+        throw "The completed capture plan was not found: $planPath"
+    }
+    $capturePlan = Import-Clixml -LiteralPath $planPath
+    $verificationPlan = New-RecoveryCaptureVerificationPlan -CapturePlan $capturePlan
+    $verificationResult = Test-RecoveryCapturedImageSet -Plan $verificationPlan
+    if ($verificationResult.Status -ne 'SucceededWithWarnings' -or
+            -not $verificationResult.Data.Passed) {
+        throw 'Fresh read-only capture verification did not pass.'
+    }
+    $evidencePlan = New-RecoveryCaptureEvidencePersistencePlan `
+        -VerificationPlan $verificationPlan `
+        -VerificationResult $verificationResult
+    $evidenceChallenge = New-RecoveryOperationConfirmationChallenge `
+        -OperationPlan $evidencePlan
+    $verificationPlan | Export-Clixml `
+        -LiteralPath $verificationPlanPath -Depth 20 -Force
+    $verificationResult | Export-Clixml `
+        -LiteralPath $verificationResultPath -Depth 30 -Force
+    $evidencePlan | Export-Clixml `
+        -LiteralPath $evidencePlanPath -Depth 40 -Force
+    $evidenceChallenge | Export-Clixml `
+        -LiteralPath $evidenceChallengePath -Depth 20 -Force
+    return [pscustomobject][ordered]@{
+        Status = 'EvidencePlanned'
+        OperationId = $evidencePlan.OperationId
+        PlanFingerprint = $evidenceChallenge.PlanFingerprint
+        ImageSetId = $evidencePlan.Parameters.ImageSetId
+        ImageSha256 = $evidencePlan.Parameters.ExpectedImageSha256
+        RequiredExecutionConfirmation = $evidenceChallenge.RequiredPhrase
+        PlannedMutations = @($evidenceChallenge.Mutations)
+        Published = $false
+    }
+}
+
+if ($Mode -eq 'ExecuteEvidence') {
+    foreach ($path in @($evidencePlanPath, $evidenceChallengePath)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Prepared capture evidence plan is incomplete: $path"
+        }
+    }
+    $evidencePlan = Import-Clixml -LiteralPath $evidencePlanPath
+    $evidenceChallenge = Import-Clixml -LiteralPath $evidenceChallengePath
+    if (-not $ConfirmIntegrationRun -or $ConfirmedPlanId -eq [Guid]::Empty) {
+        throw "No evidence mutation occurred. Supply -ConfirmIntegrationRun, -ConfirmedPlanId '$($evidencePlan.OperationId)', and -ConfirmationText '$($evidenceChallenge.RequiredPhrase)'."
+    }
+    if (-not $PSCmdlet.ShouldProcess(
+            $evidencePlan.Parameters.StagingPath,
+            'Persist the exact confirmed capture verification evidence')) {
+        return $evidencePlan
+    }
+    $evidenceResult = Invoke-RecoveryCaptureEvidencePersistence `
+        -Plan $evidencePlan `
+        -Challenge $evidenceChallenge `
+        -ConfirmedPlanId $ConfirmedPlanId `
+        -ConfirmationText $ConfirmationText `
+        -Confirm:$false
+    if ($evidenceResult.Status -ne 'SucceededWithWarnings') {
+        throw "Capture evidence persistence failed: $($evidenceResult.Errors[0].TechnicalDetails)"
+    }
+    return [pscustomobject][ordered]@{
+        Status = 'EvidencePersisted'
+        OperationId = $evidenceResult.OperationId
+        ImageSetId = $evidencePlan.Parameters.ImageSetId
+        StagingPath = $evidenceResult.Data.StagingPath
+        Journal = $evidenceResult.Data.Journal
+        PublicationPlanAvailable = $true
+        Published = $false
+    }
+}
+
+if ($Mode -eq 'PlanPublication') {
+    foreach ($path in @($publicationPlanPath, $publicationChallengePath)) {
+        if (Test-Path -LiteralPath $path) {
+            throw "Capture publication plan path already exists and will not be replaced: $path"
+        }
+    }
+    if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) {
+        throw "The completed capture plan was not found: $planPath"
+    }
+    $capturePlan = Import-Clixml -LiteralPath $planPath
+    $publicationPlan = New-RecoveryImageSetPublicationPlan `
+        -RepositoryPath $capturePlan.Parameters.Repository.RepositoryPath `
+        -StagingOperationId $capturePlan.OperationId
+    $publicationChallenge = New-RecoveryOperationConfirmationChallenge `
+        -OperationPlan $publicationPlan
+    $publicationPlan | Export-Clixml `
+        -LiteralPath $publicationPlanPath -Depth 30 -Force
+    $publicationChallenge | Export-Clixml `
+        -LiteralPath $publicationChallengePath -Depth 20 -Force
+    return [pscustomobject][ordered]@{
+        Status = 'PublicationPlanned'
+        OperationId = $publicationPlan.OperationId
+        PlanFingerprint = $publicationChallenge.PlanFingerprint
+        ImageSetId = $publicationPlan.Parameters.ImageSetId
+        SourcePath = $publicationPlan.Parameters.SourcePath
+        DestinationPath = $publicationPlan.Parameters.DestinationPath
+        RequiredExecutionConfirmation = $publicationChallenge.RequiredPhrase
+        PlannedMutations = @($publicationChallenge.Mutations)
+    }
+}
+
+if ($Mode -eq 'ExecutePublication') {
+    foreach ($path in @($publicationPlanPath, $publicationChallengePath)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Prepared capture publication plan is incomplete: $path"
+        }
+    }
+    $publicationPlan = Import-Clixml -LiteralPath $publicationPlanPath
+    $publicationChallenge = Import-Clixml -LiteralPath $publicationChallengePath
+    if (-not $ConfirmIntegrationRun -or $ConfirmedPlanId -eq [Guid]::Empty) {
+        throw "No publication mutation occurred. Supply -ConfirmIntegrationRun, -ConfirmedPlanId '$($publicationPlan.OperationId)', and -ConfirmationText '$($publicationChallenge.RequiredPhrase)'."
+    }
+    [void](Test-RecoveryOperationConfirmation `
+        -OperationPlan $publicationPlan `
+        -Challenge $publicationChallenge `
+        -ConfirmedPlanId $ConfirmedPlanId `
+        -ConfirmationText $ConfirmationText)
+    $publicationResult = Invoke-RecoveryImageSetPublication `
+        -Plan $publicationPlan `
+        -ConfirmedPlanId $ConfirmedPlanId `
+        -Confirm:$false
+    if ($publicationResult.Status -ne 'Succeeded') {
+        throw 'Capture publication did not complete successfully.'
+    }
+    return [pscustomobject][ordered]@{
+        Status = 'Published'
+        OperationId = $publicationResult.OperationId
+        ImageSetId = $publicationResult.Data.ImageSetId
+        PublishedPath = $publicationResult.Data.PublishedPath
+        PublicationMode = $publicationResult.Data.PublicationMode
+        StagingPreserved = $publicationResult.Data.StagingPreserved
     }
 }
 

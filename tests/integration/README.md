@@ -108,3 +108,10 @@ all three values plus `-ConfirmIntegrationRun`. It captures only the exact
 VHD-backed source into operation-owned staging. Verification evidence remains
 proposed in memory; the harness neither persists it nor publishes the Image
 Set, and it makes no boot or real-Windows-content claim.
+
+After a successful capture, `PlanEvidence` reruns read-only verification and
+creates a separate two-mutation evidence plan. `ExecuteEvidence` requires that
+plan's exact `RECORD VERIFICATION <image-set-id>` phrase. Only after evidence
+is recorded can `PlanPublication` create an atomic publication plan;
+`ExecutePublication` again requires the displayed content-bound confirmation.
+Each plan is retained as CLIXML and existing plan files are never replaced.
