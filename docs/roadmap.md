@@ -33,7 +33,9 @@
   A dedicated validation service and `platform.preflight` command evaluate
   cached runtime prerequisites. Workflow-specific capture, deployment,
   boot-repair, and layout simulation commands return existing immutable plans.
-  Refresh and execution commands remain intentionally absent.
+  A client-neutral confirmation command uses the same canonical plan
+  fingerprint as journaling. Refresh and execution commands remain
+  intentionally absent.
 - The launcher is explicitly temporary and thin. CLI, TUI, future GUI, plugins,
   and automation are peers consuming the shared PowerShell command surface.
 - Build-profile/build-plan ownership is isolated under `build/`; runtime

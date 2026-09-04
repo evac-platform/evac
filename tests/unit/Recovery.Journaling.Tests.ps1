@@ -51,6 +51,8 @@ Describe 'Recovery.Journaling' {
         $journal.OperationId | Should -Be $operationId
         $journal.State | Should -Be 'Prepared'
         $journal.PlanFingerprint | Should -Match '^[a-f0-9]{64}$'
+        $journal.PlanFingerprint |
+            Should -Be (Get-RecoveryOperationPlanFingerprint $operationPlan)
         $journal.PlannedMutationCount | Should -Be 2
         $journal.Checkpoints.Count | Should -Be 0
         $journal.PSObject.Properties.Name | Should -Not -Contain 'Parameters'

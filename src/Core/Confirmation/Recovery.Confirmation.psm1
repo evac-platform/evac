@@ -3,6 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$coreModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Operations/Recovery.Core.psd1'
+Import-Module $coreModule -ErrorAction Stop
 
 function Get-RecoveryConfirmationProperty {
     [CmdletBinding()]
@@ -16,24 +19,6 @@ function Get-RecoveryConfirmationProperty {
         return $null
     }
     return $property.Value
-}
-
-
-function Get-RecoveryConfirmationPlanFingerprint {
-    [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$OperationPlan)
-
-    $json = $OperationPlan | ConvertTo-Json -Depth 24 -Compress
-    $algorithm = [Security.Cryptography.SHA256]::Create()
-    try {
-        $bytes = [Text.Encoding]::UTF8.GetBytes($json)
-        return ([BitConverter]::ToString(
-                $algorithm.ComputeHash($bytes)
-            )).Replace('-', '').ToLowerInvariant()
-    }
-    finally {
-        $algorithm.Dispose()
-    }
 }
 
 
@@ -134,7 +119,7 @@ function New-RecoveryOperationConfirmationChallenge {
         OperationId = $OperationPlan.OperationId
         OperationType = [string]$OperationPlan.OperationType
         ProviderId = [string]$OperationPlan.ProviderId
-        PlanFingerprint = Get-RecoveryConfirmationPlanFingerprint `
+        PlanFingerprint = Get-RecoveryOperationPlanFingerprint `
             -OperationPlan $OperationPlan
         RiskTier = $riskTier
         RequiredPhrase = Get-RecoveryConfirmationRequiredPhrase `
@@ -181,7 +166,7 @@ function Test-RecoveryOperationConfirmation {
         throw 'Confirmed plan identity does not match the displayed plan.'
     }
 
-    $actualFingerprint = Get-RecoveryConfirmationPlanFingerprint `
+    $actualFingerprint = Get-RecoveryOperationPlanFingerprint `
         -OperationPlan $OperationPlan
     if (-not $actualFingerprint.Equals(
             [string]$Challenge.PlanFingerprint,

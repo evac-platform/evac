@@ -29,6 +29,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `diagnostics.inventory` | Inventory | Reports whether diagnostics are enabled and returns cached data. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
+| `operation.confirmation` | Validation | Creates a content-bound challenge for the exact returned mutating plan. |
 | `capture.simulate` | Simulation | Returns a validated offline capture plan. |
 | `deployment.simulate` | Simulation | Returns a validated existing-layout deployment plan. |
 | `boot-repair.simulate` | Simulation | Returns a validated UEFI boot-repair plan. |
@@ -55,3 +56,16 @@ Execution commands are intentionally not exposed yet. Adding them requires an
 accepted command contract for plan custody, immediate target revalidation,
 confirmation challenges, progress/cancellation, journaling, and service-only
 executor dispatch. A successful simulation never authorizes execution.
+
+## Plan custody and confirmation
+
+The client must return the exact simulation plan to `operation.confirmation`.
+The command returns the shared confirmation-challenge contract, including the
+canonical SHA-256 plan fingerprint, complete mutation summary, risk tier, and
+exact required phrase. It never accepts confirmation text and never executes a
+plan. Confirmation text belongs only in the future immediate execution request
+so it is not retained as ambient session state.
+
+`Recovery.Core` owns the canonical plan-fingerprint function. Confirmation and
+journaling use that same implementation, preventing separate clients or
+services from adopting incompatible custody hashes.

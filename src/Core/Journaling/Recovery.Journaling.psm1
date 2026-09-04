@@ -3,22 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-
-function Get-RecoveryJournalSha256 {
-    [CmdletBinding()]
-    param ([Parameter(Mandatory)][string]$Value)
-
-    $algorithm = [Security.Cryptography.SHA256]::Create()
-    try {
-        $bytes = [Text.Encoding]::UTF8.GetBytes($Value)
-        return ([BitConverter]::ToString(
-                $algorithm.ComputeHash($bytes)
-            )).Replace('-', '').ToLowerInvariant()
-    }
-    finally {
-        $algorithm.Dispose()
-    }
-}
+$coreModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Operations/Recovery.Core.psd1'
+Import-Module $coreModule -ErrorAction Stop
 
 
 function Resolve-RecoveryJournalPath {
@@ -112,8 +99,6 @@ function New-RecoveryOperationJournal {
     if ($plannedMutationCount -eq 0) {
         throw 'A journaled mutating plan must declare at least one mutation.'
     }
-    $serializedPlan = $OperationPlan | ConvertTo-Json -Depth 24 -Compress
-
     return [pscustomobject][ordered]@{
         SchemaId = 'winpe-recovery.operation-journal'
         SchemaVersion = '1.0'
@@ -121,7 +106,8 @@ function New-RecoveryOperationJournal {
         OperationId = $OperationPlan.OperationId
         OperationType = [string]$OperationPlan.OperationType
         ProviderId = [string]$OperationPlan.ProviderId
-        PlanFingerprint = Get-RecoveryJournalSha256 -Value $serializedPlan
+        PlanFingerprint = Get-RecoveryOperationPlanFingerprint `
+            -OperationPlan $OperationPlan
         PlannedMutationCount = $plannedMutationCount
         ResumePolicy = $ResumePolicy
         CreatedAtUtc = [DateTime]::UtcNow

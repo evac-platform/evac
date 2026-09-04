@@ -10,6 +10,34 @@ function New-RecoveryOperationId {
     return [Guid]::NewGuid()
 }
 
+function Get-RecoveryOperationPlanFingerprint {
+    <#
+    .SYNOPSIS
+    Returns the canonical SHA-256 custody fingerprint for an operation plan.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$OperationPlan)
+
+    $schemaId = $OperationPlan.PSObject.Properties['SchemaId']
+    $schemaVersion = $OperationPlan.PSObject.Properties['SchemaVersion']
+    if ($null -eq $schemaId -or $null -eq $schemaVersion -or
+            $schemaId.Value -ne 'winpe-recovery.operation-plan' -or
+            $schemaVersion.Value -ne '1.0') {
+        throw 'Plan fingerprinting requires a supported operation plan.'
+    }
+    $json = $OperationPlan | ConvertTo-Json -Depth 24 -Compress
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+        return ([BitConverter]::ToString(
+                $algorithm.ComputeHash($bytes)
+            )).Replace('-', '').ToLowerInvariant()
+    }
+    finally {
+        $algorithm.Dispose()
+    }
+}
+
 function New-RecoveryOperationPlan {
     [CmdletBinding()]
     param (
@@ -310,6 +338,7 @@ function New-RecoveryProviderDescriptor {
 }
 
 Export-ModuleMember -Function @(
+    'Get-RecoveryOperationPlanFingerprint'
     'New-RecoveryCapability'
     'New-RecoveryOperationError'
     'New-RecoveryOperationId'

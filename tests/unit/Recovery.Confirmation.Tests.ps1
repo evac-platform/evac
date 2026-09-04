@@ -50,6 +50,8 @@ Describe 'Recovery.Confirmation' {
             Should -Be 'winpe-recovery.confirmation-challenge'
         $challenge.OperationId | Should -Be $operationId
         $challenge.PlanFingerprint | Should -Match '^[a-f0-9]{64}$'
+        $challenge.PlanFingerprint |
+            Should -Be (Get-RecoveryOperationPlanFingerprint $plan)
         $challenge.RiskTier | Should -Be 'HighImpact'
         $challenge.RequiredPhrase | Should -Be 'REPAIR BOOT target-disk-id'
         $challenge.Mutations.Count | Should -Be 1

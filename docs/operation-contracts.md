@@ -18,6 +18,11 @@ Command-surface simulation returns these plans as detached result data. The
 simulation command is non-mutating even when the plan describes mutations, and
 successful simulation grants no execution authority.
 
+`Get-RecoveryOperationPlanFingerprint` is the canonical plan-custody hash used
+by confirmation and journaling. It hashes the complete JSON-friendly plan at
+the contract's fixed serialization depth. A changed plan therefore cannot use
+an earlier challenge or journal lineage.
+
 ## Results, errors, and progress
 
 Results and progress records bind a non-empty operation identity. Progress can

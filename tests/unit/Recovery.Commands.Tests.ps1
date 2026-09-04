@@ -4,6 +4,9 @@ Describe 'Recovery.Commands' {
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         Import-Module (Join-Path $root 'src/Commands/Recovery.Commands.psd1') -Force
+        Import-Module `
+            (Join-Path $root 'src/Core/Operations/Recovery.Core.psd1') `
+            -Force
         function New-TestPlatformContext {
             return [pscustomobject][ordered]@{
                 ContextVersion = '1.0'; SessionId = [Guid]::NewGuid()
@@ -19,11 +22,12 @@ Describe 'Recovery.Commands' {
 
     It 'publishes only read-only framework-neutral commands' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 10
+        $catalog.Count | Should -Be 11
         @($catalog | Where-Object IsMutating).Count | Should -Be 0
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
-        @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 1
+        @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
+        $catalog.Name | Should -Contain 'operation.confirmation'
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 4
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
@@ -166,6 +170,42 @@ Describe 'Recovery.Commands' {
         $result.Status | Should -Be 'Failed'
         $result.Errors[0].Code | Should -Be 'Simulation.InputRejected'
         $result.Errors[0].TechnicalDetails | Should -Match 'stable identity'
+    }
+
+    It 'creates a detached content-bound confirmation challenge' {
+        $plan = New-RecoveryOperationPlan `
+            -OperationType CaptureOfflineWindows `
+            -IsMutating $true `
+            -ProviderId test.capture `
+            -Parameters @{ RequiredConfirmation = 'CONFIRM CAPTURE' } `
+            -PlannedMutations @([pscustomobject]@{
+                    Sequence = 1
+                    Action = 'CaptureSourceVolumeToWim'
+                    Target = 'staging-path'
+                })
+        $result = Invoke-RecoveryCommand `
+            -Name operation.confirmation `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ Plan = $plan }
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.OperationId | Should -Be $plan.OperationId
+        $result.Data.RequiredPhrase | Should -Be 'CONFIRM CAPTURE'
+        $result.Data.PlanFingerprint |
+            Should -Be (Get-RecoveryOperationPlanFingerprint $plan)
+    }
+
+    It 'rejects a non-mutating plan for confirmation' {
+        $plan = New-RecoveryOperationPlan `
+            -OperationType ReadOnly `
+            -IsMutating $false
+        $result = Invoke-RecoveryCommand `
+            -Name operation.confirmation `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ Plan = $plan }
+
+        $result.Status | Should -Be 'Failed'
+        $result.Errors[0].Code | Should -Be 'Confirmation.PlanRejected'
     }
 
     It 'contains no host discovery or mutation commands' {

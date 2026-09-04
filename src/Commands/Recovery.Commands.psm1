@@ -9,6 +9,9 @@ Import-Module $coreModule -ErrorAction Stop
 $validationModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Validation/Recovery.Validation.psd1'
 Import-Module $validationModule -ErrorAction Stop
+$confirmationModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Confirmation/Recovery.Confirmation.psd1'
+Import-Module $confirmationModule -ErrorAction Stop
 foreach ($planningModule in @(
         'Capture/Recovery.CapturePlanning.psd1'
         'Deployment/Recovery.DeploymentPlanning.psd1'
@@ -68,6 +71,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'diagnostics.inventory'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Show cached diagnostics when the module was enabled.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{
             Name = 'capture.simulate'; Phase = 'Simulation'; Category = 'Capture'; IsMutating = $false
             Description = 'Validate inputs and return an immutable offline capture plan without executing it.'
@@ -143,6 +147,31 @@ function Invoke-RecoveryCommand {
             -Status $(if ($report.Passed) { 'Succeeded' } else { 'Failed' }) `
             -Data $report `
             -Errors $errors
+    }
+    if ($Name -eq 'operation.confirmation') {
+        try {
+            $challenge = New-RecoveryOperationConfirmationChallenge `
+                -OperationPlan $Parameters.Plan
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $challenge)
+        }
+        catch {
+            $errorRecord = New-RecoveryOperationError `
+                -Code 'Confirmation.PlanRejected' `
+                -Category Validation `
+                -Stage $Name `
+                -Message 'The plan could not be prepared for confirmation.' `
+                -TechnicalDetails $_.Exception.Message `
+                -SuggestedAction 'Simulate the workflow again and submit the exact returned plan.'
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @($errorRecord)
+        }
     }
     if ($descriptor[0].Phase -eq 'Simulation') {
         try {

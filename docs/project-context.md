@@ -48,7 +48,9 @@ The repository currently includes:
   integration harness, and an embedded WinPE runtime qualification test; and
 - a product-facing, framework-neutral command catalog over retained platform
   context, including read-only inventory/status, cached runtime preflight, and
-  workflow-specific non-executing simulation.
+  workflow-specific non-executing simulation; and
+- canonical shared plan custody across client-neutral confirmation challenges
+  and operation journals.
 
 The build executor has mocked coverage and has passed its first real
 Windows/ADK integration run. That exact candidate subsequently booted through

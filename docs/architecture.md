@@ -103,6 +103,11 @@ Cancellation states are `Running`, `CancellationRequested`, `Cancelling`, and
 `Cancelled`. Capabilities advertise `Safe`, `StageDependent`, or
 `NotSupported` cancellation. Force-killing DISM is not a normal strategy.
 
+Core Operations also owns the canonical SHA-256 operation-plan fingerprint.
+Confirmation challenges and journals use this single implementation. Clients
+return the exact simulated plan for challenge creation; neither the launcher
+nor command layer retains hidden plan authority.
+
 ## PlatformContext and configuration
 
 Bootstrap produces a versioned context with a session ID and read-only

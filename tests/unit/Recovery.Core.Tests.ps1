@@ -17,6 +17,24 @@ Describe 'Recovery.Core contracts' {
         { $plan | ConvertTo-Json -Depth 8 -ErrorAction Stop } | Should -Not -Throw
     }
 
+    It 'produces a stable custody fingerprint and rejects non-plans' {
+        $plan = New-RecoveryOperationPlan `
+            -OperationType TestMutation `
+            -IsMutating $true `
+            -ProviderId test.provider `
+            -PlannedMutations @([pscustomobject]@{
+                    Sequence = 1; Action = 'TestAction'; Target = 'target'
+                })
+        $copy = $plan | ConvertTo-Json -Depth 24 | ConvertFrom-Json
+
+        Get-RecoveryOperationPlanFingerprint -OperationPlan $plan |
+            Should -Be (Get-RecoveryOperationPlanFingerprint -OperationPlan $copy)
+        {
+            Get-RecoveryOperationPlanFingerprint `
+                -OperationPlan ([pscustomobject]@{})
+        } | Should -Throw '*supported operation plan*'
+    }
+
     It 'requires mutating plans to bind a provider' {
         {
             New-RecoveryOperationPlan -OperationType Apply -IsMutating $true
