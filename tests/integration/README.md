@@ -53,3 +53,29 @@ This is Level 2 Windows/ADK validation, not boot qualification. After building,
 boot that exact candidate in a disposable VM and follow
 [`../qualification/README.md`](../qualification/README.md) to capture the
 PowerShell runtime self-test evidence.
+
+## Disposable GPT layout integration
+
+`Invoke-RecoveryLayoutIntegration.ps1` creates a new dynamic VHDX at one fixed
+path beneath a separately marked directory. It never chooses an existing disk
+by number or order. Preparation reports the exact stable identity; execution is
+a separate invocation requiring that identity and the exact `ERASE <id>` phrase.
+
+Create an empty dedicated directory and marker, then prepare the fixture from
+an elevated Windows PowerShell 5.1 session:
+
+```powershell
+$layoutRoot = Read-Host 'Path to an empty disposable layout-test directory'
+New-Item -Path $layoutRoot -ItemType Directory
+Set-Content `
+    -LiteralPath (Join-Path $layoutRoot '.winpe-recovery-layout-integration') `
+    -Value 'WINPE_RECOVERY_DISPOSABLE_LAYOUT_ROOT' `
+    -NoNewline
+./tests/integration/Invoke-RecoveryLayoutIntegration.ps1 `
+    -IntegrationRoot $layoutRoot -Mode Prepare -ConfirmIntegrationRun
+```
+
+Review the returned VHD path and stable identity. Run `Mode Execute` only with
+the exact returned `-ConfirmedTargetStableId`, exact `-ConfirmationText`, and
+`-ConfirmIntegrationRun`. This test erases only the newly created VHD, retains
+it for inspection, supports EFI/MSR/Windows only, and makes no boot claim.

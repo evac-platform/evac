@@ -5,6 +5,7 @@ not require ADK. `integration/` is reserved for explicitly provisioned Windows
 and boot-test infrastructure. The repository does not automatically operate on
 real disks.
 
-Capture-planning tests use disposable directory fixtures and contain no DISM
-capture or filesystem mutation implementation. Future capture execution tests
-must remain opt-in, marked, and isolated.
+Capture-planning tests use disposable directory fixtures. Real capture, build,
+layout, deployment, or boot tests remain opt-in, marked, and isolated. The
+layout harness uses a separately marked, newly created VHDX and requires a
+second target-bound confirmation invocation before partition mutation.
