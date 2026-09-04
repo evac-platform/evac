@@ -53,8 +53,10 @@ The repository currently includes:
 - canonical shared plan custody across client-neutral confirmation challenges
   and operation journals.
 
-The DISM capture primitive is not exposed by a workflow executor or command.
-It owns no repository staging, metadata, journaling, or publication behavior.
+The DISM capture primitive owns no repository staging, metadata, journaling,
+or publication behavior and is not directly exposed as a command.
+The separate initial capture execution service owns those workflow concerns for
+single-WIM `WindowsVolumeCapture`, but is not yet exposed as a command.
 
 The build executor has mocked coverage and has passed its first real
 Windows/ADK integration run. That exact candidate subsequently booted through

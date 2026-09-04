@@ -36,8 +36,9 @@
   A client-neutral confirmation command uses the same canonical plan
   fingerprint as journaling. Refresh and execution commands remain
   intentionally absent.
-- The provider-level capture primitive is not yet reachable from commands;
-  workflow staging, revalidation, journaling, and metadata remain to be built.
+- A service-level execution envelope now covers confirmed, freshly revalidated
+  single-WIM `WindowsVolumeCapture`, creates unverified metadata, journals its
+  stages, and preserves failures. It is not yet reachable from commands.
 - The launcher is explicitly temporary and thin. CLI, TUI, future GUI, plugins,
   and automation are peers consuming the shared PowerShell command surface.
 - Build-profile/build-plan ownership is isolated under `build/`; runtime

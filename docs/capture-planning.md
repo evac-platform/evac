@@ -51,4 +51,17 @@ capability for one explicit source root and one explicit new `.wim` path. It
 requires the destination directory to exist, enables DISM integrity checking
 and verification, and refuses split-WIM output. It has no repository, metadata,
 publication, confirmation, or journal responsibility. No capture workflow
-executor or execution command is implemented or qualified yet.
+execution command is exposed or qualified yet.
+
+`Recovery.CaptureExecution` implements the first service-level execution
+envelope for `WindowsVolumeCapture` with single-WIM output. Before any mutation,
+it validates the exact confirmation challenge, embedded runtime identity,
+repository UUID/state, offline Windows source, fresh stable partition identity
+and size, empty operation staging path, and fixed provider capability. It owns
+the three planned stages: create marked staging, invoke provider capture, and
+write unverified Image Set metadata. It returns a separate verification plan
+and never publishes the result. Failed owned staging is preserved for explicit
+inspection and future marker-bound rollback.
+
+`GeneralizedDeployment`, `RecoverySnapshot`, and split-WIM execution remain
+blocked until their execution metadata and staging contracts are implemented.

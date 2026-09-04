@@ -112,6 +112,7 @@ $modulePaths = @(
     'src\Core\Configuration\Recovery.Configuration.psd1'
     'src\Core\Logging\Recovery.Logging.psd1'
     'src\Commands\Recovery.Commands.psd1'
+    'src\Capture\Recovery.CaptureExecution.psd1'
     'src\Validation\Recovery.Validation.psd1'
     'src\Environment\Recovery.Environment.psd1'
     'src\Storage\Recovery.Storage.psd1'

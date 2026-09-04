@@ -1,0 +1,75 @@
+#Requires -Version 5.1
+
+Describe 'Recovery.CaptureExecution' {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        Import-Module (Join-Path $root 'src/Core/Operations/Recovery.Core.psd1') -Force
+        Import-Module (Join-Path $root 'src/Core/Confirmation/Recovery.Confirmation.psd1') -Force
+        Import-Module (Join-Path $root 'src/Capture/Recovery.CapturePlanning.psd1') -Force
+        Import-Module (Join-Path $root 'src/Capture/Recovery.CaptureExecution.psd1') -Force
+    }
+
+    BeforeEach {
+        $source = Join-Path $TestDrive ([Guid]::NewGuid().ToString())
+        $repositoryRoot = Join-Path $TestDrive ([Guid]::NewGuid().ToString())
+        $repository = Join-Path $repositoryRoot 'RecoveryImages'
+        [void][IO.Directory]::CreateDirectory((Join-Path $source 'Windows\System32\Config'))
+        [IO.File]::WriteAllText((Join-Path $source 'Windows\System32\Config\SYSTEM'), 'hive')
+        [void][IO.Directory]::CreateDirectory($repository)
+        $repositoryId = [Guid]::NewGuid()
+        [IO.File]::WriteAllText((Join-Path $repository 'repository.json'), (@{
+                    SchemaId = 'winpe-recovery.repository'; SchemaVersion = '1.0'
+                    RepositoryId = $repositoryId; FriendlyName = 'test'
+                    CreatedAtUtc = [DateTime]::UtcNow.ToString('o')
+                    PublicationMode = 'AtomicRename'
+                } | ConvertTo-Json))
+        $plan = New-RecoveryOfflineCapturePlan -CaptureType WindowsVolumeCapture -SourceRoot $source -SourcePartitionStableId 'source-partition-id' -SourceSizeBytes 4096 -RepositoryId $repositoryId -RepositoryPath $repository -ProviderId test.capture -FriendlyName 'Test capture'
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        $identity = [pscustomobject]@{ SchemaId = 'winpe-recovery.runtime-build'; PlatformVersion = '0.1.0'; GitCommit = $null }
+        Mock -ModuleName Recovery.CaptureExecution Get-RecoveryStorageInventory {
+            [pscustomobject]@{ Partitions = @([pscustomobject]@{ StableId = 'source-partition-id'; SizeBytes = [UInt64]4096 }) }
+        }
+    }
+
+    It 'executes a confirmed provider capture into owned unverified staging' {
+        $provider = New-RecoveryProviderDescriptor -ProviderId test.capture -Name Test -Version 1 -Capabilities @((New-RecoveryCapability -Name CaptureOfflineWindows -IsMutating $true -Formats WIM)) -Constraints @{ Available = $true } -Handlers @{ CaptureOfflineWindows = { param($SourceRoot,$ImagePath,$ImageName,$Compression); [IO.File]::WriteAllText($ImagePath, 'image'); [pscustomobject]@{ ImagePath = $ImagePath; Format = 'WIM'; SizeBytes = [UInt64](Get-Item $ImagePath).Length; ImageIndex = 1 } } }
+        $result = Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @($provider) -Confirm:$false
+
+        $result.Status | Should -Be 'SucceededWithWarnings'
+        Test-Path (Join-Path $plan.Parameters.Output.StagingPath 'images\windows.wim') | Should -BeTrue
+        Test-Path (Join-Path $plan.Parameters.Output.StagingPath 'manifest.json') | Should -BeTrue
+        Test-Path (Join-Path $plan.Parameters.Output.StagingPath 'checksums.json') | Should -BeFalse
+        $result.Data.Journal.State | Should -Be 'Completed'
+        $result.Data.VerificationPlan.OperationType | Should -Be 'VerifyCapturedImageSet'
+    }
+
+    It 'preserves operation-owned staging after provider failure' {
+        $provider = New-RecoveryProviderDescriptor -ProviderId test.capture -Name Test -Version 1 -Capabilities @((New-RecoveryCapability -Name CaptureOfflineWindows -IsMutating $true -Formats WIM)) -Constraints @{ Available = $true } -Handlers @{ CaptureOfflineWindows = { throw 'mock capture failure' } }
+        $result = Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @($provider) -Confirm:$false
+
+        $result.Status | Should -Be 'Failed'
+        $result.Data.PreservedForInspection | Should -BeTrue
+        Test-Path (Join-Path $plan.Parameters.Output.StagingPath '.capture-operation.json') | Should -BeTrue
+        $result.Data.Journal.State | Should -Be 'Failed'
+    }
+
+    It 'rejects changed identity before creating staging' {
+        Mock -ModuleName Recovery.CaptureExecution Get-RecoveryStorageInventory {
+            [pscustomobject]@{ Partitions = @([pscustomobject]@{ StableId = 'different'; SizeBytes = [UInt64]4096 }) }
+        }
+        { Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @() -Confirm:$false } | Should -Throw '*changed after simulation*'
+        Test-Path $plan.Parameters.Output.StagingPath | Should -BeFalse
+    }
+
+    It 'rejects split output before confirmation or mutation' {
+        $plan.Parameters.Output.Format = 'SplitWIM'
+        { Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @() -Confirm:$false } | Should -Throw '*single-WIM*'
+        Test-Path $plan.Parameters.Output.StagingPath | Should -BeFalse
+    }
+
+    It 'does not execute broader capture types before their metadata contract is ready' {
+        $plan.Parameters.CaptureType = 'RecoverySnapshot'
+        { Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @() -Confirm:$false } | Should -Throw '*only WindowsVolumeCapture*'
+        Test-Path $plan.Parameters.Output.StagingPath | Should -BeFalse
+    }
+}
