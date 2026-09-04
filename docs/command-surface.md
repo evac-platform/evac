@@ -32,9 +32,11 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `operation.confirmation` | Validation | Creates a content-bound challenge for the exact returned mutating plan. |
 | `capture.verify` | Verification | Read-only validation, provider inspection, and hashing of an exact staged capture. |
 | `deployment.verify` | Verification | Read-only structural verification of exact deployment evidence, target identities, Windows files, and UEFI files. |
+| `boot-repair.verify` | Verification | Read-only stable-target, UEFI-file, and BCD Windows-loader-reference verification. |
 | `capture.simulate` | Simulation | Returns a validated offline capture plan. |
 | `capture.execute` | Execution | Runs an exactly confirmed and freshly revalidated single-WIM Windows-volume capture with immutable journal snapshots and optional stage-boundary cancellation. |
 | `deployment.execute` | Execution | Applies a WIM to an explicitly selected empty Windows partition, provisions UEFI boot files, and records bound evidence after exact confirmation and revalidation. |
+| `boot-repair.execute` | Execution | Rebuilds UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions. |
 | `capture.evidence.simulate` | Simulation | Returns a plan to persist successful verification evidence. |
 | `capture.evidence.execute` | Execution | Re-verifies and records exactly confirmed checksums and passed status. |
 | `capture.publish.simulate` | Simulation | Returns a repository publication plan for verified staging. |

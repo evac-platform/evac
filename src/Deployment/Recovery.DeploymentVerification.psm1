@@ -16,6 +16,21 @@ function New-RecoveryDeploymentVerificationCheck {
     }
 }
 
+function Test-RecoveryDeploymentVerificationAccessPath {
+    param ([string]$Root, [object]$Partition)
+    $resolvedRoot = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    foreach ($accessPath in @($Partition.AccessPaths)) {
+        if ([string]::IsNullOrWhiteSpace([string]$accessPath)) { continue }
+        try {
+            if ($resolvedRoot.Equals(
+                    [IO.Path]::GetFullPath([string]$accessPath).TrimEnd('\', '/'),
+                    [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        }
+        catch { continue }
+    }
+    return $false
+}
+
 function Test-RecoveryOfflineDeployment {
     <#
     .SYNOPSIS
@@ -58,7 +73,11 @@ function Test-RecoveryOfflineDeployment {
         [UInt64]$windowsPartition[0].SizeBytes -eq
             [UInt64]$Plan.Parameters.TargetWindowsPartitionSizeBytes -and
         $windowsPartition[0].DiskNumber -eq $disk[0].DiskNumber -and
-        $systemPartition[0].DiskNumber -eq $disk[0].DiskNumber
+        $systemPartition[0].DiskNumber -eq $disk[0].DiskNumber -and
+        (Test-RecoveryDeploymentVerificationAccessPath `
+            $Plan.Parameters.WindowsRoot $windowsPartition[0]) -and
+        (Test-RecoveryDeploymentVerificationAccessPath `
+            $Plan.Parameters.SystemRoot $systemPartition[0])
     $checks.Add((New-RecoveryDeploymentVerificationCheck `
         'StableTargetIdentity' $identityPassed `
         'Expected disk and both partition stable identities must remain uniquely attached.'))

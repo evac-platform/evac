@@ -1,9 +1,10 @@
 # Boot-repair diagnosis and planning
 
 `Recovery.BootRepairPlanning` separates bounded diagnosis, immutable planning,
-approval, future mutation, and future verification. The current module performs
-diagnosis and creates plans only. It never runs BCDBoot, BCDEdit, a storage
-cmdlet, or a registry-loading command.
+approval, mutation, and separate verification. Planning remains read-only.
+`Recovery.BootRepairExecution` runs only a confirmed BCDBoot operation, while
+`Recovery.BootRepairVerification` uses file checks and read-only BCDEdit
+enumeration. Neither service runs a storage-layout or registry-loading command.
 
 ## Explicit target contract
 
@@ -42,16 +43,21 @@ formatted and the disk is not repartitioned.
 
 If a BCD store is already present, the caller must separately acknowledge its
 possible replacement before a plan can be created. The plan records the exact
-confirmation phrase `REPAIR BOOT <DiskStableId>`. A future executor must also
-require the displayed plan identity and must repeat stable-identity and evidence
-checks immediately before mutation.
+confirmation phrase `REPAIR BOOT <DiskStableId>`. The executor also requires
+the displayed plan identity and repeats stable disk and partition identity, GPT
+layout, root-path, repairability, and diagnosis fingerprint checks immediately
+before mutation. Displayed mutation fields must exactly match the parameters
+used by BCDBoot.
 
 ## Verification boundary
 
 `New-RecoveryBootRepairVerificationPlan` creates a separate non-mutating plan
-for the Windows loader, UEFI boot manager, BCD store, and BCD Windows-loader
-entry. Its success assertion is `OfflineBootRepairVerification: Passed`, which
-does not mean Windows booted.
+for stable target identity, the Windows loader, UEFI boot manager, BCD store,
+and a BCD Windows-loader path. Its success assertion is
+`OfflineBootRepairVerification: Passed`, which does not mean Windows booted.
+The verifier invokes `bcdedit /store ... /enum all /v` read-only and looks for
+an offline `\Windows\System32\winload.efi` reference. It deliberately makes no
+claim about firmware NVRAM, every BCD semantic, or successful boot.
 
-Execution and semantic BCD inspection remain absent until supported Windows
-APIs are implemented and tested on marked disposable UEFI infrastructure.
+Execution and verification have mocked unit coverage. Real repair and boot
+qualification remain restricted to marked disposable UEFI infrastructure.

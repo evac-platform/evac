@@ -104,14 +104,17 @@ Describe 'Recovery.DeploymentExecution' {
                     [pscustomobject]@{
                         StableId = 'windows-partition-id'; DiskNumber = 7
                         SizeBytes = [UInt64]150000
+                        AccessPaths = @($script:executionPlan.Parameters.Target.WindowsRoot)
                     }
                     [pscustomobject]@{
                         StableId = 'system-partition-id'; DiskNumber = 7
                         SizeBytes = [UInt64]10000
+                        AccessPaths = @($script:executionPlan.Parameters.Target.SystemRoot)
                     }
                     [pscustomobject]@{
                         StableId = 'repository-partition-id'; DiskNumber = 8
                         SizeBytes = [UInt64]200000
+                        AccessPaths = @($script:executionPlan.Parameters.Source.RepositoryPath)
                     }
                 )
             }
@@ -189,6 +192,30 @@ Describe 'Recovery.DeploymentExecution' {
                 -ConfirmationText $challenge.RequiredPhrase `
                 -Providers @($provider) `
                 -Confirm:$false } | Should -Throw '*cannot replace an existing Windows*'
+    }
+
+    It 'rejects roots not attached to the selected stable partitions' {
+        Mock -ModuleName Recovery.DeploymentExecution Get-RecoveryStorageInventory {
+            [pscustomobject]@{
+                Disks = @(
+                    [pscustomobject]@{ StableId = 'target-disk-id'; DiskNumber = 7; SizeBytes = [UInt64]200000; PartitionStyle = 'GPT' }
+                    [pscustomobject]@{ StableId = 'repository-disk-id'; DiskNumber = 8; SizeBytes = [UInt64]300000; PartitionStyle = 'GPT' }
+                )
+                Partitions = @(
+                    [pscustomobject]@{ StableId = 'windows-partition-id'; DiskNumber = 7; SizeBytes = [UInt64]150000; AccessPaths = @('Z:\') }
+                    [pscustomobject]@{ StableId = 'system-partition-id'; DiskNumber = 7; SizeBytes = [UInt64]10000; AccessPaths = @('Y:\') }
+                    [pscustomobject]@{ StableId = 'repository-partition-id'; DiskNumber = 8; SizeBytes = [UInt64]200000; AccessPaths = @('X:\') }
+                )
+            }
+        }
+        { Invoke-RecoveryOfflineDeployment `
+                -Plan $executionPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $executionPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Providers @($provider) `
+                -Confirm:$false } | Should -Throw '*not attached*'
+        $script:applyCalls | Should -Be 0
     }
 
     It 'honors cancellation before the first mutation' {

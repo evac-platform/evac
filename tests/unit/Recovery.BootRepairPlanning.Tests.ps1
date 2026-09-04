@@ -6,6 +6,7 @@ Describe 'Recovery.BootRepairPlanning' {
         $modulePath = Join-Path `
             $root `
             'src/BootRepair/Recovery.BootRepairPlanning.psd1'
+        Import-Module (Join-Path $root 'src/Core/Operations/Recovery.Core.psd1') -Force
     }
 
     BeforeEach {
@@ -221,6 +222,8 @@ Describe 'Recovery.BootRepairPlanning' {
             'BcdWindowsLoaderEntry'
         $verification.Parameters.SuccessAssertion |
             Should -Be 'OfflineBootRepairVerification: Passed'
+        $verification.Parameters.BootRepairPlanFingerprint |
+            Should -Be (Get-RecoveryOperationPlanFingerprint $repairPlan)
     }
 
     It 'contains no boot or storage mutation implementation' {

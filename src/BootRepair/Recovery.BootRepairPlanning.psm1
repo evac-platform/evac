@@ -344,7 +344,7 @@ function New-RecoveryBootRepairPlan {
 
     $diskStableId = [string]$Diagnosis.Evidence.DiskStableId
     $warnings = New-Object System.Collections.Generic.List[string]
-    $warnings.Add('Boot-repair execution is not implemented by this planning module.')
+    $warnings.Add('Boot-repair execution requires fresh stable-identity and diagnosis revalidation.')
     $warnings.Add('A separate boot-repair verification operation is required.')
     if ($Diagnosis.Evidence.BcdStorePresent) {
         $warnings.Add('The existing BCD store may be replaced by the planned repair.')
@@ -420,6 +420,8 @@ function New-RecoveryBootRepairVerificationPlan {
         -ProviderId $BootRepairPlan.ProviderId `
         -Parameters @{
             BootRepairOperationId = $BootRepairPlan.OperationId
+            BootRepairPlanFingerprint = Get-RecoveryOperationPlanFingerprint `
+                -OperationPlan $BootRepairPlan
             DiagnosisId = $BootRepairPlan.Parameters.DiagnosisId
             TargetDiskStableId = $BootRepairPlan.Parameters.Target.DiskStableId
             WindowsPartitionStableId = `
@@ -429,6 +431,7 @@ function New-RecoveryBootRepairVerificationPlan {
             WindowsRoot = $BootRepairPlan.Parameters.Target.WindowsRoot
             SystemRoot = $BootRepairPlan.Parameters.Target.SystemRoot
             Checks = @(
+                'StableTargetIdentity'
                 'OfflineWindowsLoader'
                 'UefiBootManager'
                 'BcdStore'
@@ -437,7 +440,7 @@ function New-RecoveryBootRepairVerificationPlan {
             SuccessAssertion = 'OfflineBootRepairVerification: Passed'
         } `
         -Warnings @(
-            'Verification execution is not implemented by this planning module.'
+            'Verification uses read-only BCDEdit output and file checks.'
             'Offline verification does not claim that Windows booted.'
         )
 }

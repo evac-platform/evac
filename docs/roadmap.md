@@ -37,8 +37,9 @@
   fingerprint as journaling. The capture workflow exposes exactly confirmed
   capture, evidence-persistence, and publication execution. The initial
   existing-layout deployment workflow exposes confirmed empty-target execution
-  and separate structural verification; storage-changing layout and boot-repair
-  executors remain absent.
+  and separate structural verification. The boot-repair workflow exposes a
+  confirmed one-stage BCDBoot executor and read-only BCD verification;
+  storage-changing layout execution remains absent.
 - A service-level execution envelope now covers confirmed, freshly revalidated
   single-WIM `WindowsVolumeCapture`, creates unverified metadata, journals its
   stages, and preserves failures. It is reachable only through the shared
@@ -105,8 +106,11 @@
   an existing Windows installation remains unimplemented.
 - Bounded GPT/UEFI boot diagnosis and immutable repair planning now bind exact
   stable disk/partition identities, fingerprint diagnostic evidence, require a
-  target-bound confirmation phrase, and define separate verification. Neither
-  repair execution nor semantic BCD inspection is implemented.
+  target-bound confirmation phrase, and define separate verification. A
+  confirmation-gated BCDBoot executor revalidates the diagnosis and targets;
+  the verifier checks target identity, files, and the Windows loader path
+  through read-only BCDEdit enumeration. Broader BCD semantic validation and
+  real boot qualification remain pending.
 - Exact bare-metal GPT/UEFI layout planning now refuses unsafe target state,
   binds complete disk and desired-layout fingerprints, enumerates every
   destructive mutation, requires a target-bound `ERASE` phrase, and defines

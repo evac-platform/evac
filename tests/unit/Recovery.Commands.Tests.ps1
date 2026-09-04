@@ -26,16 +26,16 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 19
-        @($catalog | Where-Object IsMutating).Count | Should -Be 4
+        $catalog.Count | Should -Be 21
+        @($catalog | Where-Object IsMutating).Count | Should -Be 5
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
         $catalog.Name | Should -Contain 'operation.confirmation'
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 6
         $catalog.Name | Should -Contain 'capture.verify'
-        @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 2
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 4
+        @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 3
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 5
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0
@@ -319,6 +319,55 @@ Describe 'Recovery.Commands' {
             Invoke-RecoveryOfflineDeployment -Times 1 -ParameterFilter {
                 $Plan -eq $plan -and $ConfirmedPlanId -eq $plan.OperationId
             }
+    }
+
+    It 'delegates boot-repair verification and exactly confirmed execution' {
+        $verificationPlan = New-RecoveryOperationPlan `
+            -OperationType VerifyUefiBootRepair `
+            -IsMutating $false `
+            -ProviderId microsoft.bcdboot
+        Mock -ModuleName Recovery.Commands Test-RecoveryUefiBootRepair {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType VerifyUefiBootRepair `
+                -Status Succeeded `
+                -ProviderId microsoft.bcdboot
+        }
+        $verification = Invoke-RecoveryCommand `
+            -Name boot-repair.verify `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ VerificationPlan = $verificationPlan }
+        $verification.Status | Should -Be 'Succeeded'
+
+        $plan = New-RecoveryOperationPlan `
+            -OperationType RepairUefiBootFiles `
+            -IsMutating $true `
+            -ProviderId microsoft.bcdboot `
+            -Parameters @{ RequiredConfirmation = 'REPAIR BOOT disk-id' } `
+            -PlannedMutations @([pscustomobject]@{
+                    Sequence = 1; Action = 'CreateOrReplaceUefiBootFiles'
+                })
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryUefiBootRepair {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType RepairUefiBootFiles `
+                -Status Succeeded `
+                -ProviderId microsoft.bcdboot
+        }
+        $execution = Invoke-RecoveryCommand `
+            -Name boot-repair.execute `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                Plan = $plan; Challenge = $challenge
+                ConfirmedPlanId = $plan.OperationId
+                ConfirmationText = $challenge.RequiredPhrase
+            }
+        $execution.Status | Should -Be 'Succeeded'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Test-RecoveryUefiBootRepair -Times 1
+        Should -Invoke -ModuleName Recovery.Commands `
+            Invoke-RecoveryUefiBootRepair -Times 1
     }
 
     It 'requires every explicit execution confirmation field' {

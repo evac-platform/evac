@@ -69,8 +69,8 @@ Describe 'Recovery.DeploymentVerification' {
             [pscustomobject]@{
                 Disks = @([pscustomobject]@{ StableId = 'disk-id'; DiskNumber = 3; SizeBytes = [UInt64]200000 })
                 Partitions = @(
-                    [pscustomobject]@{ StableId = 'windows-id'; DiskNumber = 3; SizeBytes = [UInt64]150000 }
-                    [pscustomobject]@{ StableId = 'system-id'; DiskNumber = 3; SizeBytes = [UInt64]10000 }
+                    [pscustomobject]@{ StableId = 'windows-id'; DiskNumber = 3; SizeBytes = [UInt64]150000; AccessPaths = @($script:verificationPlan.Parameters.WindowsRoot) }
+                    [pscustomobject]@{ StableId = 'system-id'; DiskNumber = 3; SizeBytes = [UInt64]10000; AccessPaths = @($script:verificationPlan.Parameters.SystemRoot) }
                 )
             }
         }

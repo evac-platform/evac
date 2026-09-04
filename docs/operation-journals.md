@@ -53,3 +53,8 @@ the selected targets would require another explicit destination and mutation;
 writing it inside either target would blur the displayed mutation summary.
 Cancellation after image application or boot-file provisioning therefore
 requires full target reinspection and a new plan.
+
+The initial one-stage UEFI boot-repair executor likewise returns its complete
+journal in the operation result without inventing an implicit persistence
+location. A failed BCDBoot call is terminal for that journal and requires a new
+diagnosis, plan, confirmation, and verification.

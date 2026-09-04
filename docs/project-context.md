@@ -44,17 +44,19 @@ The repository currently includes:
 - build provenance, checksums, payload hashing, and atomic artifact
   publication;
 - confirmation-gated repository publication, recoverable trash, and exact
-  restoration; and
+  restoration;
 - Pester unit tests, cross-platform repository validation, a marked Windows/ADK
-  integration harness, and an embedded WinPE runtime qualification test; and
+  integration harness, and an embedded WinPE runtime qualification test;
 - a product-facing, framework-neutral command catalog over retained platform
   context, including read-only inventory/status, cached runtime preflight, and
-  workflow-specific simulation plus the guarded capture execution sequence; and
+  workflow-specific simulation plus the guarded capture execution sequence;
 - canonical shared plan custody across client-neutral confirmation challenges
-  and operation journals; and
+  and operation journals;
 - confirmation-gated existing-layout deployment to an explicitly selected
   empty Windows partition, target-bound deployment evidence, and separate
-  read-only structural verification with mocked coverage.
+  read-only structural verification with mocked coverage; and
+- confirmation-gated one-stage UEFI boot repair with fresh diagnosis and target
+  revalidation plus separate read-only BCD loader-reference verification.
 
 The DISM capture primitive owns no repository staging, metadata, journaling,
 or publication behavior and is not directly exposed as a command.
@@ -90,10 +92,12 @@ Immutable, provider-bound planning exists for the following workflows:
 - existing-layout GPT/UEFI deployment has bounded empty-target execution and
   separate structural offline verification; clearing an existing Windows
   installation and disposable UEFI qualification remain planned;
-- bounded GPT/UEFI boot repair and separate verification; and
+- bounded GPT/UEFI boot repair has a one-stage executor and separate
+  verification; disposable UEFI qualification and broader BCD semantics remain;
+  and
 - exact bare-metal GPT/UEFI disk layout and separate verification.
 
-The boot-repair and disk-layout executors are not implemented.
+The disk-layout executor is not implemented.
 
 The technician launcher is a temporary thin host. UI technology remains
 undecided and must not affect shared command or service contracts.

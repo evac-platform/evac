@@ -29,6 +29,32 @@ function Get-RecoveryDeploymentExecutionSha256 {
     }
 }
 
+function Test-RecoveryDeploymentAccessPath {
+    param (
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][object]$Partition,
+        [switch]$AllowDescendant
+    )
+    $resolvedRoot = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    foreach ($accessPath in @($Partition.AccessPaths)) {
+        if ([string]::IsNullOrWhiteSpace([string]$accessPath)) { continue }
+        try {
+            $resolvedAccess = [IO.Path]::GetFullPath(
+                [string]$accessPath).TrimEnd('\', '/')
+            if ($resolvedRoot.Equals(
+                    $resolvedAccess,
+                    [StringComparison]::OrdinalIgnoreCase) -or
+                    ($AllowDescendant -and $resolvedRoot.StartsWith(
+                        $resolvedAccess + [IO.Path]::DirectorySeparatorChar,
+                        [StringComparison]::OrdinalIgnoreCase))) {
+                return $true
+            }
+        }
+        catch { continue }
+    }
+    return $false
+}
+
 function Assert-RecoveryDeploymentExecutionPlan {
     param ([Parameter(Mandatory)][object]$Plan)
     if ($Plan.SchemaId -ne 'winpe-recovery.operation-plan' -or
@@ -179,6 +205,18 @@ function Assert-RecoveryDeploymentExecutionState {
             [UInt64]$windows[0].SizeBytes -ne
                 [UInt64]$Plan.Parameters.Target.WindowsPartitionSizeBytes) {
         throw 'A repository or target partition identity, parent disk, or Windows partition size changed after simulation.'
+    }
+    if (-not (Test-RecoveryDeploymentAccessPath `
+                -Root $Plan.Parameters.Target.WindowsRoot `
+                -Partition $windows[0]) -or
+            -not (Test-RecoveryDeploymentAccessPath `
+                -Root $Plan.Parameters.Target.SystemRoot `
+                -Partition $system[0]) -or
+            -not (Test-RecoveryDeploymentAccessPath `
+                -Root $Plan.Parameters.Source.RepositoryPath `
+                -Partition $repositoryPartitions[0] `
+                -AllowDescendant)) {
+        throw 'A deployment or repository path is not attached to its selected stable partition.'
     }
 }
 

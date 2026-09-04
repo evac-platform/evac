@@ -21,6 +21,8 @@ foreach ($serviceModule in @(
         'Repositories/Recovery.RepositoryLifecycle.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
+        'BootRepair/Recovery.BootRepairExecution.psd1'
+        'BootRepair/Recovery.BootRepairVerification.psd1'
     )) {
     Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) $serviceModule) `
         -ErrorAction Stop
@@ -87,8 +89,10 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'deployment.verify'; Phase = 'Verification'; Category = 'Deployment'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
+        [pscustomobject][ordered]@{ Name = 'boot-repair.verify'; Phase = 'Verification'; Category = 'BootRepair'; Description = 'Verify stable targets, boot artifacts, and a Windows loader entry through read-only BCD enumeration.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'deployment.execute'; Phase = 'Execution'; Category = 'Deployment'; Description = 'Apply an image to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'boot-repair.execute'; Phase = 'Execution'; Category = 'BootRepair'; Description = 'Rebuild UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Persist exactly confirmed verification evidence after fresh read-only verification.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.publish.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready repository publication plan for verified staging.'; IsMutating = $false; Parameters = @('RepositoryPath','StagingOperationId'); RequiredParameters = @('RepositoryPath','StagingOperationId') }
@@ -194,8 +198,12 @@ function Invoke-RecoveryCommand {
                 -Errors @($errorRecord)
         }
     }
-    if ($Name -in @('capture.verify', 'deployment.verify')) {
+    if ($Name -in @('capture.verify', 'deployment.verify', 'boot-repair.verify')) {
         try {
+            if ($Name -eq 'boot-repair.verify') {
+                return Test-RecoveryUefiBootRepair `
+                    -Plan $Parameters.VerificationPlan
+            }
             if ($Name -eq 'deployment.verify') {
                 return Test-RecoveryOfflineDeployment `
                     -Plan $Parameters.VerificationPlan
@@ -209,6 +217,7 @@ function Invoke-RecoveryCommand {
             $verificationKind = if ($Name -eq 'deployment.verify') {
                 'deployment'
             }
+            elseif ($Name -eq 'boot-repair.verify') { 'boot-repair' }
             else { 'capture' }
             $errorRecord = New-RecoveryOperationError `
                 -Code 'Verification.RequestRejected' `
@@ -228,7 +237,8 @@ function Invoke-RecoveryCommand {
             'capture.execute',
             'capture.evidence.execute',
             'capture.publish.execute',
-            'deployment.execute'
+            'deployment.execute',
+            'boot-repair.execute'
         )) {
         try {
             $providers = @(Get-RecoveryCommandContextProperty $Context 'Providers')
@@ -267,6 +277,20 @@ function Invoke-RecoveryCommand {
                         $Parameters.CancellationToken
                 }
                 return Invoke-RecoveryOfflineDeployment @deploymentParameters
+            }
+            if ($Name -eq 'boot-repair.execute') {
+                $repairParameters = @{
+                    Plan = $Parameters.Plan
+                    Challenge = $Parameters.Challenge
+                    ConfirmedPlanId = $Parameters.ConfirmedPlanId
+                    ConfirmationText = $Parameters.ConfirmationText
+                    Confirm = $false
+                }
+                if ($Parameters.ContainsKey('CancellationToken')) {
+                    $repairParameters.CancellationToken =
+                        $Parameters.CancellationToken
+                }
+                return Invoke-RecoveryUefiBootRepair @repairParameters
             }
             if ($Name -eq 'capture.evidence.execute') {
                 return Invoke-RecoveryCaptureEvidencePersistence `
