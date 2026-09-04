@@ -7,6 +7,7 @@
     PowerShellVersion = '5.1'
     FunctionsToExport = @(
         'Invoke-RecoveryDismWimCapture'
+        'Invoke-RecoveryDismWimApply'
         'Invoke-RecoveryDismWimInspection'
         'New-RecoveryDismImagingProvider'
     )

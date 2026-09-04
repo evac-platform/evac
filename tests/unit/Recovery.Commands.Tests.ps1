@@ -26,16 +26,16 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 17
-        @($catalog | Where-Object IsMutating).Count | Should -Be 3
+        $catalog.Count | Should -Be 19
+        @($catalog | Where-Object IsMutating).Count | Should -Be 4
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
         $catalog.Name | Should -Contain 'operation.confirmation'
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 6
         $catalog.Name | Should -Contain 'capture.verify'
-        @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 1
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 3
+        @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 2
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 4
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0
@@ -258,6 +258,67 @@ Describe 'Recovery.Commands' {
         $result.Status | Should -Be 'Failed'
         $result.Errors[0].Code | Should -Be 'Verification.RequestRejected'
         $result.Errors[0].TechnicalDetails | Should -Match 'wrong verification plan'
+    }
+
+    It 'delegates deployment verification through the read-only service' {
+        $verificationPlan = New-RecoveryOperationPlan `
+            -OperationType VerifyOfflineDeployment `
+            -IsMutating $false `
+            -ProviderId microsoft.dism
+        Mock -ModuleName Recovery.Commands Test-RecoveryOfflineDeployment {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType VerifyOfflineDeployment `
+                -Status Succeeded `
+                -ProviderId microsoft.dism `
+                -Data ([pscustomobject]@{ Passed = $true })
+        }
+
+        $result = Invoke-RecoveryCommand `
+            -Name deployment.verify `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ VerificationPlan = $verificationPlan }
+
+        $result.Status | Should -Be 'Succeeded'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Test-RecoveryOfflineDeployment -Times 1 -ParameterFilter {
+                $Plan -eq $verificationPlan
+            }
+    }
+
+    It 'delegates exactly confirmed deployment execution' {
+        $plan = New-RecoveryOperationPlan `
+            -OperationType DeployOfflineWindows `
+            -IsMutating $true `
+            -ProviderId microsoft.dism `
+            -Parameters @{ RequiredConfirmation = 'DEPLOY stable-disk-id' } `
+            -PlannedMutations @([pscustomobject]@{
+                    Sequence = 1; Action = 'Apply'; Target = 'stable-disk-id'
+                })
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryOfflineDeployment {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType DeployOfflineWindows `
+                -Status Succeeded `
+                -ProviderId $Plan.ProviderId
+        }
+
+        $result = Invoke-RecoveryCommand `
+            -Name deployment.execute `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                Plan = $plan
+                Challenge = $challenge
+                ConfirmedPlanId = $plan.OperationId
+                ConfirmationText = $challenge.RequiredPhrase
+            }
+
+        $result.Status | Should -Be 'Succeeded'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Invoke-RecoveryOfflineDeployment -Times 1 -ParameterFilter {
+                $Plan -eq $plan -and $ConfirmedPlanId -eq $plan.OperationId
+            }
     }
 
     It 'requires every explicit execution confirmation field' {

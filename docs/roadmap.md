@@ -34,9 +34,11 @@
   cached runtime prerequisites. Workflow-specific capture, deployment,
   boot-repair, and layout simulation commands return existing immutable plans.
   A client-neutral confirmation command uses the same canonical plan
-  fingerprint as journaling. The initial capture workflow additionally exposes
-  exactly confirmed capture, evidence-persistence, and publication execution;
-  storage refresh and other workflow executors remain absent.
+  fingerprint as journaling. The capture workflow exposes exactly confirmed
+  capture, evidence-persistence, and publication execution. The initial
+  existing-layout deployment workflow exposes confirmed empty-target execution
+  and separate structural verification; storage-changing layout and boot-repair
+  executors remain absent.
 - A service-level execution envelope now covers confirmed, freshly revalidated
   single-WIM `WindowsVolumeCapture`, creates unverified metadata, journals its
   stages, and preserves failures. It is reachable only through the shared
@@ -95,7 +97,12 @@
   image and image index to explicit stable repository, disk, Windows-partition,
   and system-partition identities. The plan enumerates image application and
   boot-file mutations, records the deliberate target-bound confirmation phrase,
-  and has a separate offline verification plan. Execution is not implemented.
+  and has a separate offline verification plan. A confirmation-gated executor
+  now revalidates exact source and stable targets, applies one WIM index only to
+  an empty prepared Windows root, provisions UEFI boot files, and writes bound
+  evidence. Separate read-only structural verification is implemented with
+  mocked coverage. Real disk and boot qualification remain pending, and clearing
+  an existing Windows installation remains unimplemented.
 - Bounded GPT/UEFI boot diagnosis and immutable repair planning now bind exact
   stable disk/partition identities, fingerprint diagnostic evidence, require a
   target-bound confirmation phrase, and define separate verification. Neither

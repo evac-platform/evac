@@ -189,7 +189,10 @@ Describe 'Recovery.DeploymentPlanning' {
         $plan.PlannedMutations.Action | Should -Be @(
             'ApplyImageToExistingWindowsPartition'
             'CreateOrReplaceUefiBootFiles'
+            'WriteDeploymentEvidenceMarker'
         )
+        $plan.Parameters.Evidence.RelativePath |
+            Should -Be 'RecoveryPlatform/deployment-evidence.json'
     }
 
     It 'does not alter either selected target while planning' {
@@ -295,6 +298,8 @@ Describe 'Recovery.DeploymentPlanning' {
             'UefiBootFilesAndBcd'
         $verificationPlan.Parameters.SuccessAssertion |
             Should -Be 'OfflineDeploymentVerification: Passed'
+        $verificationPlan.Parameters.DeploymentPlanFingerprint |
+            Should -Be (Get-RecoveryOperationPlanFingerprint $deploymentPlan)
         $verificationPlan.Warnings |
             Should -Contain 'Offline verification does not claim that Windows booted.'
     }

@@ -19,6 +19,8 @@ foreach ($serviceModule in @(
         'Capture/Recovery.CaptureExecution.psd1'
         'Capture/Recovery.CaptureEvidence.psd1'
         'Repositories/Recovery.RepositoryLifecycle.psd1'
+        'Deployment/Recovery.DeploymentExecution.psd1'
+        'Deployment/Recovery.DeploymentVerification.psd1'
     )) {
     Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) $serviceModule) `
         -ErrorAction Stop
@@ -84,7 +86,9 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
+        [pscustomobject][ordered]@{ Name = 'deployment.verify'; Phase = 'Verification'; Category = 'Deployment'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'deployment.execute'; Phase = 'Execution'; Category = 'Deployment'; Description = 'Apply an image to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Persist exactly confirmed verification evidence after fresh read-only verification.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.publish.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready repository publication plan for verified staging.'; IsMutating = $false; Parameters = @('RepositoryPath','StagingOperationId'); RequiredParameters = @('RepositoryPath','StagingOperationId') }
@@ -190,21 +194,29 @@ function Invoke-RecoveryCommand {
                 -Errors @($errorRecord)
         }
     }
-    if ($Name -eq 'capture.verify') {
+    if ($Name -in @('capture.verify', 'deployment.verify')) {
         try {
+            if ($Name -eq 'deployment.verify') {
+                return Test-RecoveryOfflineDeployment `
+                    -Plan $Parameters.VerificationPlan
+            }
             $providers = @(Get-RecoveryCommandContextProperty $Context 'Providers')
             return Test-RecoveryCapturedImageSet `
                 -Plan $Parameters.VerificationPlan `
                 -Providers $providers
         }
         catch {
+            $verificationKind = if ($Name -eq 'deployment.verify') {
+                'deployment'
+            }
+            else { 'capture' }
             $errorRecord = New-RecoveryOperationError `
                 -Code 'Verification.RequestRejected' `
                 -Category Validation `
                 -Stage $Name `
-                -Message 'The capture verification request was rejected.' `
+                -Message "The $verificationKind verification request was rejected." `
                 -TechnicalDetails $_.Exception.Message `
-                -SuggestedAction 'Use the exact verification plan returned by capture execution.'
+                -SuggestedAction "Use the exact verification plan returned by $verificationKind execution."
             return New-RecoveryOperationResult `
                 -OperationId $operationId `
                 -OperationType $Name `
@@ -215,7 +227,8 @@ function Invoke-RecoveryCommand {
     if ($Name -in @(
             'capture.execute',
             'capture.evidence.execute',
-            'capture.publish.execute'
+            'capture.publish.execute',
+            'deployment.execute'
         )) {
         try {
             $providers = @(Get-RecoveryCommandContextProperty $Context 'Providers')
@@ -239,6 +252,21 @@ function Invoke-RecoveryCommand {
                         $Parameters.CancellationToken
                 }
                 return Invoke-RecoveryOfflineCapture @captureParameters
+            }
+            if ($Name -eq 'deployment.execute') {
+                $deploymentParameters = @{
+                    Plan = $Parameters.Plan
+                    Challenge = $Parameters.Challenge
+                    ConfirmedPlanId = $Parameters.ConfirmedPlanId
+                    ConfirmationText = $Parameters.ConfirmationText
+                    Providers = $providers
+                    Confirm = $false
+                }
+                if ($Parameters.ContainsKey('CancellationToken')) {
+                    $deploymentParameters.CancellationToken =
+                        $Parameters.CancellationToken
+                }
+                return Invoke-RecoveryOfflineDeployment @deploymentParameters
             }
             if ($Name -eq 'capture.evidence.execute') {
                 return Invoke-RecoveryCaptureEvidencePersistence `

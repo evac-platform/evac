@@ -29,6 +29,8 @@ Describe 'WinPE runtime qualification contract' {
         }
         $content | Should -Match ([regex]::Escape('Recovery.Commands'))
         $content | Should -Match ([regex]::Escape('Recovery.CaptureExecution'))
+        $content | Should -Match ([regex]::Escape('Recovery.DeploymentExecution'))
+        $content | Should -Match ([regex]::Escape('Recovery.DeploymentVerification'))
         $content | Should -Match ([regex]::Escape('Recovery.Validation'))
     }
 

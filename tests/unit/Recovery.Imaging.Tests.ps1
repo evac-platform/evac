@@ -194,4 +194,52 @@ Describe 'Recovery.Imaging engine' {
         }
         (Get-Content -LiteralPath $existing -Raw) | Should -Be 'keep'
     }
+
+    It 'advertises and invokes bounded WIM application only for an empty explicit target' {
+        $image = Join-Path $TestDrive 'deployment.wim'
+        $target = Join-Path $TestDrive 'apply-target'
+        [System.IO.File]::WriteAllText($image, 'image')
+        [void][System.IO.Directory]::CreateDirectory($target)
+
+        InModuleScope Recovery.Imaging.Dism -Parameters @{
+            TestImage = $image
+            TestTarget = $target
+        } {
+            function Expand-WindowsImage {
+                param($ImagePath, $Index, $ApplyPath,
+                    [switch]$CheckIntegrity, [switch]$Verify, $ErrorAction)
+            }
+            Mock Expand-WindowsImage {}
+
+            $provider = New-RecoveryDismImagingProvider
+            $capability = @($provider.Capabilities | Where-Object {
+                    $_.Name -eq 'ApplyOfflineWindows'
+                })
+            $result = Invoke-RecoveryDismWimApply `
+                -ImagePath $TestImage `
+                -ImageIndex 2 `
+                -ApplyPath $TestTarget
+
+            $capability.Count | Should -Be 1
+            $capability[0].IsMutating | Should -BeTrue
+            $capability[0].Cancellation | Should -Be 'StageDependent'
+            $result.ImageIndex | Should -Be 2
+            Should -Invoke Expand-WindowsImage -Times 1 -ParameterFilter {
+                $ImagePath -eq $TestImage -and $Index -eq 2 -and
+                $ApplyPath -eq $TestTarget -and $CheckIntegrity -and $Verify
+            }
+        }
+
+        [System.IO.File]::WriteAllText((Join-Path $target 'keep.txt'), 'keep')
+        InModuleScope Recovery.Imaging.Dism -Parameters @{
+            TestImage = $image
+            TestTarget = $target
+        } {
+            { Invoke-RecoveryDismWimApply `
+                    -ImagePath $TestImage `
+                    -ImageIndex 1 `
+                    -ApplyPath $TestTarget } |
+                Should -Throw '*must be empty*'
+        }
+    }
 }

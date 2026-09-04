@@ -136,20 +136,25 @@ images and drivers, removable media, local disks, network peers, plugin code,
 secrets, log export, Secure Boot/signing, and abandoned image mounts. Plugins
 are privileged code and require the same review as core modules.
 
-The repository contains no disk, partition, deployment, or boot-repair mutation
-implementation. The initial capture workflow can write only to an explicit
+The repository contains no disk-layout, partitioning, formatting, clearing, or
+boot-repair mutation implementation. The initial capture workflow can write only to an explicit
 repository staging directory, record verified metadata there, and publish that
 exact staged set after separate confirmations; it never selects or changes a
-disk layout. Journal persistence changes only an explicit journal root and
-never executes a recovery mutation. The guarded image-build executor changes
+disk layout. The initial deployment executor can apply one explicit WIM index
+only to an explicitly selected empty Windows root, provision boot files only on
+the separately selected EFI root, and write its declared evidence marker. It
+rejects targets where existing Windows was detected, revalidates stable target
+identity immediately before mutation, and remains restricted to disposable
+integration infrastructure. Journal persistence changes only an explicit
+journal root and never executes a recovery mutation. The guarded image-build executor changes
 only marked staging,
 mounted staged-WIM, and explicit output paths; it remains unqualified until it
 passes Windows/ADK integration and isolated boot testing. Adding any storage
 mutation requires a separate architecture and safety review plus tests for
 cancellation and wrong-target prevention.
 
-Deployment success will require separate apply, Windows filesystem, offline
-registry/OS, boot files/BCD, and boot-critical-driver checks and will be named
+Deployment success requires separate apply, Windows filesystem, offline
+registry/OS, boot files/BCD, and boot-critical-driver checks and is named
 `OfflineDeploymentVerification: Passed`; it is not a claim that Windows booted.
 Boot repair separates bounded diagnosis, immutable BootRepairPlan, approval,
 future mutation, and structured verification. Artifact presence is not a boot

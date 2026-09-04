@@ -37,8 +37,8 @@ The repository currently includes:
 - configuration, redacted logging, versioned operation contracts,
   content-bound confirmation challenges, and checkpoint journals;
 - read-only WIM inspection and hashing;
-- a provider-neutral imaging engine with DISM inspection and a bounded
-  provider-level single-WIM capture primitive;
+- a provider-neutral imaging engine with DISM inspection plus bounded
+  provider-level single-WIM capture and empty-target apply primitives;
 - guarded build planning and staged WIM assembly;
 - a pinned AMD64, `en-US` WinPE build profile for ADK `10.1.26100.2454`;
 - build provenance, checksums, payload hashing, and atomic artifact
@@ -51,7 +51,10 @@ The repository currently includes:
   context, including read-only inventory/status, cached runtime preflight, and
   workflow-specific simulation plus the guarded capture execution sequence; and
 - canonical shared plan custody across client-neutral confirmation challenges
-  and operation journals.
+  and operation journals; and
+- confirmation-gated existing-layout deployment to an explicitly selected
+  empty Windows partition, target-bound deployment evidence, and separate
+  read-only structural verification with mocked coverage.
 
 The DISM capture primitive owns no repository staging, metadata, journaling,
 or publication behavior and is not directly exposed as a command.
@@ -84,11 +87,13 @@ Immutable, provider-bound planning exists for the following workflows:
   command-exposed read-only staged verification, separately confirmed evidence
   persistence, and repository publication orchestration; broader capture modes
   and disposable integration qualification remain;
-- existing-layout GPT/UEFI deployment and separate offline verification;
+- existing-layout GPT/UEFI deployment has bounded empty-target execution and
+  separate structural offline verification; clearing an existing Windows
+  installation and disposable UEFI qualification remain planned;
 - bounded GPT/UEFI boot repair and separate verification; and
 - exact bare-metal GPT/UEFI disk layout and separate verification.
 
-The deployment, boot-repair, and disk-layout executors are not implemented.
+The boot-repair and disk-layout executors are not implemented.
 
 The technician launcher is a temporary thin host. UI technology remains
 undecided and must not affect shared command or service contracts.
@@ -121,7 +126,7 @@ After the qualification evidence is accepted as the foundation gate:
 2. extend the initial shared command layer for CLI, TUI, and any future GUI;
 3. qualify persisted journal snapshots and bounded cancellation in the guarded
    single-WIM capture path through the disposable end-to-end workflow;
-4. implement deployment and restored-Windows verification using disposable VM
+4. qualify deployment and restored-Windows verification using disposable VM
    disks; and
 5. implement boot-repair and bare-metal layout execution last because they
    carry the greatest destructive risk.

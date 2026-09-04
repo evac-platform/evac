@@ -1,0 +1,373 @@
+#Requires -Version 5.1
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$srcRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Core/Confirmation/Recovery.Confirmation.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Core/Journaling/Recovery.Journaling.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Storage/Recovery.Storage.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Repositories/Recovery.Repositories.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Imaging/Engine/Recovery.Imaging.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Deployment/Recovery.DeploymentPlanning.psd1') -ErrorAction Stop
+
+function Get-RecoveryDeploymentExecutionSha256 {
+    param ([Parameter(Mandatory)][string]$LiteralPath)
+    $stream = $null
+    $algorithm = $null
+    try {
+        $stream = [IO.File]::OpenRead($LiteralPath)
+        $algorithm = [Security.Cryptography.SHA256]::Create()
+        return ([BitConverter]::ToString(
+                $algorithm.ComputeHash($stream)
+            )).Replace('-', '').ToLowerInvariant()
+    }
+    finally {
+        if ($algorithm) { $algorithm.Dispose() }
+        if ($stream) { $stream.Dispose() }
+    }
+}
+
+function Assert-RecoveryDeploymentExecutionPlan {
+    param ([Parameter(Mandatory)][object]$Plan)
+    if ($Plan.SchemaId -ne 'winpe-recovery.operation-plan' -or
+            $Plan.SchemaVersion -ne '1.0' -or
+            $Plan.OperationType -ne 'DeployOfflineWindows' -or
+            -not $Plan.IsMutating -or
+            @($Plan.PlannedMutations).Count -ne 3 -or
+            $Plan.PlannedMutations[0].Action -ne 'ApplyImageToExistingWindowsPartition' -or
+            $Plan.PlannedMutations[1].Action -ne 'CreateOrReplaceUefiBootFiles' -or
+            $Plan.PlannedMutations[2].Action -ne 'WriteDeploymentEvidenceMarker') {
+        throw 'Deployment execution requires a supported three-stage existing-layout plan.'
+    }
+    if ($Plan.Parameters.RepartitionDisk -or $Plan.Parameters.FormatPartitions) {
+        throw 'Existing-layout deployment cannot repartition or format storage.'
+    }
+    if ($Plan.Parameters.Target.ExistingWindowsDetected) {
+        throw 'This executor cannot replace an existing Windows installation because no clearing mutation was planned.'
+    }
+    $expected = @(
+        [pscustomobject]@{
+            Source = [string]$Plan.Parameters.Source.ImagePath
+            Target = [string]$Plan.Parameters.Target.WindowsRoot
+            Partition = [string]$Plan.Parameters.Target.WindowsPartitionStableId
+        }
+        [pscustomobject]@{
+            Source = [string]$Plan.Parameters.Target.WindowsRoot
+            Target = [string]$Plan.Parameters.Target.SystemRoot
+            Partition = [string]$Plan.Parameters.Target.SystemPartitionStableId
+        }
+        [pscustomobject]@{
+            Source = [string]$Plan.Parameters.Source.ImagePath
+            Target = Join-Path `
+                $Plan.Parameters.Target.WindowsRoot `
+                $Plan.Parameters.Evidence.RelativePath
+            Partition = [string]$Plan.Parameters.Target.WindowsPartitionStableId
+        }
+    )
+    for ($index = 0; $index -lt $expected.Count; $index++) {
+        $mutation = $Plan.PlannedMutations[$index]
+        if (-not ([string]$mutation.Source).Equals(
+                $expected[$index].Source,
+                [StringComparison]::OrdinalIgnoreCase) -or
+                -not ([string]$mutation.Target).Equals(
+                    $expected[$index].Target,
+                    [StringComparison]::OrdinalIgnoreCase) -or
+                -not ([string]$mutation.TargetDiskStableId).Equals(
+                    [string]$Plan.Parameters.Target.DiskStableId,
+                    [StringComparison]::OrdinalIgnoreCase) -or
+                -not ([string]$mutation.TargetPartitionStableId).Equals(
+                    $expected[$index].Partition,
+                    [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Displayed deployment mutations do not exactly match the bound execution parameters.'
+        }
+    }
+}
+
+function Assert-RecoveryDeploymentExecutionState {
+    param ([Parameter(Mandatory)][object]$Plan)
+
+    foreach ($path in @(
+            [string]$Plan.Parameters.Source.RepositoryPath
+            [string]$Plan.Parameters.Target.WindowsRoot
+            [string]$Plan.Parameters.Target.SystemRoot
+        )) {
+        if (-not (Test-Path -LiteralPath $path -PathType Container)) {
+            throw "An explicitly planned deployment path is no longer available: $path"
+        }
+        $pathItem = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if (($pathItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "An explicitly planned deployment root became a reparse point: $path"
+        }
+    }
+    $repositories = @(Find-RecoveryImageRepository `
+            -SearchRoot ([string]$Plan.Parameters.Source.RepositoryPath))
+    if ($repositories.Count -ne 1 -or $repositories[0].State -ne 'Available' -or
+            -not ([string]$repositories[0].RepositoryId).Equals(
+                [string]$Plan.Parameters.Source.RepositoryId,
+                [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'The explicit repository identity or state changed after simulation.'
+    }
+    $imagePath = [string]$Plan.Parameters.Source.ImagePath
+    if (-not (Test-Path -LiteralPath $imagePath -PathType Leaf)) {
+        throw 'The explicitly selected deployment image is no longer available.'
+    }
+    $imageItem = Get-Item -LiteralPath $imagePath -ErrorAction Stop
+    if (($imageItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'The selected deployment image must not be a reparse point.'
+    }
+    if ([UInt64]$imageItem.Length -ne [UInt64]$Plan.Parameters.Source.SizeBytes -or
+            (Get-RecoveryDeploymentExecutionSha256 $imagePath) -ne
+                [string]$Plan.Parameters.Source.Sha256) {
+        throw 'The selected image size or SHA-256 changed after simulation.'
+    }
+    $manifestPath = Join-Path $Plan.Parameters.Source.ImageSetPath 'manifest.json'
+    if ((Get-RecoveryDeploymentExecutionSha256 $manifestPath) -ne
+            [string]$Plan.Parameters.Source.ManifestSha256) {
+        throw 'The selected Image Set manifest changed after simulation.'
+    }
+    if (@(Get-ChildItem -LiteralPath $Plan.Parameters.Target.WindowsRoot -Force).Count -ne 0) {
+        throw 'The prepared Windows target is no longer empty.'
+    }
+
+    $inventory = Get-RecoveryStorageInventory
+    $disks = @($inventory.Disks | Where-Object {
+            -not [string]::IsNullOrWhiteSpace([string]$_.StableId) -and
+            ([string]$_.StableId).Equals(
+                [string]$Plan.Parameters.Target.DiskStableId,
+                [StringComparison]::OrdinalIgnoreCase)
+        })
+    if ($disks.Count -ne 1 -or
+            [UInt64]$disks[0].SizeBytes -ne [UInt64]$Plan.Parameters.Target.DiskSizeBytes -or
+            [string]$disks[0].PartitionStyle -ne 'GPT') {
+        throw 'The target disk stable identity or size changed after simulation.'
+    }
+    $repositoryDisks = @($inventory.Disks | Where-Object {
+            -not [string]::IsNullOrWhiteSpace([string]$_.StableId) -and
+            ([string]$_.StableId).Equals(
+                [string]$Plan.Parameters.Source.RepositoryDiskStableId,
+                [StringComparison]::OrdinalIgnoreCase)
+        })
+    if ($repositoryDisks.Count -ne 1) {
+        throw 'The repository disk stable identity changed after simulation.'
+    }
+    $targetPartitions = @($inventory.Partitions | Where-Object {
+            $_.DiskNumber -eq $disks[0].DiskNumber
+        })
+    $windows = @($targetPartitions | Where-Object {
+            -not [string]::IsNullOrWhiteSpace([string]$_.StableId) -and
+            ([string]$_.StableId).Equals(
+                [string]$Plan.Parameters.Target.WindowsPartitionStableId,
+                [StringComparison]::OrdinalIgnoreCase)
+        })
+    $system = @($targetPartitions | Where-Object {
+            -not [string]::IsNullOrWhiteSpace([string]$_.StableId) -and
+            ([string]$_.StableId).Equals(
+                [string]$Plan.Parameters.Target.SystemPartitionStableId,
+                [StringComparison]::OrdinalIgnoreCase)
+        })
+    $repositoryPartitions = @($inventory.Partitions | Where-Object {
+            $_.DiskNumber -eq $repositoryDisks[0].DiskNumber -and
+            -not [string]::IsNullOrWhiteSpace([string]$_.StableId) -and
+            ([string]$_.StableId).Equals(
+                [string]$Plan.Parameters.Source.RepositoryPartitionStableId,
+                [StringComparison]::OrdinalIgnoreCase)
+        })
+    if ($windows.Count -ne 1 -or $system.Count -ne 1 -or
+            $repositoryPartitions.Count -ne 1 -or
+            [UInt64]$windows[0].SizeBytes -ne
+                [UInt64]$Plan.Parameters.Target.WindowsPartitionSizeBytes) {
+        throw 'A repository or target partition identity, parent disk, or Windows partition size changed after simulation.'
+    }
+}
+
+function Invoke-RecoveryUefiBootFileProvision {
+    <# .SYNOPSIS Provisions UEFI boot files for explicit offline Windows and system roots. #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$WindowsRoot,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$SystemRoot
+    )
+    $resolvedWindows = [IO.Path]::GetFullPath($WindowsRoot)
+    $resolvedSystem = [IO.Path]::GetFullPath($SystemRoot)
+    $offlineWindows = Join-Path $resolvedWindows 'Windows'
+    if (-not (Test-Path -LiteralPath $offlineWindows -PathType Container)) {
+        throw 'The applied offline Windows directory was not found.'
+    }
+    if (-not (Test-Path -LiteralPath $resolvedSystem -PathType Container)) {
+        throw 'The explicit EFI system root was not found.'
+    }
+    $command = Get-Command -Name 'bcdboot.exe' -ErrorAction SilentlyContinue
+    if ($null -eq $command) {
+        throw 'BCDBoot is unavailable.'
+    }
+    & $command $offlineWindows /s $resolvedSystem /f UEFI
+    if ($LASTEXITCODE -ne 0) {
+        throw "BCDBoot failed with exit code $LASTEXITCODE."
+    }
+    return [pscustomobject][ordered]@{
+        WindowsPath = $offlineWindows
+        SystemRoot = $resolvedSystem
+        Firmware = 'UEFI'
+    }
+}
+
+function Write-RecoveryDeploymentEvidenceMarker {
+    param ([Parameter(Mandatory)][object]$Plan)
+    $path = [string]$Plan.PlannedMutations[2].Target
+    if (Test-Path -LiteralPath $path) {
+        throw 'The planned deployment evidence marker already exists.'
+    }
+    $parent = Split-Path -Parent $path
+    [void][IO.Directory]::CreateDirectory($parent)
+    $evidence = [pscustomobject][ordered]@{
+        SchemaId = 'winpe-recovery.deployment-evidence'
+        SchemaVersion = '1.0'
+        DeploymentOperationId = [string]$Plan.OperationId
+        DeploymentPlanFingerprint = Get-RecoveryOperationPlanFingerprint $Plan
+        ImageSetId = [string]$Plan.Parameters.Source.ImageSetId
+        ImagePath = [string]$Plan.Parameters.Source.ImagePath
+        ImageIndex = [int]$Plan.Parameters.Source.ImageIndex
+        ImageSha256 = [string]$Plan.Parameters.Source.Sha256
+        ManifestSha256 = [string]$Plan.Parameters.Source.ManifestSha256
+        TargetDiskStableId = [string]$Plan.Parameters.Target.DiskStableId
+        TargetWindowsPartitionStableId = [string]$Plan.Parameters.Target.WindowsPartitionStableId
+        TargetSystemPartitionStableId = [string]$Plan.Parameters.Target.SystemPartitionStableId
+        CompletedAtUtc = [DateTime]::UtcNow.ToString('o')
+    }
+    $temporary = $path + '.pending-' + [Guid]::NewGuid().ToString()
+    [IO.File]::WriteAllText(
+        $temporary,
+        ($evidence | ConvertTo-Json -Depth 8) + [Environment]::NewLine,
+        [Text.Encoding]::UTF8)
+    [IO.File]::Move($temporary, $path)
+    return $path
+}
+
+function New-RecoveryDeploymentCancellationResult {
+    param ([object]$Plan, [object]$Journal)
+    $journal = Add-RecoveryOperationCheckpoint $Journal CancellationRequested
+    $journal = Add-RecoveryOperationCheckpoint $journal OperationCancelled
+    return New-RecoveryOperationResult `
+        -OperationId $Plan.OperationId `
+        -OperationType DeployOfflineWindows `
+        -Status Cancelled `
+        -ProviderId $Plan.ProviderId `
+        -Data ([pscustomobject]@{ Journal = $journal }) `
+        -Warnings @(
+            'Cancellation was honored only at a bounded stage boundary.'
+            'The target may be partially deployed and must be reinspected.'
+        )
+}
+
+function Invoke-RecoveryOfflineDeployment {
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+    param (
+        [Parameter(Mandatory)][object]$Plan,
+        [Parameter(Mandatory)][object]$Challenge,
+        [Parameter(Mandatory)][Guid]$ConfirmedPlanId,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$ConfirmationText,
+        [object[]]$Providers = @(Get-RecoveryImagingProviders),
+        [System.Threading.CancellationToken]$CancellationToken =
+            [System.Threading.CancellationToken]::None
+    )
+
+    Assert-RecoveryDeploymentExecutionPlan $Plan
+    [void](Test-RecoveryOperationConfirmation `
+        -OperationPlan $Plan `
+        -Challenge $Challenge `
+        -ConfirmedPlanId $ConfirmedPlanId `
+        -ConfirmationText $ConfirmationText)
+    Assert-RecoveryDeploymentExecutionState $Plan
+    [void](Select-RecoveryImagingProvider `
+        -Capability ApplyOfflineWindows `
+        -Providers $Providers `
+        -PreferredProviderId $Plan.ProviderId `
+        -IsMutating $true)
+    if (-not $PSCmdlet.ShouldProcess(
+            $Plan.Parameters.Target.DiskStableId,
+            'Execute confirmed existing-layout offline Windows deployment')) {
+        return [pscustomobject]@{ OperationId = $Plan.OperationId; Status = 'WhatIf' }
+    }
+
+    $journal = New-RecoveryOperationJournal `
+        -OperationPlan $Plan `
+        -ResumePolicy ReinspectRequired
+    $journal = Add-RecoveryOperationCheckpoint $journal OperationStarted
+    if ($CancellationToken.IsCancellationRequested) {
+        return New-RecoveryDeploymentCancellationResult $Plan $journal
+    }
+    try {
+        $journal = Add-RecoveryOperationCheckpoint $journal MutationStarted -MutationSequence 1
+        $apply = Invoke-RecoveryImagingOperation `
+            -OperationId $Plan.OperationId `
+            -OperationType ApplyOfflineWindows `
+            -ProviderId $Plan.ProviderId `
+            -IsMutating $true `
+            -Providers $Providers `
+            -Parameters @{
+                ImagePath = [string]$Plan.Parameters.Source.ImagePath
+                ImageIndex = [int]$Plan.Parameters.Source.ImageIndex
+                ApplyPath = [string]$Plan.Parameters.Target.WindowsRoot
+            }
+        if ($apply.Status -ne 'Succeeded') { throw $apply.Errors[0].TechnicalDetails }
+        $journal = Add-RecoveryOperationCheckpoint $journal MutationCompleted -MutationSequence 1
+        if ($CancellationToken.IsCancellationRequested) {
+            return New-RecoveryDeploymentCancellationResult $Plan $journal
+        }
+
+        $journal = Add-RecoveryOperationCheckpoint $journal MutationStarted -MutationSequence 2
+        $boot = Invoke-RecoveryUefiBootFileProvision `
+            -WindowsRoot $Plan.Parameters.Target.WindowsRoot `
+            -SystemRoot $Plan.Parameters.Target.SystemRoot
+        $journal = Add-RecoveryOperationCheckpoint $journal MutationCompleted -MutationSequence 2
+        if ($CancellationToken.IsCancellationRequested) {
+            return New-RecoveryDeploymentCancellationResult $Plan $journal
+        }
+
+        $journal = Add-RecoveryOperationCheckpoint $journal MutationStarted -MutationSequence 3
+        $evidencePath = Write-RecoveryDeploymentEvidenceMarker -Plan $Plan
+        $journal = Add-RecoveryOperationCheckpoint $journal MutationCompleted -MutationSequence 3
+        $journal = Add-RecoveryOperationCheckpoint $journal OperationCompleted
+        $verificationPlan = New-RecoveryOfflineDeploymentVerificationPlan `
+            -DeploymentPlan $Plan
+        return New-RecoveryOperationResult `
+            -OperationId $Plan.OperationId `
+            -OperationType DeployOfflineWindows `
+            -Status SucceededWithWarnings `
+            -ProviderId $Plan.ProviderId `
+            -Data ([pscustomobject][ordered]@{
+                Apply = $apply.Data
+                Boot = $boot
+                EvidencePath = $evidencePath
+                VerificationPlan = $verificationPlan
+                Journal = $journal
+            }) `
+            -Warnings @('Offline deployment completed but has not booted; run separate verification.')
+    }
+    catch {
+        if ($journal.State -eq 'Running') {
+            $journal = Add-RecoveryOperationCheckpoint `
+                $journal OperationFailed -ErrorCode 'Deployment.ExecutionFailed'
+        }
+        return New-RecoveryOperationResult `
+            -OperationId $Plan.OperationId `
+            -OperationType DeployOfflineWindows `
+            -Status Failed `
+            -ProviderId $Plan.ProviderId `
+            -Data ([pscustomobject]@{ Journal = $journal; ReinspectionRequired = $true }) `
+            -Errors @((New-RecoveryOperationError `
+                -Code 'Deployment.ExecutionFailed' `
+                -Category Imaging `
+                -Stage DeployOfflineWindows `
+                -Message 'Offline deployment failed; the target must be reinspected.' `
+                -TechnicalDetails $_.Exception.Message `
+                -ProviderId $Plan.ProviderId))
+    }
+}
+
+Export-ModuleMember -Function @(
+    'Invoke-RecoveryOfflineDeployment'
+    'Invoke-RecoveryUefiBootFileProvision'
+)

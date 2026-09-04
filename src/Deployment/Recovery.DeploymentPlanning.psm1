@@ -331,7 +331,7 @@ function New-RecoveryOfflineDeploymentPlan {
         [StringComparison]::OrdinalIgnoreCase
     )
     $warnings = New-Object System.Collections.Generic.List[string]
-    $warnings.Add('Deployment execution is not implemented by this planning module.')
+    $warnings.Add('Execution requires the selected Windows root to remain empty; this plan never clears or formats it.')
     $warnings.Add('A separate offline deployment verification operation is required.')
     if ($samePhysicalDisk) {
         $warnings.Add('The repository and deployment targets are on the same physical disk.')
@@ -377,6 +377,9 @@ function New-RecoveryOfflineDeploymentPlan {
         RepartitionDisk = $false
         FormatPartitions = $false
         VerificationRequired = $true
+        Evidence = [pscustomobject][ordered]@{
+            RelativePath = 'RecoveryPlatform/deployment-evidence.json'
+        }
     }
     $mutations = @(
         [pscustomobject][ordered]@{
@@ -394,6 +397,14 @@ function New-RecoveryOfflineDeploymentPlan {
             Target = $resolvedSystemRoot
             TargetDiskStableId = $TargetDiskStableId
             TargetPartitionStableId = $TargetSystemPartitionStableId
+        }
+        [pscustomobject][ordered]@{
+            Sequence = 3
+            Action = 'WriteDeploymentEvidenceMarker'
+            Source = $imagePath
+            Target = Join-Path $resolvedWindowsRoot 'RecoveryPlatform/deployment-evidence.json'
+            TargetDiskStableId = $TargetDiskStableId
+            TargetPartitionStableId = $TargetWindowsPartitionStableId
         }
     )
 
@@ -438,14 +449,26 @@ function New-RecoveryOfflineDeploymentVerificationPlan {
             DeploymentOperationId = $DeploymentPlan.OperationId
             ExpectedImageSetId = $DeploymentPlan.Parameters.Source.ImageSetId
             ExpectedImageSha256 = $DeploymentPlan.Parameters.Source.Sha256
+            ExpectedImageIndex = $DeploymentPlan.Parameters.Source.ImageIndex
+            ExpectedManifestSha256 = `
+                $DeploymentPlan.Parameters.Source.ManifestSha256
             TargetDiskStableId = $DeploymentPlan.Parameters.Target.DiskStableId
+            TargetDiskSizeBytes = $DeploymentPlan.Parameters.Target.DiskSizeBytes
             TargetWindowsPartitionStableId = `
                 $DeploymentPlan.Parameters.Target.WindowsPartitionStableId
+            TargetWindowsPartitionSizeBytes = `
+                $DeploymentPlan.Parameters.Target.WindowsPartitionSizeBytes
             TargetSystemPartitionStableId = `
                 $DeploymentPlan.Parameters.Target.SystemPartitionStableId
             WindowsRoot = $DeploymentPlan.Parameters.Target.WindowsRoot
             SystemRoot = $DeploymentPlan.Parameters.Target.SystemRoot
+            EvidencePath = Join-Path `
+                $DeploymentPlan.Parameters.Target.WindowsRoot `
+                $DeploymentPlan.Parameters.Evidence.RelativePath
+            DeploymentPlanFingerprint = Get-RecoveryOperationPlanFingerprint `
+                -OperationPlan $DeploymentPlan
             Checks = @(
+                'StableTargetIdentity'
                 'AppliedImageMetadata'
                 'WindowsFilesystem'
                 'OfflineRegistryAndOperatingSystem'
@@ -455,7 +478,7 @@ function New-RecoveryOfflineDeploymentVerificationPlan {
             SuccessAssertion = 'OfflineDeploymentVerification: Passed'
         } `
         -Warnings @(
-            'Verification execution is not implemented by this planning module.'
+            'Verification is structural and does not execute or boot Windows.'
             'Offline verification does not claim that Windows booted.'
         )
 }

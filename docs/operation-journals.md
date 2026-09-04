@@ -46,3 +46,10 @@ elsewhere in the repository. Its optional cancellation token is inspected only
 at safe stage boundaries; the synchronous imaging provider is allowed to return
 before cancellation is finalized, and any partial capture remains staged for
 inspection. Cancellation never authorizes resume or publication.
+
+The initial existing-layout deployment executor returns the complete journal
+in its operation result but does not persist it implicitly. Persisting outside
+the selected targets would require another explicit destination and mutation;
+writing it inside either target would blur the displayed mutation summary.
+Cancellation after image application or boot-file provisioning therefore
+requires full target reinspection and a new plan.

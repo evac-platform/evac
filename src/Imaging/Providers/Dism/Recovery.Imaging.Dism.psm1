@@ -134,6 +134,66 @@ function Invoke-RecoveryDismWimCapture {
     }
 }
 
+function Invoke-RecoveryDismWimApply {
+    <#
+    .SYNOPSIS
+    Applies one explicit WIM index to one explicit, prepared directory.
+
+    .DESCRIPTION
+    Owns only the native DISM image application. The caller is responsible for
+    stable target selection, confirmation, freshness checks, boot files, and
+    evidence. This function never clears, formats, or partitions storage.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ImagePath,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ImageIndex,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ApplyPath
+    )
+
+    $resolvedImage = [System.IO.Path]::GetFullPath($ImagePath)
+    $resolvedTarget = [System.IO.Path]::GetFullPath($ApplyPath)
+    if (-not (Test-Path -LiteralPath $resolvedImage -PathType Leaf)) {
+        throw "Explicit deployment image was not found: $resolvedImage"
+    }
+    if ([System.IO.Path]::GetExtension($resolvedImage) -ine '.wim') {
+        throw 'DISM deployment currently supports only a single .wim source.'
+    }
+    if (-not (Test-Path -LiteralPath $resolvedTarget -PathType Container)) {
+        throw "Explicit deployment target was not found: $resolvedTarget"
+    }
+    foreach ($item in @(
+            (Get-Item -LiteralPath $resolvedImage -Force -ErrorAction Stop)
+            (Get-Item -LiteralPath $resolvedTarget -Force -ErrorAction Stop)
+        )) {
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'The deployment image and target must not be reparse points.'
+        }
+    }
+    if (@(Get-ChildItem -LiteralPath $resolvedTarget -Force -ErrorAction Stop).Count -ne 0) {
+        throw 'The prepared Windows target must be empty before image application.'
+    }
+    $command = Get-Command -Name 'Expand-WindowsImage' -ErrorAction SilentlyContinue
+    if ($null -eq $command) {
+        throw 'The DISM Expand-WindowsImage command is unavailable.'
+    }
+
+    & $command `
+        -ImagePath $resolvedImage `
+        -Index $ImageIndex `
+        -ApplyPath $resolvedTarget `
+        -CheckIntegrity `
+        -Verify `
+        -ErrorAction Stop
+
+    return [pscustomobject][ordered]@{
+        ImagePath = $resolvedImage
+        ImageIndex = $ImageIndex
+        ApplyPath = $resolvedTarget
+        Format = 'WIM'
+    }
+}
+
 function New-RecoveryDismImagingProvider {
     [CmdletBinding()]
     param()
@@ -156,16 +216,24 @@ function New-RecoveryDismImagingProvider {
                 -Formats @('WIM') `
                 -Cancellation 'StageDependent' `
                 -Constraints @{ RequiresExistingDestinationDirectory = $true }
+            New-RecoveryCapability `
+                -Name 'ApplyOfflineWindows' `
+                -IsMutating $true `
+                -Formats @('WIM') `
+                -Cancellation 'StageDependent' `
+                -Constraints @{ RequiresEmptyTargetDirectory = $true }
         ) `
         -Constraints @{ Available = $available; Runtime = 'Windows/WinPE' } `
         -Handlers @{
             InspectWim = ${function:Invoke-RecoveryDismWimInspection}
             CaptureOfflineWindows = ${function:Invoke-RecoveryDismWimCapture}
+            ApplyOfflineWindows = ${function:Invoke-RecoveryDismWimApply}
         }
 }
 
 Export-ModuleMember -Function @(
     'Invoke-RecoveryDismWimCapture'
+    'Invoke-RecoveryDismWimApply'
     'Invoke-RecoveryDismWimInspection'
     'New-RecoveryDismImagingProvider'
 )
