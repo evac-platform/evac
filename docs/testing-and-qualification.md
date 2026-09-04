@@ -64,6 +64,13 @@ Real disk and boot tests require marked disposable isolated infrastructure.
 Tests must never infer Disk 0 or a drive-letter target. Failures, environment,
 qualification evidence, and unrun levels belong in release notes.
 
+The initial guarded GPT layout executor passed one host-side Windows PowerShell
+5.1 run against a separately marked disposable VHDX. The retained result,
+including the automatic-MSR issue found by the first attempt and its bounded
+correction, is recorded in
+[`qualification/2026-09-04-layout-vhd-integration.md`](qualification/2026-09-04-layout-vhd-integration.md).
+This is storage integration evidence, not WinPE or boot qualification.
+
 The first physical Ventoy boot and embedded runtime self-test passed for the
 candidate recorded in
 [`qualification/2026-09-03-windows-adk-build.md`](qualification/2026-09-03-windows-adk-build.md).

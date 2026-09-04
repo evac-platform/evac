@@ -125,6 +125,13 @@ could not attach for offline package servicing. No replacement artifact was
 published and the prior candidate remained unchanged. See the
 [bounded rebuild record](qualification/2026-09-04-capture-workflow-rebuild-attempt.md).
 
+The initial EFI/MSR/Windows layout executor subsequently passed a guarded
+Windows PowerShell 5.1 run against one marked disposable VHDX, including exact
+post-mutation verification. The first attempt exposed Windows Storage's
+automatic MSR creation and led to the explicit normalization mutation. See the
+[retained layout qualification record](qualification/2026-09-04-layout-vhd-integration.md).
+This does not establish WinPE, physical-disk, deployment, or boot qualification.
+
 ## Work after the qualification gate
 
 After the qualification evidence is accepted as the foundation gate:

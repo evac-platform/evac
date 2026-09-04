@@ -117,8 +117,10 @@
   destructive mutation, requires a target-bound `ERASE` phrase, and defines
   separate verification. Read-only exact layout verification and a dedicated
   Microsoft Storage executor for EFI/MSR/Windows layouts are implemented with
-  mocked mutation coverage. WinRE attributes and disposable integration
-  qualification remain pending.
+  mocked mutation coverage. One marked disposable-VHD run passed under Windows
+  PowerShell 5.1 after integration exposed and corrected automatic MSR creation.
+  WinPE execution, WinRE attributes, physical disks, and boot qualification
+  remain pending.
 - Provider-bound mutating plans can use secret-minimized checkpoint journals
   with validated transitions and immutable, linear, atomic snapshot files.
   Journals do not authorize or imply automatic resume.
