@@ -2,7 +2,9 @@
 
 `Recovery.LayoutPlanning` creates destructive plans for one bounded target:
 reconstructing an exact GPT/UEFI partition layout on a technician-selected
-disk. Planning and verification do not execute storage mutation commands.
+disk. Planning and verification do not execute storage mutation commands. A
+separate execution service and provider implement the initial EFI/MSR/Windows
+subset.
 
 ## Inputs and fail-closed checks
 
@@ -15,7 +17,7 @@ offset, size, and type geometry in the fingerprint.
 
 Planning refuses a disk when any of those states is unknown or when the disk is
 the boot disk, system disk, read-only, or offline. There is no override. A
-future executor must rediscover the disk and match the complete snapshot
+executor rediscovers the disk and matches the complete snapshot
 fingerprint immediately before its first mutation.
 
 The initial layout contract accepts exactly one EFI, MSR, and Windows
@@ -42,6 +44,15 @@ those read-only checks against normalized disk, partition, volume-filesystem,
 GPT-type, and WinRE visibility metadata. It requires exact partition count,
 offset order, size, type, and filesystem matches.
 
-Destructive layout execution remains absent pending a dedicated storage-provider
-contract and testing exclusively against marked disposable disks in isolated
-UEFI infrastructure.
+`Recovery.LayoutExecution` requires the exact content-bound confirmation and
+revalidates a unique stable disk identity, complete snapshot, size, and safe
+state before `ShouldProcess`. `microsoft.storage` then clears and initializes
+only the derived disk number and formats only partition objects created by the
+operation. It never selects by drive letter, label, ordering, or source
+location. Each mutation is journaled, and cancellation is honored only between
+native commands.
+
+The initial executor rejects layouts containing WinRE because the Storage
+cmdlets do not expose the required complete GPT attribute operation. It remains
+unqualified for real recovery use; all automated mutation coverage is mocked,
+and real tests require marked disposable disks in isolated UEFI infrastructure.

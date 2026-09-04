@@ -1,0 +1,39 @@
+# ADR 0007: Guarded Microsoft Storage layout provider
+
+- Status: Accepted
+- Date: 2026-09-04
+
+## Context
+
+Bare-metal layout plans enumerate disk clearing, GPT initialization, exact
+partition creation, formatting, and optional WinRE attributes. Native storage
+commands require transient disk and partition numbers, while the product safety
+contract permits target selection only by a technician-selected stable identity.
+
+## Decision
+
+Destructive layout orchestration is isolated in `Recovery.LayoutExecution` and
+native commands in a `microsoft.storage` provider. The executor accepts only an
+exact immutable plan and content-bound confirmation, rediscovers one unique
+stable disk identity, reconstructs and fingerprints its complete current
+snapshot, and rejects boot, system, read-only, offline, changed, or ambiguous
+targets immediately before `ShouldProcess` and mutation.
+
+Disk number is derived only after that match and is passed internally to the
+fixed provider. Each displayed mutation must exactly match the planned
+partition contract. Created partition objects, rather than drive letters or
+enumeration order, are retained under plan-local references and supplied to
+format handlers. Every mutation receives journal start/completion checkpoints;
+cancellation is honored only between native commands.
+
+The initial provider supports EFI, MSR, and Windows partitions. Plans containing
+WinRE are rejected by execution because the Storage cmdlets do not expose the
+complete `0x8000000000000001` attribute operation. A raw DiskPart fallback is
+not accepted incidentally.
+
+## Consequences
+
+The provider contains destructive commands but is not exposed directly through
+the product command surface. Automated tests mock every provider handler. Real
+execution is unqualified and restricted to marked disposable isolated disks.
+WinRE layout execution remains planned; read-only verification supports it.

@@ -58,3 +58,8 @@ The initial one-stage UEFI boot-repair executor likewise returns its complete
 journal in the operation result without inventing an implicit persistence
 location. A failed BCDBoot call is terminal for that journal and requires a new
 diagnosis, plan, confirmation, and verification.
+
+The initial GPT layout executor also returns its journal in memory. Cancellation
+is observed only between native storage commands; after clearing begins, every
+cancelled or failed result requires full disk reinspection and a new plan. The
+journal never authorizes resumption of a partially constructed layout.

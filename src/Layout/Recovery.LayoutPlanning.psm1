@@ -500,6 +500,7 @@ function New-RecoveryLayoutVerificationPlan {
 
 
 Export-ModuleMember -Function @(
+    'Get-RecoveryDiskSnapshotFingerprint'
     'New-RecoveryBareMetalLayoutPlan'
     'New-RecoveryLayoutVerificationPlan'
 )

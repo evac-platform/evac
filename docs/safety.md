@@ -84,9 +84,9 @@ bind both target partitions to the selected GPT/UEFI disk. The repository
 partition cannot be a target, existing Windows replacement requires a separate
 acknowledgement, and the plan formats or repartitions nothing. Its effects are
 image application to an existing Windows partition and UEFI boot-file creation
-on an existing system partition. A future executor must require both the plan
-identity and `DEPLOY <TargetDiskStableId>`, then immediately revalidate every
-bound identity before mutation.
+on an existing system partition. The executor requires both the plan identity
+and `DEPLOY <TargetDiskStableId>`, then immediately revalidates every bound
+identity before mutation.
 
 Boot repair begins with a bounded, read-only diagnosis of one explicit
 GPT/UEFI disk, Windows partition, and system partition. The diagnosis checks
@@ -94,7 +94,7 @@ only required offline file presence and fingerprints its identity/path evidence;
 it does not parse BCD or claim boot health. A repair plan accepts only
 `Repairable` evidence, declares one UEFI boot-file mutation, and formats or
 repartitions nothing. An existing BCD store requires separate replacement
-acknowledgement. A future executor must require the plan identity and
+acknowledgement. The executor requires the plan identity and
 `REPAIR BOOT <DiskStableId>`, then repeat identity and evidence validation.
 
 Bare-metal layout planning is non-executing but classified as destructive. It
@@ -103,8 +103,10 @@ unknown safety state, the boot/system disk, read-only media, and offline media
 without an override. Only an exact GPT/UEFI EFI/MSR/Windows/optional-WinRE
 layout is accepted. Sizes and formats are explicit, unallocated space is shown,
 and the plan enumerates every clear, initialize, create, format, and attribute
-mutation. A future executor requires `ERASE <TargetDiskStableId>` and an exact
-snapshot match immediately before clearing the disk.
+mutation. The initial executor requires `ERASE <TargetDiskStableId>` and an
+exact snapshot match immediately before clearing the disk. It accepts only the
+EFI/MSR/Windows subset and rejects WinRE until its required GPT attributes can
+be implemented through an accepted provider contract.
 
 ## Image-build safeguards
 
@@ -136,11 +138,15 @@ images and drivers, removable media, local disks, network peers, plugin code,
 secrets, log export, Secure Boot/signing, and abandoned image mounts. Plugins
 are privileged code and require the same review as core modules.
 
-The repository contains no disk-layout, partitioning, formatting, or clearing
-mutation implementation. The initial capture workflow can write only to an
-explicit repository staging directory, record verified metadata there, and publish that
-exact staged set after separate confirmations; it never selects or changes a
-disk layout. The initial deployment executor can apply one explicit WIM index
+Disk-layout mutation is isolated in a fixed Microsoft Storage provider and may
+only receive a disk number after the executor uniquely revalidates the selected
+stable identity and complete snapshot. It retains created partition objects for
+formatting and does not select by drive letter or enumeration order. Automated
+tests mock every native mutation; real execution is restricted to marked
+disposable isolated infrastructure. The initial capture workflow can write
+only to an explicit repository staging directory, record verified metadata
+there, and publish that exact staged set after separate confirmations; it never
+selects or changes a disk layout. The initial deployment executor can apply one explicit WIM index
 only to an explicitly selected empty Windows root, provision boot files only on
 the separately selected EFI root, and write its declared evidence marker. It
 rejects targets where existing Windows was detected, revalidates stable target

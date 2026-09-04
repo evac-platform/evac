@@ -1,0 +1,74 @@
+#Requires -Version 5.1
+
+Describe 'Recovery.Layout.MicrosoftStorage' {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $modulePath = Join-Path $root `
+            'src/Layout/Providers/MicrosoftStorage/Recovery.Layout.MicrosoftStorage.psd1'
+        Import-Module $modulePath -Force
+    }
+
+    It 'publishes only the provider factory and declares bounded capabilities' {
+        $provider = New-RecoveryMicrosoftStorageLayoutProvider
+
+        $provider.ProviderId | Should -Be 'microsoft.storage'
+        $provider.Capabilities.Name | Should -Be @(
+            'ClearSelectedDisk'
+            'InitializeSelectedDiskGpt'
+            'CreateGptPartition'
+            'FormatPlannedPartition'
+        )
+        @($provider.Capabilities | Where-Object { -not $_.IsMutating }).Count |
+            Should -Be 0
+        $provider.Constraints.SupportsWinReAttributes | Should -BeFalse
+        @(Get-Command -Module Recovery.Layout.MicrosoftStorage).Name |
+            Should -Be @('New-RecoveryMicrosoftStorageLayoutProvider')
+    }
+
+    It 'passes only an explicit disk number and returned partition object to native commands' {
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk {}
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Initialize-Disk {}
+        $createdPartition = New-CimInstance `
+            -ClassName MSFT_Partition `
+            -Namespace root/Microsoft/Windows/Storage `
+            -ClientOnly `
+            -Property @{ DiskNumber = 7; PartitionNumber = 3 }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage New-Partition {
+            $createdPartition
+        }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Format-Volume {
+            [pscustomobject]@{ FileSystem = $FileSystem }
+        }
+        $provider = New-RecoveryMicrosoftStorageLayoutProvider
+
+        [void](& $provider.Handlers.ClearSelectedDisk -DiskNumber 7)
+        [void](& $provider.Handlers.InitializeSelectedDiskGpt -DiskNumber 7)
+        $partition = & $provider.Handlers.CreateGptPartition `
+            -DiskNumber 7 `
+            -SizeBytes ([UInt64]100000000) `
+            -GptType '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
+        [void](& $provider.Handlers.FormatPlannedPartition `
+            -Partition $partition `
+            -FileSystem FAT32)
+
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage `
+            Clear-Disk -Times 1 -ParameterFilter {
+                $Number -eq 7 -and $RemoveData -and $RemoveOEM -and
+                $Confirm -eq $false
+            }
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage `
+            Initialize-Disk -Times 1 -ParameterFilter {
+                $Number -eq 7 -and $PartitionStyle -eq 'GPT'
+            }
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage `
+            New-Partition -Times 1 -ParameterFilter {
+                $DiskNumber -eq 7 -and $Size -eq 100000000
+            }
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage `
+            Format-Volume -Times 1 -ParameterFilter {
+                $Partition -eq $createdPartition -and
+                $FileSystem -eq 'FAT32' -and $Force -and
+                $Confirm -eq $false
+            }
+    }
+}

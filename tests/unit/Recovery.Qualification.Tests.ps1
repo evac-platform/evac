@@ -18,6 +18,10 @@ Describe 'WinPE runtime qualification contract' {
                 'Get-Disk'
                 'Get-Partition'
                 'Get-Volume'
+                'Clear-Disk'
+                'Initialize-Disk'
+                'New-Partition'
+                'Format-Volume'
                 'Get-WindowsImage'
                 'Get-WmiObject'
                 'Get-CimInstance'
@@ -33,6 +37,8 @@ Describe 'WinPE runtime qualification contract' {
         $content | Should -Match ([regex]::Escape('Recovery.DeploymentVerification'))
         $content | Should -Match ([regex]::Escape('Recovery.BootRepairExecution'))
         $content | Should -Match ([regex]::Escape('Recovery.BootRepairVerification'))
+        $content | Should -Match ([regex]::Escape('Recovery.LayoutExecution'))
+        $content | Should -Match ([regex]::Escape('Recovery.Layout.MicrosoftStorage'))
         $content | Should -Match ([regex]::Escape('Recovery.LayoutVerification'))
         $content | Should -Match ([regex]::Escape('Recovery.Validation'))
     }

@@ -26,8 +26,8 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 22
-        @($catalog | Where-Object IsMutating).Count | Should -Be 5
+        $catalog.Count | Should -Be 23
+        @($catalog | Where-Object IsMutating).Count | Should -Be 6
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
@@ -35,7 +35,7 @@ Describe 'Recovery.Commands' {
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 6
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 4
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 5
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 6
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0
@@ -389,6 +389,38 @@ Describe 'Recovery.Commands' {
         $result.Status | Should -Be 'Succeeded'
         Should -Invoke -ModuleName Recovery.Commands `
             Test-RecoveryGptDiskLayout -Times 1
+    }
+
+    It 'delegates exactly confirmed layout execution to its guarded service' {
+        $plan = New-RecoveryOperationPlan `
+            -OperationType ReconstructGptDiskLayout `
+            -IsMutating $true `
+            -ProviderId microsoft.storage `
+            -Parameters @{ RequiredConfirmation = 'ERASE disk-id' } `
+            -PlannedMutations @([pscustomobject]@{
+                    Sequence = 1; Action = 'ClearSelectedDisk'; Target = 'disk-id'
+                })
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryGptLayoutReconstruction {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType ReconstructGptDiskLayout `
+                -Status Succeeded `
+                -ProviderId microsoft.storage
+        }
+
+        $result = Invoke-RecoveryCommand `
+            -Name layout.execute `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                Plan = $plan; Challenge = $challenge
+                ConfirmedPlanId = $plan.OperationId
+                ConfirmationText = $challenge.RequiredPhrase
+            }
+
+        $result.Status | Should -Be 'Succeeded'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Invoke-RecoveryGptLayoutReconstruction -Times 1
     }
 
     It 'requires every explicit execution confirmation field' {

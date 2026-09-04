@@ -56,7 +56,10 @@ The repository currently includes:
   empty Windows partition, target-bound deployment evidence, and separate
   read-only structural verification with mocked coverage; and
 - confirmation-gated one-stage UEFI boot repair with fresh diagnosis and target
-  revalidation plus separate read-only BCD loader-reference verification.
+  revalidation plus separate read-only BCD loader-reference verification; and
+- confirmation-gated EFI/MSR/Windows GPT layout reconstruction with complete
+  target-snapshot revalidation, mocked native mutation, and separate read-only
+  verification.
 
 The DISM capture primitive owns no repository staging, metadata, journaling,
 or publication behavior and is not directly exposed as a command.
@@ -95,10 +98,9 @@ Immutable, provider-bound planning exists for the following workflows:
 - bounded GPT/UEFI boot repair has a one-stage executor and separate
   verification; disposable UEFI qualification and broader BCD semantics remain;
   and
-- exact bare-metal GPT/UEFI disk layout planning and implemented read-only
-  verification.
-
-The disk-layout executor is not implemented.
+- exact bare-metal GPT/UEFI disk layout planning, initial EFI/MSR/Windows
+  execution, and implemented read-only verification. WinRE attribute mutation
+  remains planned.
 
 The technician launcher is a temporary thin host. UI technology remains
 undecided and must not affect shared command or service contracts.
@@ -133,8 +135,8 @@ After the qualification evidence is accepted as the foundation gate:
    single-WIM capture path through the disposable end-to-end workflow;
 4. qualify deployment and restored-Windows verification using disposable VM
    disks; and
-5. implement boot-repair and bare-metal layout execution last because they
-   carry the greatest destructive risk.
+5. qualify boot-repair and bare-metal layout execution only on marked,
+   disposable, isolated UEFI infrastructure.
 
 Optional ISO output follows a reliable primary WIM pipeline. Representative
 physical-hardware qualification still requires broader testing.

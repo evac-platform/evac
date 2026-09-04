@@ -56,8 +56,8 @@ scriptblocks. Its catalog declares command phases and parameters. Validation
 delegates cached-state evaluation to a dedicated service. Workflow-specific
 simulation commands delegate to planning services and return immutable plans;
 they do not authorize or invoke execution. Confirmed capture, deployment, and
-boot-repair executors plus separate read-only verification commands are exposed;
-storage refresh and destructive layout execution remain absent. See
+boot-repair and initial layout executors plus separate read-only verification
+commands are exposed; storage refresh remains absent. See
 [shared command surface](command-surface.md).
 
 | Boundary | Current responsibility |
@@ -75,7 +75,7 @@ storage refresh and destructive layout execution remain absent. See
 | `src/Capture` | Bounded single-WIM capture planning/execution, read-only verification, and separately confirmed evidence persistence; broader modes remain deferred |
 | `src/Deployment` | Guarded existing-layout UEFI planning, empty-target execution, evidence, and separate offline verification |
 | `src/BootRepair` | Bounded diagnosis, immutable planning, confirmed one-stage BCDBoot execution, and separate read-only verification |
-| `src/Layout` | Exact bare-metal GPT/UEFI planning and read-only verification; destructive execution remains absent |
+| `src/Layout` | Exact GPT/UEFI planning, guarded EFI/MSR/Windows execution, and read-only verification |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
@@ -191,14 +191,12 @@ Windows PowerShell 5.1-compatible baseline, WMI/CIM, Storage cmdlets, and DISM
 cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
 accepted architecture decision changes that baseline.
 
-Capture command exposure, deployment, boot-repair, and layout-reconstruction execution,
-BitLocker handling, permanent deletion, plugins, commands, and TUI
-implementation are not part of this foundation. The initial capture service is
-limited to `WindowsVolumeCapture`, retains failed owned staging, and is not
-reachable from the command surface. Deployment and boot-repair
-planning are limited to explicit existing GPT/UEFI targets. Bare-metal layout
-planning is destructive but non-executing, refuses unsafe target state, and
-uses exact sizes. Their accepted constraints are described in
+Broader capture modes, existing-Windows replacement, WinRE layout mutation,
+BitLocker handling, permanent deletion, plugins, and TUI implementation are
+not part of this foundation. Initial capture, deployment, boot-repair, and
+layout execution are exposed only through confirmation-gated shared commands.
+The layout executor refuses unsafe or changed target state and supports exact
+EFI/MSR/Windows layouts. Their accepted constraints are described in
 [offline deployment planning](deployment-planning.md),
 [boot-repair planning](boot-repair-planning.md),
 [bare-metal layout planning](layout-planning.md), and

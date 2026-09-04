@@ -38,8 +38,9 @@
   capture, evidence-persistence, and publication execution. The initial
   existing-layout deployment workflow exposes confirmed empty-target execution
   and separate structural verification. The boot-repair workflow exposes a
-  confirmed one-stage BCDBoot executor and read-only BCD verification;
-  storage-changing layout execution remains absent.
+  confirmed one-stage BCDBoot executor and read-only BCD verification. The
+  initial layout workflow exposes guarded EFI/MSR/Windows reconstruction and
+  separate read-only verification; WinRE mutation remains absent.
 - A service-level execution envelope now covers confirmed, freshly revalidated
   single-WIM `WindowsVolumeCapture`, creates unverified metadata, journals its
   stages, and preserves failures. It is reachable only through the shared
@@ -114,8 +115,10 @@
 - Exact bare-metal GPT/UEFI layout planning now refuses unsafe target state,
   binds complete disk and desired-layout fingerprints, enumerates every
   destructive mutation, requires a target-bound `ERASE` phrase, and defines
-  separate verification. Read-only exact layout verification is implemented;
-  destructive execution remains absent pending a dedicated storage provider.
+  separate verification. Read-only exact layout verification and a dedicated
+  Microsoft Storage executor for EFI/MSR/Windows layouts are implemented with
+  mocked mutation coverage. WinRE attributes and disposable integration
+  qualification remain pending.
 - Provider-bound mutating plans can use secret-minimized checkpoint journals
   with validated transitions and immutable, linear, atomic snapshot files.
   Journals do not authorize or imply automatic resume.

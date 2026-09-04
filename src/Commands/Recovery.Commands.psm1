@@ -23,6 +23,7 @@ foreach ($serviceModule in @(
         'Deployment/Recovery.DeploymentVerification.psd1'
         'BootRepair/Recovery.BootRepairExecution.psd1'
         'BootRepair/Recovery.BootRepairVerification.psd1'
+        'Layout/Recovery.LayoutExecution.psd1'
         'Layout/Recovery.LayoutVerification.psd1'
     )) {
     Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) $serviceModule) `
@@ -95,6 +96,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'deployment.execute'; Phase = 'Execution'; Category = 'Deployment'; Description = 'Apply an image to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.execute'; Phase = 'Execution'; Category = 'BootRepair'; Description = 'Rebuild UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'layout.execute'; Phase = 'Execution'; Category = 'Layout'; Description = 'Erase one exactly confirmed disk and reconstruct its EFI, MSR, and Windows GPT layout after fresh stable-identity revalidation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Persist exactly confirmed verification evidence after fresh read-only verification.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.publish.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready repository publication plan for verified staging.'; IsMutating = $false; Parameters = @('RepositoryPath','StagingOperationId'); RequiredParameters = @('RepositoryPath','StagingOperationId') }
@@ -250,7 +252,8 @@ function Invoke-RecoveryCommand {
             'capture.evidence.execute',
             'capture.publish.execute',
             'deployment.execute',
-            'boot-repair.execute'
+            'boot-repair.execute',
+            'layout.execute'
         )) {
         try {
             $providers = @(Get-RecoveryCommandContextProperty $Context 'Providers')
@@ -303,6 +306,20 @@ function Invoke-RecoveryCommand {
                         $Parameters.CancellationToken
                 }
                 return Invoke-RecoveryUefiBootRepair @repairParameters
+            }
+            if ($Name -eq 'layout.execute') {
+                $layoutParameters = @{
+                    Plan = $Parameters.Plan
+                    Challenge = $Parameters.Challenge
+                    ConfirmedPlanId = $Parameters.ConfirmedPlanId
+                    ConfirmationText = $Parameters.ConfirmationText
+                    Confirm = $false
+                }
+                if ($Parameters.ContainsKey('CancellationToken')) {
+                    $layoutParameters.CancellationToken =
+                        $Parameters.CancellationToken
+                }
+                return Invoke-RecoveryGptLayoutReconstruction @layoutParameters
             }
             if ($Name -eq 'capture.evidence.execute') {
                 return Invoke-RecoveryCaptureEvidencePersistence `

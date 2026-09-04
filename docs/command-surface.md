@@ -38,6 +38,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `capture.execute` | Execution | Runs an exactly confirmed and freshly revalidated single-WIM Windows-volume capture with immutable journal snapshots and optional stage-boundary cancellation. |
 | `deployment.execute` | Execution | Applies a WIM to an explicitly selected empty Windows partition, provisions UEFI boot files, and records bound evidence after exact confirmation and revalidation. |
 | `boot-repair.execute` | Execution | Rebuilds UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions. |
+| `layout.execute` | Execution | Clears one exactly confirmed, freshly revalidated disk and reconstructs its EFI/MSR/Windows GPT layout. |
 | `capture.evidence.simulate` | Simulation | Returns a plan to persist successful verification evidence. |
 | `capture.evidence.execute` | Execution | Re-verifies and records exactly confirmed checksums and passed status. |
 | `capture.publish.simulate` | Simulation | Returns a repository publication plan for verified staging. |
@@ -69,7 +70,8 @@ providers already retained in `PlatformContext`, and returns a content-bound
 report plus proposed evidence documents. It never writes `checksums.json`,
 changes `manifest.json`, or publishes staging.
 
-The capture and deployment execution commands use service-only dispatch. Each requires
+The capture, deployment, boot-repair, and layout execution commands use
+service-only dispatch. Each requires
 the exact immutable plan, content-bound confirmation challenge, matching plan
 UUID, and case-sensitive phrase in the same request. Capture, evidence
 persistence, and publication are separate commands; success at one stage never
@@ -80,7 +82,9 @@ identity/content revalidation and journaling. Capture persists its journal in
 operation-owned staging. Deployment returns an in-memory journal because it has
 no separately selected safe repository location, and writes only the explicitly
 planned evidence marker to the target. Both accept bounded stage-boundary
-cancellation and remain unqualified for production recovery use.
+cancellation and remain unqualified for production recovery use. Layout
+execution returns an in-memory reinspection-required journal and rejects WinRE
+plans until the required GPT attribute mutation is supported.
 
 ## Plan custody and confirmation
 
