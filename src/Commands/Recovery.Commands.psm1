@@ -12,6 +12,17 @@ Import-Module $validationModule -ErrorAction Stop
 $confirmationModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Core/Confirmation/Recovery.Confirmation.psd1'
 Import-Module $confirmationModule -ErrorAction Stop
+$captureVerificationModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Capture/Recovery.CaptureVerification.psd1'
+Import-Module $captureVerificationModule -ErrorAction Stop
+foreach ($serviceModule in @(
+        'Capture/Recovery.CaptureExecution.psd1'
+        'Capture/Recovery.CaptureEvidence.psd1'
+        'Repositories/Recovery.RepositoryLifecycle.psd1'
+    )) {
+    Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) $serviceModule) `
+        -ErrorAction Stop
+}
 foreach ($planningModule in @(
         'Capture/Recovery.CapturePlanning.psd1'
         'Deployment/Recovery.DeploymentPlanning.psd1'
@@ -72,6 +83,12 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
+        [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
+        [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
+        [pscustomobject][ordered]@{ Name = 'capture.evidence.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Persist exactly confirmed verification evidence after fresh read-only verification.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'capture.publish.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready repository publication plan for verified staging.'; IsMutating = $false; Parameters = @('RepositoryPath','StagingOperationId'); RequiredParameters = @('RepositoryPath','StagingOperationId') }
+        [pscustomobject][ordered]@{ Name = 'capture.publish.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Publish an exactly confirmed, freshly revalidated staged Image Set.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{
             Name = 'capture.simulate'; Phase = 'Simulation'; Category = 'Capture'; IsMutating = $false
             Description = 'Validate inputs and return an immutable offline capture plan without executing it.'
@@ -173,6 +190,110 @@ function Invoke-RecoveryCommand {
                 -Errors @($errorRecord)
         }
     }
+    if ($Name -eq 'capture.verify') {
+        try {
+            $providers = @(Get-RecoveryCommandContextProperty $Context 'Providers')
+            return Test-RecoveryCapturedImageSet `
+                -Plan $Parameters.VerificationPlan `
+                -Providers $providers
+        }
+        catch {
+            $errorRecord = New-RecoveryOperationError `
+                -Code 'Verification.RequestRejected' `
+                -Category Validation `
+                -Stage $Name `
+                -Message 'The capture verification request was rejected.' `
+                -TechnicalDetails $_.Exception.Message `
+                -SuggestedAction 'Use the exact verification plan returned by capture execution.'
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @($errorRecord)
+        }
+    }
+    if ($Name -in @(
+            'capture.execute',
+            'capture.evidence.execute',
+            'capture.publish.execute'
+        )) {
+        try {
+            $providers = @(Get-RecoveryCommandContextProperty $Context 'Providers')
+            if ($Name -eq 'capture.execute') {
+                $runtimeIdentity = Get-RecoveryCommandContextProperty `
+                    $Context 'RuntimeIdentity'
+                if ($null -eq $runtimeIdentity) {
+                    throw 'Capture execution requires bootstrap-owned embedded runtime identity.'
+                }
+                return Invoke-RecoveryOfflineCapture `
+                    -Plan $Parameters.Plan `
+                    -Challenge $Parameters.Challenge `
+                    -ConfirmedPlanId $Parameters.ConfirmedPlanId `
+                    -ConfirmationText $Parameters.ConfirmationText `
+                    -RuntimeIdentity $runtimeIdentity `
+                    -Providers $providers `
+                    -Confirm:$false
+            }
+            if ($Name -eq 'capture.evidence.execute') {
+                return Invoke-RecoveryCaptureEvidencePersistence `
+                    -Plan $Parameters.Plan `
+                    -Challenge $Parameters.Challenge `
+                    -ConfirmedPlanId $Parameters.ConfirmedPlanId `
+                    -ConfirmationText $Parameters.ConfirmationText `
+                    -Providers $providers `
+                    -Confirm:$false
+            }
+            [void](Test-RecoveryOperationConfirmation `
+                -OperationPlan $Parameters.Plan `
+                -Challenge $Parameters.Challenge `
+                -ConfirmedPlanId $Parameters.ConfirmedPlanId `
+                -ConfirmationText $Parameters.ConfirmationText)
+            return Invoke-RecoveryImageSetPublication `
+                -Plan $Parameters.Plan `
+                -ConfirmedPlanId $Parameters.ConfirmedPlanId `
+                -Confirm:$false
+        }
+        catch {
+            $errorRecord = New-RecoveryOperationError `
+                -Code 'Execution.RequestRejected' `
+                -Category Safety `
+                -Stage $Name `
+                -Message 'The confirmed execution request was rejected.' `
+                -TechnicalDetails $_.Exception.Message `
+                -SuggestedAction 'Simulate again, review the exact mutation summary, and create a fresh confirmation challenge.'
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @($errorRecord)
+        }
+    }
+    if ($Name -eq 'capture.publish.simulate') {
+        try {
+            $plan = New-RecoveryImageSetPublicationPlan `
+                -RepositoryPath $Parameters.RepositoryPath `
+                -StagingOperationId $Parameters.StagingOperationId
+            return New-RecoveryOperationResult `
+                -OperationId $plan.OperationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $plan)
+        }
+        catch {
+            $errorRecord = New-RecoveryOperationError `
+                -Code 'Simulation.InputRejected' `
+                -Category Validation `
+                -Stage $Name `
+                -Message 'The publication simulation request was rejected.' `
+                -TechnicalDetails $_.Exception.Message `
+                -SuggestedAction 'Verify the staged Image Set and correct the explicit repository inputs.'
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @($errorRecord)
+        }
+    }
     if ($descriptor[0].Phase -eq 'Simulation') {
         try {
             $planningParameters = @{} + $Parameters
@@ -180,6 +301,9 @@ function Invoke-RecoveryCommand {
             $plan = switch ($Name) {
                 'capture.simulate' {
                     New-RecoveryOfflineCapturePlan @planningParameters
+                }
+                'capture.evidence.simulate' {
+                    New-RecoveryCaptureEvidencePersistencePlan @planningParameters
                 }
                 'deployment.simulate' {
                     New-RecoveryOfflineDeploymentPlan @planningParameters

@@ -70,14 +70,14 @@ exposed. See [shared command surface](command-surface.md).
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
 | `src/Imaging/Providers/Dism` | Native WIM inspection and bounded single-WIM capture; no repository or workflow ownership |
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
-| `src/Capture` | Provider-bound planning plus a confirmed, revalidating single-WIM Windows-volume execution service; no command exposure yet |
+| `src/Capture` | Bounded single-WIM capture planning/execution, read-only verification, and separately confirmed evidence persistence; broader modes remain deferred |
 | `src/Deployment` | Guarded existing-layout UEFI deployment and separate offline verification planning; no executor yet |
 | `src/BootRepair` | Bounded offline boot diagnosis, immutable repair planning, and separate verification planning; no executor yet |
 | `src/Layout` | Exact bare-metal GPT/UEFI layout and separate verification planning; no executor yet |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
-| `src/Bootstrap` | Ordered initialization and construction of `PlatformContext` |
+| `src/Bootstrap` | Ordered initialization and construction of `PlatformContext`, including trusted embedded runtime identity when present |
 | `launcher/` | Temporary thin shell-safe bootstrap and retained context handoff; no product behavior |
 | `build/` | Windows/ADK preflight and confirmed staged-WIM assembly |
 | `plugins/` | Official plugin source and public-contract consumers; currently a reserved boundary |

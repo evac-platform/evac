@@ -33,9 +33,14 @@ passed its first Windows/ADK integration build and the exact candidate has
 booted through Ventoy on physical hardware with all runtime self-tests passing.
 This is bounded qualification evidence, not a general hardware-support claim.
 
-Provider-bound offline capture and separate verification plans now cover the
-three Image Set capture modes. Capture execution remains intentionally
-unimplemented pending isolated Windows integration work. Existing-layout
+Provider-bound offline capture and separate verification plans cover the three
+Image Set capture modes. A guarded service can execute confirmed single-WIM
+Windows-volume captures, and the shared command surface can read-only verify
+their staged WIM, separately persist confirmed verification evidence, and hand
+the verified staging to separately confirmed repository publication. These
+mutating commands are now connected through the shared framework-neutral
+dispatcher but remain unqualified on disposable Windows integration
+infrastructure. Existing-layout
 GPT/UEFI deployment and offline verification plans bind exact generalized-image
 and stable target identities. Bounded GPT/UEFI boot diagnosis, repair planning,
 and separate verification planning are also implemented. Exact bare-metal

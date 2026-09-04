@@ -137,10 +137,12 @@ secrets, log export, Secure Boot/signing, and abandoned image mounts. Plugins
 are privileged code and require the same review as core modules.
 
 The repository contains no disk, partition, deployment, or boot-repair mutation
-implementation. It contains deployment, boot-repair, disk-layout, and
-verification plans only. Journal persistence changes only an explicit journal
-root and never executes a recovery mutation. The guarded image-build executor
-changes only marked staging,
+implementation. The initial capture workflow can write only to an explicit
+repository staging directory, record verified metadata there, and publish that
+exact staged set after separate confirmations; it never selects or changes a
+disk layout. Journal persistence changes only an explicit journal root and
+never executes a recovery mutation. The guarded image-build executor changes
+only marked staging,
 mounted staged-WIM, and explicit output paths; it remains unqualified until it
 passes Windows/ADK integration and isolated boot testing. Adding any storage
 mutation requires a separate architecture and safety review plus tests for

@@ -3,6 +3,9 @@
 Describe 'Recovery.CapturePlanning' {
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        Import-Module `
+            (Join-Path $root 'src/Core/Operations/Recovery.Core.psd1') `
+            -Force
         $modulePath = Join-Path `
             $root `
             'src/Capture/Recovery.CapturePlanning.psd1'
@@ -211,6 +214,14 @@ Describe 'Recovery.CapturePlanning' {
         $verificationPlan.ProviderId | Should -Be 'microsoft.dism'
         $verificationPlan.Parameters.CaptureOperationId |
             Should -Be $capturePlan.OperationId
+        $verificationPlan.Parameters.CapturePlanFingerprint |
+            Should -Be (Get-RecoveryOperationPlanFingerprint $capturePlan)
+        $verificationPlan.Parameters.CaptureType |
+            Should -Be 'WindowsVolumeCapture'
+        $verificationPlan.Parameters.RepositoryId |
+            Should -Be $capturePlan.Parameters.Repository.RepositoryId
+        $verificationPlan.Parameters.ExpectedSourceSizeBytes |
+            Should -Be $capturePlan.Parameters.Source.SizeBytes
         $verificationPlan.PlannedMutations.Count | Should -Be 0
     }
 

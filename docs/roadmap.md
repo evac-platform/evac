@@ -34,11 +34,13 @@
   cached runtime prerequisites. Workflow-specific capture, deployment,
   boot-repair, and layout simulation commands return existing immutable plans.
   A client-neutral confirmation command uses the same canonical plan
-  fingerprint as journaling. Refresh and execution commands remain
-  intentionally absent.
+  fingerprint as journaling. The initial capture workflow additionally exposes
+  exactly confirmed capture, evidence-persistence, and publication execution;
+  storage refresh and other workflow executors remain absent.
 - A service-level execution envelope now covers confirmed, freshly revalidated
   single-WIM `WindowsVolumeCapture`, creates unverified metadata, journals its
-  stages, and preserves failures. It is not yet reachable from commands.
+  stages, and preserves failures. It is reachable only through the shared
+  confirmation-gated command surface.
 - The launcher is explicitly temporary and thin. CLI, TUI, future GUI, plugins,
   and automation are peers consuming the shared PowerShell command surface.
 - Build-profile/build-plan ownership is isolated under `build/`; runtime
@@ -72,8 +74,12 @@
   deletion remains intentionally unimplemented.
 - Read-only, provider-bound offline capture plans cover
   GeneralizedDeployment, RecoverySnapshot, and WindowsVolumeCapture. Capture,
-  verification, and publication remain separate operations; execution is not
-  implemented yet.
+  verification, and publication remain separate operations. Confirmed
+  single-WIM Windows-volume capture execution and read-only staged verification
+  are implemented. Separately confirmed verification-evidence persistence and
+  repository publication are connected through the shared command layer with
+  mocked tests. Persisted journal snapshots, cancellation, and disposable
+  Windows integration qualification remain pending.
 - Planning defaults to balanced single-WIM output and selects split WIM when an
   advertised repository file limit requires it.
 

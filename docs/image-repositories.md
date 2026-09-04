@@ -107,9 +107,9 @@ destination collision, and revalidates everything immediately before its
 same-repository atomic move. Commit-marker repositories retain and require the
 original `COMMITTED` marker.
 
-Repository creation, permanent deletion, automatic staging cleanup/resume, and
-capture execution remain deferred. Permanent deletion is
-explicitly absent from the provider capabilities. Read-only plans for the
-three capture modes are described in
-[offline capture planning](capture-planning.md); they always target repository
-staging and do not imply that capture, verification, or publication occurred.
+Repository creation, permanent deletion, and automatic staging cleanup/resume
+remain deferred. Permanent deletion is explicitly absent from the provider
+capabilities. Plans for the three capture modes are described in
+[offline capture planning](capture-planning.md); only the bounded single-WIM
+`WindowsVolumeCapture` path currently has confirmation-gated execution,
+verification, evidence persistence, and publication command orchestration.

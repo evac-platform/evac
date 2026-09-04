@@ -49,14 +49,15 @@ The repository currently includes:
   integration harness, and an embedded WinPE runtime qualification test; and
 - a product-facing, framework-neutral command catalog over retained platform
   context, including read-only inventory/status, cached runtime preflight, and
-  workflow-specific non-executing simulation; and
+  workflow-specific simulation plus the guarded capture execution sequence; and
 - canonical shared plan custody across client-neutral confirmation challenges
   and operation journals.
 
 The DISM capture primitive owns no repository staging, metadata, journaling,
 or publication behavior and is not directly exposed as a command.
 The separate initial capture execution service owns those workflow concerns for
-single-WIM `WindowsVolumeCapture`, but is not yet exposed as a command.
+single-WIM `WindowsVolumeCapture`; only that guarded service is reachable from
+the command layer after exact content-bound confirmation.
 
 The build executor has mocked coverage and has passed its first real
 Windows/ADK integration run. That exact candidate subsequently booted through
@@ -71,15 +72,19 @@ and the canonical ADK tools and paths. A staged build from that exact source
 subsequently passed Level 2 integration and artifact verification; see the
 [retained qualification record](qualification/2026-09-03-windows-adk-build.md).
 
-## Planned but not implemented
+## Planned and partially implemented workflows
 
-Immutable, provider-bound planning exists for the following workflows, but
-their executors are not implemented:
+Immutable, provider-bound planning exists for the following workflows:
 
-- offline Windows capture and separate verification;
+- offline Windows capture has guarded single-WIM Windows-volume execution and
+  command-exposed read-only staged verification, separately confirmed evidence
+  persistence, and repository publication orchestration; persisted journals,
+  cancellation, broader capture modes, and qualification remain;
 - existing-layout GPT/UEFI deployment and separate offline verification;
 - bounded GPT/UEFI boot repair and separate verification; and
 - exact bare-metal GPT/UEFI disk layout and separate verification.
+
+The deployment, boot-repair, and disk-layout executors are not implemented.
 
 The technician launcher is a temporary thin host. UI technology remains
 undecided and must not affect shared command or service contracts.
@@ -104,8 +109,8 @@ After the qualification evidence is accepted as the foundation gate:
 
 1. accept an architecture decision for the launcher framework;
 2. extend the initial shared command layer for CLI, TUI, and any future GUI;
-3. implement offline capture execution, verification, and repository
-   publication as the first end-to-end imaging workflow;
+3. add persisted journal snapshots and bounded cancellation to the guarded
+   single-WIM capture path, then qualify the end-to-end workflow;
 4. implement deployment and restored-Windows verification using disposable VM
    disks; and
 5. implement boot-repair and bare-metal layout execution last because they

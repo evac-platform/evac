@@ -29,7 +29,10 @@ try {
     # This script-scoped handoff is the retained root for the future command
     # host/TUI. No native tools or destructive operations are invoked here.
     Write-Host "Platform context retained for session $($script:PlatformContext.SessionId)."
-    Write-Host "$($script:CommandCatalog.Count) read-only commands are available."
+    $mutatingCommandCount = @($script:CommandCatalog | Where-Object {
+            $_.IsMutating
+        }).Count
+    Write-Host "$($script:CommandCatalog.Count) commands are available; $mutatingCommandCount require exact confirmation."
 }
 catch {
     Write-Host ''

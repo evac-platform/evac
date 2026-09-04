@@ -30,7 +30,13 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
 | `operation.confirmation` | Validation | Creates a content-bound challenge for the exact returned mutating plan. |
+| `capture.verify` | Verification | Read-only validation, provider inspection, and hashing of an exact staged capture. |
 | `capture.simulate` | Simulation | Returns a validated offline capture plan. |
+| `capture.execute` | Execution | Runs an exactly confirmed and freshly revalidated single-WIM Windows-volume capture. |
+| `capture.evidence.simulate` | Simulation | Returns a plan to persist successful verification evidence. |
+| `capture.evidence.execute` | Execution | Re-verifies and records exactly confirmed checksums and passed status. |
+| `capture.publish.simulate` | Simulation | Returns a repository publication plan for verified staging. |
+| `capture.publish.execute` | Execution | Validates exact confirmation and delegates freshly revalidated publication. |
 | `deployment.simulate` | Simulation | Returns a validated existing-layout deployment plan. |
 | `boot-repair.simulate` | Simulation | Returns a validated UEFI boot-repair plan. |
 | `layout.simulate` | Simulation | Returns a validated bare-metal GPT/UEFI layout plan. |
@@ -52,10 +58,22 @@ The catalog exposes workflow-specific simulation commands instead of a generic
 workflow discriminator. This keeps parameter contracts bounded and permits
 clients and plugins to request only the workflows they understand.
 
-Execution commands are intentionally not exposed yet. Adding them requires an
-accepted command contract for plan custody, immediate target revalidation,
-confirmation challenges, progress/cancellation, journaling, and service-only
-executor dispatch. A successful simulation never authorizes execution.
+`capture.verify` accepts only the exact read-only verification plan produced
+for a capture. It delegates to `Recovery.CaptureVerification`, uses the imaging
+providers already retained in `PlatformContext`, and returns a content-bound
+report plus proposed evidence documents. It never writes `checksums.json`,
+changes `manifest.json`, or publishes staging.
+
+The initial capture execution commands use service-only dispatch. Each requires
+the exact immutable plan, content-bound confirmation challenge, matching plan
+UUID, and case-sensitive phrase in the same request. Capture, evidence
+persistence, and publication are separate commands; success at one stage never
+authorizes the next. Capture execution takes its runtime provenance only from
+the bootstrap-owned `PlatformContext`, never from client parameters. Workflow
+services retain responsibility for immediate
+identity/content revalidation and journaling. The initial operations do not yet
+offer interactive cancellation or persisted journal snapshots, and remain
+unqualified for production recovery use.
 
 ## Plan custody and confirmation
 

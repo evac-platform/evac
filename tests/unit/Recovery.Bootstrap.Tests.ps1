@@ -60,6 +60,13 @@ Describe 'Recovery.Bootstrap' {
             -LiteralPath (Join-Path $launcherRoot 'config.psd1') `
             -Value $configuration `
             -Encoding UTF8
+        Mock -ModuleName Recovery.Bootstrap Get-RecoveryRuntimeBuildIdentity {
+            [pscustomobject]@{
+                SchemaId = 'winpe-recovery.runtime-build'
+                PlatformVersion = '0.1.0'
+                GitCommit = ('a' * 40)
+            }
+        }
 
         $context = Start-RecoveryPlatform `
             -PlatformRoot $root `
@@ -74,9 +81,29 @@ Describe 'Recovery.Bootstrap' {
         $context.SessionId | Should -BeOfType ([Guid])
         $context.Environment | Should -Be $context.Modules.Environment
         $context.Providers.ProviderId | Should -Contain 'microsoft.dism'
+        $context.RuntimeIdentity.PlatformVersion | Should -Be '0.1.0'
         $context.Repositories.Count | Should -Be 0
         $context.PlatformDataCandidates.Count | Should -Be 0
         Test-Path -LiteralPath $logPath | Should -BeTrue
+    }
+
+    It 'rejects an invalid embedded runtime build identity' {
+        $platformRoot = Join-Path $TestDrive 'invalid-identity'
+        [void][IO.Directory]::CreateDirectory($platformRoot)
+        [IO.File]::WriteAllText(
+            (Join-Path $platformRoot 'build-provenance.json'),
+            '{"SchemaId":"wrong"}'
+        )
+
+        InModuleScope Recovery.Bootstrap -Parameters @{
+            TestPlatformRoot = $platformRoot
+        } {
+            param($TestPlatformRoot)
+            {
+                Get-RecoveryRuntimeBuildIdentity `
+                    -PlatformRoot $TestPlatformRoot
+            } | Should -Throw '*identity is invalid*'
+        }
     }
 
     It 'does not import or initialize a disabled module' {

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/capture-verification-report-1.0.json",
+  "title": "Read-only staged capture verification report",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "OperationId",
+    "CaptureOperationId",
+    "CapturePlanFingerprint",
+    "ImageSetId",
+    "VerifiedAtUtc",
+    "Passed",
+    "Checks",
+    "Image",
+    "ProposedEvidence"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.capture-verification-report" },
+    "SchemaVersion": { "const": "1.0" },
+    "OperationId": { "type": "string", "format": "uuid" },
+    "CaptureOperationId": { "type": "string", "format": "uuid" },
+    "CapturePlanFingerprint": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "ImageSetId": { "type": "string", "format": "uuid" },
+    "VerifiedAtUtc": { "type": "string", "format": "date-time" },
+    "Passed": { "type": "boolean" },
+    "Checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["Name", "Passed", "Detail"],
+        "properties": {
+          "Name": { "type": "string", "minLength": 1 },
+          "Passed": { "type": "boolean" },
+          "Detail": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "Image": { "type": ["object", "null"] },
+    "ProposedEvidence": { "type": ["object", "null"] }
+  },
+  "additionalProperties": false
+}

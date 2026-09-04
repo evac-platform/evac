@@ -89,6 +89,29 @@ function Test-RecoveryPlatformModuleEnabled {
 }
 
 
+function Get-RecoveryRuntimeBuildIdentity {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][string]$PlatformRoot)
+
+    $identityPath = Join-Path $PlatformRoot 'build-provenance.json'
+    if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) {
+        return $null
+    }
+    try {
+        $identity = Get-Content -LiteralPath $identityPath -Raw -ErrorAction Stop |
+            ConvertFrom-Json -ErrorAction Stop
+    }
+    catch {
+        throw "Embedded runtime build identity is unreadable: $identityPath. $($_.Exception.Message)"
+    }
+    if ($identity.SchemaId -ne 'winpe-recovery.runtime-build' -or
+            [string]::IsNullOrWhiteSpace([string]$identity.PlatformVersion)) {
+        throw "Embedded runtime build identity is invalid: $identityPath"
+    }
+    return $identity
+}
+
+
 function Start-RecoveryPlatform {
     [CmdletBinding()]
     param (
@@ -232,6 +255,8 @@ function Start-RecoveryPlatform {
         -Name 'Imaging' `
         -RelativePath 'Imaging/Engine'
     $providers = @(Recovery.Imaging\Get-RecoveryImagingProviders)
+    $runtimeIdentity = Get-RecoveryRuntimeBuildIdentity `
+        -PlatformRoot $PlatformRoot
 
     return [pscustomobject][ordered]@{
         ContextVersion = '1.0'
@@ -242,6 +267,7 @@ function Start-RecoveryPlatform {
         Storage = $moduleState.Storage
         Networking = $moduleState.Networking
         Providers = $providers
+        RuntimeIdentity = $runtimeIdentity
         Diagnostics = $moduleState.Diagnostics
         Repositories = @()
         PlatformDataCandidates = @()

@@ -7,6 +7,9 @@ Describe 'Recovery.Commands' {
         Import-Module `
             (Join-Path $root 'src/Core/Operations/Recovery.Core.psd1') `
             -Force
+        Import-Module `
+            (Join-Path $root 'src/Core/Confirmation/Recovery.Confirmation.psd1') `
+            -Force
         function New-TestPlatformContext {
             return [pscustomobject][ordered]@{
                 ContextVersion = '1.0'; SessionId = [Guid]::NewGuid()
@@ -15,22 +18,29 @@ Describe 'Recovery.Commands' {
                 Networking = [pscustomobject]@{ Adapters = @([pscustomobject]@{ Name = 'Ethernet' }) }
                 Diagnostics = $null
                 Providers = @([pscustomobject]@{ ProviderId = 'microsoft.dism'; Name = 'Microsoft DISM'; Version = '1.0'; Capabilities = @([pscustomobject]@{ Name = 'InspectWim'; IsMutating = $false }); Constraints = [pscustomobject]@{ Available = $true }; Handlers = @{ InspectWim = { throw 'not exposed' } } })
+                RuntimeIdentity = [pscustomobject]@{ SchemaId = 'winpe-recovery.runtime-build'; PlatformVersion = '0.1.0'; GitCommit = $null }
                 Modules = [pscustomobject]@{ Environment = [pscustomobject]@{}; Storage = [pscustomobject]@{}; Networking = [pscustomobject]@{}; DriverLoading = $null; Diagnostics = $null }
             }
         }
     }
 
-    It 'publishes only read-only framework-neutral commands' {
+    It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 11
-        @($catalog | Where-Object IsMutating).Count | Should -Be 0
+        $catalog.Count | Should -Be 17
+        @($catalog | Where-Object IsMutating).Count | Should -Be 3
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
         $catalog.Name | Should -Contain 'operation.confirmation'
-        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 4
+        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 6
+        $catalog.Name | Should -Contain 'capture.verify'
+        @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 1
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 3
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
+            }).Count | Should -Be 0
+        @($catalog | Where-Object {
+                'RuntimeIdentity' -in @($_.Parameters)
             }).Count | Should -Be 0
     }
 
@@ -208,9 +218,107 @@ Describe 'Recovery.Commands' {
         $result.Errors[0].Code | Should -Be 'Confirmation.PlanRejected'
     }
 
+    It 'delegates capture verification without exposing filesystem behavior' {
+        $verificationPlan = New-RecoveryOperationPlan `
+            -OperationType VerifyCapturedImageSet `
+            -IsMutating $false `
+            -ProviderId microsoft.dism
+        Mock -ModuleName Recovery.Commands Test-RecoveryCapturedImageSet {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType VerifyCapturedImageSet `
+                -Status Succeeded `
+                -ProviderId microsoft.dism `
+                -Data ([pscustomobject]@{ Passed = $true })
+        }
+
+        $result = Invoke-RecoveryCommand `
+            -Name capture.verify `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ VerificationPlan = $verificationPlan }
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.Passed | Should -BeTrue
+        Should -Invoke -ModuleName Recovery.Commands `
+            -CommandName Test-RecoveryCapturedImageSet `
+            -Times 1 `
+            -ParameterFilter { $Plan -eq $verificationPlan }
+    }
+
+    It 'normalizes a rejected capture verification request' {
+        Mock -ModuleName Recovery.Commands Test-RecoveryCapturedImageSet {
+            throw 'wrong verification plan'
+        }
+
+        $result = Invoke-RecoveryCommand `
+            -Name capture.verify `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ VerificationPlan = [pscustomobject]@{} }
+
+        $result.Status | Should -Be 'Failed'
+        $result.Errors[0].Code | Should -Be 'Verification.RequestRejected'
+        $result.Errors[0].TechnicalDetails | Should -Match 'wrong verification plan'
+    }
+
+    It 'requires every explicit execution confirmation field' {
+        {
+            Invoke-RecoveryCommand `
+                -Name capture.publish.execute `
+                -Context (New-TestPlatformContext) `
+                -Parameters @{ Plan = [pscustomobject]@{} }
+        } | Should -Throw '*requires parameters*'
+    }
+
+    It 'validates publication confirmation before delegating execution' {
+        $plan = New-RecoveryOperationPlan `
+            -OperationType PublishImageSet `
+            -IsMutating $true `
+            -ProviderId builtin.repository-filesystem `
+            -PlannedMutations @([pscustomobject]@{
+                    Sequence = 1
+                    Action = 'AtomicRenameStagedImageSet'
+                    Target = 'destination'
+                })
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryImageSetPublication {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType PublishImageSet `
+                -Status Succeeded `
+                -ProviderId builtin.repository-filesystem
+        }
+
+        $rejected = Invoke-RecoveryCommand `
+            -Name capture.publish.execute `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                Plan = $plan
+                Challenge = $challenge
+                ConfirmedPlanId = $plan.OperationId
+                ConfirmationText = 'wrong'
+            }
+        $rejected.Status | Should -Be 'Failed'
+        $rejected.Errors[0].Code | Should -Be 'Execution.RequestRejected'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Invoke-RecoveryImageSetPublication -Times 0
+
+        $result = Invoke-RecoveryCommand `
+            -Name capture.publish.execute `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                Plan = $plan
+                Challenge = $challenge
+                ConfirmedPlanId = $plan.OperationId
+                ConfirmationText = $challenge.RequiredPhrase
+            }
+        $result.Status | Should -Be 'Succeeded'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Invoke-RecoveryImageSetPublication -Times 1
+    }
+
     It 'contains no host discovery or mutation commands' {
         $source = Get-Content (Join-Path $root 'src/Commands/Recovery.Commands.psm1') -Raw
-        foreach ($command in @('Get-Disk','Get-Partition','Get-Volume','Get-WindowsImage','Mount-WindowsImage','Add-WindowsPackage','Clear-Disk','Format-Volume','New-Partition','net use','Invoke-RecoveryImageSetPublication','Invoke-RecoveryImageSetTrash','Invoke-RecoveryImageSetRestore')) {
+        foreach ($command in @('Get-Disk','Get-Partition','Get-Volume','Get-WindowsImage','Mount-WindowsImage','Add-WindowsPackage','Clear-Disk','Format-Volume','New-Partition','net use','Invoke-RecoveryImageSetTrash','Invoke-RecoveryImageSetRestore')) {
             $source | Should -Not -Match ([regex]::Escape($command))
         }
     }

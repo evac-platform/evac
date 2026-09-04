@@ -1334,14 +1334,25 @@ function Test-RecoveryBuildArtifact {
                     -Required $true `
                     -Detail 'Provenance must identify a non-empty build plan GUID.'))
 
-        $builtAtValue = [string](Get-RecoveryBuildValidationProperty `
+        $builtAtValue = Get-RecoveryBuildValidationProperty `
             -InputObject $manifest `
-            -Name 'BuiltAtUtc')
-        $parsedBuiltAt = [DateTimeOffset]::MinValue
-        $builtAtValid = [DateTimeOffset]::TryParse(
-            $builtAtValue,
-            [ref]$parsedBuiltAt
-        ) -and $parsedBuiltAt.Offset -eq [TimeSpan]::Zero
+            -Name 'BuiltAtUtc'
+        $builtAtValid = $false
+        if ($builtAtValue -is [DateTimeOffset]) {
+            $builtAtValid = $builtAtValue.Offset -eq [TimeSpan]::Zero
+        }
+        elseif ($builtAtValue -is [DateTime]) {
+            # PowerShell 7.5+ may materialize ISO JSON timestamps as DateTime
+            # values, while Windows PowerShell 5.1 retains the JSON string.
+            $builtAtValid = $builtAtValue.Kind -eq [DateTimeKind]::Utc
+        }
+        else {
+            $parsedBuiltAt = [DateTimeOffset]::MinValue
+            $builtAtValid = [DateTimeOffset]::TryParse(
+                [string]$builtAtValue,
+                [ref]$parsedBuiltAt
+            ) -and $parsedBuiltAt.Offset -eq [TimeSpan]::Zero
+        }
         $checks.Add((New-RecoveryBuildValidationCheck `
                     -Name 'BuiltAtUtc' `
                     -Passed $builtAtValid `

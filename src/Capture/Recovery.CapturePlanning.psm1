@@ -340,7 +340,7 @@ function New-RecoveryOfflineCapturePlan {
         -Parameters $parameters `
         -PlannedMutations $mutations `
         -Warnings @(
-            'Capture execution is not implemented by this planning module.'
+            'This planning function does not execute capture; execution is a separate guarded service.'
             'The staged Image Set must be verified by a separate operation before publication.'
         )
 }
@@ -376,16 +376,23 @@ function New-RecoveryCaptureVerificationPlan {
         -ProviderId $CapturePlan.ProviderId `
         -Parameters @{
             CaptureOperationId = $CapturePlan.OperationId
+            CapturePlanFingerprint = Get-RecoveryOperationPlanFingerprint `
+                -OperationPlan $CapturePlan
+            CaptureType = $CapturePlan.Parameters.CaptureType
             ImageSetId = $CapturePlan.Parameters.ImageSetId
+            RepositoryId = $CapturePlan.Parameters.Repository.RepositoryId
+            RepositoryPath = $CapturePlan.Parameters.Repository.RepositoryPath
             StagingPath = $CapturePlan.Parameters.Output.StagingPath
             ImagePath = $CapturePlan.Parameters.Output.ImagePath
             Format = $CapturePlan.Parameters.Output.Format
+            ExpectedImageIndex = 1
             ExpectedSourcePartitionStableId = `
                 $CapturePlan.Parameters.Source.PartitionStableId
+            ExpectedSourceSizeBytes = $CapturePlan.Parameters.Source.SizeBytes
             PublishOnSuccess = $false
         } `
         -Warnings @(
-            'Verification execution is not implemented by this planning module.'
+            'This planning function does not verify content; verification is a separate read-only service.'
             'A successful verification result does not publish the staged Image Set.'
         )
 }

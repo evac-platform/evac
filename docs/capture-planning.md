@@ -63,5 +63,37 @@ write unverified Image Set metadata. It returns a separate verification plan
 and never publishes the result. Failed owned staging is preserved for explicit
 inspection and future marker-bound rollback.
 
+`Recovery.CaptureVerification` implements the corresponding read-only
+verification service for the initial single-WIM `WindowsVolumeCapture` path.
+It requires the exact verification plan returned by capture execution,
+revalidates the repository UUID and staging location, checks the capture marker
+against the canonical capture-plan fingerprint, validates all staged document
+identities and source-layout evidence, opens the WIM through the provider fixed
+by the plan, and calculates its SHA-256 hash. The result uses the versioned
+`winpe-recovery.capture-verification-report` contract and contains proposed
+`checksums.json` and passed-manifest documents.
+
+Verification deliberately does not write those proposed documents or publish
+the Image Set. Persisting verification evidence changes staging and therefore
+uses `Recovery.CaptureEvidence`: a separate two-stage mutation plan, exact
+content-bound confirmation, fresh provider verification, immediate manifest
+and image-hash revalidation, and an in-memory checkpoint journal. It writes
+`checksums.json` first and records `VerificationStatus: Passed` last. A partial
+failure remains unpublished for explicit inspection. Success returns a
+separate repository publication plan; it does not publish automatically.
+
+The shared command surface now exposes the complete bounded sequence as
+`capture.simulate`, `capture.execute`, `capture.verify`,
+`capture.evidence.simulate`, `capture.evidence.execute`,
+`capture.publish.simulate`, and `capture.publish.execute`. Each mutating command
+requires the exact plan, its content-bound challenge, matching plan UUID, and
+case-sensitive confirmation phrase. Capture and evidence execution also repeat
+their workflow-specific identity and content checks immediately before their
+first write. Capture provenance comes only from the bootstrap-owned embedded
+WIM build identity in `PlatformContext`; clients cannot supply or replace it.
+Publication delegates to the existing repository lifecycle service after the
+command boundary validates the same shared challenge.
+
 `GeneralizedDeployment`, `RecoverySnapshot`, and split-WIM execution remain
-blocked until their execution metadata and staging contracts are implemented.
+blocked until their execution metadata, staging, and verification contracts
+are implemented.
