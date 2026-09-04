@@ -29,6 +29,10 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `diagnostics.inventory` | Inventory | Reports whether diagnostics are enabled and returns cached data. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
+| `capture.simulate` | Simulation | Returns a validated offline capture plan. |
+| `deployment.simulate` | Simulation | Returns a validated existing-layout deployment plan. |
+| `boot-repair.simulate` | Simulation | Returns a validated UEFI boot-repair plan. |
+| `layout.simulate` | Simulation | Returns a validated bare-metal GPT/UEFI layout plan. |
 
 `platform.preflight` delegates to `Recovery.Validation`. That service evaluates
 only supplied cached state and returns a versioned preflight report. It performs
@@ -37,6 +41,17 @@ required checks become normalized validation errors in the command result.
 The persisted report shape is defined by
 [`preflight-report.schema.json`](../schemas/preflight-report.schema.json).
 
-Simulation and execution commands are intentionally not exposed yet. Their
-request contracts must preserve explicit target identity, immutable plans,
-provider binding, and the existing confirmation boundary before they are added.
+Simulation commands delegate exclusively to the existing planning services.
+The dispatcher allocates the operation identity, rejects missing or undeclared
+parameters, and returns a detached copy of the immutable operation plan. A
+simulation command itself is non-mutating even when its returned plan describes
+destructive execution. Planner rejection becomes a normalized failed result.
+
+The catalog exposes workflow-specific simulation commands instead of a generic
+workflow discriminator. This keeps parameter contracts bounded and permits
+clients and plugins to request only the workflows they understand.
+
+Execution commands are intentionally not exposed yet. Adding them requires an
+accepted command contract for plan custody, immediate target revalidation,
+confirmation challenges, progress/cancellation, journaling, and service-only
+executor dispatch. A successful simulation never authorizes execution.

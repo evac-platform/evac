@@ -14,6 +14,9 @@ centrally rather than relying on individual workflow modules.
 
 The plan does not itself authorize execution. Workflow-specific confirmation,
 identity revalidation, cancellation, and verification contracts still apply.
+Command-surface simulation returns these plans as detached result data. The
+simulation command is non-mutating even when the plan describes mutations, and
+successful simulation grants no execution authority.
 
 ## Results, errors, and progress
 

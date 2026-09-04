@@ -47,7 +47,8 @@ The repository currently includes:
 - Pester unit tests, cross-platform repository validation, a marked Windows/ADK
   integration harness, and an embedded WinPE runtime qualification test; and
 - a product-facing, framework-neutral command catalog over retained platform
-  context, including read-only inventory/status and cached runtime preflight.
+  context, including read-only inventory/status, cached runtime preflight, and
+  workflow-specific non-executing simulation.
 
 The build executor has mocked coverage and has passed its first real
 Windows/ADK integration run. That exact candidate subsequently booted through

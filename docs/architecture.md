@@ -51,11 +51,12 @@ a product surface or framework commitment. Its replacement requires no change
 to product commands.
 
 The command layer consumes an explicit `PlatformContext`, returns normalized
-operation results, clones cached inventory before returning it, and strips
-provider handler scriptblocks. Its catalog declares command phases and
-parameters. The initial validation command delegates cached-state evaluation to
-a dedicated service. No refresh, simulation, or mutation operation is exposed.
-See [shared command surface](command-surface.md).
+operation results, clones returned data, and strips provider handler
+scriptblocks. Its catalog declares command phases and parameters. Validation
+delegates cached-state evaluation to a dedicated service. Workflow-specific
+simulation commands delegate to planning services and return immutable plans;
+they do not authorize or invoke execution. No refresh or execution command is
+exposed. See [shared command surface](command-surface.md).
 
 | Boundary | Current responsibility |
 | --- | --- |

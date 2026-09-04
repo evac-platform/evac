@@ -19,11 +19,15 @@ Describe 'Recovery.Commands' {
 
     It 'publishes only read-only framework-neutral commands' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 6
+        $catalog.Count | Should -Be 10
         @($catalog | Where-Object IsMutating).Count | Should -Be 0
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 1
+        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 4
+        @($catalog | Where-Object {
+                'OperationId' -in @($_.Parameters)
+            }).Count | Should -Be 0
     }
 
     It 'returns normalized status from explicit context' {
@@ -92,12 +96,81 @@ Describe 'Recovery.Commands' {
                 -Name platform.status `
                 -Context (New-TestPlatformContext) `
                 -Parameters @{ Unexpected = $true }
-        } | Should -Throw '*does not accept parameters*'
+        } | Should -Throw '*received undeclared parameters*'
+    }
+
+    It 'rejects missing simulation parameters before calling a planner' {
+        {
+            Invoke-RecoveryCommand `
+                -Name layout.simulate `
+                -Context (New-TestPlatformContext) `
+                -Parameters @{ TargetDiskStableId = 'stable-disk-id' }
+        } | Should -Throw '*requires parameters*'
+    }
+
+    It 'returns an immutable destructive plan without executing it' {
+        $imageSetId = [Guid]::NewGuid()
+        $snapshot = [pscustomobject]@{
+            StableId = 'target-disk-unique-id'
+            SizeBytes = [UInt64]1000000000
+            PartitionStyle = 'RAW'
+            IsBoot = $false
+            IsSystem = $false
+            IsReadOnly = $false
+            IsOffline = $false
+            Partitions = @()
+        }
+        $layout = [pscustomobject]@{
+            SchemaId = 'winpe-recovery.image-set-layout'
+            SchemaVersion = '1.0'
+            ImageSetId = $imageSetId.ToString()
+            LayoutKind = 'SemanticDisk'
+            BootMode = 'UEFI'
+            PartitionStyle = 'GPT'
+            Partitions = @(
+                [pscustomobject]@{ Order = 1; Role = 'EFI'; SizeBytes = [UInt64]100000000; Filesystem = 'FAT32' }
+                [pscustomobject]@{ Order = 2; Role = 'MSR'; SizeBytes = [UInt64]16000000; Filesystem = $null }
+                [pscustomobject]@{ Order = 3; Role = 'Windows'; SizeBytes = [UInt64]700000000; Filesystem = 'NTFS' }
+            )
+        }
+        $result = Invoke-RecoveryCommand `
+            -Name layout.simulate `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                TargetDiskStableId = 'target-disk-unique-id'
+                TargetDiskSnapshot = $snapshot
+                ImageSetId = $imageSetId
+                DesiredLayout = $layout
+                ProviderId = 'microsoft.storage'
+            }
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.OperationId | Should -Be $result.Data.OperationId
+        $result.Data.IsMutating | Should -BeTrue
+        $result.Data.PlannedMutations[0].Action | Should -Be 'ClearSelectedDisk'
+        $snapshot.PartitionStyle | Should -Be 'RAW'
+    }
+
+    It 'normalizes planner rejection without exposing an executor' {
+        $result = Invoke-RecoveryCommand `
+            -Name layout.simulate `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                TargetDiskStableId = '0'
+                TargetDiskSnapshot = [pscustomobject]@{}
+                ImageSetId = [Guid]::NewGuid()
+                DesiredLayout = [pscustomobject]@{}
+                ProviderId = 'microsoft.storage'
+            }
+
+        $result.Status | Should -Be 'Failed'
+        $result.Errors[0].Code | Should -Be 'Simulation.InputRejected'
+        $result.Errors[0].TechnicalDetails | Should -Match 'stable identity'
     }
 
     It 'contains no host discovery or mutation commands' {
         $source = Get-Content (Join-Path $root 'src/Commands/Recovery.Commands.psm1') -Raw
-        foreach ($command in @('Get-Disk','Get-Partition','Get-Volume','Get-WindowsImage','Mount-WindowsImage','Add-WindowsPackage','Clear-Disk','Format-Volume','New-Partition','net use')) {
+        foreach ($command in @('Get-Disk','Get-Partition','Get-Volume','Get-WindowsImage','Mount-WindowsImage','Add-WindowsPackage','Clear-Disk','Format-Volume','New-Partition','net use','Invoke-RecoveryImageSetPublication','Invoke-RecoveryImageSetTrash','Invoke-RecoveryImageSetRestore')) {
             $source | Should -Not -Match ([regex]::Escape($command))
         }
     }
