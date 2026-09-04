@@ -33,6 +33,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `capture.verify` | Verification | Read-only validation, provider inspection, and hashing of an exact staged capture. |
 | `deployment.verify` | Verification | Read-only structural verification of exact deployment evidence, target identities, Windows files, and UEFI files. |
 | `boot-repair.verify` | Verification | Read-only stable-target, UEFI-file, and BCD Windows-loader-reference verification. |
+| `layout.verify` | Verification | Read-only exact GPT partition, filesystem, type, and WinRE visibility verification. |
 | `capture.simulate` | Simulation | Returns a validated offline capture plan. |
 | `capture.execute` | Execution | Runs an exactly confirmed and freshly revalidated single-WIM Windows-volume capture with immutable journal snapshots and optional stage-boundary cancellation. |
 | `deployment.execute` | Execution | Applies a WIM to an explicitly selected empty Windows partition, provisions UEFI boot files, and records bound evidence after exact confirmation and revalidation. |

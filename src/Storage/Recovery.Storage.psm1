@@ -83,6 +83,20 @@ function Invoke-RecoveryPartitionQuery {
     }
 }
 
+function Invoke-RecoveryVolumeQuery {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$Partition)
+
+    $command = Get-Command -Name 'Get-Volume' -ErrorAction SilentlyContinue
+    if ($null -eq $command) { return }
+    try {
+        & $command -Partition $Partition -ErrorAction Stop
+    }
+    catch {
+        Write-Verbose "No volume metadata is available for the discovered partition."
+    }
+}
+
 
 function Get-RecoveryDisk {
     <#
@@ -178,6 +192,8 @@ function Get-RecoveryPartition {
     }
 
     foreach ($partition in $sourcePartitions) {
+        $volume = @(Invoke-RecoveryVolumeQuery -Partition $partition)
+        $volumeRecord = if ($volume.Count -eq 1) { $volume[0] } else { $null }
         $size = Get-RecoveryStorageProperty -InputObject $partition -Name 'Size'
         if ($null -ne $size) {
             $size = [UInt64]$size
@@ -208,6 +224,7 @@ function Get-RecoveryPartition {
             PartitionNumber = Get-RecoveryStorageProperty -InputObject $partition -Name 'PartitionNumber'
             Guid            = $partitionGuid
             Type            = Get-RecoveryStorageProperty -InputObject $partition -Name 'Type'
+            GptType         = Get-RecoveryStorageProperty -InputObject $partition -Name 'GptType'
             SizeBytes       = $size
             OffsetBytes     = $offset
             DriveLetter     = $driveLetter
@@ -216,9 +233,16 @@ function Get-RecoveryPartition {
             IsActive        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsActive'
             IsBoot          = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsBoot'
             IsHidden        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsHidden'
+            NoDefaultDriveLetter = Get-RecoveryStorageProperty -InputObject $partition -Name 'NoDefaultDriveLetter'
             IsOffline       = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsOffline'
             IsReadOnly      = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsReadOnly'
             IsSystem        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsSystem'
+            FileSystem      = if ($null -ne $volumeRecord) {
+                Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'FileSystem'
+            } else { $null }
+            FileSystemLabel = if ($null -ne $volumeRecord) {
+                Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'FileSystemLabel'
+            } else { $null }
         }
     }
 }

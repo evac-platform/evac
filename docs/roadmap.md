@@ -114,7 +114,8 @@
 - Exact bare-metal GPT/UEFI layout planning now refuses unsafe target state,
   binds complete disk and desired-layout fingerprints, enumerates every
   destructive mutation, requires a target-bound `ERASE` phrase, and defines
-  separate verification. Execution is not implemented.
+  separate verification. Read-only exact layout verification is implemented;
+  destructive execution remains absent pending a dedicated storage provider.
 - Provider-bound mutating plans can use secret-minimized checkpoint journals
   with validated transitions and immutable, linear, atomic snapshot files.
   Journals do not authorize or imply automatic resume.

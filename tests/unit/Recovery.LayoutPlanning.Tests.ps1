@@ -6,6 +6,7 @@ Describe 'Recovery.LayoutPlanning' {
         $modulePath = Join-Path `
             $root `
             'src/Layout/Recovery.LayoutPlanning.psd1'
+        Import-Module (Join-Path $root 'src/Core/Operations/Recovery.Core.psd1') -Force
     }
 
     BeforeEach {
@@ -236,6 +237,8 @@ Describe 'Recovery.LayoutPlanning' {
             Should -Contain 'PartitionTypeGuids'
         $verification.Parameters.SuccessAssertion |
             Should -Be 'DiskLayoutVerification: Passed'
+        $verification.Parameters.LayoutPlanFingerprint |
+            Should -Be (Get-RecoveryOperationPlanFingerprint $layoutPlan)
     }
 
     It 'contains no disk mutation implementation' {

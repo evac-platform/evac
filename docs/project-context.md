@@ -95,7 +95,8 @@ Immutable, provider-bound planning exists for the following workflows:
 - bounded GPT/UEFI boot repair has a one-stage executor and separate
   verification; disposable UEFI qualification and broader BCD semantics remain;
   and
-- exact bare-metal GPT/UEFI disk layout and separate verification.
+- exact bare-metal GPT/UEFI disk layout planning and implemented read-only
+  verification.
 
 The disk-layout executor is not implemented.
 

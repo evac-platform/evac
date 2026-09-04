@@ -81,6 +81,27 @@ Describe 'Recovery.Storage' {
             -Times 1
     }
 
+    It 'adds read-only filesystem and WinRE visibility metadata to partitions' {
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryPartitionQuery {
+            [pscustomobject]@{
+                DiskNumber = 2; PartitionNumber = 4
+                Guid = '{partition-id}'; Size = [UInt64]1024
+                Offset = [UInt64]2048; Type = 'Recovery'; GptType = '{winre-type}'
+                IsHidden = $true; NoDefaultDriveLetter = $true
+            }
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryVolumeQuery {
+            [pscustomobject]@{ FileSystem = 'NTFS'; FileSystemLabel = 'Recovery' }
+        }
+
+        $partition = Get-RecoveryPartition -DiskNumber 2
+        $partition.FileSystem | Should -Be 'NTFS'
+        $partition.FileSystemLabel | Should -Be 'Recovery'
+        $partition.GptType | Should -Be '{winre-type}'
+        $partition.IsHidden | Should -BeTrue
+        $partition.NoDefaultDriveLetter | Should -BeTrue
+    }
+
     It 'discovers Windows installations beneath explicit roots' {
         $installationRoot = Join-Path $TestDrive 'offline-os'
         $configPath = Join-Path $installationRoot 'Windows/System32/Config'

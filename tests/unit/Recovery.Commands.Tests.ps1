@@ -26,7 +26,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 21
+        $catalog.Count | Should -Be 22
         @($catalog | Where-Object IsMutating).Count | Should -Be 5
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -34,7 +34,7 @@ Describe 'Recovery.Commands' {
         $catalog.Name | Should -Contain 'operation.confirmation'
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 6
         $catalog.Name | Should -Contain 'capture.verify'
-        @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 3
+        @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 4
         @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 5
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
@@ -368,6 +368,27 @@ Describe 'Recovery.Commands' {
             Test-RecoveryUefiBootRepair -Times 1
         Should -Invoke -ModuleName Recovery.Commands `
             Invoke-RecoveryUefiBootRepair -Times 1
+    }
+
+    It 'delegates layout verification without exposing storage commands' {
+        $verificationPlan = New-RecoveryOperationPlan `
+            -OperationType VerifyGptDiskLayout `
+            -IsMutating $false `
+            -ProviderId microsoft.storage
+        Mock -ModuleName Recovery.Commands Test-RecoveryGptDiskLayout {
+            New-RecoveryOperationResult `
+                -OperationId $Plan.OperationId `
+                -OperationType VerifyGptDiskLayout `
+                -Status Succeeded `
+                -ProviderId microsoft.storage
+        }
+        $result = Invoke-RecoveryCommand `
+            -Name layout.verify `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ VerificationPlan = $verificationPlan }
+        $result.Status | Should -Be 'Succeeded'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Test-RecoveryGptDiskLayout -Times 1
     }
 
     It 'requires every explicit execution confirmation field' {

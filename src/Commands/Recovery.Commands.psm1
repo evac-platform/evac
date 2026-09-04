@@ -23,6 +23,7 @@ foreach ($serviceModule in @(
         'Deployment/Recovery.DeploymentVerification.psd1'
         'BootRepair/Recovery.BootRepairExecution.psd1'
         'BootRepair/Recovery.BootRepairVerification.psd1'
+        'Layout/Recovery.LayoutVerification.psd1'
     )) {
     Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) $serviceModule) `
         -ErrorAction Stop
@@ -90,6 +91,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'deployment.verify'; Phase = 'Verification'; Category = 'Deployment'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.verify'; Phase = 'Verification'; Category = 'BootRepair'; Description = 'Verify stable targets, boot artifacts, and a Windows loader entry through read-only BCD enumeration.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
+        [pscustomobject][ordered]@{ Name = 'layout.verify'; Phase = 'Verification'; Category = 'Layout'; Description = 'Verify exact GPT partition order, sizes, types, filesystems, and WinRE visibility without mutation.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'deployment.execute'; Phase = 'Execution'; Category = 'Deployment'; Description = 'Apply an image to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.execute'; Phase = 'Execution'; Category = 'BootRepair'; Description = 'Rebuild UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
@@ -198,8 +200,17 @@ function Invoke-RecoveryCommand {
                 -Errors @($errorRecord)
         }
     }
-    if ($Name -in @('capture.verify', 'deployment.verify', 'boot-repair.verify')) {
+    if ($Name -in @(
+            'capture.verify',
+            'deployment.verify',
+            'boot-repair.verify',
+            'layout.verify'
+        )) {
         try {
+            if ($Name -eq 'layout.verify') {
+                return Test-RecoveryGptDiskLayout `
+                    -Plan $Parameters.VerificationPlan
+            }
             if ($Name -eq 'boot-repair.verify') {
                 return Test-RecoveryUefiBootRepair `
                     -Plan $Parameters.VerificationPlan
@@ -218,6 +229,7 @@ function Invoke-RecoveryCommand {
                 'deployment'
             }
             elseif ($Name -eq 'boot-repair.verify') { 'boot-repair' }
+            elseif ($Name -eq 'layout.verify') { 'layout' }
             else { 'capture' }
             $errorRecord = New-RecoveryOperationError `
                 -Code 'Verification.RequestRejected' `

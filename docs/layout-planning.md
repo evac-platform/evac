@@ -2,7 +2,7 @@
 
 `Recovery.LayoutPlanning` creates destructive plans for one bounded target:
 reconstructing an exact GPT/UEFI partition layout on a technician-selected
-disk. It does not execute storage commands.
+disk. Planning and verification do not execute storage mutation commands.
 
 ## Inputs and fail-closed checks
 
@@ -37,7 +37,11 @@ will be destroyed and records the exact future confirmation phrase
 `New-RecoveryLayoutVerificationPlan` separately plans stable disk identity,
 partition style, order, role, size, type GUID, filesystem, and WinRE attribute
 checks. `DiskLayoutVerification: Passed` covers layout only; it does not imply
-that an image was deployed or booted.
+that an image was deployed or booted. `Recovery.LayoutVerification` executes
+those read-only checks against normalized disk, partition, volume-filesystem,
+GPT-type, and WinRE visibility metadata. It requires exact partition count,
+offset order, size, type, and filesystem matches.
 
-Layout execution remains absent until it is implemented and tested exclusively
-against marked disposable disks in isolated UEFI infrastructure.
+Destructive layout execution remains absent pending a dedicated storage-provider
+contract and testing exclusively against marked disposable disks in isolated
+UEFI infrastructure.

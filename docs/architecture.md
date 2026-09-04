@@ -55,8 +55,10 @@ operation results, clones returned data, and strips provider handler
 scriptblocks. Its catalog declares command phases and parameters. Validation
 delegates cached-state evaluation to a dedicated service. Workflow-specific
 simulation commands delegate to planning services and return immutable plans;
-they do not authorize or invoke execution. No refresh or execution command is
-exposed. See [shared command surface](command-surface.md).
+they do not authorize or invoke execution. Confirmed capture, deployment, and
+boot-repair executors plus separate read-only verification commands are exposed;
+storage refresh and destructive layout execution remain absent. See
+[shared command surface](command-surface.md).
 
 | Boundary | Current responsibility |
 | --- | --- |
@@ -68,12 +70,12 @@ exposed. See [shared command surface](command-surface.md).
 | `src/Core/Configuration` | Built-in safe defaults and platform-config schema validation |
 | `src/Core/Logging` | Redacted, leveled text logging plus versioned JSON Lines events |
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
-| `src/Imaging/Providers/Dism` | Native WIM inspection and bounded single-WIM capture; no repository or workflow ownership |
+| `src/Imaging/Providers/Dism` | Native WIM inspection plus bounded single-WIM capture and empty-target apply; no repository or workflow ownership |
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
 | `src/Capture` | Bounded single-WIM capture planning/execution, read-only verification, and separately confirmed evidence persistence; broader modes remain deferred |
-| `src/Deployment` | Guarded existing-layout UEFI deployment and separate offline verification planning; no executor yet |
-| `src/BootRepair` | Bounded offline boot diagnosis, immutable repair planning, and separate verification planning; no executor yet |
-| `src/Layout` | Exact bare-metal GPT/UEFI layout and separate verification planning; no executor yet |
+| `src/Deployment` | Guarded existing-layout UEFI planning, empty-target execution, evidence, and separate offline verification |
+| `src/BootRepair` | Bounded diagnosis, immutable planning, confirmed one-stage BCDBoot execution, and separate read-only verification |
+| `src/Layout` | Exact bare-metal GPT/UEFI planning and read-only verification; destructive execution remains absent |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |

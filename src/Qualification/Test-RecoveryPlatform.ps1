@@ -117,6 +117,7 @@ $modulePaths = @(
     'src\Deployment\Recovery.DeploymentVerification.psd1'
     'src\BootRepair\Recovery.BootRepairExecution.psd1'
     'src\BootRepair\Recovery.BootRepairVerification.psd1'
+    'src\Layout\Recovery.LayoutVerification.psd1'
     'src\Validation\Recovery.Validation.psd1'
     'src\Environment\Recovery.Environment.psd1'
     'src\Storage\Recovery.Storage.psd1'

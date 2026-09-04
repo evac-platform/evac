@@ -474,7 +474,10 @@ function New-RecoveryLayoutVerificationPlan {
         -ProviderId $LayoutPlan.ProviderId `
         -Parameters @{
             LayoutOperationId = $LayoutPlan.OperationId
+            LayoutPlanFingerprint = Get-RecoveryOperationPlanFingerprint `
+                -OperationPlan $LayoutPlan
             TargetDiskStableId = $LayoutPlan.Parameters.Target.DiskStableId
+            ExpectedDiskSizeBytes = $LayoutPlan.Parameters.Target.SizeBytes
             ExpectedLayoutFingerprint = `
                 $LayoutPlan.Parameters.DesiredLayoutFingerprint
             ExpectedPartitions = $LayoutPlan.Parameters.PlannedPartitions
@@ -490,7 +493,7 @@ function New-RecoveryLayoutVerificationPlan {
             SuccessAssertion = 'DiskLayoutVerification: Passed'
         } `
         -Warnings @(
-            'Verification execution is not implemented by this planning module.'
+            'Verification is read-only and checks the current normalized storage inventory.'
             'Layout verification does not imply image deployment or boot success.'
         )
 }
