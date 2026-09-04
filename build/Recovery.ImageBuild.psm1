@@ -569,14 +569,11 @@ function Get-RecoveryOptionalComponentMetadata {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)]
-        [string]$MountPath,
-
-        [Parameter(Mandatory)]
         [string]$PackagePath
     )
 
     return Get-WindowsPackage `
-        -Path $MountPath `
+        -Online `
         -PackagePath $PackagePath `
         -ErrorAction Stop
 }
@@ -599,7 +596,6 @@ function Assert-RecoveryProfileOptionalComponents {
             })) {
         $metadata = @(
             Get-RecoveryOptionalComponentMetadata `
-                -MountPath $Plan.MountPath `
                 -PackagePath $component.StagedPath
         )
         if ($metadata.Count -ne 1) {

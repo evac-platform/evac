@@ -151,6 +151,24 @@ Describe 'Recovery.ImageBuild' {
         }
     }
 
+    It 'inspects staged package metadata without opening the mounted WinPE image' {
+        InModuleScope Recovery.ImageBuild {
+            Mock Get-WindowsPackage {
+                [pscustomobject]@{
+                    PackageName = 'Microsoft-Windows-WinPE-WMI-Package~31bf3856ad364e35~amd64~~10.0.26100.1'
+                }
+            }
+
+            $metadata = Get-RecoveryOptionalComponentMetadata `
+                -PackagePath 'staged-component.cab'
+
+            $metadata.PackageName | Should -Match 'WinPE-WMI-Package'
+            Should -Invoke Get-WindowsPackage -Times 1 -ParameterFilter {
+                $Online -and $PackagePath -eq 'staged-component.cab'
+            }
+        }
+    }
+
     It 'rejects a profile package with the wrong architecture' {
         $profilePlan = [pscustomobject]@{
             BuildProfile = [pscustomobject]@{ Id = 'test-profile' }
