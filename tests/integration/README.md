@@ -79,3 +79,32 @@ Review the returned VHD path and stable identity. Run `Mode Execute` only with
 the exact returned `-ConfirmedTargetStableId`, exact `-ConfirmationText`, and
 `-ConfirmIntegrationRun`. This test erases only the newly created VHD, retains
 it for inspection, supports EFI/MSR/Windows only, and makes no boot claim.
+
+## Disposable Windows-volume capture integration
+
+`Invoke-RecoveryCaptureIntegration.ps1` creates a synthetic offline source on
+a new fixed-path VHDX and a separate image repository beneath a dedicated,
+marked directory. The fixture is intentionally not a bootable Windows
+installation; it qualifies exact source identity, guarded DISM capture,
+journaling, Image Set metadata, and separate read-only WIM verification.
+
+Create an empty directory and its marker, then prepare from an elevated Windows
+PowerShell 5.1 session:
+
+```powershell
+$captureRoot = Read-Host 'Path to an empty disposable capture-test directory'
+New-Item -Path $captureRoot -ItemType Directory
+Set-Content `
+    -LiteralPath (Join-Path $captureRoot '.winpe-recovery-capture-integration') `
+    -Value 'WINPE_RECOVERY_DISPOSABLE_CAPTURE_ROOT' `
+    -NoNewline
+./tests/integration/Invoke-RecoveryCaptureIntegration.ps1 `
+    -IntegrationRoot $captureRoot -Mode Prepare -ConfirmIntegrationRun
+```
+
+Review the returned operation ID, complete three-mutation summary, and exact
+`CONFIRM <operation-id>` phrase. Execution is a separate invocation requiring
+all three values plus `-ConfirmIntegrationRun`. It captures only the exact
+VHD-backed source into operation-owned staging. Verification evidence remains
+proposed in memory; the harness neither persists it nor publishes the Image
+Set, and it makes no boot or real-Windows-content claim.

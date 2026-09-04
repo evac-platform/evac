@@ -9,3 +9,5 @@ Capture-planning tests use disposable directory fixtures. Real capture, build,
 layout, deployment, or boot tests remain opt-in, marked, and isolated. The
 layout harness uses a separately marked, newly created VHDX and requires a
 second target-bound confirmation invocation before partition mutation.
+The capture harness likewise uses a new marked VHDX and isolated repository;
+its persisted plan requires a separate exact confirmation before DISM capture.
