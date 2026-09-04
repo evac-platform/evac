@@ -27,7 +27,7 @@
 - Decide the technician launcher framework through an architecture decision.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
-  Engine with the initial read-only DISM adapter.
+  Engine with a DISM adapter for inspection and bounded single-WIM capture.
 - A framework-neutral command catalog exposes cached platform, storage,
   network, diagnostics, and imaging-provider views through normalized results.
   A dedicated validation service and `platform.preflight` command evaluate
@@ -36,6 +36,8 @@
   A client-neutral confirmation command uses the same canonical plan
   fingerprint as journaling. Refresh and execution commands remain
   intentionally absent.
+- The provider-level capture primitive is not yet reachable from commands;
+  workflow staging, revalidation, journaling, and metadata remain to be built.
 - The launcher is explicitly temporary and thin. CLI, TUI, future GUI, plugins,
   and automation are peers consuming the shared PowerShell command surface.
 - Build-profile/build-plan ownership is isolated under `build/`; runtime

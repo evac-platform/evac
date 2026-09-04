@@ -44,5 +44,11 @@ $verification = New-RecoveryCaptureVerificationPlan -CapturePlan $capture
 ```
 
 The byte count in this example is deliberately supplied rather than inferred;
-a future command layer will obtain it from the technician-selected partition
-record. No capture executor is implemented or qualified yet.
+the command layer obtains it from the technician-selected partition record.
+
+The DISM provider now implements the low-level `CaptureOfflineWindows`
+capability for one explicit source root and one explicit new `.wim` path. It
+requires the destination directory to exist, enables DISM integrity checking
+and verification, and refuses split-WIM output. It has no repository, metadata,
+publication, confirmation, or journal responsibility. No capture workflow
+executor or execution command is implemented or qualified yet.

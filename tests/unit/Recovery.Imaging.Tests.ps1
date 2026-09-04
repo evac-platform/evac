@@ -110,4 +110,88 @@ Describe 'Recovery.Imaging engine' {
                 -Times 1
         }
     }
+
+    It 'advertises bounded mutating WIM capture separately from inspection' {
+        InModuleScope Recovery.Imaging.Dism {
+            $provider = New-RecoveryDismImagingProvider
+            $capture = @($provider.Capabilities | Where-Object {
+                    $_.Name -eq 'CaptureOfflineWindows'
+                })
+
+            $capture.Count | Should -Be 1
+            $capture[0].IsMutating | Should -BeTrue
+            $capture[0].Formats | Should -Be @('WIM')
+            $capture[0].Cancellation | Should -Be 'StageDependent'
+            $provider.Handlers.ContainsKey('CaptureOfflineWindows') |
+                Should -BeTrue
+        }
+    }
+
+    It 'captures only to an explicit new WIM in an existing directory' {
+        $source = Join-Path $TestDrive 'source'
+        $output = Join-Path $TestDrive 'staging\images'
+        [void][System.IO.Directory]::CreateDirectory($source)
+        [void][System.IO.Directory]::CreateDirectory($output)
+        $destination = Join-Path $output 'windows.wim'
+
+        InModuleScope Recovery.Imaging.Dism -Parameters @{
+            TestSource = $source
+            TestDestination = $destination
+        } {
+            Mock New-WindowsImage {
+                [System.IO.File]::WriteAllText($ImagePath, 'captured')
+            }
+
+            $result = Invoke-RecoveryDismWimCapture `
+                -SourceRoot $TestSource `
+                -ImagePath $TestDestination `
+                -ImageName 'Test image'
+
+            $result.ImagePath | Should -Be $TestDestination
+            $result.Format | Should -Be 'WIM'
+            $result.SizeBytes | Should -BeGreaterThan 0
+            Should -Invoke New-WindowsImage -Times 1 -ParameterFilter {
+                $CapturePath -eq $TestSource -and
+                $ImagePath -eq $TestDestination -and
+                $CompressionType -eq 'Max' -and
+                $CheckIntegrity -and $Verify
+            }
+        }
+    }
+
+    It 'refuses split, missing-parent, and existing capture destinations' {
+        $source = Join-Path $TestDrive 'bounded-source'
+        $output = Join-Path $TestDrive 'bounded-output'
+        [void][System.IO.Directory]::CreateDirectory($source)
+        [void][System.IO.Directory]::CreateDirectory($output)
+        $existing = Join-Path $output 'existing.wim'
+        [System.IO.File]::WriteAllText($existing, 'keep')
+
+        InModuleScope Recovery.Imaging.Dism -Parameters @{
+            TestSource = $source
+            TestOutput = $output
+            TestRoot = $TestDrive
+            TestExisting = $existing
+        } {
+            {
+                Invoke-RecoveryDismWimCapture `
+                    -SourceRoot $TestSource `
+                    -ImagePath (Join-Path $TestOutput 'windows.swm') `
+                    -ImageName test
+            } | Should -Throw '*single .wim*'
+            {
+                Invoke-RecoveryDismWimCapture `
+                    -SourceRoot $TestSource `
+                    -ImagePath (Join-Path $TestRoot 'missing\windows.wim') `
+                    -ImageName test
+            } | Should -Throw '*directory was not found*'
+            {
+                Invoke-RecoveryDismWimCapture `
+                    -SourceRoot $TestSource `
+                    -ImagePath $TestExisting `
+                    -ImageName test
+            } | Should -Throw '*already exists*'
+        }
+        (Get-Content -LiteralPath $existing -Raw) | Should -Be 'keep'
+    }
 }

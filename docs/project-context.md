@@ -37,7 +37,8 @@ The repository currently includes:
 - configuration, redacted logging, versioned operation contracts,
   content-bound confirmation challenges, and checkpoint journals;
 - read-only WIM inspection and hashing;
-- a provider-neutral imaging engine with an initial read-only DISM adapter;
+- a provider-neutral imaging engine with DISM inspection and a bounded
+  provider-level single-WIM capture primitive;
 - guarded build planning and staged WIM assembly;
 - a pinned AMD64, `en-US` WinPE build profile for ADK `10.1.26100.2454`;
 - build provenance, checksums, payload hashing, and atomic artifact
@@ -51,6 +52,9 @@ The repository currently includes:
   workflow-specific non-executing simulation; and
 - canonical shared plan custody across client-neutral confirmation challenges
   and operation journals.
+
+The DISM capture primitive is not exposed by a workflow executor or command.
+It owns no repository staging, metadata, journaling, or publication behavior.
 
 The build executor has mocked coverage and has passed its first real
 Windows/ADK integration run. That exact candidate subsequently booted through

@@ -75,6 +75,65 @@ function Invoke-RecoveryDismWimInspection {
     }
 }
 
+function Invoke-RecoveryDismWimCapture {
+    <#
+    .SYNOPSIS
+    Captures one explicit source root to one explicit new WIM path.
+
+    .DESCRIPTION
+    This provider operation owns only the native WIM capture. It does not
+    create repository staging, write Image Set metadata, publish content, or
+    infer a source or destination.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$SourceRoot,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ImagePath,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ImageName,
+        [ValidateSet('Balanced')][string]$Compression = 'Balanced'
+    )
+
+    $resolvedSource = [System.IO.Path]::GetFullPath($SourceRoot)
+    $resolvedImage = [System.IO.Path]::GetFullPath($ImagePath)
+    if (-not (Test-Path -LiteralPath $resolvedSource -PathType Container)) {
+        throw "Explicit capture source root was not found: $resolvedSource"
+    }
+    if ([System.IO.Path]::GetExtension($resolvedImage) -ine '.wim') {
+        throw 'DISM capture currently supports only a single .wim destination.'
+    }
+    if (Test-Path -LiteralPath $resolvedImage) {
+        throw "Capture destination already exists: $resolvedImage"
+    }
+    $destinationRoot = [System.IO.Path]::GetDirectoryName($resolvedImage)
+    if (-not (Test-Path -LiteralPath $destinationRoot -PathType Container)) {
+        throw "Capture destination directory was not found: $destinationRoot"
+    }
+    $command = Get-Command -Name 'New-WindowsImage' -ErrorAction SilentlyContinue
+    if ($null -eq $command) {
+        throw 'The DISM New-WindowsImage command is unavailable.'
+    }
+
+    & $command `
+        -CapturePath $resolvedSource `
+        -ImagePath $resolvedImage `
+        -Name $ImageName `
+        -CompressionType Max `
+        -CheckIntegrity `
+        -Verify `
+        -ErrorAction Stop
+
+    if (-not (Test-Path -LiteralPath $resolvedImage -PathType Leaf)) {
+        throw 'DISM returned without creating the explicit capture destination.'
+    }
+    $item = Get-Item -LiteralPath $resolvedImage -ErrorAction Stop
+    return [pscustomobject][ordered]@{
+        ImagePath = $item.FullName
+        Format = 'WIM'
+        SizeBytes = [UInt64]$item.Length
+        ImageIndex = 1
+    }
+}
+
 function New-RecoveryDismImagingProvider {
     [CmdletBinding()]
     param()
@@ -91,12 +150,22 @@ function New-RecoveryDismImagingProvider {
                 -Name 'InspectWim' `
                 -Formats @('WIM') `
                 -Cancellation 'Safe'
+            New-RecoveryCapability `
+                -Name 'CaptureOfflineWindows' `
+                -IsMutating $true `
+                -Formats @('WIM') `
+                -Cancellation 'StageDependent' `
+                -Constraints @{ RequiresExistingDestinationDirectory = $true }
         ) `
         -Constraints @{ Available = $available; Runtime = 'Windows/WinPE' } `
-        -Handlers @{ InspectWim = ${function:Invoke-RecoveryDismWimInspection} }
+        -Handlers @{
+            InspectWim = ${function:Invoke-RecoveryDismWimInspection}
+            CaptureOfflineWindows = ${function:Invoke-RecoveryDismWimCapture}
+        }
 }
 
 Export-ModuleMember -Function @(
+    'Invoke-RecoveryDismWimCapture'
     'Invoke-RecoveryDismWimInspection'
     'New-RecoveryDismImagingProvider'
 )

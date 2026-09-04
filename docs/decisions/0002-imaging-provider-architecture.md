@@ -16,8 +16,11 @@ must not parse DISM output. Read-only operations can try another compatible
 provider after failure. Mutating plans bind `ProviderId`; execution rejects an
 unbound plan and cannot silently switch providers after approval.
 
-The initial implemented capability is read-only `InspectWim`. Capture and apply
-are intentionally absent. SHA-256 remains a generic ImageManagement utility.
+The implemented capabilities are read-only `InspectWim` and mutating
+`CaptureOfflineWindows` for an explicit single-WIM destination. Capture staging,
+metadata, journaling, verification handoff, publication, and cleanup remain
+workflow-service responsibilities. Apply remains intentionally absent. SHA-256
+remains a generic ImageManagement utility.
 
 ## Consequences
 

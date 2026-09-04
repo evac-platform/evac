@@ -68,7 +68,7 @@ exposed. See [shared command surface](command-surface.md).
 | `src/Core/Configuration` | Built-in safe defaults and platform-config schema validation |
 | `src/Core/Logging` | Redacted, leveled text logging plus versioned JSON Lines events |
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
-| `src/Imaging/Providers/Dism` | Native `Get-WindowsImage` details and WIM metadata normalization |
+| `src/Imaging/Providers/Dism` | Native WIM inspection and bounded single-WIM capture; no repository or workflow ownership |
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM façade |
 | `src/Capture` | Provider-bound offline capture and separate verification planning; no executor yet |
 | `src/Deployment` | Guarded existing-layout UEFI deployment and separate offline verification planning; no executor yet |
@@ -189,9 +189,11 @@ Windows PowerShell 5.1-compatible baseline, WMI/CIM, Storage cmdlets, and DISM
 cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
 accepted architecture decision changes that baseline.
 
-Capture, deployment, boot-repair, and layout-reconstruction execution,
+Capture workflow execution, deployment, boot-repair, and layout-reconstruction execution,
 BitLocker handling, permanent deletion, plugins, commands, and TUI
-implementation are not part of this foundation. Deployment and boot-repair
+implementation are not part of this foundation. The DISM provider has a
+low-level single-WIM capture capability, but no command or workflow service can
+invoke it yet. Deployment and boot-repair
 planning are limited to explicit existing GPT/UEFI targets. Bare-metal layout
 planning is destructive but non-executing, refuses unsafe target state, and
 uses exact sizes. Their accepted constraints are described in
