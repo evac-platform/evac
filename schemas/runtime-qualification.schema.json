@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/runtime-qualification-1.0.json",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/runtime-qualification-1.1.json",
   "title": "WinPE Recovery Platform runtime qualification evidence",
   "type": "object",
   "required": [
@@ -9,16 +9,35 @@
     "QualifiedAtUtc",
     "PowerShellVersion",
     "IsWinPE",
+    "BuildIdentity",
     "Passed",
     "Checks"
   ],
   "properties": {
     "SchemaId": { "const": "winpe-recovery.runtime-qualification" },
-    "SchemaVersion": { "const": "1.0" },
+    "SchemaVersion": { "const": "1.1" },
     "QualifiedAtUtc": { "type": "string", "format": "date-time" },
     "ComputerName": { "type": ["string", "null"] },
     "PowerShellVersion": { "type": "string" },
     "IsWinPE": { "const": true },
+    "BuildIdentity": {
+      "type": "object",
+      "required": ["SchemaVersion", "PlatformVersion", "GitCommit", "SourceTreeDirty", "BuildTimestampUtc", "ProfileId", "ProfileVersion", "Architecture", "AdkVersion", "WinPEVersion", "Language"],
+      "properties": {
+        "SchemaVersion": { "type": "string" },
+        "PlatformVersion": { "type": "string" },
+        "GitCommit": { "type": ["string", "null"] },
+        "SourceTreeDirty": { "type": ["boolean", "null"] },
+        "BuildTimestampUtc": { "type": "string", "format": "date-time" },
+        "ProfileId": { "type": "string", "minLength": 1 },
+        "ProfileVersion": { "type": "string", "minLength": 1 },
+        "Architecture": { "type": "string", "minLength": 1 },
+        "AdkVersion": { "type": "string", "minLength": 1 },
+        "WinPEVersion": { "type": "string", "minLength": 1 },
+        "Language": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
     "Passed": { "const": true },
     "Checks": {
       "type": "array",

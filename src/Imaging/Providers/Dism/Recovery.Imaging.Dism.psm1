@@ -39,9 +39,21 @@ function Invoke-RecoveryDismWimInspection {
     }
 
     $images = New-Object System.Collections.Generic.List[object]
-    foreach ($image in @(& $command -ImagePath $ImagePath -ErrorAction Stop)) {
+    foreach ($imageSummary in @(& $command -ImagePath $ImagePath -ErrorAction Stop)) {
+        $imageIndex = Get-RecoveryDismImageProperty $imageSummary 'ImageIndex'
+        if ($null -eq $imageIndex) {
+            throw 'DISM returned an image entry without an image index.'
+        }
+        $details = @(& $command `
+                -ImagePath $ImagePath `
+                -Index ([int]$imageIndex) `
+                -ErrorAction Stop)
+        if ($details.Count -ne 1) {
+            throw "DISM returned $($details.Count) detail records for image index $imageIndex."
+        }
+        $image = $details[0]
         $images.Add([pscustomobject][ordered]@{
-                ImageIndex = Get-RecoveryDismImageProperty $image 'ImageIndex'
+                ImageIndex = $imageIndex
                 ImageName = Get-RecoveryDismImageProperty $image 'ImageName'
                 ImageDescription = Get-RecoveryDismImageProperty $image 'ImageDescription'
                 ImageSizeBytes = Get-RecoveryDismImageProperty $image 'ImageSize'

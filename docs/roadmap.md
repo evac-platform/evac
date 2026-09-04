@@ -15,18 +15,26 @@
   implemented.
 - A guarded staged-WIM executor, read-only preflight, provenance verifier, and
   marked integration harness have mocked coverage and accept an explicit
-  operator-supplied WIM. Running that harness on Windows/ADK and boot
-  qualification remain outstanding.
-- First Windows-side environment validation confirmed the pinned ADK/WinPE
-  layout. Preflight now resolves ADK tools without relying on `PATH`, validates
-  the complete environment, and emits human-readable or JSON qualification
-  evidence. A real staged build remains outstanding.
+  operator-supplied WIM. The first real Windows/ADK harness run passed, and its
+  exact candidate passed a physical Ventoy boot and runtime self-test.
+- Windows-side read-only prerequisite validation passes against the pinned
+  ADK/WinPE layout and AMD64 `en-US` base image. Preflight resolves ADK tools
+  without relying on `PATH`, validates detailed WIM and package metadata, and
+  emits human-readable or JSON qualification evidence. The first staged build
+  and artifact verification passed with retained exact-input evidence.
 - Versioned structured JSON Lines log events are written beside the human text
   log; richer workflow correlation can build on the optional operation ID.
 - Decide the technician launcher framework through an architecture decision.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
   Engine with the initial read-only DISM adapter.
+- A framework-neutral command catalog exposes cached platform, storage,
+  network, diagnostics, and imaging-provider views through normalized results.
+  A dedicated validation service and `platform.preflight` command now evaluate
+  cached runtime prerequisites. Refresh, simulation, and mutation commands
+  remain intentionally absent.
+- The launcher is explicitly temporary and thin. CLI, TUI, future GUI, plugins,
+  and automation are peers consuming the shared PowerShell command surface.
 - Build-profile/build-plan ownership is isolated under `build/`; runtime
   payload hashing, embedded identity, adjacent atomic publication, checksum
   output, free-space checks, and abandoned-mount diagnostics are implemented.
@@ -40,11 +48,12 @@
   profile is pinned by ADR 0001. Its mandatory PowerShell baseline is enforced
   during profile resolution and preflight; mounted-image package state and
   offline PowerShell/Storage/DISM files are checked before commit.
-- Validate isolated mount/copy/customize/unmount behavior on Windows.
-- Run the marked integration harness against licensed test inputs and inspect
-  the primary WIM; provenance and checksum verification are implemented.
-- Run the embedded PowerShell self-test after boot and retain its JSON evidence;
-  the harness exists, but no real WinPE result has been claimed.
+- Isolated mount/copy/customize/unmount behavior has passed its first Windows
+  integration run against the pinned ADK base image.
+- The marked integration harness produced and inspected the primary WIM;
+  provenance and checksum verification passed for that exact candidate.
+- The embedded PowerShell self-test passed after a physical Ventoy boot. All 20
+  checks succeeded, including Storage, DISM, WMI/CIM, and platform imports.
 
 ## 3. Image catalog and offline capture
 
@@ -93,7 +102,8 @@
 
 ## 5. Qualification and release
 
-- Boot WIMs directly through Ventoy and in disposable UEFI VMs.
+- The first exact candidate has booted directly through Ventoy on physical
+  hardware; repeat qualification in disposable UEFI VMs and broader hardware.
 - Test offline/networked scenarios and supported hardware/storage layouts.
 - Add optional ISO output after the primary WIM pipeline is qualified.
 - Publish signed, reproducible releases only after legal and security review.

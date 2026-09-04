@@ -9,8 +9,7 @@ Runs on Linux where practical: repository policy, prohibited-artifact checks,
 PowerShell parsing, Pester with mocked host mutation, schema and contract tests,
 planning/safety logic, bounded repository discovery, disposable catalog-state
 classification, confirmed repository lifecycle behavior in disposable test
-directories, and documentation links. This is the only level available in the
-current environment.
+directories, and documentation links.
 
 ## Level 2: Windows and ADK build
 
@@ -34,8 +33,16 @@ non-host-specific baseline:
 That validation also confirmed that `copype.cmd` and `MakeWinPEMedia.cmd` exist
 beneath the Windows Preinstallation Environment directory but are not normally
 on `PATH`. Qualification resolves them from the ADK root and does not require
-the Microsoft ADK shell shortcut. This is prerequisite evidence, not a
-successful image-build or boot-qualification claim.
+the Microsoft ADK shell shortcut.
+
+The first Level 2 staged build completed on 2026-09-03. The guarded integration
+harness validated package metadata, serviced all mandatory PowerShell
+components, validated the mounted runtime, committed the staged copy, verified
+the final WIM and provenance, preserved the source hash, and removed its marked
+workspace. The exact evidence and hashes are recorded in
+[`qualification/2026-09-03-windows-adk-build.md`](qualification/2026-09-03-windows-adk-build.md).
+That build record alone does not establish boot qualification. The same exact
+candidate subsequently passed the physical runtime test recorded there.
 
 ## Level 3: VM boot and functional qualification
 
@@ -56,3 +63,9 @@ only after that exact release WIM boots through Ventoy.
 Real disk and boot tests require marked disposable isolated infrastructure.
 Tests must never infer Disk 0 or a drive-letter target. Failures, environment,
 qualification evidence, and unrun levels belong in release notes.
+
+The first physical Ventoy boot and embedded runtime self-test passed for the
+candidate recorded in
+[`qualification/2026-09-03-windows-adk-build.md`](qualification/2026-09-03-windows-adk-build.md).
+This is bounded evidence for one machine, not representative Level 4 hardware
+coverage.

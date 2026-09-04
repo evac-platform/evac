@@ -195,6 +195,30 @@ Describe 'Recovery.BuildValidation' {
             -Times 0
     }
 
+    It 'detects an installed ADK when its uninstall entry omits InstallLocation' {
+        InModuleScope Recovery.BuildValidation {
+            Mock Test-RecoveryBuildValidationWindows { $true }
+            Mock Get-ItemProperty {
+                @(
+                    [pscustomobject]@{ PSPath = 'unrelated-entry-without-display-name' }
+                    [pscustomobject]@{
+                        DisplayName = 'Windows Assessment and Deployment Kit'
+                        DisplayVersion = '10.1.26100.2454'
+                        InstallLocation = ''
+                    }
+                    [pscustomobject]@{
+                        DisplayName = 'Windows Assessment and Deployment Kit Windows Preinstallation Environment Add-ons'
+                        DisplayVersion = '10.1.26100.2454'
+                        InstallLocation = ''
+                    }
+                )
+            }
+
+            Get-RecoveryInstalledAdkVersion -AdkRoot 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit' |
+                Should -Be '10.1.26100.2454'
+        }
+    }
+
     It 'reports a missing required neutral optional component' {
         $environment = New-TestAdkQualificationFixture `
             -FixtureRoot (Join-Path $TestDrive 'ADK-neutral')
@@ -464,6 +488,22 @@ Describe 'Recovery.BuildValidation' {
         $result.Passed | Should -BeFalse
         $result.Guidance | Should -Match 'Dismount-WindowsImage'
         $result.IsReadOnly | Should -BeTrue
+    }
+
+    It 'reports mount inspection unavailable when DISM cannot query mounts' {
+        Mock -ModuleName Recovery.BuildValidation Get-Command {
+            [pscustomobject]@{ Name = 'Get-WindowsImage' }
+        } -ParameterFilter { $Name -eq 'Get-WindowsImage' }
+        Mock -ModuleName Recovery.BuildValidation Get-RecoveryMountedWindowsImage {
+            throw 'The requested operation requires elevation.'
+        }
+
+        $result = Test-RecoveryBuildMountState `
+            -MountPath (Join-Path $TestDrive 'unavailable-mount')
+
+        $result.InspectionAvailable | Should -BeFalse
+        $result.HasAbandonedMount | Should -BeFalse
+        $result.Passed | Should -BeTrue
     }
 
     It 'requires the optional-component servicing command only when needed' {

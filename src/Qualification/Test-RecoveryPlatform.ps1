@@ -2,13 +2,17 @@
 
 [CmdletBinding()]
 param (
-    [string]$PlatformRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+    [string]$PlatformRoot,
 
     [string]$EvidencePath
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($PlatformRoot)) {
+    $PlatformRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+}
 $checks = New-Object System.Collections.Generic.List[object]
+$runtimeBuildIdentity = $null
 
 function Add-QualificationCheck {
     param (
@@ -44,6 +48,22 @@ Add-QualificationCheck -Name 'PowerShellVersion' -Test {
         throw "Unsupported Windows PowerShell version: $($PSVersionTable.PSVersion)"
     }
     [string]$PSVersionTable.PSVersion
+}
+
+Add-QualificationCheck -Name 'RuntimeBuildIdentity' -Test {
+    $identityPath = Join-Path $PlatformRoot 'build-provenance.json'
+    if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) {
+        throw "Embedded runtime build identity was not found: $identityPath"
+    }
+    $script:runtimeBuildIdentity = Get-Content `
+        -LiteralPath $identityPath `
+        -Raw `
+        -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    if ($script:runtimeBuildIdentity.SchemaId -ne
+            'winpe-recovery.runtime-build') {
+        throw 'Embedded runtime build identity schema is invalid.'
+    }
+    "Profile $($script:runtimeBuildIdentity.BuildProfile.Id), Git $($script:runtimeBuildIdentity.GitCommit)"
 }
 
 foreach ($commandName in @(
@@ -91,6 +111,8 @@ $modulePaths = @(
     'src\Core\Operations\Recovery.Core.psd1'
     'src\Core\Configuration\Recovery.Configuration.psd1'
     'src\Core\Logging\Recovery.Logging.psd1'
+    'src\Commands\Recovery.Commands.psd1'
+    'src\Validation\Recovery.Validation.psd1'
     'src\Environment\Recovery.Environment.psd1'
     'src\Storage\Recovery.Storage.psd1'
     'src\Imaging\Engine\Recovery.Imaging.psd1'
@@ -108,11 +130,26 @@ foreach ($relativeModulePath in $modulePaths) {
 $failed = @($checks | Where-Object { -not $_.Passed })
 $result = [pscustomobject][ordered]@{
     SchemaId = 'winpe-recovery.runtime-qualification'
-    SchemaVersion = '1.0'
+    SchemaVersion = '1.1'
     QualifiedAtUtc = [DateTime]::UtcNow.ToString('o')
     ComputerName = $env:COMPUTERNAME
     PowerShellVersion = [string]$PSVersionTable.PSVersion
     IsWinPE = Test-Path -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT'
+    BuildIdentity = $(if ($null -eq $runtimeBuildIdentity) { $null } else {
+            [pscustomobject][ordered]@{
+                SchemaVersion = $runtimeBuildIdentity.SchemaVersion
+                PlatformVersion = $runtimeBuildIdentity.PlatformVersion
+                GitCommit = $runtimeBuildIdentity.GitCommit
+                SourceTreeDirty = $runtimeBuildIdentity.SourceTreeDirty
+                BuildTimestampUtc = $runtimeBuildIdentity.BuildTimestampUtc
+                ProfileId = $runtimeBuildIdentity.BuildProfile.Id
+                ProfileVersion = $runtimeBuildIdentity.BuildProfile.Version
+                Architecture = $runtimeBuildIdentity.Architecture
+                AdkVersion = $runtimeBuildIdentity.AdkVersion
+                WinPEVersion = $runtimeBuildIdentity.WinPEVersion
+                Language = $runtimeBuildIdentity.Language
+            }
+        })
     Passed = $failed.Count -eq 0
     Checks = $checks.ToArray()
 }

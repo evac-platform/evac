@@ -16,11 +16,13 @@ Describe 'Repository safety conventions' {
         $gitIgnore | Should -Match '(?m)^\*\.iso$'
     }
 
-    It 'does not claim an unqualified image is working or bootable' {
+    It 'limits boot claims to the exact qualified candidate' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $readme = Get-Content -LiteralPath (Join-Path $root 'README.md') -Raw
 
-        $readme | Should -Match 'does not yet claim that output is working or bootable'
+        $readme | Should -Match 'One exact\s+candidate has passed'
+        $readme | Should -Match 'not a general hardware-support claim'
+        $readme | Should -Match 'Broader VM, hardware, and workflow\s+qualification remain future work'
     }
 
     It 'uses src as the only runtime implementation tree' {
@@ -102,6 +104,8 @@ Describe 'Repository safety conventions' {
             'log-event.schema.json' = 'winpe-recovery.log-event'
             'runtime-qualification.schema.json' =
                 'winpe-recovery.runtime-qualification'
+            'preflight-report.schema.json' =
+                'winpe-recovery.preflight-report'
         }
 
         foreach ($name in $contracts.Keys) {
@@ -112,11 +116,10 @@ Describe 'Repository safety conventions' {
             $schema.'$schema' | Should -Be `
                 'https://json-schema.org/draft/2020-12/schema'
             $schema.properties.SchemaId.const | Should -Be $contracts[$name]
-            $expectedVersion = if ($name -eq 'build-provenance.schema.json') {
-                '1.3'
-            }
-            else {
-                '1.0'
+            $expectedVersion = switch ($name) {
+                'build-provenance.schema.json' { '1.3' }
+                'runtime-qualification.schema.json' { '1.1' }
+                default { '1.0' }
             }
             $schema.properties.SchemaVersion.const | Should -Be $expectedVersion
         }

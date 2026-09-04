@@ -209,19 +209,23 @@ function Get-RecoveryInstalledAdkVersion {
             foreach ($entry in @(Get-ItemProperty `
                         -Path $uninstallRoot `
                         -ErrorAction SilentlyContinue)) {
-                if ([string]$entry.DisplayName -notlike
+                $displayName = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $entry `
+                    -Name 'DisplayName')
+                if ($displayName -notlike
                         'Windows Assessment and Deployment Kit*') {
                     continue
                 }
-                if ([string]$entry.DisplayName -like '*Preinstallation Environment*') {
+                if ($displayName -like '*Preinstallation Environment*') {
                     continue
                 }
+                $installLocation = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $entry `
+                    -Name 'InstallLocation')
                 if (-not [string]::IsNullOrWhiteSpace($AdkRoot) -and
-                        -not [string]::IsNullOrWhiteSpace(
-                            [string]$entry.InstallLocation
-                        )) {
+                        -not [string]::IsNullOrWhiteSpace($installLocation)) {
                     $installedRoot = Resolve-RecoveryBuildValidationPath `
-                        -Path ([string]$entry.InstallLocation)
+                        -Path $installLocation
                     if (-not $installedRoot.TrimEnd('\').Equals(
                             $AdkRoot.TrimEnd('\'),
                             [StringComparison]::OrdinalIgnoreCase
@@ -229,7 +233,9 @@ function Get-RecoveryInstalledAdkVersion {
                         continue
                     }
                 }
-                $version = [string]$entry.DisplayVersion
+                $version = [string](Get-RecoveryBuildValidationProperty `
+                    -InputObject $entry `
+                    -Name 'DisplayVersion')
                 if ($version -match '^\d+\.\d+\.\d+\.\d+$') {
                     return $version
                 }
@@ -992,23 +998,30 @@ function Test-RecoveryBuildMountState {
     $providerAvailable = $null -ne (
         Get-Command -Name Get-WindowsImage -ErrorAction SilentlyContinue
     )
+    $inspectionAvailable = $providerAvailable
     $matching = @()
     if ($providerAvailable) {
-        $matching = @(Get-RecoveryMountedWindowsImage | Where-Object {
-                $candidate = Get-RecoveryBuildValidationProperty `
-                    -InputObject $_ `
-                    -Name 'Path'
-                $candidate -and
-                    [System.IO.Path]::GetFullPath([string]$candidate).Equals(
-                        $resolvedMount,
-                        [StringComparison]::OrdinalIgnoreCase
-                    )
-            })
+        try {
+            $matching = @(Get-RecoveryMountedWindowsImage | Where-Object {
+                    $candidate = Get-RecoveryBuildValidationProperty `
+                        -InputObject $_ `
+                        -Name 'Path'
+                    $candidate -and
+                        [System.IO.Path]::GetFullPath([string]$candidate).Equals(
+                            $resolvedMount,
+                            [StringComparison]::OrdinalIgnoreCase
+                        )
+                })
+        }
+        catch {
+            $inspectionAvailable = $false
+            $matching = @()
+        }
     }
 
     return [pscustomobject][ordered]@{
         MountPath = $resolvedMount
-        InspectionAvailable = $providerAvailable
+        InspectionAvailable = $inspectionAvailable
         HasAbandonedMount = $matching.Count -gt 0
         Passed = $matching.Count -eq 0
         Guidance = if ($matching.Count -gt 0) {

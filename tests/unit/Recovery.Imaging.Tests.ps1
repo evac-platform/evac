@@ -71,4 +71,43 @@ Describe 'Recovery.Imaging engine' {
                 -IsMutating $true
         } | Should -Throw '*require a provider fixed by the plan*'
     }
+
+    It 'queries each DISM image index for complete metadata' {
+        InModuleScope Recovery.Imaging.Dism {
+            Mock Get-WindowsImage {
+                if ([int]$Index -eq 1) {
+                    return [pscustomobject]@{
+                        ImageIndex = $Index
+                        ImageName = 'Microsoft Windows PE (amd64)'
+                        ImageDescription = 'Detailed image'
+                        ImageSize = [UInt64]4096
+                        Architecture = [UInt32]9
+                        Version = '10.0.26100.1'
+                        EditionId = 'WindowsPE'
+                        InstallationType = 'WindowsPE'
+                        Languages = @('en-US')
+                        CreatedTime = [DateTime]'2026-01-01'
+                        ModifiedTime = [DateTime]'2026-01-02'
+                        WIMBoot = $false
+                    }
+                }
+                return [pscustomobject]@{
+                    ImageIndex = [UInt32]1
+                    ImageName = 'Microsoft Windows PE (amd64)'
+                    ImageDescription = 'Summary image'
+                    ImageSize = [UInt64]4096
+                }
+            }
+
+            $result = Invoke-RecoveryDismWimInspection -ImagePath 'test.wim'
+
+            $result.Images.Count | Should -Be 1
+            $result.Images[0].Architecture | Should -Be 9
+            $result.Images[0].Version | Should -Be '10.0.26100.1'
+            $result.Images[0].Languages | Should -Contain 'en-US'
+            Should -Invoke Get-WindowsImage `
+                -ParameterFilter { $ImagePath -eq 'test.wim' -and $Index -eq 1 } `
+                -Times 1
+        }
+    }
 }

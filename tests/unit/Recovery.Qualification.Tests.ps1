@@ -12,6 +12,8 @@ Describe 'WinPE runtime qualification contract' {
     It 'requires a real WinPE environment and the PowerShell capabilities' {
         $content | Should -Match 'MiniNT'
         $content | Should -Match '\$PSVersionTable'
+        $content | Should -Match 'RuntimeBuildIdentity'
+        $content | Should -Match 'build-provenance\.json'
         foreach ($commandName in @(
                 'Get-Disk'
                 'Get-Partition'
@@ -25,6 +27,20 @@ Describe 'WinPE runtime qualification contract' {
         foreach ($moduleName in @('Storage', 'Dism', 'Recovery.Bootstrap')) {
             $content | Should -Match ([regex]::Escape($moduleName))
         }
+        $content | Should -Match ([regex]::Escape('Recovery.Commands'))
+        $content | Should -Match ([regex]::Escape('Recovery.Validation'))
+    }
+
+    It 'resolves the platform root after script parameter binding' {
+        $failure = $null
+        try {
+            & $scriptPath
+        }
+        catch {
+            $failure = $_.Exception.Message
+        }
+
+        $failure | Should -Be 'WinPE runtime PowerShell qualification failed. Inspect the returned checks or evidence file.'
     }
 
     It 'contains no disk or image mutation commands' {

@@ -20,9 +20,16 @@ try {
         -PlatformRoot $platformRoot `
         -LauncherRoot $PSScriptRoot
 
+    $commandModule = Join-Path `
+        $platformRoot `
+        'src\Commands\Recovery.Commands.psd1'
+    Import-Module $commandModule -Force -ErrorAction Stop
+    $script:CommandCatalog = @(Get-RecoveryCommandCatalog)
+
     # This script-scoped handoff is the retained root for the future command
     # host/TUI. No native tools or destructive operations are invoked here.
     Write-Host "Platform context retained for session $($script:PlatformContext.SessionId)."
+    Write-Host "$($script:CommandCatalog.Count) read-only commands are available."
 }
 catch {
     Write-Host ''

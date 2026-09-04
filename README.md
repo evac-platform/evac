@@ -29,7 +29,9 @@ integration harness have mocked tests. A versioned AMD64 build profile now
 enforces PowerShell and all dependency/language components, verifies installed
 package state and offline runtime files before commit, and embeds their
 provenance. A booted PowerShell self-test harness is included. The pipeline has
-not yet passed Windows/ADK integration or boot qualification.
+passed its first Windows/ADK integration build and the exact candidate has
+booted through Ventoy on physical hardware with all runtime self-tests passing.
+This is bounded qualification evidence, not a general hardware-support claim.
 
 Provider-bound offline capture and separate verification plans now cover the
 three Image Set capture modes. Capture execution remains intentionally
@@ -42,10 +44,11 @@ remaining shared safety contracts. Confirmation challenges bind exact plan
 content, mutation summaries, and case-sensitive target phrases. Deployment,
 boot repair, and disk-layout execution remain intentionally absent.
 
-The executor can produce a staged WIM on a suitable Windows host, but the
-repository does not yet claim that output is working or bootable. Windows
-integration testing and boot qualification remain future work. The launcher
-GUI framework is intentionally undecided.
+The executor can produce a staged WIM on a suitable Windows host. One exact
+candidate has passed Windows/ADK integration, physical Ventoy boot, bootstrap,
+and runtime PowerShell qualification. Broader VM, hardware, and workflow
+qualification remain future work. The launcher GUI framework is intentionally
+undecided.
 
 See the canonical [project context](docs/project-context.md),
 [architecture](docs/architecture.md), [build](docs/build.md),

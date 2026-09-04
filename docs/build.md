@@ -131,6 +131,10 @@ source WIM outside that directory, performs preflight, and requires
 `-ConfirmIntegrationRun`. See `tests/integration/README.md` for usage. It is not
 part of ordinary CI and has not been run against a real WIM yet.
 
+The pinned Windows host environment has passed the read-only prerequisite
+check against the installed ADK AMD64 `en-US` base WIM. This is environment
+qualification only; no staged output or boot qualification is claimed.
+
 ## Intended Windows-only pipeline
 
 The operator will install a supported Windows ADK and Windows PE add-on locally.

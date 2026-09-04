@@ -45,15 +45,22 @@ The repository currently includes:
 - confirmation-gated repository publication, recoverable trash, and exact
   restoration; and
 - Pester unit tests, cross-platform repository validation, a marked Windows/ADK
-  integration harness, and an embedded WinPE runtime qualification test.
+  integration harness, and an embedded WinPE runtime qualification test; and
+- a product-facing, framework-neutral command catalog over retained platform
+  context, including read-only inventory/status and cached runtime preflight.
 
-The build executor has mocked coverage but has not yet passed real Windows/ADK
-integration or boot qualification. The project therefore does not yet claim a
-working or bootable WIM.
+The build executor has mocked coverage and has passed its first real
+Windows/ADK integration run. That exact candidate subsequently booted through
+Ventoy on physical hardware and passed all embedded runtime qualification
+checks. This evidence applies only to the recorded candidate and tested
+machine; it is not a general hardware-support claim.
 
-Initial Windows-side environment validation confirmed the pinned ADK/WinPE
-installation layout, Windows PowerShell 5.1, DISM availability, and a readable
-AMD64 `en-US` base image. It has not yet qualified a staged build.
+Windows-side read-only prerequisite validation now passes against the installed
+pinned ADK/WinPE environment and its AMD64 `en-US` base image. This confirms
+Windows PowerShell 5.1, DISM, required package metadata, source image metadata,
+and the canonical ADK tools and paths. A staged build from that exact source
+subsequently passed Level 2 integration and artifact verification; see the
+[retained qualification record](qualification/2026-09-03-windows-adk-build.md).
 
 ## Planned but not implemented
 
@@ -65,39 +72,29 @@ their executors are not implemented:
 - bounded GPT/UEFI boot repair and separate verification; and
 - exact bare-metal GPT/UEFI disk layout and separate verification.
 
-The technician launcher framework is also undecided. A GUI framework must not
-be introduced without an accepted architecture decision.
+The technician launcher is a temporary thin host. UI technology remains
+undecided and must not affect shared command or service contracts.
 
-## Current qualification blocker
+## Current qualification status
 
-Real Windows/ADK build qualification and disposable UEFI VM boot qualification
-are the current blockers for major feature-execution work. The immediate path
-is:
+The first candidate has passed Level 2 assembly and a bounded physical Ventoy
+boot/runtime test. Remaining qualification work is:
 
-1. run the full source-validation suite and resolve failures;
-2. prepare an isolated, elevated Windows build host with the pinned ADK,
-   matching WinPE add-on and updates, and `en-US` optional components;
-3. explicitly select a licensed source WIM and run read-only prerequisite
-   validation;
-4. run the marked Windows integration harness first with `-WhatIf`, review its
-   mutations, and then run it with explicit confirmation;
-5. independently verify the output WIM, SHA-256, provenance, and embedded
-   payload;
-6. boot that exact WIM in a disposable UEFI VM;
-7. run the embedded PowerShell qualification test and retain its JSON evidence;
-   and
-8. correct observed build or runtime failures and document the exact inputs,
-   environment, hashes, results, and untested levels.
+1. repeat boot qualification in a disposable UEFI VM when suitable
+   infrastructure is available;
+2. exercise additional hardware, storage, and network configurations without
+   enabling destructive workflows; and
+3. retain exact hashes and evidence for every candidate tested.
 
-Ventoy and physical-hardware compatibility must not be claimed until the exact
-release candidate has passed those qualification levels.
+Only the recorded candidate may claim the observed Ventoy boot result.
+Representative hardware compatibility remains unqualified.
 
 ## Work after the qualification gate
 
-After the first WIM passes Windows/ADK and UEFI VM qualification:
+After the qualification evidence is accepted as the foundation gate:
 
 1. accept an architecture decision for the launcher framework;
-2. add a shared command layer for CLI, TUI, and any future GUI;
+2. extend the initial shared command layer for CLI, TUI, and any future GUI;
 3. implement offline capture execution, verification, and repository
    publication as the first end-to-end imaging workflow;
 4. implement deployment and restored-Windows verification using disposable VM
@@ -105,8 +102,8 @@ After the first WIM passes Windows/ADK and UEFI VM qualification:
 5. implement boot-repair and bare-metal layout execution last because they
    carry the greatest destructive risk.
 
-Optional ISO output follows a reliable primary WIM pipeline. Ventoy and
-representative physical-hardware qualification follow disposable VM testing.
+Optional ISO output follows a reliable primary WIM pipeline. Representative
+physical-hardware qualification still requires broader testing.
 
 ## Engineering principles
 

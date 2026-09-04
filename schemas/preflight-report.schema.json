@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/preflight-report-1.0.json",
+  "title": "Recovery runtime preflight report",
+  "type": "object",
+  "required": [
+    "SchemaId",
+    "SchemaVersion",
+    "Profile",
+    "EvaluatedAtUtc",
+    "Passed",
+    "Checks"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.preflight-report" },
+    "SchemaVersion": { "const": "1.0" },
+    "Profile": { "const": "Runtime" },
+    "EvaluatedAtUtc": { "type": "string", "format": "date-time" },
+    "Passed": { "type": "boolean" },
+    "Checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "Name",
+          "Passed",
+          "Importance",
+          "Detail",
+          "SuggestedAction"
+        ],
+        "properties": {
+          "Name": { "type": "string", "minLength": 1 },
+          "Passed": { "type": "boolean" },
+          "Importance": { "enum": ["Required", "Advisory"] },
+          "Detail": { "type": "string", "minLength": 1 },
+          "SuggestedAction": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
