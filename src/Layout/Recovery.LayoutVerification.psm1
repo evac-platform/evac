@@ -101,26 +101,30 @@ function Test-RecoveryGptDiskLayout {
         WinReAttributes $winRePassed $detail))
 
     $passed = @($checks | Where-Object { -not $_.Passed }).Count -eq 0
-    return New-RecoveryOperationResult `
-        -OperationId $Plan.OperationId `
-        -OperationType VerifyGptDiskLayout `
-        -Status $(if ($passed) { 'Succeeded' } else { 'Failed' }) `
-        -ProviderId $Plan.ProviderId `
-        -Data ([pscustomobject][ordered]@{
+    $resultParameters = @{
+        OperationId = $Plan.OperationId
+        OperationType = 'VerifyGptDiskLayout'
+        Status = if ($passed) { 'Succeeded' } else { 'Failed' }
+        ProviderId = $Plan.ProviderId
+        Data = [pscustomobject][ordered]@{
             Passed = $passed
-            Assertion = $(if ($passed) {
+            Assertion = if ($passed) {
                 [string]$Plan.Parameters.SuccessAssertion
-            } else { 'DiskLayoutVerification: Failed' })
+            } else { 'DiskLayoutVerification: Failed' }
             Checks = $checks.ToArray()
             ImageDeployed = $false
             BootTested = $false
-        }) `
-        -Errors $(if ($passed) { @() } else { @((New-RecoveryOperationError `
+        }
+        Warnings = @('Layout verification does not imply image deployment or boot success.')
+    }
+    if (-not $passed) {
+        $resultParameters.Errors = @((New-RecoveryOperationError `
             -Code 'Layout.VerificationFailed' `
             -Category Validation `
             -Stage VerifyGptDiskLayout `
-            -Message 'One or more GPT layout verification checks failed.')) }) `
-        -Warnings @('Layout verification does not imply image deployment or boot success.')
+            -Message 'One or more GPT layout verification checks failed.'))
+    }
+    return New-RecoveryOperationResult @resultParameters
 }
 
 Export-ModuleMember -Function 'Test-RecoveryGptDiskLayout'

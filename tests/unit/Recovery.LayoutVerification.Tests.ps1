@@ -45,6 +45,7 @@ Describe 'Recovery.LayoutVerification' {
         $result.Status | Should -Be 'Succeeded'
         $result.Data.Passed | Should -BeTrue
         $result.Data.Assertion | Should -Be 'DiskLayoutVerification: Passed'
+        $result.Errors.Count | Should -Be 0
         $result.Data.ImageDeployed | Should -BeFalse
         $result.Data.BootTested | Should -BeFalse
         @($result.Data.Checks).Count | Should -Be 6
