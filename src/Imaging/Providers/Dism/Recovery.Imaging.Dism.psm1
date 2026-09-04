@@ -113,7 +113,7 @@ function Invoke-RecoveryDismWimCapture {
         throw 'The DISM New-WindowsImage command is unavailable.'
     }
 
-    & $command `
+    $null = & $command `
         -CapturePath $resolvedSource `
         -ImagePath $resolvedImage `
         -Name $ImageName `
@@ -178,7 +178,7 @@ function Invoke-RecoveryDismWimApply {
         throw 'The DISM Expand-WindowsImage command is unavailable.'
     }
 
-    & $command `
+    $null = & $command `
         -ImagePath $resolvedImage `
         -Index $ImageIndex `
         -ApplyPath $resolvedTarget `

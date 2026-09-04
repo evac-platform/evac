@@ -140,6 +140,7 @@ Describe 'Recovery.Imaging engine' {
         } {
             Mock New-WindowsImage {
                 [System.IO.File]::WriteAllText($ImagePath, 'captured')
+                [pscustomobject]@{ NativeDismResult = $true }
             }
 
             $result = Invoke-RecoveryDismWimCapture `
@@ -148,6 +149,7 @@ Describe 'Recovery.Imaging engine' {
                 -ImageName 'Test image'
 
             $result.ImagePath | Should -Be $TestDestination
+            @($result).Count | Should -Be 1
             $result.Format | Should -Be 'WIM'
             $result.SizeBytes | Should -BeGreaterThan 0
             Should -Invoke New-WindowsImage -Times 1 -ParameterFilter {
@@ -209,7 +211,9 @@ Describe 'Recovery.Imaging engine' {
                 param($ImagePath, $Index, $ApplyPath,
                     [switch]$CheckIntegrity, [switch]$Verify, $ErrorAction)
             }
-            Mock Expand-WindowsImage {}
+            Mock Expand-WindowsImage {
+                [pscustomobject]@{ NativeDismResult = $true }
+            }
 
             $provider = New-RecoveryDismImagingProvider
             $capability = @($provider.Capabilities | Where-Object {
@@ -223,6 +227,7 @@ Describe 'Recovery.Imaging engine' {
             $capability.Count | Should -Be 1
             $capability[0].IsMutating | Should -BeTrue
             $capability[0].Cancellation | Should -Be 'StageDependent'
+            @($result).Count | Should -Be 1
             $result.ImageIndex | Should -Be 2
             Should -Invoke Expand-WindowsImage -Times 1 -ParameterFilter {
                 $ImagePath -eq $TestImage -and $Index -eq 2 -and
