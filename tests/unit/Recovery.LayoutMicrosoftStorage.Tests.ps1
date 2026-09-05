@@ -27,6 +27,12 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
     }
 
     It 'passes only an explicit disk number and returned partition object to native commands' {
+        if (-not (Get-Command Get-Partition -ErrorAction SilentlyContinue)) {
+            function Get-Partition {
+                param($DiskNumber, $ErrorAction)
+                throw 'Test shim must be mocked.'
+            }
+        }
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk {}
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Initialize-Disk {}
         $automaticMsr = [pscustomobject]@{
