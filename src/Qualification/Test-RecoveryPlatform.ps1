@@ -49,15 +49,14 @@ Add-QualificationCheck -Name 'PowerShellVersion' -Test {
     }
     [string]$PSVersionTable.PSVersion
 }
-
-Add-QualificationCheck -Name 'WinFormsRuntime' -Test {
-    Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
-    $formType = [System.Windows.Forms.Form]
-    if ($null -eq $formType) {
-        throw 'System.Windows.Forms loaded but the Form type is unavailable.'
+Add-QualificationCheck -Name 'ConsoleHost' -Test {
+    if ($null -eq $Host -or $null -eq $Host.UI) {
+        throw 'A usable PowerShell host UI is unavailable.'
     }
-    $assembly = $formType.Assembly.GetName()
-    '{0} {1}' -f $assembly.Name, $assembly.Version
+    if ($Host.Name -ne 'ConsoleHost') {
+        throw "Unsupported PowerShell host for the console TUI: $($Host.Name)"
+    }
+    [string]$Host.Name
 }
 
 Add-QualificationCheck -Name 'RuntimeBuildIdentity' -Test {
