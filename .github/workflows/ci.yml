@@ -30,7 +30,76 @@ jobs:
         run: Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force
       - name: Run platform-independent Pester tests
         shell: pwsh
-        run: Invoke-Pester -Path ./tests/unit -CI
+        run: |
+          # These signatures exist only so Pester can bind mocks on Linux.
+          # The tests still replace and verify every Windows-native call; these
+          # shims must never execute real storage or imaging behavior.
+          if (-not (Get-Command Get-WindowsPackage -ErrorAction SilentlyContinue)) {
+              function global:Get-WindowsPackage {
+                  param([switch]$Online, $PackagePath, $Path)
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command Get-WindowsImage -ErrorAction SilentlyContinue)) {
+              function global:Get-WindowsImage {
+                  param($ImagePath, $Index)
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command New-WindowsImage -ErrorAction SilentlyContinue)) {
+              function global:New-WindowsImage {
+                  param(
+                      $CapturePath, $ImagePath, $Name, $Description,
+                      $CompressionType, [switch]$CheckIntegrity,
+                      [switch]$Verify, $ErrorAction
+                  )
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command Clear-Disk -ErrorAction SilentlyContinue)) {
+              function global:Clear-Disk {
+                  param(
+                      $Number, [switch]$RemoveData, [switch]$RemoveOEM,
+                      [switch]$Confirm
+                  )
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command Initialize-Disk -ErrorAction SilentlyContinue)) {
+              function global:Initialize-Disk {
+                  param($Number, $PartitionStyle)
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command Get-Partition -ErrorAction SilentlyContinue)) {
+              function global:Get-Partition {
+                  param($DiskNumber)
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command Remove-Partition -ErrorAction SilentlyContinue)) {
+              function global:Remove-Partition {
+                  param($InputObject, [switch]$Confirm)
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command New-Partition -ErrorAction SilentlyContinue)) {
+              function global:New-Partition {
+                  param($DiskNumber, $Size, $GptType)
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command Format-Volume -ErrorAction SilentlyContinue)) {
+              function global:Format-Volume {
+                  param(
+                      $Partition, $FileSystem, [switch]$Force,
+                      [switch]$Confirm
+                  )
+                  throw 'CI shim must be mocked.'
+              }
+          }
+
+          Invoke-Pester -Path ./tests/unit -CI
 
 # ADK/DISM image assembly and boot tests intentionally run only in separately
 # provisioned Windows environments; this workflow never mutates host storage.
