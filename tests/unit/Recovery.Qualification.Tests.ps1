@@ -14,6 +14,10 @@ Describe 'WinPE runtime qualification contract' {
         $content | Should -Match '\$PSVersionTable'
         $content | Should -Match 'ConsoleHost'
         $content | Should -Match 'PowerShell host UI'
+        $content | Should -Match 'ConsoleInput'
+        $content | Should -Match 'ReadKey'
+        $content | Should -Match 'ConsoleRendering'
+        $content | Should -Match 'TuiFoundation'
         $content | Should -Not -Match 'WinFormsRuntime'
         $content | Should -Not -Match 'System\.Windows\.Forms'
         $content | Should -Match 'RuntimeBuildIdentity'
@@ -37,6 +41,7 @@ Describe 'WinPE runtime qualification contract' {
             $content | Should -Match ([regex]::Escape($moduleName))
         }
         $content | Should -Match ([regex]::Escape('Recovery.Commands'))
+        $content | Should -Match ([regex]::Escape('Recovery.Tui'))
         $content | Should -Match ([regex]::Escape('Recovery.CaptureExecution'))
         $content | Should -Match ([regex]::Escape('Recovery.DeploymentExecution'))
         $content | Should -Match ([regex]::Escape('Recovery.DeploymentVerification'))

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$NoTui)
 
 $ErrorActionPreference = 'Stop'
 
@@ -26,13 +26,27 @@ try {
     Import-Module $commandModule -Force -ErrorAction Stop
     $script:CommandCatalog = @(Get-RecoveryCommandCatalog)
 
-    # This script-scoped handoff is the retained root for the future command
-    # host/TUI. No native tools or destructive operations are invoked here.
+    if (-not $NoTui) {
+        try {
+            $tuiModule = Join-Path `
+                $platformRoot `
+                'src\Tui\Recovery.Tui.psd1'
+            Import-Module $tuiModule -Force -ErrorAction Stop
+            Start-RecoveryTui -PlatformContext $script:PlatformContext
+            return
+        }
+        catch {
+            Write-Warning "The console TUI could not start: $($_.Exception.Message)"
+            Write-Host 'Continuing with the basic PowerShell command fallback.'
+        }
+    }
+
     Write-Host "Platform context retained for session $($script:PlatformContext.SessionId)."
     $mutatingCommandCount = @($script:CommandCatalog | Where-Object {
             $_.IsMutating
         }).Count
     Write-Host "$($script:CommandCatalog.Count) commands are available; $mutatingCommandCount require exact confirmation."
+    Write-Host 'Use Get-RecoveryCommandCatalog and Invoke-RecoveryCommand from this PowerShell session.'
 }
 catch {
     Write-Host ''

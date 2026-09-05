@@ -1,10 +1,12 @@
 # Shared command surface
 
 `Recovery.Commands` is the product-facing orchestration boundary. The CLI,
-TUI, future GUI, plugins, and automation are clients of the same catalog and
-dispatcher. The current launcher only boots the runtime, retains an explicit
-`PlatformContext`, and makes the catalog available; it is not a product UI or
-a framework commitment.
+TUI, plugins, and automation are clients of the same catalog and dispatcher.
+The launcher boots the runtime, retains an explicit `PlatformContext`, and
+hands it to the presentation-only `Recovery.Tui` module. The initial TUI wires
+only cached status/inventory pages; its remaining destinations do not invent
+workflow state or bypass this command boundary. `-NoTui`, or a TUI
+initialization failure, retains the basic PowerShell command fallback.
 
 Command delivery follows this sequence:
 

@@ -49,9 +49,11 @@ candidate subsequently passed the physical runtime test recorded there.
 Boot the actual candidate WIM in a disposable UEFI VM. Run the embedded
 `src/Qualification/Test-RecoveryPlatform.ps1` self-test to verify Windows
 PowerShell startup/version, Storage and DISM modules/cmdlets, WMI/CIM queries,
-and core platform-module imports. Also verify `wpeinit`, bootstrap,
-context/command host, shell fallback, storage, networking, logging,
-and recovery UI. Later imaging releases require a disposable capture, verify,
+core platform-module imports, raw keyboard input, plain-text console rendering,
+and TUI state/render initialization. Also verify `wpeinit`, bootstrap,
+context/command host, `-NoTui` and automatic shell fallback, keyboard
+navigation, fixed-size and colorless display behavior, storage, networking,
+logging, and recovery UI. Later imaging releases require a disposable capture, verify,
 blank-disk restore, offline verify, and successful restored-Windows boot.
 
 ## Level 4: physical qualification

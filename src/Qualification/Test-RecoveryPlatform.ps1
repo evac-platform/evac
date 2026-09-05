@@ -58,6 +58,22 @@ Add-QualificationCheck -Name 'ConsoleHost' -Test {
     }
     [string]$Host.Name
 }
+Add-QualificationCheck -Name 'ConsoleInput' -Test {
+    if ($null -eq $Host.UI.RawUI) {
+        throw 'The console raw UI required for keyboard input is unavailable.'
+    }
+    $readKey = $Host.UI.RawUI | Get-Member -Name ReadKey -MemberType Method
+    if ($null -eq $readKey) {
+        throw 'The console host does not expose keyboard ReadKey input.'
+    }
+    'Raw console keyboard input is available.'
+}
+Add-QualificationCheck -Name 'ConsoleRendering' -Test {
+    foreach ($commandName in @('Clear-Host', 'Write-Host')) {
+        [void](Get-Command -Name $commandName -ErrorAction Stop)
+    }
+    'Plain-text console rendering commands are available.'
+}
 
 Add-QualificationCheck -Name 'RuntimeBuildIdentity' -Test {
     $identityPath = Join-Path $PlatformRoot 'build-provenance.json'
@@ -126,6 +142,7 @@ $modulePaths = @(
     'src\Core\Configuration\Recovery.Configuration.psd1'
     'src\Core\Logging\Recovery.Logging.psd1'
     'src\Commands\Recovery.Commands.psd1'
+    'src\Tui\Recovery.Tui.psd1'
     'src\Capture\Recovery.CaptureExecution.psd1'
     'src\Deployment\Recovery.DeploymentExecution.psd1'
     'src\Deployment\Recovery.DeploymentVerification.psd1'
@@ -147,6 +164,20 @@ foreach ($relativeModulePath in $modulePaths) {
         Import-Module -Name $modulePath -Force -ErrorAction Stop
         $modulePath
     }.GetNewClosure()
+}
+
+Add-QualificationCheck -Name 'TuiFoundation' -Test {
+    $context = [pscustomobject]@{
+        ContextVersion = '1.0'
+        SessionId = [Guid]::NewGuid()
+    }
+    $state = New-RecoveryTuiState -PlatformContext $context
+    $screen = @(Format-RecoveryTuiScreen -State $state -Width 78)
+    if ($state.Pages.Count -ne 10 -or $screen.Count -eq 0 -or
+            $screen[0] -notmatch '^\+-+\+$') {
+        throw 'The TUI could not initialize its navigation and plain-text renderer.'
+    }
+    'TUI navigation state and fixed-width ASCII renderer initialized.'
 }
 
 $failed = @($checks | Where-Object { -not $_.Passed })

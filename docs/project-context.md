@@ -102,10 +102,13 @@ Immutable, provider-bound planning exists for the following workflows:
   execution, and implemented read-only verification. WinRE attribute mutation
   remains planned.
 
-The selected technician launcher is a PowerShell-driven, console-hosted TUI. It
-remains a presentation-only client and must not affect shared command or service
-contracts or invoke native tooling directly. A basic PowerShell/CLI fallback
-remains available.
+The selected technician launcher is a PowerShell-driven, console-hosted TUI.
+Its initial presentation foundation implements fixed-width ASCII rendering,
+keyboard navigation, view models, command dispatch, and host handoff as
+separate concerns. Existing cached status and inventory commands are wired;
+workflow destinations remain explicit placeholders. It does not affect shared
+command or service contracts or invoke native tooling directly. A basic
+PowerShell/CLI fallback remains available.
 
 ## Current qualification status
 
@@ -138,9 +141,10 @@ This does not establish WinPE, physical-disk, deployment, or boot qualification.
 
 After the qualification evidence is accepted as the foundation gate:
 
-1. implement the PowerShell TUI shell over the existing command layer;
-2. qualify the TUI's required console and PowerShell runtime behavior in the
+1. qualify the TUI's required console and PowerShell runtime behavior in the
    built WinPE image;
+2. wire the capture workflow into the TUI after rechecking its implementation
+   and qualification evidence;
 3. qualify deployment and restored-Windows verification using disposable VM
    disks; and
 4. qualify boot-repair and bare-metal layout execution only on marked,

@@ -1,0 +1,45 @@
+function Move-RecoveryTuiSelection {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][ValidateSet(-1, 1)][int]$Direction
+    )
+
+    $count = @($State.Pages).Count
+    $State.SelectedIndex = ($State.SelectedIndex + $Direction + $count) % $count
+    return $State
+}
+
+function Set-RecoveryTuiPage {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$PageId
+    )
+
+    if (@($State.Pages | Where-Object Id -eq $PageId).Count -ne 1) {
+        throw "Unknown TUI page: $PageId"
+    }
+    $State.CurrentPageId = $PageId
+    return Update-RecoveryTuiViewModel -State $State
+}
+
+function Invoke-RecoveryTuiAction {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][ValidateSet('Up', 'Down', 'Open', 'Home', 'Quit')]
+        [string]$Action
+    )
+
+    switch ($Action) {
+        'Up' { return Move-RecoveryTuiSelection -State $State -Direction -1 }
+        'Down' { return Move-RecoveryTuiSelection -State $State -Direction 1 }
+        'Open' {
+            $page = @($State.Pages)[$State.SelectedIndex]
+            return Set-RecoveryTuiPage -State $State -PageId $page.Id
+        }
+        'Home' { return Set-RecoveryTuiPage -State $State -PageId 'home' }
+        'Quit' { $State.IsRunning = $false; return $State }
+    }
+}

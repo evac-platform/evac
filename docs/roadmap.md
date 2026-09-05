@@ -24,8 +24,11 @@
   and artifact verification passed with retained exact-input evidence.
 - Versioned structured JSON Lines log events are written beside the human text
   log; richer workflow correlation can build on the optional operation ID.
-- A PowerShell-driven, console-hosted TUI is the accepted technician launcher;
-  implementation and WinPE runtime qualification are pending. A basic
+- A dependency-free PowerShell-driven, console-hosted TUI foundation is
+  implemented with separate rendering, navigation, view-model, dispatch, and
+  host boundaries. Cached platform, storage, network, diagnostics, and imaging
+  provider pages are functional; workflow destinations are explicit
+  placeholders. WinPE runtime qualification remains pending. A basic
   PowerShell/CLI fallback remains available.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
@@ -47,8 +50,8 @@
   single-WIM `WindowsVolumeCapture`, creates unverified metadata, journals its
   stages, and preserves failures. It is reachable only through the shared
   confirmation-gated command surface.
-- The current launcher remains thin while the selected PowerShell TUI
-  presentation shell is implemented. The CLI fallback, plugins, and automation
+- The launcher remains thin while handing the retained context to the initial
+  PowerShell TUI presentation shell. The CLI fallback, plugins, and automation
   remain peers consuming the shared PowerShell command surface.
 - Build-profile/build-plan ownership is isolated under `build/`; runtime
   payload hashing, embedded identity, adjacent atomic publication, checksum

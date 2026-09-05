@@ -1,0 +1,28 @@
+#Requires -Version 5.1
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$commandsModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Commands/Recovery.Commands.psd1'
+Import-Module $commandsModule -ErrorAction Stop
+
+foreach ($privateFile in @(
+        'ViewModels.ps1'
+        'CommandDispatch.ps1'
+        'Navigation.ps1'
+        'Rendering.ps1'
+        'Host.ps1'
+    )) {
+    . (Join-Path $PSScriptRoot $privateFile)
+}
+
+Export-ModuleMember -Function @(
+    'Format-RecoveryTuiScreen'
+    'Get-RecoveryTuiViewModel'
+    'Invoke-RecoveryTuiAction'
+    'Move-RecoveryTuiSelection'
+    'New-RecoveryTuiState'
+    'Set-RecoveryTuiPage'
+    'Start-RecoveryTui'
+)

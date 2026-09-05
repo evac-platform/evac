@@ -64,6 +64,7 @@ commands are exposed; storage refresh remains absent. See
 | --- | --- |
 | `src/Core/Operations` | JSON-friendly operation, result, error, progress, capability, and provider contracts |
 | `src/Commands` | Product-facing, framework-neutral catalog and explicit-context dispatch for every client |
+| `src/Tui` | Console input/navigation, view models, command dispatch, and fixed-width ASCII rendering; presentation only |
 | `src/Validation` | Pure cached-context prerequisite evaluation and versioned preflight reports |
 | `src/Core/Journaling` | Secret-minimized checkpoint state machine and immutable journal snapshot persistence |
 | `src/Core/Confirmation` | Content-bound mutation summaries and exact confirmation challenge validation |
@@ -80,7 +81,7 @@ commands are exposed; storage refresh remains absent. See
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext`, including trusted embedded runtime identity when present |
-| `launcher/` | Temporary thin shell-safe bootstrap and retained context handoff; no product behavior |
+| `launcher/` | Thin shell-safe bootstrap, TUI handoff, and retained PowerShell/CLI fallback; no workflow behavior |
 | `build/` | Windows/ADK preflight and confirmed staged-WIM assembly |
 | `plugins/` | Official plugin source and public-contract consumers; currently a reserved boundary |
 
