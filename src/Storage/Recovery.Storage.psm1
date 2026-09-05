@@ -243,6 +243,9 @@ function Get-RecoveryPartition {
             FileSystemLabel = if ($null -ne $volumeRecord) {
                 Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'FileSystemLabel'
             } else { $null }
+            SizeRemainingBytes = if ($null -ne $volumeRecord) {
+                Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'SizeRemaining'
+            } else { $null }
         }
     }
 }
@@ -259,7 +262,9 @@ function Get-RecoveryWindowsInstallation {
     #>
     [CmdletBinding()]
     param (
-        [string[]]$SearchRoot
+        [string[]]$SearchRoot,
+
+        [object]$Inventory
     )
 
     $candidates = New-Object System.Collections.Generic.List[object]
@@ -269,16 +274,22 @@ function Get-RecoveryWindowsInstallation {
                     RootPath        = $root
                     DiskNumber      = $null
                     PartitionNumber = $null
+                    PartitionStableId = $null
+                    DiskStableId = $null
                 })
         }
     }
     else {
-        foreach ($partition in @(Get-RecoveryPartition)) {
+        if ($null -eq $Inventory) { $Inventory = Get-RecoveryStorageInventory }
+        foreach ($partition in @($Inventory.Partitions)) {
+            $disks = @($Inventory.Disks | Where-Object { $_.DiskNumber -eq $partition.DiskNumber })
             foreach ($accessPath in $partition.AccessPaths) {
                 $candidates.Add([pscustomobject]@{
                         RootPath        = $accessPath
                         DiskNumber      = $partition.DiskNumber
                         PartitionNumber = $partition.PartitionNumber
+                        PartitionStableId = $partition.StableId
+                        DiskStableId = if ($disks.Count -eq 1) { $disks[0].StableId } else { $null }
                     })
             }
         }
@@ -315,6 +326,8 @@ function Get-RecoveryWindowsInstallation {
                 WindowsPath      = $windowsPath
                 DiskNumber       = $candidate.DiskNumber
                 PartitionNumber  = $candidate.PartitionNumber
+                PartitionStableId = $candidate.PartitionStableId
+                DiskStableId = $candidate.DiskStableId
                 SystemHivePath   = $systemHivePath
                 HasSoftwareHive  = Test-Path `
                     -LiteralPath $softwareHivePath `

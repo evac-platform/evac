@@ -104,8 +104,8 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{
             Name = 'capture.simulate'; Phase = 'Simulation'; Category = 'Capture'; IsMutating = $false
             Description = 'Validate inputs and return an immutable offline capture plan without executing it.'
-            Parameters = @('CaptureType','SourceRoot','SourcePartitionStableId','SourceDiskStableId','SourceSizeBytes','RepositoryId','RepositoryPath','ProviderId','FriendlyName','Compression','RepositoryMaximumFileBytes','LayoutSnapshot','ConfirmGeneralized','ConflictingGeneralizationEvidence','OverrideConflictingGeneralizationEvidence','ImageSetId')
-            RequiredParameters = @('CaptureType','SourceRoot','SourcePartitionStableId','SourceSizeBytes','RepositoryId','RepositoryPath','ProviderId','FriendlyName')
+            Parameters = @('CaptureType','SourceRoot','SourcePartitionStableId','SourceDiskStableId','DestinationDiskStableId','DestinationPartitionStableId','SourceSizeBytes','RepositoryId','RepositoryPath','ProviderId','FriendlyName','Compression','RepositoryMaximumFileBytes','LayoutSnapshot','ConfirmGeneralized','ConflictingGeneralizationEvidence','OverrideConflictingGeneralizationEvidence','ImageSetId')
+            RequiredParameters = @('CaptureType','SourceRoot','SourcePartitionStableId','SourceDiskStableId','DestinationDiskStableId','DestinationPartitionStableId','SourceSizeBytes','RepositoryId','RepositoryPath','ProviderId','FriendlyName')
         }
         [pscustomobject][ordered]@{
             Name = 'deployment.simulate'; Phase = 'Simulation'; Category = 'Deployment'; IsMutating = $false

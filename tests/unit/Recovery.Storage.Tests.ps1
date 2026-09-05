@@ -128,6 +128,25 @@ Describe 'Recovery.Storage' {
             Should -Be 0
     }
 
+    It 'preserves explicit snapshot identities in offline Windows discovery' {
+        $installationRoot = Join-Path $TestDrive 'identified-os'
+        $configPath = Join-Path $installationRoot 'Windows/System32/Config'
+        [void][IO.Directory]::CreateDirectory($configPath)
+        [IO.File]::WriteAllText((Join-Path $configPath 'SYSTEM'), 'fixture')
+        $inventory = [pscustomobject]@{
+            Disks = @([pscustomobject]@{ DiskNumber = 14; StableId = 'disk-guid' })
+            Partitions = @([pscustomobject]@{
+                DiskNumber = 14; PartitionNumber = 3; StableId = 'partition-guid'
+                AccessPaths = @($installationRoot)
+            })
+        }
+        $installation = Get-RecoveryWindowsInstallation -Inventory $inventory
+        $installation.DiskStableId | Should -Be 'disk-guid'
+        $installation.PartitionStableId | Should -Be 'partition-guid'
+        $inventory.Disks += $inventory.Disks[0]
+        (Get-RecoveryWindowsInstallation -Inventory $inventory).DiskStableId | Should -BeNullOrEmpty
+    }
+
     It 'finds native image files only beneath explicit search roots' {
         $imageRoot = Join-Path $TestDrive 'images'
         $nestedRoot = Join-Path $imageRoot 'nested'

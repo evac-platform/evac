@@ -101,6 +101,7 @@ foreach ($commandName in @(
         'Remove-Partition'
         'Format-Volume'
         'Get-WindowsImage'
+        'New-WindowsImage'
         'Get-WmiObject'
         'Get-CimInstance'
     )) {

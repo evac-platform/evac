@@ -50,14 +50,16 @@ The DISM provider now implements the low-level `CaptureOfflineWindows`
 capability for one explicit source root and one explicit new `.wim` path. It
 requires the destination directory to exist, enables DISM integrity checking
 and verification, and refuses split-WIM output. It has no repository, metadata,
-publication, confirmation, or journal responsibility. No capture workflow
-execution command is exposed or qualified yet.
+publication, confirmation, or journal responsibility. Capture execution is
+exposed through the shared command layer described below; physical qualification
+is still pending.
 
 `Recovery.CaptureExecution` implements the first service-level execution
 envelope for `WindowsVolumeCapture` with single-WIM output. Before any mutation,
 it validates the exact confirmation challenge, embedded runtime identity,
-repository UUID/state, offline Windows source, fresh stable partition identity
-and size, empty operation staging path, and fixed provider capability. It owns
+repository UUID/state, offline Windows source, fresh source and destination
+disk/partition identity and access-path binding, different physical disks,
+source size, empty operation staging path, and fixed provider capability. It owns
 the three planned stages: create marked staging, invoke provider capture, and
 write unverified Image Set metadata. It returns a separate verification plan
 and never publishes the result. Failed owned staging is preserved for explicit

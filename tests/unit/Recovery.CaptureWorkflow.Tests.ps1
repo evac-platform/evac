@@ -69,14 +69,18 @@ Describe 'Recovery capture command workflow' {
             Diagnostics = $null
             Modules = [pscustomobject]@{}
         }
-        Mock -ModuleName Recovery.CaptureExecution Get-RecoveryStorageInventory {
-            [pscustomobject]@{
-                Partitions = @([pscustomobject]@{
-                        StableId = 'source-partition-id'
-                        SizeBytes = [UInt64]4096
-                    })
-            }
+        $storage = [pscustomobject]@{
+            Disks = @(
+                [pscustomobject]@{ StableId = 'source-disk'; DiskNumber = 7; BusType = 'NVMe'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
+                [pscustomobject]@{ StableId = 'destination-disk'; DiskNumber = 9; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
+            )
+            Partitions = @(
+                [pscustomobject]@{ StableId = 'source-partition-id'; DiskNumber = 7; SizeBytes = [UInt64]4096; AccessPaths = @($source); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS' }
+                [pscustomobject]@{ StableId = 'destination-partition-id'; DiskNumber = 9; SizeBytes = [UInt64]8192; SizeRemainingBytes = [UInt64]8192; AccessPaths = @((Split-Path $repository)); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS' }
+            )
         }
+        Mock -ModuleName Recovery.CaptureExecution Get-RecoveryStorageInventory { $storage }
+        Mock -ModuleName Recovery.CapturePlanning Get-RecoveryStorageInventory { $storage }
 
         $captureSimulation = Invoke-RecoveryCommand `
             -Name capture.simulate `
@@ -85,6 +89,9 @@ Describe 'Recovery capture command workflow' {
                 CaptureType = 'WindowsVolumeCapture'
                 SourceRoot = $source
                 SourcePartitionStableId = 'source-partition-id'
+                SourceDiskStableId = 'source-disk'
+                DestinationDiskStableId = 'destination-disk'
+                DestinationPartitionStableId = 'destination-partition-id'
                 SourceSizeBytes = [UInt64]4096
                 RepositoryId = $repositoryId
                 RepositoryPath = $repository

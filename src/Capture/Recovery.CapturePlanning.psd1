@@ -6,6 +6,7 @@
     Copyright = 'Copyright contributors. Licensed under Apache-2.0.'
     PowerShellVersion = '5.1'
     FunctionsToExport = @(
+        'Get-RecoveryCaptureStorageBinding'
         'New-RecoveryOfflineCapturePlan'
         'New-RecoveryCaptureVerificationPlan'
     )

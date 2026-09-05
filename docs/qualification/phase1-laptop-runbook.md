@@ -1,0 +1,235 @@
+# Disposable laptop: discovery first, capture only after identity review
+
+This is a reviewable procedure, not authorization to capture. Do not use an old
+WIM in place of a failed fresh build. The final handoff must identify the exact
+WIM hash, source commit and build result. Boot qualification remains pending
+until this candidate runs on the laptop.
+
+## Required devices and files
+
+- Disposable AMD64 Windows laptop, AC power, fully shut down (not hibernated),
+  with no irreplaceable data. Unlock/hibernation remediation is outside the
+  discovery-only phase; report an inaccessible source rather than changing it.
+- Existing working Ventoy USB with operator-provided
+  `/ventoy/ventoy_wimboot.img` on its large data partition, not VTOYEFI.
+  See [Ventoy WIM boot instructions](https://www.ventoy.net/en/plugin_wimboot.html).
+  Do not install/repartition Ventoy as part of this test.
+- Fresh `WinPE-Recovery.wim`, `.sha256`, `.provenance.json` and this runbook.
+  Copy the WIM to the Ventoy data partition under a distinct filename and
+  compare its SHA-256 against the final handoff before booting.
+- A separately identifiable, already formatted NTFS USB destination with a
+  stable disk identity and partition GUID. A separate external SSD is preferred
+  to the boot USB. No formatting is authorized. Conservative available space:
+  at least the selected Windows partition size plus 1 GiB for evidence/staging.
+  MBR media without a partition GUID must not be used as capture destination.
+- An existing `RecoveryImages/repository.json` with `PublicationMode` equal to
+  `AtomicRename` on that destination. Repository provisioning, if needed, occurs
+  only after the discovery review, at the explicitly approved path. The marker
+  contract is documented in [image repositories](../image-repositories.md).
+  Do not improvise another capture script if repository setup is missing.
+
+## Boot and discovery only
+
+Use the laptop's one-time UEFI boot menu to select the identified Ventoy USB,
+then choose the exact newly copied WIM. Keep existing firmware security policy;
+report a Secure Boot failure rather than changing firmware or keys during this
+test. Wait for project startup. Press **Q** to leave the TUI. If at a CMD prompt,
+start `powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass`.
+
+Run these commands in PowerShell. `$env:SystemDrive` is the running WinPE RAM
+volume, used only to locate the embedded platform. It never selects the Windows
+source or image destination. The default embedded configuration keeps bootstrap
+logs on that RAM volume. Do not run a separately modified USB copy of the code.
+
+```powershell
+$platformRoot = Join-Path $env:SystemDrive 'RecoveryPlatform'
+. (Join-Path $platformRoot 'launcher/Start-Recovery.ps1') -NoTui
+$PlatformContext.RuntimeIdentity | ConvertTo-Json -Depth 12
+& (Join-Path $platformRoot 'src/Qualification/Test-RecoveryPlatform.ps1') `
+    -PlatformRoot $platformRoot | ConvertTo-Json -Depth 12
+$preflight = Invoke-RecoveryCommand -Name platform.preflight -Context $PlatformContext
+$preflight | ConvertTo-Json -Depth 12
+$inventoryResult = Invoke-RecoveryCommand -Name storage.inventory -Context $PlatformContext
+$inventory = $inventoryResult.Data
+$inventory | ConvertTo-Json -Depth 12
+Import-Module (Join-Path $platformRoot 'src/Storage/Recovery.Storage.psd1')
+$windows = @(Get-RecoveryWindowsInstallation -Inventory $inventory)
+$windows | ConvertTo-Json -Depth 12
+```
+
+STOP here. No capture, repository creation, evidence writes to physical storage,
+drive-letter assignment, unlock, format, clear, apply, boot repair or BCD change.
+The self-test checks that commands exist; it does not invoke mutating commands.
+Discovery reads storage and filesystem metadata. Bootstrap logging is RAM-only
+under the supplied default configuration.
+
+Send back the complete runtime identity, qualification checks, preflight result,
+inventory JSON and Windows-installation JSON, plus:
+
+1. Which physical devices you connected (laptop internal drive, Ventoy USB,
+   intended destination USB), their model/capacity, and which you propose as
+   source/destination.
+2. All disk stable IDs/identity kinds, disk numbers (association/display only),
+   size, bus, partition style, boot/system/read-only/offline flags.
+3. All partition stable IDs, parent disk numbers, GPT types, offsets/sizes,
+   access paths, filesystem, available bytes, hidden/system/recovery flags.
+4. Windows root plus partition/disk stable IDs and SYSTEM/SOFTWARE presence.
+5. Any missing device, blank identity, BitLocker/access error or startup error.
+
+EFI type is `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`; MSR is
+`e3c9e316-0b5c-4db8-817d-f92df00215ae`; Microsoft recovery is
+`de94bba4-06d1-4d40-a16a-bfd50179d6ac`. These explain inventory, never select a
+target. Keep disk/partition IDs intact for review; do not send recovery keys,
+credentials, personal files or a transcript containing them.
+
+## Capture procedure — only after explicit authorization
+
+This section is deliberately separate. After review, use the exact approved
+identities and access path from the returned discovery data. If anything changes
+(device reconnect, reboot, missing path), repeat discovery and review first.
+The source and destination are explicitly selected independently; no array
+position, disk number, label, or drive letter chooses a device.
+
+```powershell
+$sourceDiskId = Read-Host 'Approved source DISK stable ID'
+$sourcePartitionId = Read-Host 'Approved source PARTITION stable ID'
+$sourceRoot = Read-Host 'Approved offline Windows volume root access path'
+$destinationDiskId = Read-Host 'Approved destination DISK stable ID'
+$destinationPartitionId = Read-Host 'Approved destination PARTITION stable ID'
+$repositoryPath = Read-Host 'Approved existing RecoveryImages path'
+$sourceSizeText = Read-Host 'Approved source partition size in bytes'
+[UInt64]$sourceSizeBytes = $sourceSizeText
+$repositoryIdText = Read-Host 'Approved repository UUID from repository discovery'
+[Guid]$repositoryId = $repositoryIdText
+Import-Module (Join-Path $platformRoot 'src/Repositories/Recovery.Repositories.psd1')
+Find-RecoveryImageRepository -SearchRoot $repositoryPath | ConvertTo-Json -Depth 12
+
+$simulation = Invoke-RecoveryCommand -Name capture.simulate -Context $PlatformContext -Parameters @{
+    CaptureType = 'WindowsVolumeCapture'
+    SourceRoot = $sourceRoot
+    SourcePartitionStableId = $sourcePartitionId
+    SourceDiskStableId = $sourceDiskId
+    SourceSizeBytes = $sourceSizeBytes
+    DestinationDiskStableId = $destinationDiskId
+    DestinationPartitionStableId = $destinationPartitionId
+    RepositoryId = $repositoryId
+    RepositoryPath = $repositoryPath
+    ProviderId = 'microsoft.dism'
+    FriendlyName = 'Disposable laptop phase 1'
+}
+$simulation | ConvertTo-Json -Depth 30
+if ($simulation.Status -ne 'Succeeded') { throw 'Stop: capture planning failed.' }
+$capturePlan = $simulation.Data
+$challengeResult = Invoke-RecoveryCommand -Name operation.confirmation `
+    -Context $PlatformContext -Parameters @{ Plan = $capturePlan }
+if ($challengeResult.Status -ne 'Succeeded') { throw 'Stop: confirmation request failed.' }
+$captureChallenge = $challengeResult.Data
+$captureChallenge | ConvertTo-Json -Depth 30
+```
+
+Review the entire actual plan, both physical identities, source path, destination
+repository and all three staging mutations. Only then type the exact challenge
+phrase immediately before execution. Do not assign the phrase from the object.
+
+```powershell
+$capture = Invoke-RecoveryCommand -Name capture.execute -Context $PlatformContext -Parameters @{
+    Plan = $capturePlan; Challenge = $captureChallenge
+    ConfirmedPlanId = $capturePlan.OperationId
+    ConfirmationText = (Read-Host 'Type the displayed capture confirmation phrase')
+}
+$capture | ConvertTo-Json -Depth 30
+if ($capture.Status -notin @('Succeeded', 'SucceededWithWarnings')) { throw 'Stop: inspect retained capture evidence.' }
+$verification = Invoke-RecoveryCommand -Name capture.verify -Context $PlatformContext `
+    -Parameters @{ VerificationPlan = $capture.Data.VerificationPlan }
+$verification | ConvertTo-Json -Depth 30
+if ($verification.Status -notin @('Succeeded', 'SucceededWithWarnings') -or -not $verification.Data.Passed) { throw 'Stop: verification failed; do not publish.' }
+
+$evidenceSimulation = Invoke-RecoveryCommand -Name capture.evidence.simulate -Context $PlatformContext `
+    -Parameters @{ VerificationPlan = $capture.Data.VerificationPlan; VerificationResult = $verification }
+$evidenceSimulation | ConvertTo-Json -Depth 30
+if ($evidenceSimulation.Status -ne 'Succeeded') { throw 'Stop: evidence planning failed.' }
+$evidencePlan = $evidenceSimulation.Data
+$challengeResult = Invoke-RecoveryCommand -Name operation.confirmation `
+    -Context $PlatformContext -Parameters @{ Plan = $evidencePlan }
+if ($challengeResult.Status -ne 'Succeeded') { throw 'Stop: evidence challenge failed.' }
+$evidenceChallenge = $challengeResult.Data
+$evidenceChallenge | ConvertTo-Json -Depth 30
+```
+
+Review the checksum/manifest mutations before the next confirmation.
+
+```powershell
+$evidence = Invoke-RecoveryCommand -Name capture.evidence.execute -Context $PlatformContext -Parameters @{
+    Plan = $evidencePlan; Challenge = $evidenceChallenge
+    ConfirmedPlanId = $evidencePlan.OperationId
+    ConfirmationText = (Read-Host 'Type the displayed evidence confirmation phrase')
+}
+$evidence | ConvertTo-Json -Depth 30
+if ($evidence.Status -notin @('Succeeded', 'SucceededWithWarnings')) { throw 'Stop: evidence failed; do not publish.' }
+$publicationSimulation = Invoke-RecoveryCommand -Name capture.publish.simulate -Context $PlatformContext `
+    -Parameters @{ RepositoryPath = $repositoryPath; StagingOperationId = $capturePlan.OperationId }
+$publicationSimulation | ConvertTo-Json -Depth 30
+if ($publicationSimulation.Status -ne 'Succeeded') { throw 'Stop: publication planning failed.' }
+$publicationPlan = $publicationSimulation.Data
+if ($publicationPlan.Parameters.PublicationMode -ne 'AtomicRename') { throw 'Phase 1 requires AtomicRename.' }
+$challengeResult = Invoke-RecoveryCommand -Name operation.confirmation `
+    -Context $PlatformContext -Parameters @{ Plan = $publicationPlan }
+if ($challengeResult.Status -ne 'Succeeded') { throw 'Stop: publication challenge failed.' }
+$publicationChallenge = $challengeResult.Data
+$publicationChallenge | ConvertTo-Json -Depth 30
+```
+
+Review the exact atomic publication source/destination before confirming.
+
+```powershell
+$publication = Invoke-RecoveryCommand -Name capture.publish.execute -Context $PlatformContext -Parameters @{
+    Plan = $publicationPlan; Challenge = $publicationChallenge
+    ConfirmedPlanId = $publicationPlan.OperationId
+    ConfirmationText = (Read-Host 'Type the displayed publication confirmation phrase')
+}
+$publication | ConvertTo-Json -Depth 30
+if ($publication.Status -ne 'Succeeded') { throw 'Stop: publication failed; preserve all evidence.' }
+$catalog = Get-RecoveryImageCatalog -RepositoryPath $repositoryPath
+$catalog | ConvertTo-Json -Depth 30
+$entry = @($catalog.Entries | Where-Object { $_.ImageSetId -eq [string]$capturePlan.Parameters.ImageSetId })
+if ($entry.Count -ne 1 -or $entry[0].State -ne 'Available') { throw 'Stop: published Image Set was not rediscovered as Available.' }
+```
+
+The published UUID directory contains `images/windows.wim`, `manifest.json`,
+`metadata.json`, `layout.json`, `checksums.json`, capture marker and `.journal`.
+Capture journal paths in earlier results refer to staging; AtomicRename moves
+them into the published directory. Verification/evidence/publication reports
+and the evidence journal are also returned in memory. For exact retention,
+after separately reviewing the additional output directory
+on the approved destination, these commands save the returned objects without
+overwriting earlier evidence. This is outside discovery and is an explicit
+evidence-export action following capture.
+
+```powershell
+$evidenceRoot = Join-Path $repositoryPath ('.qualification-' + $capturePlan.OperationId)
+Write-Host "Create evidence directory and results.json: $evidenceRoot"
+if ((Read-Host 'Type SAVE EVIDENCE to authorize these additional file writes') -cne 'SAVE EVIDENCE') { throw 'Evidence export not authorized.' }
+if (Test-Path -LiteralPath $evidenceRoot) { throw 'Evidence path already exists; stop.' }
+[void][IO.Directory]::CreateDirectory($evidenceRoot)
+$record = [pscustomobject]@{
+    Runtime = $PlatformContext.RuntimeIdentity
+    Discovery = $inventory; Windows = $windows
+    CapturePlan = $capturePlan; Capture = $capture; Verification = $verification
+    Evidence = $evidence; Publication = $publication; Catalog = $catalog
+}
+$stream = [IO.File]::Open((Join-Path $evidenceRoot 'results.json'), [IO.FileMode]::CreateNew)
+try {
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($record | ConvertTo-Json -Depth 50))
+    $stream.Write($bytes, 0, $bytes.Length)
+} finally { $stream.Dispose() }
+Get-FileHash -LiteralPath (Join-Path $evidenceRoot 'results.json') -Algorithm SHA256
+```
+
+Send the results JSON, its checksum, and the catalog entry back. On failure,
+retain the reported staging path; never delete it or retry over it. No
+verification result authorizes a wipe or restore.
+
+STOP after successful real capture. WindowsVolumeCapture is a volume backup,
+not an independently proven whole-machine recovery image. The later deliberate
+wipe/layout/apply/boot milestone requires a new inventory, gap review and
+explicit destructive authorization.

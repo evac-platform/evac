@@ -24,6 +24,8 @@ Describe 'Disposable capture integration harness contract' {
     It 'binds the source through the exact VHD and partition stable identity' {
         $content | Should -Match 'Get-DiskImage -ImagePath \$vhdPath'
         $content | Should -Match 'SourcePartitionStableId'
+        $content | Should -Match 'DestinationPartitionStableId'
+        $content | Should -Match 'QualificationFixture'
         $content | Should -Match 'Get-RecoveryPartition -DiskNumber \$nativeDisk.Number'
         $content | Should -Match "BusType -ne 'File Backed Virtual'"
         $content | Should -Not -Match 'Get-Disk\s*\|\s*Select-Object\s+-First'

@@ -32,6 +32,7 @@ Describe 'WinPE runtime qualification contract' {
                 'Remove-Partition'
                 'Format-Volume'
                 'Get-WindowsImage'
+                'New-WindowsImage'
                 'Get-WmiObject'
                 'Get-CimInstance'
             )) {

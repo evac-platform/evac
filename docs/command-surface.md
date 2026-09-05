@@ -88,6 +88,13 @@ cancellation and remain unqualified for production recovery use. Layout
 execution returns an in-memory reinspection-required journal and rejects WinRE
 plans until the required GPT attribute mutation is supported.
 
+Physical capture simulation requires explicit source disk/partition and
+destination disk/partition stable identities. Planning and execution map both
+paths back to those identities, require different physical disks, and require a
+writable NTFS destination with conservative free space. Execution repeats the
+mapping immediately before creating staging. Disk numbers remain display and
+provider inputs only.
+
 ## Plan custody and confirmation
 
 The client must return the exact simulation plan to `operation.confirmation`.

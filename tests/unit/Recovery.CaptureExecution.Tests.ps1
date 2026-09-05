@@ -23,11 +23,22 @@ Describe 'Recovery.CaptureExecution' {
                     CreatedAtUtc = [DateTime]::UtcNow.ToString('o')
                     PublicationMode = 'AtomicRename'
                 } | ConvertTo-Json))
-        $plan = New-RecoveryOfflineCapturePlan -CaptureType WindowsVolumeCapture -SourceRoot $source -SourcePartitionStableId 'source-partition-id' -SourceSizeBytes 4096 -RepositoryId $repositoryId -RepositoryPath $repository -ProviderId test.capture -FriendlyName 'Test capture'
+        $storage = [pscustomobject]@{
+            Disks = @(
+                [pscustomobject]@{ StableId = 'source-disk'; DiskNumber = 7; BusType = 'NVMe'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
+                [pscustomobject]@{ StableId = 'destination-disk'; DiskNumber = 9; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
+            )
+            Partitions = @(
+                [pscustomobject]@{ StableId = 'source-partition-id'; DiskNumber = 7; SizeBytes = [UInt64]4096; AccessPaths = @($source); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS' }
+                [pscustomobject]@{ StableId = 'destination-partition-id'; DiskNumber = 9; SizeBytes = [UInt64]8192; SizeRemainingBytes = [UInt64]8192; AccessPaths = @($repositoryRoot); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS' }
+            )
+        }
+        Mock -ModuleName Recovery.CapturePlanning Get-RecoveryStorageInventory { $storage }
+        $plan = New-RecoveryOfflineCapturePlan -CaptureType WindowsVolumeCapture -SourceRoot $source -SourcePartitionStableId 'source-partition-id' -SourceDiskStableId 'source-disk' -DestinationDiskStableId 'destination-disk' -DestinationPartitionStableId 'destination-partition-id' -SourceSizeBytes 4096 -RepositoryId $repositoryId -RepositoryPath $repository -ProviderId test.capture -FriendlyName 'Test capture'
         $challenge = New-RecoveryOperationConfirmationChallenge $plan
         $identity = [pscustomobject]@{ SchemaId = 'winpe-recovery.runtime-build'; PlatformVersion = '0.1.0'; GitCommit = $null }
         Mock -ModuleName Recovery.CaptureExecution Get-RecoveryStorageInventory {
-            [pscustomobject]@{ Partitions = @([pscustomobject]@{ StableId = 'source-partition-id'; SizeBytes = [UInt64]4096 }) }
+            $storage
         }
     }
 
@@ -92,10 +103,21 @@ Describe 'Recovery.CaptureExecution' {
     }
 
     It 'rejects changed identity before creating staging' {
-        Mock -ModuleName Recovery.CaptureExecution Get-RecoveryStorageInventory {
-            [pscustomobject]@{ Partitions = @([pscustomobject]@{ StableId = 'different'; SizeBytes = [UInt64]4096 }) }
-        }
+        $storage.Partitions[0].StableId = 'different'
         { Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @() -Confirm:$false } | Should -Throw '*changed after simulation*'
+        Test-Path $plan.Parameters.Output.StagingPath | Should -BeFalse
+    }
+
+    It 'rejects an unbound historical plan before staging or provider invocation' {
+        $plan.Parameters.PhysicalBinding = $null
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        { Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @() -Confirm:$false } | Should -Throw '*explicit physical*'
+        Test-Path $plan.Parameters.Output.StagingPath | Should -BeFalse
+    }
+
+    It 'rejects source access path reassignment after confirmation without writes' {
+        $storage.Partitions[0].AccessPaths = @('unrelated-path')
+        { Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @() -Confirm:$false } | Should -Throw '*access path*'
         Test-Path $plan.Parameters.Output.StagingPath | Should -BeFalse
     }
 

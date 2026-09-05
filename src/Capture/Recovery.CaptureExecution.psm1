@@ -59,6 +59,24 @@ function Assert-RecoveryCaptureExecutionState {
     }
 
     $inventory = Get-RecoveryStorageInventory
+    $bindingProperty = $Plan.Parameters.PSObject.Properties['PhysicalBinding']
+    if ($null -eq $bindingProperty -or $null -eq $bindingProperty.Value) {
+        throw 'Capture execution requires a new plan with explicit physical source and destination identities.'
+    }
+    $binding = $bindingProperty.Value
+    $qualificationProperty = $binding.PSObject.Properties['QualificationFixture']
+    $qualificationFixture = $null -ne $qualificationProperty -and
+        [bool]$qualificationProperty.Value
+    [void](Get-RecoveryCaptureStorageBinding `
+        -SourceRoot $sourceRoot `
+        -SourcePartitionStableId $Plan.Parameters.Source.PartitionStableId `
+        -SourceDiskStableId $Plan.Parameters.Source.DiskStableId `
+        -SourceSizeBytes $Plan.Parameters.Source.SizeBytes `
+        -RepositoryPath $Plan.Parameters.Repository.RepositoryPath `
+        -DestinationDiskStableId $binding.DestinationDiskStableId `
+        -DestinationPartitionStableId $binding.DestinationPartitionStableId `
+        -Inventory $inventory `
+        -AllowVirtualFixture:$qualificationFixture)
     $partitions = @($inventory.Partitions | Where-Object {
             -not [string]::IsNullOrWhiteSpace([string]$_.StableId) -and
             ([string]$_.StableId).Equals(

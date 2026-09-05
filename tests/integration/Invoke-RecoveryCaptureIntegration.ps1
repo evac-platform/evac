@@ -192,15 +192,52 @@ if ($Mode -eq 'Prepare') {
         throw 'The disposable source partition does not expose one stable identity.'
     }
     $sourcePartition = $normalizedPartitions[0]
+    $inventory = Get-RecoveryStorageInventory
+    $resolvedImageRepository = [IO.Path]::GetFullPath($imageRepository).TrimEnd('\', '/')
+    $destinationMatches = @()
+    foreach ($candidate in $inventory.Partitions) {
+        foreach ($accessPath in @($candidate.AccessPaths)) {
+            if ([string]::IsNullOrWhiteSpace([string]$accessPath)) { continue }
+            $accessRoot = [IO.Path]::GetFullPath([string]$accessPath).TrimEnd('\', '/')
+            if ($resolvedImageRepository -ieq $accessRoot -or
+                    $resolvedImageRepository.StartsWith(
+                        $accessRoot + [IO.Path]::DirectorySeparatorChar,
+                        [StringComparison]::OrdinalIgnoreCase)) {
+                $destinationMatches += [pscustomobject]@{
+                    Partition = $candidate
+                    AccessRoot = $accessRoot
+                }
+            }
+        }
+    }
+    $destinationMatches = @($destinationMatches |
+        Sort-Object { $_.AccessRoot.Length } -Descending)
+    if ($destinationMatches.Count -eq 0 -or
+            [string]::IsNullOrWhiteSpace(
+                [string]$destinationMatches[0].Partition.StableId)) {
+        throw 'The disposable repository does not expose one stable destination partition identity.'
+    }
+    $destinationPartition = $destinationMatches[0].Partition
+    $destinationDisks = @($inventory.Disks | Where-Object {
+            $_.DiskNumber -eq $destinationPartition.DiskNumber -and
+            -not [string]::IsNullOrWhiteSpace([string]$_.StableId)
+        })
+    if ($destinationDisks.Count -ne 1) {
+        throw 'The disposable repository does not expose one stable destination disk identity.'
+    }
     $plan = New-RecoveryOfflineCapturePlan `
         -CaptureType WindowsVolumeCapture `
         -SourceRoot $sourceRoot `
         -SourcePartitionStableId $sourcePartition.StableId `
+        -SourceDiskStableId ([string]$disk.UniqueId).Trim() `
+        -DestinationDiskStableId $destinationDisks[0].StableId `
+        -DestinationPartitionStableId $destinationPartition.StableId `
         -SourceSizeBytes $sourcePartition.SizeBytes `
         -RepositoryId $repositoryId `
         -RepositoryPath $imageRepository `
         -ProviderId microsoft.dism `
-        -FriendlyName 'Disposable Windows volume capture'
+        -FriendlyName 'Disposable Windows volume capture' `
+        -QualificationFixture
     $challenge = New-RecoveryOperationConfirmationChallenge -OperationPlan $plan
     $configuration = Import-PowerShellDataFile `
         -Path (Join-Path $repositoryRoot 'launcher/config.psd1')

@@ -8,6 +8,104 @@ Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') `
     -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Repositories/Recovery.Repositories.psd1') `
     -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Storage/Recovery.Storage.psd1') `
+    -ErrorAction Stop
+
+function Get-RecoveryCaptureStorageBinding {
+    <# .SYNOPSIS Validates explicit capture identities without selecting a target. #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][string]$SourceRoot,
+        [Parameter(Mandatory)][string]$SourcePartitionStableId,
+        [Parameter(Mandatory)][string]$SourceDiskStableId,
+        [Parameter(Mandatory)][UInt64]$SourceSizeBytes,
+        [Parameter(Mandatory)][string]$RepositoryPath,
+        [Parameter(Mandatory)][string]$DestinationPartitionStableId,
+        [Parameter(Mandatory)][string]$DestinationDiskStableId,
+        [switch]$AllowVirtualFixture,
+        [object]$Inventory = (Get-RecoveryStorageInventory)
+    )
+    if ($SourceDiskStableId -ieq $DestinationDiskStableId) {
+        throw 'Capture source and destination must be on different physical disks.'
+    }
+    foreach ($selection in @(
+            @{ Path = $SourceRoot; PartitionId = $SourcePartitionStableId; DiskId = $SourceDiskStableId; IsSource = $true }
+            @{ Path = $RepositoryPath; PartitionId = $DestinationPartitionStableId; DiskId = $DestinationDiskStableId; IsSource = $false }
+        )) {
+        Assert-RecoveryCaptureStableIdentity $selection.PartitionId 'PartitionStableId'
+        Assert-RecoveryCaptureStableIdentity $selection.DiskId 'DiskStableId'
+        $disks = @($Inventory.Disks | Where-Object { $_.StableId -ieq $selection.DiskId })
+        $partitions = @($Inventory.Partitions | Where-Object { $_.StableId -ieq $selection.PartitionId })
+        if ($disks.Count -ne 1 -or $partitions.Count -ne 1 -or
+                $null -eq $disks[0].DiskNumber -or
+                $partitions[0].DiskNumber -ne $disks[0].DiskNumber -or
+                @($Inventory.Disks | Where-Object { $_.DiskNumber -eq $disks[0].DiskNumber }).Count -ne 1) {
+            throw 'Capture physical disk/partition identity is missing, ambiguous, or changed after simulation.'
+        }
+        if (-not $AllowVirtualFixture -and
+                [string]$disks[0].BusType -notin @('USB', 'SATA', 'ATA', 'NVMe', 'SAS', 'SCSI', 'RAID', 'SD', 'MMC', '1394')) {
+            throw 'Capture requires directly identified local storage; virtual, pooled, and unknown backing storage is unsupported.'
+        }
+        if ($selection.IsSource -and
+                ([UInt64]$partitions[0].SizeBytes -ne $SourceSizeBytes -or
+                 $partitions[0].IsBoot -eq $true -or $disks[0].IsBoot -eq $true)) {
+            throw 'The source partition size changed after simulation or contains the running Windows installation.'
+        }
+        $path = [IO.Path]::GetFullPath($selection.Path).TrimEnd('\', '/')
+        $matches = @()
+        foreach ($partition in $Inventory.Partitions) {
+            foreach ($access in @($partition.AccessPaths)) {
+                if ([string]::IsNullOrWhiteSpace([string]$access)) { continue }
+                $root = [IO.Path]::GetFullPath([string]$access).TrimEnd('\', '/')
+                if ($path -ieq $root -or $path.StartsWith(
+                        $root + [IO.Path]::DirectorySeparatorChar,
+                        [StringComparison]::OrdinalIgnoreCase)) {
+                    $matches += [pscustomobject]@{ Partition = $partition; Root = $root }
+                }
+            }
+        }
+        # The most specific native access path owns a nested mount point.
+        $matches = @($matches | Sort-Object { $_.Root.Length } -Descending)
+        if ($matches.Count -eq 0 -or
+                $matches[0].Partition.StableId -ine $selection.PartitionId -or
+                @($matches | Where-Object {
+                    $_.Root.Length -eq $matches[0].Root.Length -and
+                    $_.Partition.StableId -ine $selection.PartitionId
+                }).Count -gt 0 -or
+                ($selection.IsSource -and $path -ine $matches[0].Root)) {
+            throw 'Capture path does not match the explicitly selected partition access path.'
+        }
+        # Reject redirects beneath a Storage-provided volume access root.
+        $cursor = [IO.Path]::GetFullPath($selection.Path)
+        while ($cursor.TrimEnd('\', '/') -ine $matches[0].Root) {
+            $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
+            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw 'Capture repository paths must not traverse reparse points.'
+            }
+            $cursor = Split-Path -Parent $cursor
+            if ([string]::IsNullOrWhiteSpace($cursor)) { throw 'Cannot validate capture path ancestry.' }
+        }
+        if (-not $selection.IsSource -and
+                ($partitions[0].FileSystem -ine 'NTFS' -or $disks[0].IsReadOnly -eq $true -or
+                 $partitions[0].IsReadOnly -eq $true)) {
+            throw 'Initial physical capture requires a writable NTFS destination partition.'
+        }
+        if (-not $selection.IsSource) {
+            $remainingProperty = $partitions[0].PSObject.Properties['SizeRemainingBytes']
+            if (-not $AllowVirtualFixture -and
+                    ($null -eq $remainingProperty -or $null -eq $remainingProperty.Value -or
+                     [UInt64]$remainingProperty.Value -lt $SourceSizeBytes)) {
+                throw 'Initial physical capture requires destination free space at least equal to the source partition size.'
+            }
+        }
+    }
+    return [pscustomobject][ordered]@{
+        SourceDiskStableId = $SourceDiskStableId
+        DestinationDiskStableId = $DestinationDiskStableId
+        DestinationPartitionStableId = $DestinationPartitionStableId
+        QualificationFixture = [bool]$AllowVirtualFixture
+    }
+}
 
 
 function Resolve-RecoveryCapturePath {
@@ -131,6 +229,10 @@ function New-RecoveryOfflineCapturePlan {
 
         [string]$SourceDiskStableId,
 
+        [string]$DestinationDiskStableId,
+
+        [string]$DestinationPartitionStableId,
+
         [Parameter(Mandatory)]
         [ValidateRange(1, [UInt64]::MaxValue)]
         [UInt64]$SourceSizeBytes,
@@ -166,7 +268,9 @@ function New-RecoveryOfflineCapturePlan {
 
         [Guid]$OperationId = [Guid]::NewGuid(),
 
-        [Guid]$ImageSetId = [Guid]::NewGuid()
+        [Guid]$ImageSetId = [Guid]::NewGuid(),
+
+        [switch]$QualificationFixture
     )
 
     if ($RepositoryId -eq [Guid]::Empty -or
@@ -273,6 +377,20 @@ function New-RecoveryOfflineCapturePlan {
     }
     $imagePath = Join-Path (Join-Path $stagingPath 'images') $imageFileName
 
+    $physicalBinding = $null
+    if ($DestinationDiskStableId -or $DestinationPartitionStableId) {
+        if (-not $SourceDiskStableId -or -not $DestinationDiskStableId -or
+                -not $DestinationPartitionStableId) {
+            throw 'Capture requires explicit source disk and destination disk/partition stable identities.'
+        }
+        $physicalBinding = Get-RecoveryCaptureStorageBinding `
+            -SourceRoot $resolvedSource -SourcePartitionStableId $SourcePartitionStableId `
+            -SourceDiskStableId $SourceDiskStableId -SourceSizeBytes $SourceSizeBytes `
+            -RepositoryPath $resolvedRepository -DestinationDiskStableId $DestinationDiskStableId `
+            -DestinationPartitionStableId $DestinationPartitionStableId `
+            -AllowVirtualFixture:$QualificationFixture
+    }
+
     $parameters = @{
         CaptureType = $CaptureType
         ImageSetId = $ImageSetId
@@ -305,6 +423,7 @@ function New-RecoveryOfflineCapturePlan {
         GeneralizationDeclaration = $generalizationDeclaration
         VerificationRequired = $true
         PublishAfterVerification = $false
+        PhysicalBinding = $physicalBinding
     }
     $mutations = @(
         [pscustomobject][ordered]@{
@@ -399,6 +518,7 @@ function New-RecoveryCaptureVerificationPlan {
 
 
 Export-ModuleMember -Function @(
+    'Get-RecoveryCaptureStorageBinding'
     'New-RecoveryOfflineCapturePlan'
     'New-RecoveryCaptureVerificationPlan'
 )
