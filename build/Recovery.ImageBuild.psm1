@@ -393,6 +393,15 @@ function Invoke-RecoveryAddOptionalComponent {
         [string]$ExpectedPackageIdentity
     )
 
+    $adkDism = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) `
+        'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\DISM\dism.exe'
+    if ($env:RECOVERY_USE_ADK_NATIVE_DISM -eq '1' -and (Test-Path -LiteralPath $adkDism -PathType Leaf)) {
+        $nativeOutput = @(& $adkDism /English "/Image:$MountPath" /Add-Package "/PackagePath:$PackagePath" /NoRestart 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            throw "ADK DISM Add-Package failed with exit code ${LASTEXITCODE}: $($nativeOutput -join ' ')"
+        }
+        return
+    }
     try {
         Add-WindowsPackage `
             -Path $MountPath `
@@ -700,6 +709,26 @@ function Get-RecoveryInstalledOptionalComponents {
         [string]$MountPath
     )
 
+    $adkDism = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) `
+        'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\DISM\dism.exe'
+    if ($env:RECOVERY_USE_ADK_NATIVE_DISM -eq '1' -and (Test-Path -LiteralPath $adkDism -PathType Leaf)) {
+        $nativeOutput = @(& $adkDism /English "/Image:$MountPath" /Get-Packages 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            throw "ADK DISM Get-Packages failed with exit code ${LASTEXITCODE}: $($nativeOutput -join ' ')"
+        }
+        $current = $null
+        foreach ($line in $nativeOutput) {
+            if ($line -match '^\s*Package Identity\s*:\s*(\S.*)$') {
+                $current = [pscustomobject]@{ PackageName = $Matches[1].Trim(); PackageState = $null }
+            }
+            elseif ($null -ne $current -and $line -match '^\s*State\s*:\s*(\S.*)$') {
+                $current.PackageState = $Matches[1].Trim()
+                $current
+                $current = $null
+            }
+        }
+        return
+    }
     return Get-WindowsPackage -Path $MountPath -ErrorAction Stop
 }
 
