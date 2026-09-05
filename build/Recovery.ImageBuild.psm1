@@ -388,14 +388,28 @@ function Invoke-RecoveryAddOptionalComponent {
         [string]$MountPath,
 
         [Parameter(Mandatory)]
-        [string]$PackagePath
+        [string]$PackagePath,
+
+        [string]$ExpectedPackageIdentity
     )
 
-    Add-WindowsPackage `
-        -Path $MountPath `
-        -PackagePath $PackagePath `
-        -NoRestart `
-        -ErrorAction Stop | Out-Null
+    try {
+        Add-WindowsPackage `
+            -Path $MountPath `
+            -PackagePath $PackagePath `
+            -NoRestart `
+            -ErrorAction Stop | Out-Null
+    }
+    catch {
+        if ([string]::IsNullOrWhiteSpace($ExpectedPackageIdentity) -or
+                -not (Get-Command Get-WindowsPackage -ErrorAction SilentlyContinue)) {
+            throw
+        }
+        $installed = @(Get-WindowsPackage -Path $MountPath -ErrorAction Stop |
+            Where-Object { [string]$_.PackageName -eq $ExpectedPackageIdentity })
+        if ($installed.Count -eq 0) { throw }
+        Write-Warning "Optional component is already installed; continuing: $ExpectedPackageIdentity"
+    }
 }
 
 
@@ -1240,7 +1254,9 @@ function Invoke-RecoveryImageBuild {
             Write-Host "[INFO] Adding optional component: $($component.ProfileName)"
             Invoke-RecoveryAddOptionalComponent `
                 -MountPath $Plan.MountPath `
-                -PackagePath $component.StagedPath
+                -PackagePath $component.StagedPath `
+                -ExpectedPackageIdentity (Get-RecoveryBuildProperty `
+                    -InputObject $component -Name 'ResolvedPackageIdentity')
         }
 
         Assert-RecoveryMountedOptionalComponents -Plan $Plan
