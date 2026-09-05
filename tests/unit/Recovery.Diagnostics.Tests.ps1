@@ -83,4 +83,19 @@ Describe 'Recovery.Diagnostics' {
         $inventory.Memory.InstalledBytes | Should -BeNullOrEmpty
         $inventory.Firmware | Should -BeNullOrEmpty
     }
+
+    It 'opens a separate plain shell without claiming inherited context' {
+        Mock -ModuleName Recovery.Diagnostics Test-Path { $true }
+        Mock -ModuleName Recovery.Diagnostics Start-Process {
+            [pscustomobject]@{ Id = 4242 }
+        }
+
+        $result = Start-RecoveryDiagnosticShell
+
+        $result.ProcessId | Should -Be 4242
+        $result.ContextInherited | Should -BeFalse
+        $result.RehydrationCommand | Should -Match 'Start-Recovery\.ps1.*-NoTui'
+        Should -Invoke -ModuleName Recovery.Diagnostics Start-Process -Times 1 `
+            -ParameterFilter { $FilePath -match 'powershell\.exe$' -and $PassThru }
+    }
 }

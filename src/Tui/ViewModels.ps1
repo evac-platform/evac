@@ -12,7 +12,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'deploy'; Title = 'Deploy'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair'; Command = $null; Wired = $false }
-        [pscustomobject]@{ Id = 'tools'; Title = 'Tools'; Command = $null; Wired = $false }
+        [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
     )
 }
 
@@ -73,6 +73,51 @@ function ConvertTo-RecoveryTuiContentLines {
         })
 }
 
+function Format-RecoveryTuiByteSize {
+    param ([AllowNull()][object]$Bytes)
+    if ($null -eq $Bytes) { return '?' }
+    return ('{0:N1} GiB' -f ([double]$Bytes / 1GB))
+}
+
+function Format-RecoveryTuiStorageLines {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$Inventory)
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $disks = @($Inventory.Disks)
+    $partitions = @($Inventory.Partitions)
+    $lines.Add("Fresh snapshot: $($Inventory.DetectedAtUtc)  Disks: $($disks.Count)  Partitions: $($partitions.Count)")
+    foreach ($disk in $disks) {
+        $flags = @($disk.SafetyFlags | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+        $lines.Add(('D{0} {1} {2} {3} {4}' -f
+                $disk.DiskNumber, $disk.BusType,
+                (Format-RecoveryTuiByteSize $disk.SizeBytes),
+                $disk.PartitionStyle, $disk.FriendlyName))
+        $lines.Add(('    Health={0}/{1}  ID[{2}]={3}' -f
+                $disk.HealthStatus, (@($disk.OperationalStatus) -join ','),
+                $disk.IdentityKind, $disk.StableId))
+        $lines.Add(('    Serial={0}  Safety={1}' -f $disk.SerialNumber,
+                $(if ($flags.Count) { $flags -join ',' } else { 'Eligible' })))
+        foreach ($partition in @($partitions | Where-Object DiskNumber -eq $disk.DiskNumber)) {
+            $partitionFlags = @($partition.SafetyFlags | Where-Object {
+                    -not [string]::IsNullOrWhiteSpace([string]$_)
+                })
+            $access = @($partition.AccessPaths | Where-Object {
+                    -not [string]::IsNullOrWhiteSpace([string]$_)
+                }) -join ','
+            $lines.Add(('    P{0} {1} {2} {3} Free={4} Health={5}/{6}' -f
+                    $partition.PartitionNumber, $access, $partition.FileSystem,
+                    (Format-RecoveryTuiByteSize $partition.SizeBytes),
+                    (Format-RecoveryTuiByteSize $partition.SizeRemainingBytes),
+                    $partition.VolumeHealthStatus,
+                    (@($partition.VolumeOperationalStatus) -join ',')))
+            $lines.Add(('        ID={0}  Safety={1}' -f $partition.StableId,
+                    $(if ($partitionFlags.Count) { $partitionFlags -join ',' } else { 'Eligible' })))
+        }
+    }
+    return $lines.ToArray()
+}
+
 function Get-RecoveryTuiViewModel {
     [CmdletBinding()]
     param (
@@ -94,10 +139,16 @@ function Get-RecoveryTuiViewModel {
     $data = if ($null -eq $CommandResult) { $null } else {
         $CommandResult.Data
     }
+    $lines = if ($Page.Id -eq 'storage' -and $null -ne $data) {
+        @(Format-RecoveryTuiStorageLines -Inventory $data)
+    }
+    else {
+        @(ConvertTo-RecoveryTuiContentLines -InputObject $data)
+    }
     return [pscustomobject][ordered]@{
         PageId = $Page.Id
         Title = $Page.Title
         Status = $status
-        Lines = @(ConvertTo-RecoveryTuiContentLines -InputObject $data)
+        Lines = $lines
     }
 }

@@ -1197,10 +1197,17 @@ function Invoke-RecoveryImageBuild {
     $workspaceCreated = $false
     $imageMounted = $false
     $buildTimestampUtc = [DateTime]::UtcNow.ToString('o')
+    $buildTimer = [Diagnostics.Stopwatch]::StartNew()
+    $buildStep = 0
+    $buildStepCount = 8
     try {
+        $buildStep++
+        Write-Host "[STEP $buildStep/$buildStepCount] Creating marked build workspace."
         New-RecoveryBuildWorkspace -Plan $Plan
         $workspaceCreated = $true
 
+        $buildStep++
+        Write-Host "[STEP $buildStep/$buildStepCount] Staging and hashing source content."
         Copy-RecoveryBuildFile `
             -Source $Plan.SourceWim.Path `
             -Destination $Plan.StagedWim
@@ -1220,12 +1227,17 @@ function Invoke-RecoveryImageBuild {
             }
         }
 
+        $buildStep++
+        Write-Host "[STEP $buildStep/$buildStepCount] Mounting the staged WIM."
         Invoke-RecoveryMountStagedImage -Plan $Plan
         $imageMounted = $true
 
         Assert-RecoveryProfileOptionalComponents -Plan $Plan
 
+        $buildStep++
+        Write-Host "[STEP $buildStep/$buildStepCount] Servicing $(@($Plan.OptionalComponents).Count) optional-component packages."
         foreach ($component in @($Plan.OptionalComponents)) {
+            Write-Host "[INFO] Adding optional component: $($component.ProfileName)"
             Invoke-RecoveryAddOptionalComponent `
                 -MountPath $Plan.MountPath `
                 -PackagePath $component.StagedPath
@@ -1237,6 +1249,8 @@ function Invoke-RecoveryImageBuild {
             throw "Platform payload already exists in the staged image: $($Plan.MountedPayloadPath)"
         }
 
+        $buildStep++
+        Write-Host "[STEP $buildStep/$buildStepCount] Copying and verifying the runtime payload."
         Copy-RecoveryBuildDirectory `
             -Source $Plan.LauncherPayload `
             -Destination (Join-Path $Plan.MountedPayloadPath 'launcher')
@@ -1262,6 +1276,8 @@ function Invoke-RecoveryImageBuild {
             -Plan $Plan `
             -ExpectedStartnetContent $startnet
 
+        $buildStep++
+        Write-Host "[STEP $buildStep/$buildStepCount] Committing and unmounting the WIM."
         Invoke-RecoveryDismountStagedImage `
             -MountPath $Plan.MountPath `
             -Save
@@ -1275,6 +1291,8 @@ function Invoke-RecoveryImageBuild {
         $committedStagedHash = Get-RecoveryBuildFileHash `
             -LiteralPath $Plan.StagedWim
 
+        $buildStep++
+        Write-Host "[STEP $buildStep/$buildStepCount] Publishing WIM, provenance, and checksum."
         Publish-RecoveryBuildFile `
             -Source $Plan.StagedWim `
             -Destination $Plan.OutputWim `
@@ -1298,8 +1316,14 @@ function Invoke-RecoveryImageBuild {
             -Encoding (New-Object System.Text.UTF8Encoding($false)) `
             -AllowReplacement:$AllowOutputReplacement
 
+        $buildStep++
+        Write-Host "[STEP $buildStep/$buildStepCount] Removing the marked workspace."
         Remove-RecoveryBuildWorkspace -Plan $Plan
         $workspaceCreated = $false
+
+        $buildTimer.Stop()
+        Write-Host ('[OK] WIM build completed in {0:N2}s. Output={1}; SHA256={2}' -f `
+                $buildTimer.Elapsed.TotalSeconds, $Plan.OutputWim, $outputHash)
 
         return [pscustomobject]@{
             PlanId = $Plan.PlanId
@@ -1313,6 +1337,10 @@ function Invoke-RecoveryImageBuild {
         }
     }
     catch {
+        $buildTimer.Stop()
+        Write-Host ('[FAIL] WIM build failed after {0:N2}s at step {1}/{2}.' -f `
+                $buildTimer.Elapsed.TotalSeconds, $buildStep, $buildStepCount) `
+            -ForegroundColor Red
         $buildError = $_
         $cleanupError = $null
 

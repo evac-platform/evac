@@ -37,8 +37,17 @@ test. The generated startup command uses WinPE's absolute Windows PowerShell
 path and retains that initialized process after the TUI exits or fails. Press
 **Q** to enter its PowerShell fallback.
 
-Run the repo-owned discovery collector from that initialized process. It calls
-only runtime qualification, cached preflight, cached storage inventory, and the
+Open **Tools / Open Diagnostic PowerShell** before a long operation when an
+independent troubleshooting console may be useful. The new console is plain
+and does not inherit mutable session state. Use the explicit `-NoTui`
+rehydration command below only if platform commands are needed there.
+
+The Storage Inventory page takes a fresh snapshot and displays every disk and
+partition with stable identity, capacity, access path, filesystem/volume
+health, free space, and safety blockers. It never selects a target.
+
+Run the repo-owned discovery collector from the initialized process. It calls
+only runtime qualification, cached preflight, fresh storage inventory, and the
 existing read-only offline-Windows discovery service. It continues across
 independent read-only failures and returns them by phase.
 

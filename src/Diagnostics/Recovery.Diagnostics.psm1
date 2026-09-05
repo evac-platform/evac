@@ -236,6 +236,42 @@ function Initialize-RecoveryDiagnostics {
 }
 
 
+function Start-RecoveryDiagnosticShell {
+    <#
+    .SYNOPSIS
+    Opens an independent diagnostic PowerShell console.
+
+    .DESCRIPTION
+    Starts a plain, separate process and returns bounded launch metadata. The
+    new process does not inherit PlatformContext or other mutable session state.
+    The returned guidance shows the supported read-only rehydration command.
+    #>
+    [CmdletBinding()]
+    param()
+
+    $systemRoot = [string]$env:SystemRoot
+    if ([string]::IsNullOrWhiteSpace($systemRoot)) {
+        throw 'SystemRoot is required to locate the diagnostic shell.'
+    }
+    $executable = Join-Path $systemRoot `
+        'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+        throw "Diagnostic PowerShell was not found: $executable"
+    }
+
+    $process = Start-Process -FilePath $executable `
+        -ArgumentList @('-NoLogo', '-NoProfile', '-NoExit') `
+        -WindowStyle Normal -PassThru -ErrorAction Stop
+    return [pscustomobject][ordered]@{
+        Shell = 'Windows PowerShell'
+        ProcessId = $process.Id
+        ExecutablePath = $executable
+        ContextInherited = $false
+        RehydrationCommand = ". (Join-Path `$env:SystemDrive 'RecoveryPlatform\launcher\Start-Recovery.ps1') -NoTui"
+    }
+}
+
+
 Export-ModuleMember -Function @(
     'Get-RecoveryComputerSystem'
     'Get-RecoveryDiagnosticsInventory'
@@ -243,4 +279,5 @@ Export-ModuleMember -Function @(
     'Get-RecoveryMemorySummary'
     'Get-RecoveryProcessor'
     'Initialize-RecoveryDiagnostics'
+    'Start-RecoveryDiagnosticShell'
 )

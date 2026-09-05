@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/discovery-qualification-2.0.json",
+  "title": "Recovery discovery qualification evidence",
+  "type": "object",
+  "required": [
+    "SchemaId", "SchemaVersion", "CollectedAtUtc", "PlatformRoot",
+    "SessionReady", "QualificationPassed", "PreflightPassed",
+    "DiscoveryPassed", "Passed", "RuntimeIdentity", "RuntimeQualification",
+    "Preflight", "StorageInventory", "WindowsInstallations", "Errors", "Evidence"
+  ],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.discovery-qualification" },
+    "SchemaVersion": { "const": "2.0" },
+    "CollectedAtUtc": { "type": "string", "format": "date-time" },
+    "PlatformRoot": { "type": "string", "minLength": 1 },
+    "SessionReady": { "type": "boolean" },
+    "QualificationPassed": { "type": "boolean" },
+    "PreflightPassed": { "type": "boolean" },
+    "DiscoveryPassed": { "type": "boolean" },
+    "Passed": { "type": "boolean" },
+    "RuntimeIdentity": { "$ref": "#/$defs/runtimeIdentity" },
+    "RuntimeQualification": { "type": ["object", "null"] },
+    "Preflight": { "type": ["object", "null"] },
+    "StorageInventory": { "$ref": "#/$defs/storageInventory" },
+    "WindowsInstallations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/windowsInstallation" }
+    },
+    "Errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["Phase", "Message"],
+        "properties": {
+          "Phase": { "type": "string", "minLength": 1 },
+          "Message": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "Evidence": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["Directory", "JsonPath", "TextPath"],
+          "properties": {
+            "Directory": { "type": "string" },
+            "JsonPath": { "type": "string" },
+            "TextPath": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "nullableString": { "type": ["string", "null"] },
+    "nullableBoolean": { "type": ["boolean", "null"] },
+    "nullableInteger": { "type": ["integer", "null"], "minimum": 0 },
+    "stringArray": { "type": "array", "items": { "type": "string" } },
+    "runtimeIdentity": {
+      "type": ["object", "null"],
+      "properties": {
+        "ContextVersion": { "$ref": "#/$defs/nullableString" },
+        "SessionId": { "$ref": "#/$defs/nullableString" },
+        "PlatformRoot": { "$ref": "#/$defs/nullableString" },
+        "Platform": { "$ref": "#/$defs/nullableString" },
+        "IsWinPE": { "$ref": "#/$defs/nullableBoolean" },
+        "PowerShellVersion": { "$ref": "#/$defs/nullableString" },
+        "ProcessArchitecture": { "$ref": "#/$defs/nullableString" },
+        "BuildIdentity": { "type": ["object", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "disk": {
+      "type": "object",
+      "required": ["DiskNumber", "StableId", "IdentityKind", "SizeBytes", "BusType", "OperationalStatus", "HealthStatus", "IsUsableForMutation", "SafetyFlags"],
+      "properties": {
+        "DiskNumber": { "$ref": "#/$defs/nullableInteger" },
+        "StableId": { "$ref": "#/$defs/nullableString" },
+        "IdentityKind": { "$ref": "#/$defs/nullableString" },
+        "FriendlyName": { "$ref": "#/$defs/nullableString" },
+        "Manufacturer": { "$ref": "#/$defs/nullableString" },
+        "Model": { "$ref": "#/$defs/nullableString" },
+        "SerialNumber": { "$ref": "#/$defs/nullableString" },
+        "UniqueId": { "$ref": "#/$defs/nullableString" },
+        "Guid": { "$ref": "#/$defs/nullableString" },
+        "SizeBytes": { "$ref": "#/$defs/nullableInteger" },
+        "BusType": { "$ref": "#/$defs/nullableString" },
+        "PartitionStyle": { "$ref": "#/$defs/nullableString" },
+        "OperationalStatus": { "$ref": "#/$defs/stringArray" },
+        "HealthStatus": { "$ref": "#/$defs/nullableString" },
+        "IsBoot": { "$ref": "#/$defs/nullableBoolean" },
+        "IsSystem": { "$ref": "#/$defs/nullableBoolean" },
+        "IsOffline": { "$ref": "#/$defs/nullableBoolean" },
+        "IsReadOnly": { "$ref": "#/$defs/nullableBoolean" },
+        "IsInternal": { "$ref": "#/$defs/nullableBoolean" },
+        "IsExternal": { "$ref": "#/$defs/nullableBoolean" },
+        "IsRemovable": { "$ref": "#/$defs/nullableBoolean" },
+        "IsUsableForMutation": { "$ref": "#/$defs/nullableBoolean" },
+        "SafetyFlags": { "$ref": "#/$defs/stringArray" },
+        "Location": { "$ref": "#/$defs/nullableString" },
+        "DevicePath": { "$ref": "#/$defs/nullableString" }
+      },
+      "additionalProperties": false
+    },
+    "partition": {
+      "type": "object",
+      "required": ["DiskNumber", "PartitionNumber", "StableId", "ParentDiskStableId", "IdentityKind", "AccessPaths", "SizeBytes", "VolumeHealthStatus", "VolumeOperationalStatus", "IsUsableForMutation", "SafetyFlags"],
+      "properties": {
+        "DiskNumber": { "$ref": "#/$defs/nullableInteger" },
+        "PartitionNumber": { "$ref": "#/$defs/nullableInteger" },
+        "StableId": { "$ref": "#/$defs/nullableString" },
+        "ParentDiskStableId": { "$ref": "#/$defs/nullableString" },
+        "IdentityKind": { "$ref": "#/$defs/nullableString" },
+        "Guid": { "$ref": "#/$defs/nullableString" },
+        "Type": { "$ref": "#/$defs/nullableString" },
+        "GptType": { "$ref": "#/$defs/nullableString" },
+        "MbrType": { "$ref": "#/$defs/nullableInteger" },
+        "SizeBytes": { "$ref": "#/$defs/nullableInteger" },
+        "OffsetBytes": { "$ref": "#/$defs/nullableInteger" },
+        "DriveLetter": { "$ref": "#/$defs/nullableString" },
+        "AccessPaths": { "$ref": "#/$defs/stringArray" },
+        "FileSystem": { "$ref": "#/$defs/nullableString" },
+        "FileSystemLabel": { "$ref": "#/$defs/nullableString" },
+        "SizeRemainingBytes": { "$ref": "#/$defs/nullableInteger" },
+        "VolumePath": { "$ref": "#/$defs/nullableString" },
+        "VolumeHealthStatus": { "$ref": "#/$defs/nullableString" },
+        "VolumeOperationalStatus": { "$ref": "#/$defs/stringArray" },
+        "IsActive": { "$ref": "#/$defs/nullableBoolean" },
+        "IsBoot": { "$ref": "#/$defs/nullableBoolean" },
+        "IsSystem": { "$ref": "#/$defs/nullableBoolean" },
+        "IsHidden": { "$ref": "#/$defs/nullableBoolean" },
+        "IsOffline": { "$ref": "#/$defs/nullableBoolean" },
+        "IsReadOnly": { "$ref": "#/$defs/nullableBoolean" },
+        "NoDefaultDriveLetter": { "$ref": "#/$defs/nullableBoolean" },
+        "IsUsableForMutation": { "$ref": "#/$defs/nullableBoolean" },
+        "SafetyFlags": { "$ref": "#/$defs/stringArray" }
+      },
+      "additionalProperties": false
+    },
+    "storageInventory": {
+      "type": ["object", "null"],
+      "properties": {
+        "DetectedAtUtc": { "type": ["string", "null"], "format": "date-time" },
+        "StorageCmdletsAvailable": { "$ref": "#/$defs/nullableBoolean" },
+        "Disks": { "type": "array", "items": { "$ref": "#/$defs/disk" } },
+        "Partitions": { "type": "array", "items": { "$ref": "#/$defs/partition" } }
+      },
+      "additionalProperties": false
+    },
+    "windowsInstallation": {
+      "type": "object",
+      "required": ["RootPath", "WindowsPath", "DiskNumber", "PartitionNumber", "DiskStableId", "PartitionStableId", "SystemHivePath", "SoftwareHivePath", "HasSoftwareHive", "IsAccessible", "AccessStatus", "BitLockerStatus", "QualificationErrors"],
+      "properties": {
+        "RootPath": { "$ref": "#/$defs/nullableString" },
+        "WindowsPath": { "$ref": "#/$defs/nullableString" },
+        "DiskNumber": { "$ref": "#/$defs/nullableInteger" },
+        "PartitionNumber": { "$ref": "#/$defs/nullableInteger" },
+        "DiskStableId": { "$ref": "#/$defs/nullableString" },
+        "PartitionStableId": { "$ref": "#/$defs/nullableString" },
+        "SystemHivePath": { "$ref": "#/$defs/nullableString" },
+        "SoftwareHivePath": { "$ref": "#/$defs/nullableString" },
+        "HasSoftwareHive": { "type": "boolean" },
+        "IsAccessible": { "type": "boolean" },
+        "AccessStatus": { "type": "string" },
+        "BitLockerStatus": { "type": "string" },
+        "QualificationErrors": { "$ref": "#/$defs/stringArray" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

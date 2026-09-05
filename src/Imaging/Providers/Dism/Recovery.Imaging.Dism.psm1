@@ -38,6 +38,8 @@ function Invoke-RecoveryDismWimInspection {
         throw 'The DISM Get-WindowsImage command is unavailable.'
     }
 
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Write-Host "[INFO] DISM inspection started: $ImagePath"
     $images = New-Object System.Collections.Generic.List[object]
     foreach ($imageSummary in @(& $command -ImagePath $ImagePath -ErrorAction Stop)) {
         $imageIndex = Get-RecoveryDismImageProperty $imageSummary 'ImageIndex'
@@ -68,6 +70,9 @@ function Invoke-RecoveryDismWimInspection {
             })
     }
 
+    $timer.Stop()
+    Write-Host ('[OK] DISM inspection completed in {0:N2}s; images={1}.' -f `
+            $timer.Elapsed.TotalSeconds, $images.Count)
     return [pscustomobject][ordered]@{
         MetadataProvider = 'dism'
         MetadataAvailable = $true
@@ -113,6 +118,9 @@ function Invoke-RecoveryDismWimCapture {
         throw 'The DISM New-WindowsImage command is unavailable.'
     }
 
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Write-Host "[INFO] DISM capture started: $resolvedSource -> $resolvedImage"
+    Write-Host '[INFO] Native DISM progress is shown when available; no percentage is synthesized.'
     $null = & $command `
         -CapturePath $resolvedSource `
         -ImagePath $resolvedImage `
@@ -126,6 +134,9 @@ function Invoke-RecoveryDismWimCapture {
         throw 'DISM returned without creating the explicit capture destination.'
     }
     $item = Get-Item -LiteralPath $resolvedImage -ErrorAction Stop
+    $timer.Stop()
+    Write-Host ('[OK] DISM capture completed in {0:N2}s; output={1}; bytes={2}.' -f `
+            $timer.Elapsed.TotalSeconds, $item.FullName, $item.Length)
     return [pscustomobject][ordered]@{
         ImagePath = $item.FullName
         Format = 'WIM'
@@ -178,6 +189,9 @@ function Invoke-RecoveryDismWimApply {
         throw 'The DISM Expand-WindowsImage command is unavailable.'
     }
 
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Write-Host "[INFO] DISM apply started: $resolvedImage index $ImageIndex -> $resolvedTarget"
+    Write-Host '[INFO] Native DISM progress is shown when available; no percentage is synthesized.'
     $null = & $command `
         -ImagePath $resolvedImage `
         -Index $ImageIndex `
@@ -186,6 +200,8 @@ function Invoke-RecoveryDismWimApply {
         -Verify `
         -ErrorAction Stop
 
+    $timer.Stop()
+    Write-Host ('[OK] DISM apply completed in {0:N2}s.' -f $timer.Elapsed.TotalSeconds)
     return [pscustomobject][ordered]@{
         ImagePath = $resolvedImage
         ImageIndex = $ImageIndex

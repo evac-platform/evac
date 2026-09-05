@@ -55,10 +55,11 @@ operation results, clones returned data, and strips provider handler
 scriptblocks. Its catalog declares command phases and parameters. Validation
 delegates cached-state evaluation to a dedicated service. Workflow-specific
 simulation commands delegate to planning services and return immutable plans;
-they do not authorize or invoke execution. Confirmed capture, deployment, and
-boot-repair and initial layout executors plus separate read-only verification
-commands are exposed; storage refresh remains absent. See
-[shared command surface](command-surface.md).
+they do not authorize or invoke execution. Confirmed capture, deployment,
+boot-repair, and initial layout executors plus separate read-only verification
+commands are exposed. `storage.inventory` takes a fresh read-only snapshot so
+devices that appear after bootstrap are represented; the bootstrap storage
+snapshot remains startup evidence. See [shared command surface](command-surface.md).
 
 | Boundary | Current responsibility |
 | --- | --- |

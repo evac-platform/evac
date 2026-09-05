@@ -12,12 +12,12 @@ Describe 'Physical capture source and destination binding' {
         [void][IO.Directory]::CreateDirectory($repository)
         $inventory = [pscustomobject]@{
             Disks = @(
-                [pscustomobject]@{ StableId = 'source-disk'; DiskNumber = 7; BusType = 'NVMe'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
-                [pscustomobject]@{ StableId = 'destination-disk'; DiskNumber = 9; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
+                [pscustomobject]@{ StableId = 'source-disk'; DiskNumber = 7; BusType = 'NVMe'; HealthStatus = 'Healthy'; OperationalStatus = @('Online'); IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
+                [pscustomobject]@{ StableId = 'destination-disk'; DiskNumber = 9; BusType = 'USB'; HealthStatus = 'Healthy'; OperationalStatus = @('Online'); IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
             )
             Partitions = @(
                 [pscustomobject]@{ StableId = 'source-partition'; DiskNumber = 7; SizeBytes = [UInt64]4096; AccessPaths = @($source); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS' }
-                [pscustomobject]@{ StableId = 'destination-partition'; DiskNumber = 9; SizeBytes = [UInt64]8192; SizeRemainingBytes = [UInt64]8192; AccessPaths = @($destination); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS' }
+                [pscustomobject]@{ StableId = 'destination-partition'; DiskNumber = 9; SizeBytes = [UInt64]8192; SizeRemainingBytes = [UInt64]8192; AccessPaths = @($destination); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS'; VolumeHealthStatus = 'Healthy'; VolumeOperationalStatus = @('OK') }
             )
         }
         $parameters = @{
@@ -78,6 +78,15 @@ Describe 'Physical capture source and destination binding' {
     It 'refuses FAT32 destination storage for the single-WIM physical qualification' {
         $inventory.Partitions[1].FileSystem = 'FAT32'
         { Get-RecoveryCaptureStorageBinding @parameters } | Should -Throw '*NTFS*'
+    }
+    It 'refuses a destination disk with unhealthy storage status' {
+        $inventory.Disks[1].HealthStatus = 'Warning'
+        { Get-RecoveryCaptureStorageBinding @parameters } | Should -Throw '*destination disk with Healthy/Online status*'
+    }
+    It 'refuses a destination volume that needs repair' {
+        $inventory.Partitions[1].VolumeHealthStatus = 'Warning'
+        $inventory.Partitions[1].VolumeOperationalStatus = @('Full Repair Needed')
+        { Get-RecoveryCaptureStorageBinding @parameters } | Should -Throw '*destination volume with Healthy/OK filesystem status*'
     }
     It 'refuses a destination without conservative free space' {
         $inventory.Partitions[1].SizeRemainingBytes = [UInt64]4095

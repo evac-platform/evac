@@ -36,8 +36,25 @@ Describe 'Read-only recovery discovery qualification' {
         }
     }
 
+    BeforeEach {
+        $global:RecoveryDiscoveryTestInventory = [pscustomobject]@{
+            DetectedAtUtc = [DateTime]::UtcNow
+            StorageCmdletsAvailable = $true
+            Disks = @()
+            Partitions = @()
+        }
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory {
+            $global:RecoveryDiscoveryTestInventory
+        }
+    }
+
+    AfterEach {
+        Remove-Variable RecoveryDiscoveryTestInventory -Scope Global -ErrorAction SilentlyContinue
+    }
+
     It 'continues through independent read-only stages when runtime qualification fails' {
         $context = New-TestDiscoveryContext
+        $global:RecoveryDiscoveryTestInventory = $context.Storage
 
         $result = & $scriptPath -PlatformContext $context -PlatformRoot $root
 
@@ -60,6 +77,7 @@ Describe 'Read-only recovery discovery qualification' {
                     DiskNumber = 7
                     AccessPaths = @([IO.Path]::GetPathRoot($evidenceDirectory))
                 })
+        $global:RecoveryDiscoveryTestInventory = $context.Storage
 
         $result = & $scriptPath `
             -PlatformContext $context `
@@ -85,6 +103,7 @@ Describe 'Read-only recovery discovery qualification' {
                     DiskNumber = 0
                     AccessPaths = @([IO.Path]::GetPathRoot($evidenceDirectory))
                 })
+        $global:RecoveryDiscoveryTestInventory = $context.Storage
 
         $result = & $scriptPath `
             -PlatformContext $context `
@@ -130,5 +149,30 @@ Describe 'Read-only recovery discovery qualification' {
         }
         $content = Get-Content -LiteralPath $scriptPath -Raw
         $content | Should -Not -Match '-Name\s+[''\"](?:capture|deployment|layout|boot-repair)\.'
+    }
+
+    It 'emits a bounded versioned evidence schema with explicit identity and health fields' {
+        $context = New-TestDiscoveryContext
+        $context.RuntimeIdentity = [pscustomobject]@{
+            SchemaId='winpe-recovery.runtime-build'; SchemaVersion='1.0'
+            PlatformVersion='0.1.0'; GitCommit=('a' * 40); SourceTreeDirty=$false
+            Architecture='amd64'; AdkVersion='10.1.26100.2454'; WinPEVersion='10.0.26100.1'
+            BuildProfile=[pscustomobject]@{ Id='profile'; Version='1.0.0' }
+        }
+        $context.Storage = [pscustomobject]@{
+            DetectedAtUtc=[DateTime]::UtcNow; StorageCmdletsAvailable=$true
+            Disks=@([pscustomobject]@{ DiskNumber=4; StableId='disk-4'; IdentityKind='UniqueId'; FriendlyName='USB'; SizeBytes=[UInt64]250GB; BusType='USB'; OperationalStatus=@('Online'); HealthStatus='Healthy'; SafetyFlags=@(); IsUsableForMutation=$true })
+            Partitions=@([pscustomobject]@{ DiskNumber=4; PartitionNumber=1; StableId='partition-4'; ParentDiskStableId='disk-4'; IdentityKind='Guid'; AccessPaths=@('I:\'); FileSystem='NTFS'; SizeBytes=[UInt64]200GB; SizeRemainingBytes=[UInt64]150GB; VolumeHealthStatus='Healthy'; VolumeOperationalStatus=@('OK'); SafetyFlags=@(); IsUsableForMutation=$true })
+        }
+        $global:RecoveryDiscoveryTestInventory = $context.Storage
+
+        $result = & $scriptPath -PlatformContext $context -PlatformRoot $root
+
+        $result.SchemaVersion | Should -Be '2.0'
+        $result.RuntimeIdentity.BuildIdentity.GitCommit | Should -Be ('a' * 40)
+        $result.StorageInventory.Disks[0].PSObject.Properties.Name | Should -Contain 'SafetyFlags'
+        $result.StorageInventory.Partitions[0].PSObject.Properties.Name | Should -Contain 'VolumeHealthStatus'
+        $result.StorageInventory.Partitions[0].PSObject.Properties.Name | Should -Contain 'ParentDiskStableId'
+        ($result | ConvertTo-Json -Depth 30) | Should -Not -Match 'CimInstanceProperties'
     }
 }

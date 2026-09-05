@@ -91,6 +91,30 @@ function Get-RecoveryCaptureStorageBinding {
             throw 'Initial physical capture requires a writable NTFS destination partition.'
         }
         if (-not $selection.IsSource) {
+            $diskHealthProperty = $disks[0].PSObject.Properties['HealthStatus']
+            $diskStatusProperty = $disks[0].PSObject.Properties['OperationalStatus']
+            [string[]]$diskStatuses = if ($null -eq $diskStatusProperty) { @() } else {
+                @($diskStatusProperty.Value | ForEach-Object { [string]$_ })
+            }
+            if (-not $AllowVirtualFixture -and
+                    ($null -eq $diskHealthProperty -or
+                     [string]$diskHealthProperty.Value -ne 'Healthy' -or
+                     $diskStatuses.Count -eq 0 -or
+                     @($diskStatuses | Where-Object { $_ -notin @('Online', 'OK') }).Count -gt 0)) {
+                throw 'Initial physical capture requires a destination disk with Healthy/Online status.'
+            }
+            $healthProperty = $partitions[0].PSObject.Properties['VolumeHealthStatus']
+            $statusProperty = $partitions[0].PSObject.Properties['VolumeOperationalStatus']
+            [string[]]$volumeStatuses = if ($null -eq $statusProperty) { @() } else {
+                @($statusProperty.Value | ForEach-Object { [string]$_ })
+            }
+            if (-not $AllowVirtualFixture -and
+                    ($null -eq $healthProperty -or
+                     [string]$healthProperty.Value -ne 'Healthy' -or
+                     $volumeStatuses.Count -eq 0 -or
+                     @($volumeStatuses | Where-Object { $_ -ne 'OK' }).Count -gt 0)) {
+                throw 'Initial physical capture requires a destination volume with Healthy/OK filesystem status.'
+            }
             $remainingProperty = $partitions[0].PSObject.Properties['SizeRemainingBytes']
             if (-not $AllowVirtualFixture -and
                     ($null -eq $remainingProperty -or $null -eq $remainingProperty.Value -or

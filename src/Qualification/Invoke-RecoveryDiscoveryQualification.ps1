@@ -20,6 +20,168 @@ if ([string]::IsNullOrWhiteSpace($PlatformRoot)) {
     }
 }
 $PlatformRoot = [IO.Path]::GetFullPath($PlatformRoot)
+$collectorTimer = [Diagnostics.Stopwatch]::StartNew()
+
+function Write-RecoveryDiscoveryStep {
+    param ([int]$Step, [int]$Total, [string]$Message)
+
+    Write-Host ('[STEP {0}/{1}] [{2:N2}s] {3}' -f `
+            $Step, $Total, $collectorTimer.Elapsed.TotalSeconds, $Message)
+}
+
+function Get-RecoveryDiscoveryProperty {
+    param ([AllowNull()][object]$InputObject, [string]$Name)
+
+    if ($null -eq $InputObject) { return $null }
+    $property = $InputObject.PSObject.Properties[$Name]
+    if ($null -eq $property) { return $null }
+    return $property.Value
+}
+
+function ConvertTo-RecoveryDiscoveryStringArray {
+    param ([AllowNull()][object]$Value)
+    if ($null -eq $Value) { return @() }
+    return @($Value | ForEach-Object { [string]$_ } | Where-Object {
+            -not [string]::IsNullOrWhiteSpace($_)
+        })
+}
+
+function ConvertTo-RecoveryDiscoveryRuntimeIdentity {
+    param ([object]$Context, [string]$ResolvedPlatformRoot)
+
+    $identity = Get-RecoveryDiscoveryProperty $Context 'RuntimeIdentity'
+    $environment = Get-RecoveryDiscoveryProperty $Context 'Environment'
+    $profile = Get-RecoveryDiscoveryProperty $identity 'BuildProfile'
+    return [pscustomobject][ordered]@{
+        ContextVersion = Get-RecoveryDiscoveryProperty $Context 'ContextVersion'
+        SessionId = [string](Get-RecoveryDiscoveryProperty $Context 'SessionId')
+        PlatformRoot = $ResolvedPlatformRoot
+        Platform = Get-RecoveryDiscoveryProperty $environment 'Platform'
+        IsWinPE = Get-RecoveryDiscoveryProperty $environment 'IsWinPE'
+        PowerShellVersion = Get-RecoveryDiscoveryProperty $environment 'PowerShellVersion'
+        ProcessArchitecture = Get-RecoveryDiscoveryProperty $environment 'ProcessArchitecture'
+        BuildIdentity = if ($null -eq $identity) { $null } else {
+            [pscustomobject][ordered]@{
+                SchemaId = Get-RecoveryDiscoveryProperty $identity 'SchemaId'
+                SchemaVersion = Get-RecoveryDiscoveryProperty $identity 'SchemaVersion'
+                PlatformVersion = Get-RecoveryDiscoveryProperty $identity 'PlatformVersion'
+                GitCommit = Get-RecoveryDiscoveryProperty $identity 'GitCommit'
+                SourceTreeDirty = Get-RecoveryDiscoveryProperty $identity 'SourceTreeDirty'
+                BuildTimestampUtc = Get-RecoveryDiscoveryProperty $identity 'BuildTimestampUtc'
+                Architecture = Get-RecoveryDiscoveryProperty $identity 'Architecture'
+                AdkVersion = Get-RecoveryDiscoveryProperty $identity 'AdkVersion'
+                WinPEVersion = Get-RecoveryDiscoveryProperty $identity 'WinPEVersion'
+                Language = Get-RecoveryDiscoveryProperty $identity 'Language'
+                ProfileId = Get-RecoveryDiscoveryProperty $profile 'Id'
+                ProfileVersion = Get-RecoveryDiscoveryProperty $profile 'Version'
+            }
+        }
+    }
+}
+
+function ConvertTo-RecoveryDiscoveryInventory {
+    param ([AllowNull()][object]$Inventory)
+
+    if ($null -eq $Inventory) { return $null }
+    $disks = @((Get-RecoveryDiscoveryProperty $Inventory 'Disks') | ForEach-Object {
+            [pscustomobject][ordered]@{
+                DiskNumber = Get-RecoveryDiscoveryProperty $_ 'DiskNumber'
+                StableId = Get-RecoveryDiscoveryProperty $_ 'StableId'
+                IdentityKind = Get-RecoveryDiscoveryProperty $_ 'IdentityKind'
+                FriendlyName = Get-RecoveryDiscoveryProperty $_ 'FriendlyName'
+                Manufacturer = Get-RecoveryDiscoveryProperty $_ 'Manufacturer'
+                Model = Get-RecoveryDiscoveryProperty $_ 'Model'
+                SerialNumber = Get-RecoveryDiscoveryProperty $_ 'SerialNumber'
+                UniqueId = Get-RecoveryDiscoveryProperty $_ 'UniqueId'
+                Guid = Get-RecoveryDiscoveryProperty $_ 'Guid'
+                SizeBytes = Get-RecoveryDiscoveryProperty $_ 'SizeBytes'
+                BusType = Get-RecoveryDiscoveryProperty $_ 'BusType'
+                PartitionStyle = Get-RecoveryDiscoveryProperty $_ 'PartitionStyle'
+                OperationalStatus = ConvertTo-RecoveryDiscoveryStringArray `
+                    (Get-RecoveryDiscoveryProperty $_ 'OperationalStatus')
+                HealthStatus = Get-RecoveryDiscoveryProperty $_ 'HealthStatus'
+                IsBoot = Get-RecoveryDiscoveryProperty $_ 'IsBoot'
+                IsSystem = Get-RecoveryDiscoveryProperty $_ 'IsSystem'
+                IsOffline = Get-RecoveryDiscoveryProperty $_ 'IsOffline'
+                IsReadOnly = Get-RecoveryDiscoveryProperty $_ 'IsReadOnly'
+                IsInternal = Get-RecoveryDiscoveryProperty $_ 'IsInternal'
+                IsExternal = Get-RecoveryDiscoveryProperty $_ 'IsExternal'
+                IsRemovable = Get-RecoveryDiscoveryProperty $_ 'IsRemovable'
+                IsUsableForMutation = Get-RecoveryDiscoveryProperty $_ 'IsUsableForMutation'
+                SafetyFlags = ConvertTo-RecoveryDiscoveryStringArray `
+                    (Get-RecoveryDiscoveryProperty $_ 'SafetyFlags')
+                Location = Get-RecoveryDiscoveryProperty $_ 'Location'
+                DevicePath = Get-RecoveryDiscoveryProperty $_ 'DevicePath'
+            }
+        })
+    $partitions = @((Get-RecoveryDiscoveryProperty $Inventory 'Partitions') | ForEach-Object {
+            [pscustomobject][ordered]@{
+                DiskNumber = Get-RecoveryDiscoveryProperty $_ 'DiskNumber'
+                PartitionNumber = Get-RecoveryDiscoveryProperty $_ 'PartitionNumber'
+                StableId = Get-RecoveryDiscoveryProperty $_ 'StableId'
+                ParentDiskStableId = Get-RecoveryDiscoveryProperty $_ 'ParentDiskStableId'
+                IdentityKind = Get-RecoveryDiscoveryProperty $_ 'IdentityKind'
+                Guid = Get-RecoveryDiscoveryProperty $_ 'Guid'
+                Type = Get-RecoveryDiscoveryProperty $_ 'Type'
+                GptType = Get-RecoveryDiscoveryProperty $_ 'GptType'
+                MbrType = Get-RecoveryDiscoveryProperty $_ 'MbrType'
+                SizeBytes = Get-RecoveryDiscoveryProperty $_ 'SizeBytes'
+                OffsetBytes = Get-RecoveryDiscoveryProperty $_ 'OffsetBytes'
+                DriveLetter = Get-RecoveryDiscoveryProperty $_ 'DriveLetter'
+                AccessPaths = ConvertTo-RecoveryDiscoveryStringArray `
+                    (Get-RecoveryDiscoveryProperty $_ 'AccessPaths')
+                FileSystem = Get-RecoveryDiscoveryProperty $_ 'FileSystem'
+                FileSystemLabel = Get-RecoveryDiscoveryProperty $_ 'FileSystemLabel'
+                SizeRemainingBytes = Get-RecoveryDiscoveryProperty $_ 'SizeRemainingBytes'
+                VolumePath = Get-RecoveryDiscoveryProperty $_ 'VolumePath'
+                VolumeHealthStatus = Get-RecoveryDiscoveryProperty $_ 'VolumeHealthStatus'
+                VolumeOperationalStatus = ConvertTo-RecoveryDiscoveryStringArray `
+                    (Get-RecoveryDiscoveryProperty $_ 'VolumeOperationalStatus')
+                IsActive = Get-RecoveryDiscoveryProperty $_ 'IsActive'
+                IsBoot = Get-RecoveryDiscoveryProperty $_ 'IsBoot'
+                IsSystem = Get-RecoveryDiscoveryProperty $_ 'IsSystem'
+                IsHidden = Get-RecoveryDiscoveryProperty $_ 'IsHidden'
+                IsOffline = Get-RecoveryDiscoveryProperty $_ 'IsOffline'
+                IsReadOnly = Get-RecoveryDiscoveryProperty $_ 'IsReadOnly'
+                NoDefaultDriveLetter = Get-RecoveryDiscoveryProperty $_ 'NoDefaultDriveLetter'
+                IsUsableForMutation = Get-RecoveryDiscoveryProperty $_ 'IsUsableForMutation'
+                SafetyFlags = ConvertTo-RecoveryDiscoveryStringArray `
+                    (Get-RecoveryDiscoveryProperty $_ 'SafetyFlags')
+            }
+        })
+    return [pscustomobject][ordered]@{
+        DetectedAtUtc = Get-RecoveryDiscoveryProperty $Inventory 'DetectedAtUtc'
+        StorageCmdletsAvailable = Get-RecoveryDiscoveryProperty $Inventory 'StorageCmdletsAvailable'
+        Disks = $disks
+        Partitions = $partitions
+    }
+}
+
+function ConvertTo-RecoveryDiscoveryWindowsInstallations {
+    param ([object[]]$Installations)
+
+    return @($Installations | ForEach-Object {
+            $hasSoftware = [bool](Get-RecoveryDiscoveryProperty $_ 'HasSoftwareHive')
+            $windowsPath = Get-RecoveryDiscoveryProperty $_ 'WindowsPath'
+            [pscustomobject][ordered]@{
+                RootPath = Get-RecoveryDiscoveryProperty $_ 'RootPath'
+                WindowsPath = $windowsPath
+                DiskNumber = Get-RecoveryDiscoveryProperty $_ 'DiskNumber'
+                PartitionNumber = Get-RecoveryDiscoveryProperty $_ 'PartitionNumber'
+                DiskStableId = Get-RecoveryDiscoveryProperty $_ 'DiskStableId'
+                PartitionStableId = Get-RecoveryDiscoveryProperty $_ 'PartitionStableId'
+                SystemHivePath = Get-RecoveryDiscoveryProperty $_ 'SystemHivePath'
+                SoftwareHivePath = if ($hasSoftware -and $windowsPath) {
+                    Join-Path $windowsPath 'System32\Config\SOFTWARE'
+                } else { $null }
+                HasSoftwareHive = $hasSoftware
+                IsAccessible = $true
+                AccessStatus = 'Accessible'
+                BitLockerStatus = 'NotAssessed'
+                QualificationErrors = @()
+            }
+        })
+}
 
 function New-RecoveryDiscoveryError {
     param ([string]$Phase, [string]$Message)
@@ -89,6 +251,7 @@ $inventoryResult = $null
 $inventory = $null
 $windowsInstallations = @()
 $sessionReady = Test-RecoveryDiscoverySessionIdentity -Context $PlatformContext
+Write-Host '[INFO] Read-only recovery discovery started.'
 if (-not $sessionReady) {
     $errors.Add((New-RecoveryDiscoveryError `
                 -Phase 'Session' `
@@ -96,6 +259,7 @@ if (-not $sessionReady) {
 }
 
 try {
+    Write-RecoveryDiscoveryStep 1 4 'Running WinPE runtime qualification.'
     $qualificationScript = Join-Path $PlatformRoot `
         'src\Qualification\Test-RecoveryPlatform.ps1'
     $runtimeQualification = & $qualificationScript `
@@ -110,6 +274,7 @@ catch {
 
 if ($sessionReady) {
     try {
+        Write-RecoveryDiscoveryStep 2 4 'Running cached platform prerequisite checks.'
         $preflight = Recovery.Commands\Invoke-RecoveryCommand `
             -Name 'platform.preflight' `
             -Context $PlatformContext
@@ -121,6 +286,7 @@ if ($sessionReady) {
     }
 
     try {
+        Write-RecoveryDiscoveryStep 3 4 'Taking a fresh storage inventory.'
         $inventoryResult = Recovery.Commands\Invoke-RecoveryCommand `
             -Name 'storage.inventory' `
             -Context $PlatformContext
@@ -138,6 +304,7 @@ if ($sessionReady) {
 
 if ($null -ne $inventory) {
     try {
+        Write-RecoveryDiscoveryStep 4 4 'Discovering offline Windows installations.'
         $storageModule = Join-Path $PlatformRoot 'src\Storage\Recovery.Storage.psd1'
         Import-Module $storageModule -ErrorAction Stop
         $windowsInstallations = @(
@@ -157,9 +324,11 @@ $qualificationPassed = $null -ne $runtimeQualification -and
 $preflightPassed = $null -ne $preflight -and $preflight.Status -eq 'Succeeded'
 $discoveryPassed = $null -ne $inventory -and
     @($errors | Where-Object Phase -in @('StorageInventory', 'WindowsDiscovery')).Count -eq 0
+$boundedInventory = ConvertTo-RecoveryDiscoveryInventory $inventory
+$boundedWindows = ConvertTo-RecoveryDiscoveryWindowsInstallations $windowsInstallations
 $result = [pscustomobject][ordered]@{
     SchemaId = 'winpe-recovery.discovery-qualification'
-    SchemaVersion = '1.0'
+    SchemaVersion = '2.0'
     CollectedAtUtc = [DateTime]::UtcNow.ToString('o')
     PlatformRoot = $PlatformRoot
     SessionReady = $sessionReady
@@ -168,11 +337,13 @@ $result = [pscustomobject][ordered]@{
     DiscoveryPassed = $discoveryPassed
     Passed = $sessionReady -and $qualificationPassed -and
         $preflightPassed -and $discoveryPassed
-    RuntimeIdentity = if ($sessionReady) { $PlatformContext.RuntimeIdentity } else { $null }
+    RuntimeIdentity = if ($sessionReady) {
+        ConvertTo-RecoveryDiscoveryRuntimeIdentity $PlatformContext $PlatformRoot
+    } else { $null }
     RuntimeQualification = $runtimeQualification
     Preflight = $preflight
-    StorageInventory = $inventory
-    WindowsInstallations = $windowsInstallations
+    StorageInventory = $boundedInventory
+    WindowsInstallations = $boundedWindows
     Errors = $errors.ToArray()
     Evidence = $null
 }
@@ -225,4 +396,8 @@ if (-not [string]::IsNullOrWhiteSpace($EvidenceDirectory)) {
     }
 }
 
+$collectorTimer.Stop()
+Write-Host ('[OK] Read-only discovery completed in {0:N2}s. Passed={1}; Errors={2}; Evidence={3}' -f `
+        $collectorTimer.Elapsed.TotalSeconds, $result.Passed, @($result.Errors).Count,
+        $(if ($null -eq $result.Evidence) { 'not written' } else { $result.Evidence.JsonPath }))
 $result

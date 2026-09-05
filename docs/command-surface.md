@@ -4,7 +4,7 @@
 TUI, plugins, and automation are clients of the same catalog and dispatcher.
 The launcher boots the runtime, retains an explicit `PlatformContext`, and
 hands it to the presentation-only `Recovery.Tui` module. The initial TUI wires
-only cached status/inventory pages; its remaining destinations do not invent
+only status/inventory pages and a diagnostic-shell tool; its remaining destinations do not invent
 workflow state or bypass this command boundary. `-NoTui`, or a TUI
 initialization failure, retains the basic PowerShell command fallback.
 The generated WinPE startup keeps its initialized PowerShell process alive, and
@@ -31,11 +31,12 @@ contract. Command handlers do not invoke native Windows tools directly.
 | Command | Phase | Behavior |
 | --- | --- | --- |
 | `platform.status` | Inventory | Returns session, cached environment, and module availability. |
-| `storage.inventory` | Inventory | Returns a detached copy of cached storage discovery. |
+| `storage.inventory` | Inventory | Takes and returns a fresh detached disk, partition, and volume inventory. |
 | `network.inventory` | Inventory | Returns a detached copy of cached network discovery. |
 | `diagnostics.inventory` | Inventory | Reports whether diagnostics are enabled and returns cached data. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
+| `platform.diagnostic-shell` | Tool | Opens an independent plain Windows PowerShell console without sharing mutable session state. |
 | `operation.confirmation` | Validation | Creates a content-bound challenge for the exact returned mutating plan. |
 | `capture.verify` | Verification | Read-only validation, provider inspection, and hashing of an exact staged capture. |
 | `deployment.verify` | Verification | Read-only structural verification of exact deployment evidence, target identities, Windows files, and UEFI files. |

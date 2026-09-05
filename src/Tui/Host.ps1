@@ -52,7 +52,13 @@ function Start-RecoveryTui {
     [void](Set-RecoveryTuiPage -State $state -PageId 'home')
     while ($state.IsRunning) {
         Clear-Host
-        Format-RecoveryTuiScreen -State $state | ForEach-Object { Write-Host $_ }
+        $screenWidth = 78
+        $windowSize = $Host.UI.RawUI.PSObject.Properties['WindowSize']
+        if ($null -ne $windowSize -and $null -ne $windowSize.Value) {
+            $screenWidth = [Math]::Max(40, [Math]::Min(160, [int]$windowSize.Value.Width))
+        }
+        Format-RecoveryTuiScreen -State $state -Width $screenWidth |
+            ForEach-Object { Write-Host $_ }
         $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
         $action = ConvertFrom-RecoveryTuiKey -KeyInfo $key
         if ($action -match '^\d+$') {

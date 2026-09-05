@@ -195,6 +195,31 @@ Describe 'Recovery.CapturePlanning' {
         }
     }
 
+    It 'rejects a repair-needed destination volume during fresh physical binding' {
+        $inventory = [pscustomobject]@{
+            Disks = @(
+                [pscustomobject]@{ DiskNumber=0; StableId='source-disk'; BusType='NVMe'; HealthStatus='Healthy'; OperationalStatus=@('Online'); IsBoot=$false; IsReadOnly=$false }
+                [pscustomobject]@{ DiskNumber=4; StableId='destination-disk'; BusType='USB'; HealthStatus='Healthy'; OperationalStatus=@('Online'); IsBoot=$false; IsReadOnly=$false }
+            )
+            Partitions = @(
+                [pscustomobject]@{ DiskNumber=0; StableId='source-partition'; SizeBytes=[UInt64]1000; IsBoot=$false; IsReadOnly=$false; AccessPaths=@($sourceRoot); FileSystem='NTFS' }
+                [pscustomobject]@{ DiskNumber=4; StableId='destination-partition'; SizeBytes=[UInt64]2000; SizeRemainingBytes=[UInt64]2000; IsBoot=$false; IsReadOnly=$false; AccessPaths=@($repositoryPath); FileSystem='NTFS'; VolumeHealthStatus='Warning'; VolumeOperationalStatus=@('Full Repair Needed') }
+            )
+        }
+
+        {
+            Get-RecoveryCaptureStorageBinding `
+                -SourceRoot $sourceRoot `
+                -SourcePartitionStableId 'source-partition' `
+                -SourceDiskStableId 'source-disk' `
+                -SourceSizeBytes 1000 `
+                -RepositoryPath $repositoryPath `
+                -DestinationPartitionStableId 'destination-partition' `
+                -DestinationDiskStableId 'destination-disk' `
+                -Inventory $inventory
+        } | Should -Throw '*Healthy/OK filesystem status*'
+    }
+
     It 'creates a separate read-only verification plan' {
         $capturePlan = New-RecoveryOfflineCapturePlan `
             -CaptureType WindowsVolumeCapture `

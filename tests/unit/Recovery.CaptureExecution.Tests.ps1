@@ -25,12 +25,12 @@ Describe 'Recovery.CaptureExecution' {
                 } | ConvertTo-Json))
         $storage = [pscustomobject]@{
             Disks = @(
-                [pscustomobject]@{ StableId = 'source-disk'; DiskNumber = 7; BusType = 'NVMe'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
-                [pscustomobject]@{ StableId = 'destination-disk'; DiskNumber = 9; BusType = 'USB'; IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
+                [pscustomobject]@{ StableId = 'source-disk'; DiskNumber = 7; BusType = 'NVMe'; HealthStatus = 'Healthy'; OperationalStatus = @('Online'); IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
+                [pscustomobject]@{ StableId = 'destination-disk'; DiskNumber = 9; BusType = 'USB'; HealthStatus = 'Healthy'; OperationalStatus = @('Online'); IsBoot = $false; IsSystem = $false; IsReadOnly = $false }
             )
             Partitions = @(
                 [pscustomobject]@{ StableId = 'source-partition-id'; DiskNumber = 7; SizeBytes = [UInt64]4096; AccessPaths = @($source); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS' }
-                [pscustomobject]@{ StableId = 'destination-partition-id'; DiskNumber = 9; SizeBytes = [UInt64]8192; SizeRemainingBytes = [UInt64]8192; AccessPaths = @($repositoryRoot); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS' }
+                [pscustomobject]@{ StableId = 'destination-partition-id'; DiskNumber = 9; SizeBytes = [UInt64]8192; SizeRemainingBytes = [UInt64]8192; AccessPaths = @($repositoryRoot); IsBoot = $false; IsSystem = $false; IsReadOnly = $false; FileSystem = 'NTFS'; VolumeHealthStatus = 'Healthy'; VolumeOperationalStatus = @('OK') }
             )
         }
         Mock -ModuleName Recovery.CapturePlanning Get-RecoveryStorageInventory { $storage }

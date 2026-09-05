@@ -26,14 +26,14 @@
   log; richer workflow correlation can build on the optional operation ID.
 - A dependency-free PowerShell-driven, console-hosted TUI foundation is
   implemented with separate rendering, navigation, view-model, dispatch, and
-  host boundaries. Cached platform, storage, network, diagnostics, and imaging
-  provider pages are functional; workflow destinations are explicit
-  placeholders. WinPE runtime qualification remains pending. A basic
-  PowerShell/CLI fallback remains available.
+  host boundaries. Platform, fresh detailed storage, network, diagnostics, and
+  imaging-provider pages are functional; workflow destinations remain explicit
+  placeholders. WinPE boot, keyboard, console, and fallback qualification
+  passed. A command-layer tool opens an independent diagnostic shell.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
   Engine with a DISM adapter for inspection and bounded single-WIM capture.
-- A framework-neutral command catalog exposes cached platform, storage,
+- A framework-neutral 24-command catalog exposes platform, fresh storage,
   network, diagnostics, and imaging-provider views through normalized results.
   A dedicated validation service and `platform.preflight` command evaluate
   cached runtime prerequisites. Workflow-specific capture, deployment,
@@ -72,11 +72,9 @@
   provenance and checksum verification passed for that exact candidate.
 - The embedded PowerShell self-test passed after a physical Ventoy boot. All 20
   checks succeeded, including Storage, DISM, WMI/CIM, and platform imports.
-- A later capture-workflow rebuild was safely aborted before publication when
-  the current host's DISM/WinPE provider could not attach for offline package
-  servicing. The prior qualified candidate and immutable ADK source remained
-  unchanged; a patched ADK or supported servicing host is required before the
-  next artifact build.
+- The patched supported ADK servicing baseline subsequently produced and
+  verified the 2026-09-06 physical discovery candidate. Another build is
+  required after the storage/discovery corrections from that field pass.
 
 ## 3. Image catalog and offline capture
 

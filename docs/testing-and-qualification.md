@@ -60,10 +60,11 @@ The runtime self-test supports `-NoThrow` for the repo-owned discovery collector
 The default behavior remains fail-closed. Qualification module probes must not
 force-reload or remove modules retained by the initialized technician session.
 `src/Qualification/Invoke-RecoveryDiscoveryQualification.ps1` records failed
-qualification, preflight, storage discovery, and offline-Windows discovery as
+qualification, preflight, fresh storage discovery, and offline-Windows discovery as
 separate phases so one read-only failure does not conceal independent evidence.
-It writes evidence only when the technician supplies a path mapped to a cached
-external-disk identity.
+Its schema 2.0 flattens runtime identity, disks, partitions, volume health, and
+Windows installations into bounded DTOs. It writes evidence only when the
+technician supplies a path mapped to the fresh external-disk inventory.
 
 ## Level 4: physical qualification
 
@@ -80,7 +81,11 @@ through Ventoy, then exposed launcher/session defects before storage discovery
 could complete. That result and the corrective qualification boundary are
 recorded in
 [`qualification/2026-09-05-discovery-only-laptop.md`](qualification/2026-09-05-discovery-only-laptop.md).
-It is not a completed discovery or capture qualification.
+The follow-up 2026-09-06 pass completed runtime and Windows-source discovery,
+then exposed a stale bootstrap storage snapshot when a second USB disk appeared
+later. See
+[`qualification/2026-09-06-physical-discovery.md`](qualification/2026-09-06-physical-discovery.md).
+Capture remains unqualified.
 
 The initial guarded GPT layout executor passed one host-side Windows PowerShell
 5.1 run against a separately marked disposable VHDX. The retained result,

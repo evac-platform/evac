@@ -9,6 +9,12 @@ Import-Module $coreModule -ErrorAction Stop
 $validationModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Validation/Recovery.Validation.psd1'
 Import-Module $validationModule -ErrorAction Stop
+$storageModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Storage/Recovery.Storage.psd1'
+Import-Module $storageModule -ErrorAction Stop
+$diagnosticsModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Diagnostics/Recovery.Diagnostics.psd1'
+Import-Module $diagnosticsModule -ErrorAction Stop
 $confirmationModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Core/Confirmation/Recovery.Confirmation.psd1'
 Import-Module $confirmationModule -ErrorAction Stop
@@ -63,6 +69,13 @@ function Copy-RecoveryCommandData {
     return $InputObject | ConvertTo-Json -Depth 20 | ConvertFrom-Json
 }
 
+function Get-RecoveryFreshStorageInventory {
+    [CmdletBinding()]
+    param()
+
+    return Recovery.Storage\Get-RecoveryStorageInventory
+}
+
 function Assert-RecoveryCommandContext {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$Context)
@@ -83,11 +96,12 @@ function Get-RecoveryCommandCatalog {
 
     return @(
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
-        [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Show the cached read-only disk and partition inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Take a fresh read-only disk, partition, and volume inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'network.inventory'; Phase = 'Inventory'; Category = 'Network'; Description = 'Show the cached read-only network inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'diagnostics.inventory'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Show cached diagnostics when the module was enabled.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'platform.diagnostic-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open an independent plain PowerShell diagnostic console without sharing mutable session state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'deployment.verify'; Phase = 'Verification'; Category = 'Deployment'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
@@ -200,6 +214,28 @@ function Invoke-RecoveryCommand {
                 -OperationType $Name `
                 -Status Failed `
                 -Errors @($errorRecord)
+        }
+    }
+    if ($Name -eq 'platform.diagnostic-shell') {
+        try {
+            $shell = Recovery.Diagnostics\Start-RecoveryDiagnosticShell
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $shell)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Diagnostics.ShellLaunchFailed' `
+                        -Category Configuration `
+                        -Stage $Name `
+                        -Message 'The diagnostic PowerShell console could not be opened.' `
+                        -TechnicalDetails $_.Exception.Message))
         }
     }
     if ($Name -in @(
@@ -443,7 +479,7 @@ function Invoke-RecoveryCommand {
         }
         'storage.inventory' {
             Copy-RecoveryCommandData `
-                (Get-RecoveryCommandContextProperty $Context 'Storage')
+                (Get-RecoveryFreshStorageInventory)
         }
         'network.inventory' {
             Copy-RecoveryCommandData `

@@ -26,7 +26,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 23
+        $catalog.Count | Should -Be 24
         @($catalog | Where-Object IsMutating).Count | Should -Be 6
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -53,11 +53,15 @@ Describe 'Recovery.Commands' {
         $result.Data.Modules.Diagnostics | Should -BeFalse
     }
 
-    It 'returns detached cached inventory' {
+    It 'returns a detached fresh inventory instead of the bootstrap snapshot' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory {
+            [pscustomobject]@{ Disks = @([pscustomobject]@{ StableId = 'fresh-disk-id' }); Partitions = @() }
+        }
         $context = New-TestPlatformContext
         $result = Invoke-RecoveryCommand -Name 'storage.inventory' -Context $context
         $result.Data.Disks[0].StableId = 'changed-copy'
         $context.Storage.Disks[0].StableId | Should -Be 'disk-id'
+        Should -Invoke -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory -Times 1
     }
 
     It 'does not expose provider handlers' {

@@ -29,21 +29,19 @@ Describe 'Recovery.Tui' {
             'images', 'capture', 'deploy', 'boot-repair', 'tools'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
-            'home', 'storage', 'network', 'diagnostics', 'providers'
+            'home', 'storage', 'network', 'diagnostics', 'providers', 'tools'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
         $state.PSObject.Properties.Name | Should -Not -Contain 'ConfirmationText'
     }
 
-    It 'wraps keyboard selection and opens explicit placeholder destinations' {
+    It 'opens explicit placeholder destinations without workflow custody' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-
-        [void](Move-RecoveryTuiSelection -State $state -Direction -1)
-        $state.SelectedIndex | Should -Be 9
+        $state.SelectedIndex = 5
         [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
-        $state.CurrentPageId | Should -Be 'tools'
+        $state.CurrentPageId | Should -Be 'images'
         $state.CurrentViewModel.Status | Should -Be 'NotWired'
         $state.CurrentViewModel.Lines | Should -Contain `
             'This destination is not yet wired to a workflow.'
@@ -53,11 +51,27 @@ Describe 'Recovery.Tui' {
         $state.IsRunning | Should -BeFalse
     }
 
+    It 'opens the diagnostic shell only through its command-layer page' {
+        Mock -ModuleName Recovery.Tui Invoke-RecoveryCommand {
+            [pscustomobject]@{ Status='Succeeded'; Data=[pscustomobject]@{ ProcessId=4242; ContextInherited=$false } }
+        }
+        $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
+        [void](Set-RecoveryTuiPage -State $state -PageId tools)
+        $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+        $state.CurrentViewModel.Lines -join ' ' | Should -Match 'ProcessId: 4242'
+        Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand -Times 1 `
+            -ParameterFilter { $Name -eq 'platform.diagnostic-shell' }
+    }
+
     It 'dispatches a functional page only through the command layer' {
         Mock -ModuleName Recovery.Tui Invoke-RecoveryCommand {
             [pscustomobject]@{
                 Status = 'Succeeded'
-                Data = [pscustomobject]@{ DiskCount = 2 }
+                Data = [pscustomobject]@{
+                    DetectedAtUtc = [DateTime]'2026-09-06T04:34:17Z'
+                    Disks = @([pscustomobject]@{ DiskNumber=4; BusType='USB'; SizeBytes=[UInt64]250047627264; PartitionStyle='MBR'; FriendlyName='USB SanDisk 3.2Gen1'; HealthStatus='Healthy'; OperationalStatus=@('Online'); IdentityKind='UniqueId'; StableId='USBSTOR\second'; SerialNumber='0901'; SafetyFlags=@() })
+                    Partitions = @([pscustomobject]@{ DiskNumber=4; PartitionNumber=1; AccessPaths=@('I:\'); FileSystem='exFAT'; SizeBytes=[UInt64]250013024256; SizeRemainingBytes=[UInt64]223587467264; VolumeHealthStatus='Warning'; VolumeOperationalStatus=@('Full Repair Needed'); StableId=$null; SafetyFlags=@('MissingStableIdentity','VolumeHealthNotHealthy') })
+                }
             }
         }
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
@@ -65,7 +79,9 @@ Describe 'Recovery.Tui' {
         [void](Set-RecoveryTuiPage -State $state -PageId storage)
 
         $state.CurrentViewModel.Status | Should -Be 'Succeeded'
-        $state.CurrentViewModel.Lines | Should -Contain 'DiskCount: 2'
+        $state.CurrentViewModel.Lines -join "`n" | Should -Match 'D4\s+USB.*SanDisk'
+        $state.CurrentViewModel.Lines -join "`n" | Should -Match 'P1 I:\\ exFAT.*Full Repair Needed'
+        $state.CurrentViewModel.Lines -join "`n" | Should -Match 'USBSTOR\\second'
         Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand `
             -Times 1 -ParameterFilter {
                 $Name -eq 'storage.inventory' -and $Context -eq $state.PlatformContext

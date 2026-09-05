@@ -102,6 +102,56 @@ Describe 'Recovery.Storage' {
         $partition.NoDefaultDriveLetter | Should -BeTrue
     }
 
+    It 'keeps two same-model Ventoy disks distinct and safety-blocks no-media slots' {
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryDiskQuery {
+            @(
+                [pscustomobject]@{ Number=0; UniqueId='eui.internal'; FriendlyName='Samsung SSD'; SerialNumber='internal'; Size=[UInt64]500107862016; BusType='NVMe'; PartitionStyle='GPT'; OperationalStatus=@('Online'); HealthStatus='Healthy'; IsOffline=$false; IsReadOnly=$false }
+                [pscustomobject]@{ Number=1; UniqueId='USB'; FriendlyName='USB SanDisk 3.2Gen1'; SerialNumber='03046424112125063741'; Size=[UInt64]494182072320; BusType='USB'; PartitionStyle='MBR'; OperationalStatus=@('Online'); HealthStatus='Healthy'; IsOffline=$false; IsReadOnly=$false }
+                [pscustomobject]@{ Number=2; UniqueId='reader-slot-0'; FriendlyName='Generic MassStorageClass'; SerialNumber='slot'; Size=[UInt64]0; BusType='USB'; PartitionStyle='RAW'; OperationalStatus=@('No Media'); HealthStatus='Healthy'; IsOffline=$true; IsReadOnly=$false }
+                [pscustomobject]@{ Number=3; UniqueId='reader-slot-1'; FriendlyName='Generic MassStorageClass'; SerialNumber='slot'; Size=[UInt64]0; BusType='USB'; PartitionStyle='RAW'; OperationalStatus=@('No Media'); HealthStatus='Healthy'; IsOffline=$true; IsReadOnly=$false }
+                [pscustomobject]@{ Number=4; UniqueId='USBSTOR\second-sandisk'; FriendlyName='USB SanDisk 3.2Gen1'; SerialNumber='090150781c98d2ef6c0e'; Size=[UInt64]250047627264; BusType='USB'; PartitionStyle='MBR'; OperationalStatus=@('Online'); HealthStatus='Healthy'; IsOffline=$false; IsReadOnly=$false }
+            )
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryPartitionQuery {
+            @(
+                [pscustomobject]@{ DiskNumber=0; PartitionNumber=1; Guid='{efi}'; Size=[UInt64]200MB; Offset=[UInt64]1MB; GptType='{efi}'; AccessPaths=@() }
+                [pscustomobject]@{ DiskNumber=0; PartitionNumber=2; Guid='{msr}'; Size=[UInt64]16MB; Offset=[UInt64]201MB; GptType='{msr}'; AccessPaths=@() }
+                [pscustomobject]@{ DiskNumber=0; PartitionNumber=3; Guid='{windows}'; Size=[UInt64]464GB; Offset=[UInt64]217MB; GptType='{basic}'; AccessPaths=@('C:\') }
+                [pscustomobject]@{ DiskNumber=0; PartitionNumber=4; Guid='{recovery}'; Size=[UInt64]780MB; Offset=[UInt64]464GB; GptType='{recovery}'; AccessPaths=@() }
+                [pscustomobject]@{ DiskNumber=1; PartitionNumber=1; Guid=$null; Size=[UInt64]360GB; Offset=[UInt64]1MB; AccessPaths=@('D:\') }
+                [pscustomobject]@{ DiskNumber=1; PartitionNumber=2; Guid=$null; Size=[UInt64]32MB; Offset=[UInt64]360GB; AccessPaths=@('E:\') }
+                [pscustomobject]@{ DiskNumber=1; PartitionNumber=3; Guid=$null; Size=[UInt64]100GB; Offset=[UInt64]361GB; AccessPaths=@('F:\') }
+                [pscustomobject]@{ DiskNumber=4; PartitionNumber=1; Guid=$null; Size=[UInt64]232GB; Offset=[UInt64]1MB; AccessPaths=@('I:\') }
+                [pscustomobject]@{ DiskNumber=4; PartitionNumber=2; Guid=$null; Size=[UInt64]32MB; Offset=[UInt64]232GB; AccessPaths=@('J:\') }
+            )
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryVolumeQuery {
+            param($Partition)
+            if ($Partition.DiskNumber -eq 4 -and $Partition.PartitionNumber -eq 1) {
+                return [pscustomobject]@{ FileSystem='exFAT'; FileSystemLabel='Ventoy'; SizeRemaining=[UInt64]208GB; HealthStatus='Warning'; OperationalStatus=@('Full Repair Needed'); Path='I:\' }
+            }
+            return [pscustomobject]@{ FileSystem='NTFS'; SizeRemaining=[UInt64]1GB; HealthStatus='Healthy'; OperationalStatus=@('OK') }
+        }
+
+        $inventory = Get-RecoveryStorageInventory
+
+        $inventory.Disks.Count | Should -Be 5
+        @($inventory.Disks | Where-Object FriendlyName -eq 'USB SanDisk 3.2Gen1').Count | Should -Be 2
+        ($inventory.Disks | Where-Object DiskNumber -eq 1).StableId | Should -Be '03046424112125063741'
+        ($inventory.Disks | Where-Object DiskNumber -eq 4).StableId | Should -Be 'USBSTOR\second-sandisk'
+        foreach ($number in 2,3) {
+            $slot = $inventory.Disks | Where-Object DiskNumber -eq $number
+            $slot.IsUsableForMutation | Should -BeFalse
+            $slot.SafetyFlags | Should -Contain 'NoMedia'
+            $slot.SafetyFlags | Should -Contain 'ZeroSize'
+        }
+        $repairNeeded = $inventory.Partitions | Where-Object { $_.DiskNumber -eq 4 -and $_.PartitionNumber -eq 1 }
+        $repairNeeded.VolumeHealthStatus | Should -Be 'Warning'
+        $repairNeeded.VolumeOperationalStatus | Should -Contain 'Full Repair Needed'
+        $repairNeeded.IsUsableForMutation | Should -BeFalse
+        $repairNeeded.SafetyFlags | Should -Contain 'VolumeHealthNotHealthy'
+    }
+
     It 'discovers Windows installations beneath explicit roots' {
         $installationRoot = Join-Path $TestDrive 'offline-os'
         $configPath = Join-Path $installationRoot 'Windows/System32/Config'
@@ -145,6 +195,27 @@ Describe 'Recovery.Storage' {
         $installation.PartitionStableId | Should -Be 'partition-guid'
         $inventory.Disks += $inventory.Disks[0]
         (Get-RecoveryWindowsInstallation -Inventory $inventory).DiskStableId | Should -BeNullOrEmpty
+    }
+
+    It 'reports one Windows installation per stable partition across multiple access paths' {
+        $installationRoot = Join-Path $TestDrive 'identified-os-alias'
+        $aliasRoot = Join-Path $TestDrive 'identified-os-volume-guid'
+        $configPath = Join-Path $installationRoot 'Windows/System32/Config'
+        [void][IO.Directory]::CreateDirectory($configPath)
+        [IO.File]::WriteAllText((Join-Path $configPath 'SYSTEM'), 'fixture')
+        [IO.File]::WriteAllText((Join-Path $configPath 'SOFTWARE'), 'fixture')
+        [void][IO.Directory]::CreateDirectory((Join-Path $aliasRoot 'Windows/System32/Config'))
+        [IO.File]::WriteAllText((Join-Path $aliasRoot 'Windows/System32/Config/SYSTEM'), 'fixture')
+        $inventory = [pscustomobject]@{
+            Disks = @([pscustomobject]@{ DiskNumber=0; StableId='disk-stable' })
+            Partitions = @([pscustomobject]@{ DiskNumber=0; PartitionNumber=3; StableId='partition-stable'; AccessPaths=@($installationRoot,$aliasRoot) })
+        }
+
+        $installations = @(Get-RecoveryWindowsInstallation -Inventory $inventory)
+
+        $installations.Count | Should -Be 1
+        $installations[0].RootPath | Should -Be $installationRoot
+        $installations[0].HasSoftwareHive | Should -BeTrue
     }
 
     It 'finds native image files only beneath explicit search roots' {

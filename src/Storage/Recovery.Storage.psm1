@@ -83,6 +83,33 @@ function Invoke-RecoveryPartitionQuery {
     }
 }
 
+
+function Test-RecoveryStorageIdentityValue {
+    [CmdletBinding()]
+    param (
+        [AllowNull()][object]$Value,
+        [AllowNull()][object]$BusType
+    )
+
+    $text = [string]$Value
+    if ([string]::IsNullOrWhiteSpace($text)) { return $false }
+    $text = $text.Trim()
+    $generic = @('Unknown', 'Unspecified', 'USB', 'SATA', 'ATA', 'NVMe',
+        'SAS', 'SCSI', 'RAID', 'SD', 'MMC', '1394')
+    return $text -notin $generic -and
+        -not $text.Equals([string]$BusType, [StringComparison]::OrdinalIgnoreCase)
+}
+
+
+function Test-RecoveryHealthyOperationalStatus {
+    [CmdletBinding()]
+    param ([AllowNull()][object]$Value)
+
+    $statuses = @(ConvertTo-RecoveryStringArray $Value)
+    if ($statuses.Count -eq 0) { return $false }
+    return @($statuses | Where-Object { $_ -notin @('OK', 'Online') }).Count -eq 0
+}
+
 function Invoke-RecoveryVolumeQuery {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$Partition)
@@ -111,6 +138,7 @@ function Get-RecoveryDisk {
     [CmdletBinding()]
     param()
 
+    $records = New-Object System.Collections.Generic.List[object]
     $sourceDisks = @(Invoke-RecoveryDiskQuery)
     foreach ($disk in $sourceDisks) {
         $uniqueId = Get-RecoveryStorageProperty -InputObject $disk -Name 'UniqueId'
@@ -121,8 +149,9 @@ function Get-RecoveryDisk {
 
         $stableId = $null
         $identityKind = $null
+        $busType = Get-RecoveryStorageProperty -InputObject $disk -Name 'BusType'
         foreach ($candidate in @(
-                @{ Kind = 'UniqueId'; Value = $uniqueId }
+                @{ Kind = 'UniqueId'; Value = $(if (Test-RecoveryStorageIdentityValue $uniqueId $busType) { $uniqueId } else { $null }) }
                 @{ Kind = 'Guid'; Value = $guid }
                 @{ Kind = 'SerialNumber'; Value = $serialNumber }
             )) {
@@ -138,7 +167,31 @@ function Get-RecoveryDisk {
             $size = [UInt64]$size
         }
 
-        [pscustomobject]@{
+        $operationalStatus = @(ConvertTo-RecoveryStringArray `
+            (Get-RecoveryStorageProperty -InputObject $disk -Name 'OperationalStatus'))
+        $healthStatus = Get-RecoveryStorageProperty -InputObject $disk -Name 'HealthStatus'
+        $isOffline = Get-RecoveryStorageProperty -InputObject $disk -Name 'IsOffline'
+        $isReadOnly = Get-RecoveryStorageProperty -InputObject $disk -Name 'IsReadOnly'
+        $externalBus = [string]$busType -in @('USB', 'SD', 'MMC', '1394')
+        $flags = New-Object System.Collections.Generic.List[string]
+        if ([string]::IsNullOrWhiteSpace([string]$stableId)) { $flags.Add('MissingStableIdentity') }
+        if ($null -eq $size -or $size -eq 0) { $flags.Add('ZeroSize') }
+        if ($isOffline -eq $true) { $flags.Add('Offline') }
+        if ($isReadOnly -eq $true) { $flags.Add('ReadOnly') }
+        if ((Get-RecoveryStorageProperty -InputObject $disk -Name 'IsBoot') -eq $true) { $flags.Add('BootDisk') }
+        if ((Get-RecoveryStorageProperty -InputObject $disk -Name 'IsSystem') -eq $true) { $flags.Add('SystemDisk') }
+        if (@($operationalStatus | Where-Object { $_ -eq 'No Media' }).Count -gt 0) { $flags.Add('NoMedia') }
+        if ([string]::IsNullOrWhiteSpace([string]$healthStatus)) {
+            $flags.Add('DiskHealthUnknown')
+        }
+        elseif ([string]$healthStatus -ne 'Healthy') { $flags.Add('DiskHealthNotHealthy') }
+        if ($operationalStatus.Count -eq 0) {
+            $flags.Add('DiskOperationalStatusUnknown')
+        }
+        elseif (-not (Test-RecoveryHealthyOperationalStatus $operationalStatus) -and
+                'NoMedia' -notin $flags) { $flags.Add('DiskOperationalStatusNotHealthy') }
+
+        $records.Add([pscustomobject]@{
             StableId         = $stableId
             IdentityKind     = $identityKind
             DiskNumber       = Get-RecoveryStorageProperty -InputObject $disk -Name 'Number'
@@ -150,17 +203,32 @@ function Get-RecoveryDisk {
             Model            = Get-RecoveryStorageProperty -InputObject $disk -Name 'Model'
             SizeBytes        = $size
             PartitionStyle   = Get-RecoveryStorageProperty -InputObject $disk -Name 'PartitionStyle'
-            BusType          = Get-RecoveryStorageProperty -InputObject $disk -Name 'BusType'
-            OperationalStatus = ConvertTo-RecoveryStringArray `
-                (Get-RecoveryStorageProperty -InputObject $disk -Name 'OperationalStatus')
-            HealthStatus     = Get-RecoveryStorageProperty -InputObject $disk -Name 'HealthStatus'
+            BusType          = $busType
+            OperationalStatus = $operationalStatus
+            HealthStatus     = $healthStatus
             IsBoot           = Get-RecoveryStorageProperty -InputObject $disk -Name 'IsBoot'
             IsSystem         = Get-RecoveryStorageProperty -InputObject $disk -Name 'IsSystem'
-            IsOffline        = Get-RecoveryStorageProperty -InputObject $disk -Name 'IsOffline'
-            IsReadOnly       = Get-RecoveryStorageProperty -InputObject $disk -Name 'IsReadOnly'
+            IsOffline        = $isOffline
+            IsReadOnly       = $isReadOnly
+            IsInternal       = if ($null -eq $busType) { $null } else { -not $externalBus }
+            IsExternal       = if ($null -eq $busType) { $null } else { $externalBus }
+            IsRemovable      = if ($null -eq $busType) { $null } else { $externalBus }
+            SafetyFlags      = $flags.ToArray()
+            IsUsableForMutation = $flags.Count -eq 0
             Location         = Get-RecoveryStorageProperty -InputObject $disk -Name 'Location'
             DevicePath       = Get-RecoveryStorageProperty -InputObject $disk -Name 'Path'
+        })
+    }
+
+    $ambiguous = @($records | Where-Object {
+            -not [string]::IsNullOrWhiteSpace([string]$_.StableId)
+        } | Group-Object StableId | Where-Object Count -gt 1)
+    foreach ($record in $records) {
+        if (@($ambiguous | Where-Object Name -eq $record.StableId).Count -gt 0) {
+            $record.SafetyFlags = @($record.SafetyFlags) + 'AmbiguousStableIdentity'
+            $record.IsUsableForMutation = $false
         }
+        $record
     }
 }
 
@@ -228,8 +296,9 @@ function Get-RecoveryPartition {
             SizeBytes       = $size
             OffsetBytes     = $offset
             DriveLetter     = $driveLetter
-            AccessPaths     = ConvertTo-RecoveryStringArray `
-                (Get-RecoveryStorageProperty -InputObject $partition -Name 'AccessPaths')
+            AccessPaths     = @(ConvertTo-RecoveryStringArray `
+                (Get-RecoveryStorageProperty -InputObject $partition -Name 'AccessPaths'))
+            MbrType         = Get-RecoveryStorageProperty -InputObject $partition -Name 'MbrType'
             IsActive        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsActive'
             IsBoot          = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsBoot'
             IsHidden        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsHidden'
@@ -246,6 +315,16 @@ function Get-RecoveryPartition {
             SizeRemainingBytes = if ($null -ne $volumeRecord) {
                 Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'SizeRemaining'
             } else { $null }
+            VolumePath      = if ($null -ne $volumeRecord) {
+                Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'Path'
+            } else { $null }
+            VolumeHealthStatus = if ($null -ne $volumeRecord) {
+                Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'HealthStatus'
+            } else { $null }
+            VolumeOperationalStatus = if ($null -ne $volumeRecord) {
+                @(ConvertTo-RecoveryStringArray (Get-RecoveryStorageProperty `
+                    -InputObject $volumeRecord -Name 'OperationalStatus'))
+            } else { @() }
         }
     }
 }
@@ -303,10 +382,6 @@ function Get-RecoveryWindowsInstallation {
             continue
         }
 
-        if (-not $seen.Add([string]$candidate.RootPath)) {
-            continue
-        }
-
         try {
             $windowsPath = Join-Path $candidate.RootPath 'Windows'
             $configPath = Join-Path $windowsPath 'System32\Config'
@@ -320,6 +395,15 @@ function Get-RecoveryWindowsInstallation {
             if (-not (Test-Path -LiteralPath $systemHivePath -PathType Leaf)) {
                 continue
             }
+
+            $candidateKey = if (-not [string]::IsNullOrWhiteSpace(
+                    [string]$candidate.PartitionStableId)) {
+                'partition:' + [string]$candidate.PartitionStableId
+            }
+            else {
+                'path:' + [string]$candidate.RootPath
+            }
+            if (-not $seen.Add($candidateKey)) { continue }
 
             [pscustomobject]@{
                 RootPath         = [string]$candidate.RootPath
@@ -428,14 +512,44 @@ function Get-RecoveryStorageInventory {
     [CmdletBinding()]
     param()
 
+    $disks = @(Get-RecoveryDisk)
+    $partitions = @(Get-RecoveryPartition)
+    foreach ($partition in $partitions) {
+        $parents = @($disks | Where-Object DiskNumber -eq $partition.DiskNumber)
+        $parentId = if ($parents.Count -eq 1) { $parents[0].StableId } else { $null }
+        $identityKind = if (-not [string]::IsNullOrWhiteSpace([string]$partition.StableId)) {
+            'Guid'
+        } else { $null }
+        $flags = New-Object System.Collections.Generic.List[string]
+        if ([string]::IsNullOrWhiteSpace([string]$partition.StableId)) { $flags.Add('MissingStableIdentity') }
+        if ([string]::IsNullOrWhiteSpace([string]$parentId)) { $flags.Add('MissingParentDiskStableIdentity') }
+        if ($null -eq $partition.SizeBytes -or [UInt64]$partition.SizeBytes -eq 0) { $flags.Add('ZeroSize') }
+        if ($partition.IsOffline -eq $true) { $flags.Add('Offline') }
+        if ($partition.IsReadOnly -eq $true) { $flags.Add('ReadOnly') }
+        if ([string]::IsNullOrWhiteSpace([string]$partition.FileSystem)) { $flags.Add('NoFileSystem') }
+        if ([string]::IsNullOrWhiteSpace([string]$partition.VolumeHealthStatus)) {
+            $flags.Add('VolumeHealthUnknown')
+        }
+        elseif ([string]$partition.VolumeHealthStatus -ne 'Healthy') {
+            $flags.Add('VolumeHealthNotHealthy')
+        }
+        if (-not (Test-RecoveryHealthyOperationalStatus $partition.VolumeOperationalStatus)) {
+            $flags.Add('VolumeOperationalStatusNotHealthy')
+        }
+        Add-Member -InputObject $partition -NotePropertyName ParentDiskStableId -NotePropertyValue $parentId -Force
+        Add-Member -InputObject $partition -NotePropertyName IdentityKind -NotePropertyValue $identityKind -Force
+        Add-Member -InputObject $partition -NotePropertyName SafetyFlags -NotePropertyValue $flags.ToArray() -Force
+        Add-Member -InputObject $partition -NotePropertyName IsUsableForMutation -NotePropertyValue ($flags.Count -eq 0) -Force
+    }
+
     return [pscustomobject]@{
         DetectedAtUtc            = [DateTime]::UtcNow
         StorageCmdletsAvailable  = (
             (Test-RecoveryStorageCommand -Name 'Get-Disk') -and
             (Test-RecoveryStorageCommand -Name 'Get-Partition')
         )
-        Disks                    = @(Get-RecoveryDisk)
-        Partitions               = @(Get-RecoveryPartition)
+        Disks                    = $disks
+        Partitions               = $partitions
     }
 }
 
