@@ -12,9 +12,10 @@ Describe 'WinPE runtime qualification contract' {
     It 'requires a real WinPE environment and the PowerShell capabilities' {
         $content | Should -Match 'MiniNT'
         $content | Should -Match '\$PSVersionTable'
-        $content | Should -Match 'WinFormsRuntime'
-        $content | Should -Match 'Add-Type -AssemblyName System.Windows.Forms'
-        $content | Should -Match 'System.Windows.Forms.Form'
+        $content | Should -Match 'ConsoleHost'
+        $content | Should -Match 'PowerShell host UI'
+        $content | Should -Not -Match 'WinFormsRuntime'
+        $content | Should -Not -Match 'System\.Windows\.Forms'
         $content | Should -Match 'RuntimeBuildIdentity'
         $content | Should -Match 'build-provenance\.json'
         foreach ($commandName in @(
