@@ -28,7 +28,7 @@ supplied Microsoft or OEM inputs are never runtime source.
 The dependency direction is deliberately one-way:
 
 ```text
-WinForms launcher / TUI / CLI / plugins / automation
+TUI launcher / CLI / plugins / automation
         |
         v
 Command layer
@@ -43,12 +43,12 @@ Imaging / Storage / Drivers / Boot / Network
 Capability providers and native Windows tools
 ```
 
-The PowerShell-driven WinForms launcher, future TUI, and CLI must share
-commands, planning, validation, and safety.
-They may not invoke DISM, storage cmdlets, `bcdboot`, or SMB commands directly.
-Build-time WIM servicing remains under `build/` because it runs on a dedicated,
-supported Windows/ADK host, not in the recovery runtime. WinForms is a
-presentation layer only; selecting it does not change product commands.
+The PowerShell-driven, console-hosted TUI launcher and CLI must share commands,
+planning, validation, and safety. They may not invoke DISM, storage cmdlets,
+`bcdboot`, DiskPart, or SMB commands directly. Build-time WIM servicing remains
+under `build/` because it runs on a dedicated, supported Windows/ADK host, not
+in the recovery runtime. The TUI is a presentation layer only; selecting it
+does not change product commands.
 
 The command layer consumes an explicit `PlatformContext`, returns normalized
 operation results, clones returned data, and strips provider handler
@@ -192,8 +192,8 @@ cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
 accepted architecture decision changes that baseline.
 
 Broader capture modes, existing-Windows replacement, WinRE layout mutation,
-BitLocker handling, permanent deletion, plugins, and TUI implementation are
-not part of this foundation. Initial capture, deployment, boot-repair, and
+BitLocker handling, permanent deletion, plugins, and the full TUI implementation
+are not part of this foundation. Initial capture, deployment, boot-repair, and
 layout execution are exposed only through confirmation-gated shared commands.
 The layout executor refuses unsafe or changed target state and supports exact
 EFI/MSR/Windows layouts. Their accepted constraints are described in
