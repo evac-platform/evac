@@ -24,8 +24,9 @@
   and artifact verification passed with retained exact-input evidence.
 - Versioned structured JSON Lines log events are written beside the human text
   log; richer workflow correlation can build on the optional operation ID.
-- PowerShell-driven Windows Forms is the accepted technician launcher;
-  implementation and WinPE runtime-load qualification are pending.
+- A PowerShell-driven, console-hosted TUI is the accepted technician launcher;
+  implementation and WinPE runtime qualification are pending. A basic
+  PowerShell/CLI fallback remains available.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
   Engine with a DISM adapter for inspection and bounded single-WIM capture.
@@ -46,9 +47,9 @@
   single-WIM `WindowsVolumeCapture`, creates unverified metadata, journals its
   stages, and preserves failures. It is reachable only through the shared
   confirmation-gated command surface.
-- The current launcher remains thin while the selected PowerShell WinForms
-  presentation shell is implemented. CLI, TUI, plugins, and automation remain
-  peers consuming the shared PowerShell command surface.
+- The current launcher remains thin while the selected PowerShell TUI
+  presentation shell is implemented. The CLI fallback, plugins, and automation
+  remain peers consuming the shared PowerShell command surface.
 - Build-profile/build-plan ownership is isolated under `build/`; runtime
   payload hashing, embedded identity, adjacent atomic publication, checksum
   output, free-space checks, and abandoned-mount diagnostics are implemented.
