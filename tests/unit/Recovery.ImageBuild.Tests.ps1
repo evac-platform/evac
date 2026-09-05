@@ -607,6 +607,38 @@ Describe 'Recovery.ImageBuild' {
                 -Filter '*.publishing').Count | Should -Be 0
     }
 
+    It 'atomically replaces an existing verified file on Windows PowerShell 5.1' {
+        $source = Join-Path $TestDrive 'replacement-source.wim'
+        $destination = Join-Path $TestDrive 'replacement-output/published.wim'
+        [void] (New-Item `
+                -Path (Split-Path -Parent $destination) `
+                -ItemType Directory `
+                -Force)
+        [System.IO.File]::WriteAllText($source, 'replacement content')
+        [System.IO.File]::WriteAllText($destination, 'previous content')
+        $expected = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+
+        InModuleScope Recovery.ImageBuild -Parameters @{
+            SourcePath = $source
+            DestinationPath = $destination
+            ExpectedHash = $expected
+        } {
+            param($SourcePath, $DestinationPath, $ExpectedHash)
+
+            Publish-RecoveryBuildFile `
+                -Source $SourcePath `
+                -Destination $DestinationPath `
+                -ExpectedSha256 $ExpectedHash `
+                -AllowReplacement
+        }
+
+        (Get-Content -LiteralPath $destination -Raw) | Should -Be 'replacement content'
+        @(Get-ChildItem -LiteralPath (Split-Path -Parent $destination) `
+                -Filter '*.publishing').Count | Should -Be 0
+        @(Get-ChildItem -LiteralPath (Split-Path -Parent $destination) `
+                -Filter '*.replaced').Count | Should -Be 0
+    }
+
     It 'does not publish a copy with an unexpected hash' {
         $source = Join-Path $TestDrive 'bad-publish-source.wim'
         $destination = Join-Path $TestDrive 'bad-output/published.wim'

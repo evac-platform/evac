@@ -410,7 +410,24 @@ function Move-RecoveryBuildFileAtomic {
     )
 
     if ($Replace) {
-        [System.IO.File]::Replace($Source, $Destination, $null)
+        $destinationDirectory = [System.IO.Path]::GetDirectoryName($Destination)
+        $backup = Join-Path $destinationDirectory (
+            '.{0}.{1}.replaced' -f `
+                [System.IO.Path]::GetFileName($Destination), `
+                [Guid]::NewGuid().ToString('N')
+        )
+        $replaced = $false
+        try {
+            # Windows PowerShell 5.1 targets .NET Framework, whose File.Replace
+            # implementation requires a non-empty backup path.
+            [System.IO.File]::Replace($Source, $Destination, $backup)
+            $replaced = $true
+        }
+        finally {
+            if ($replaced -and (Test-Path -LiteralPath $backup -PathType Leaf)) {
+                Remove-Item -LiteralPath $backup -Force
+            }
+        }
         return
     }
 
