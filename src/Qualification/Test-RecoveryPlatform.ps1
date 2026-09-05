@@ -50,6 +50,16 @@ Add-QualificationCheck -Name 'PowerShellVersion' -Test {
     [string]$PSVersionTable.PSVersion
 }
 
+Add-QualificationCheck -Name 'WinFormsRuntime' -Test {
+    Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+    $formType = [System.Windows.Forms.Form]
+    if ($null -eq $formType) {
+        throw 'System.Windows.Forms loaded but the Form type is unavailable.'
+    }
+    $assembly = $formType.Assembly.GetName()
+    '{0} {1}' -f $assembly.Name, $assembly.Version
+}
+
 Add-QualificationCheck -Name 'RuntimeBuildIdentity' -Test {
     $identityPath = Join-Path $PlatformRoot 'build-provenance.json'
     if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) {
