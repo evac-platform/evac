@@ -52,9 +52,10 @@ boot repair, and disk-layout execution remain intentionally absent.
 The executor can produce a staged WIM on a suitable Windows host. One exact
 candidate has passed Windows/ADK integration, physical Ventoy boot, bootstrap,
 and runtime PowerShell qualification. Broader VM, hardware, and workflow
-qualification remain future work. The launcher GUI framework is intentionally
-selected as PowerShell-driven Windows Forms; implementation and WinPE runtime
-qualification remain in progress.
+qualification remain future work. The technician launcher is intentionally
+selected as a PowerShell-driven, console-hosted TUI; implementation and WinPE
+runtime qualification remain in progress. A basic PowerShell/CLI path remains
+available as a fallback.
 
 See the canonical [project context](docs/project-context.md),
 [architecture](docs/architecture.md), [build](docs/build.md),
