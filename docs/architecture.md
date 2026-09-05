@@ -28,7 +28,7 @@ supplied Microsoft or OEM inputs are never runtime source.
 The dependency direction is deliberately one-way:
 
 ```text
-TUI / CLI / future GUI / plugins / automation
+WinForms launcher / TUI / CLI / plugins / automation
         |
         v
 Command layer
@@ -43,12 +43,12 @@ Imaging / Storage / Drivers / Boot / Network
 Capability providers and native Windows tools
 ```
 
-The future TUI and CLI must share commands, planning, validation, and safety.
+The PowerShell-driven WinForms launcher, future TUI, and CLI must share
+commands, planning, validation, and safety.
 They may not invoke DISM, storage cmdlets, `bcdboot`, or SMB commands directly.
-Build-time WIM servicing remains under `build/` because it runs on the build
-host, not in the recovery runtime. The launcher is a temporary thin host, not
-a product surface or framework commitment. Its replacement requires no change
-to product commands.
+Build-time WIM servicing remains under `build/` because it runs on a dedicated,
+supported Windows/ADK host, not in the recovery runtime. WinForms is a
+presentation layer only; selecting it does not change product commands.
 
 The command layer consumes an explicit `PlatformContext`, returns normalized
 operation results, clones returned data, and strips provider handler

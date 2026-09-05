@@ -53,7 +53,8 @@ The executor can produce a staged WIM on a suitable Windows host. One exact
 candidate has passed Windows/ADK integration, physical Ventoy boot, bootstrap,
 and runtime PowerShell qualification. Broader VM, hardware, and workflow
 qualification remain future work. The launcher GUI framework is intentionally
-undecided.
+selected as PowerShell-driven Windows Forms; implementation and WinPE runtime
+qualification remain in progress.
 
 See the canonical [project context](docs/project-context.md),
 [architecture](docs/architecture.md), [build](docs/build.md),

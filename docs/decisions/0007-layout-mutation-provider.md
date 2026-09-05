@@ -34,12 +34,16 @@ post-initialization state before the requested ordered layout is created.
 
 The initial provider supports EFI, MSR, and Windows partitions. Plans containing
 WinRE are rejected by execution because the Storage cmdlets do not expose the
-complete `0x8000000000000001` attribute operation. A raw DiskPart fallback is
-not accepted incidentally.
+complete `0x8000000000000001` attribute operation. A guarded DiskPart adapter is
+approved for this exact gap. It must accept high-level intent only, generate a
+complete inspectable script, execute behind the storage service, capture output,
+and independently verify the exact partition afterward. Generic
+technician-authored DiskPart execution remains prohibited.
 
 ## Consequences
 
 The provider contains destructive commands but is not exposed directly through
 the product command surface. Automated tests mock every provider handler. Real
 execution is unqualified and restricted to marked disposable isolated disks.
-WinRE layout execution remains planned; read-only verification supports it.
+WinRE layout execution remains planned through the approved guarded DiskPart
+adapter; read-only verification already supports its intended end state.

@@ -102,8 +102,9 @@ Immutable, provider-bound planning exists for the following workflows:
   execution, and implemented read-only verification. WinRE attribute mutation
   remains planned.
 
-The technician launcher is a temporary thin host. UI technology remains
-undecided and must not affect shared command or service contracts.
+The selected technician launcher is PowerShell-driven Windows Forms. It remains
+a presentation-only client and must not affect shared command or service
+contracts or invoke native tooling directly.
 
 ## Current qualification status
 
@@ -136,13 +137,11 @@ This does not establish WinPE, physical-disk, deployment, or boot qualification.
 
 After the qualification evidence is accepted as the foundation gate:
 
-1. accept an architecture decision for the launcher framework;
-2. extend the initial shared command layer for CLI, TUI, and any future GUI;
-3. qualify persisted journal snapshots and bounded cancellation in the guarded
-   single-WIM capture path through the disposable end-to-end workflow;
-4. qualify deployment and restored-Windows verification using disposable VM
+1. implement the PowerShell WinForms shell over the existing command layer;
+2. qualify WinForms runtime loading in the built WinPE image;
+3. qualify deployment and restored-Windows verification using disposable VM
    disks; and
-5. qualify boot-repair and bare-metal layout execution only on marked,
+4. qualify boot-repair and bare-metal layout execution only on marked,
    disposable, isolated UEFI infrastructure.
 
 Optional ISO output follows a reliable primary WIM pipeline. Representative
