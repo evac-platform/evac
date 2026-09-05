@@ -255,7 +255,9 @@ function Start-RecoveryDiagnosticShell {
     }
     # Keep path resolution deterministic for platform-independent tests; this
     # fallback is never selected on a normal Windows/WinPE runtime.
-    if ([string]::IsNullOrWhiteSpace($systemRoot)) { $systemRoot = 'C:\Windows' }
+    if ([string]::IsNullOrWhiteSpace($systemRoot)) {
+        $systemRoot = [IO.Path]::GetTempPath().TrimEnd('\', '/')
+    }
     $executable = Join-Path $systemRoot `
         'System32\WindowsPowerShell\v1.0\powershell.exe'
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
