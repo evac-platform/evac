@@ -89,7 +89,10 @@
   repository publication are connected through the shared command layer with
   mocked tests. Immutable operation-owned journal snapshots and bounded
   stage-boundary cancellation are implemented; disposable Windows integration
-  qualification remains pending.
+  qualification passed end to end on a marked synthetic VHD source, including
+  capture, read-only verification, confirmed evidence persistence, atomic
+  publication, and catalog discovery. Real offline-Windows content remains to
+  be qualified separately.
 - Planning defaults to balanced single-WIM output and selects split WIM when an
   advertised repository file limit requires it.
 
