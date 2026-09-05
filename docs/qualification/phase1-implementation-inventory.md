@@ -35,8 +35,10 @@ means `Invoke-RecoveryCommand -Name ...`, not a fully wired TUI page.
   but only an 1845-byte WIM containing a fixture, not a real Windows backup.
 - [Layout VHD](2026-09-04-layout-vhd-integration.md): no apply or reboot.
 - [Old WIM boot](2026-09-03-windows-adk-build.md): exact prior hash only.
-- [Failed fresh build](2026-09-04-capture-workflow-rebuild-attempt.md): ADK
-  servicing error 87; no new artifact published.
+- [Failed diagnostic rebuild](2026-09-04-capture-workflow-rebuild-attempt.md):
+  the forced standalone ADK DISM path produced servicing error 87.
+- [Successful Phase 1 rebuild](2026-09-05-phase1-rebuild.md): the existing
+  PowerShell DISM cmdlet path produced and verified the new discovery candidate.
 
 GeneralizedDeployment, RecoverySnapshot and split-WIM capture are **Planning
 only** for end-to-end execution. BIOS/MBR repair and a complete technician TUI
