@@ -251,8 +251,11 @@ function Start-RecoveryDiagnosticShell {
 
     $systemRoot = [string]$env:SystemRoot
     if ([string]::IsNullOrWhiteSpace($systemRoot)) {
-        throw 'SystemRoot is required to locate the diagnostic shell.'
+        $systemRoot = [string][Environment]::GetEnvironmentVariable('WINDIR')
     }
+    # Keep path resolution deterministic for platform-independent tests; this
+    # fallback is never selected on a normal Windows/WinPE runtime.
+    if ([string]::IsNullOrWhiteSpace($systemRoot)) { $systemRoot = 'C:\Windows' }
     $executable = Join-Path $systemRoot `
         'System32\WindowsPowerShell\v1.0\powershell.exe'
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
