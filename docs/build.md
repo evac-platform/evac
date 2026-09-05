@@ -64,6 +64,14 @@ profile cannot silently remove PowerShell or one of its dependencies. The
 profile and every resolved CAB are hashed. See
 [ADR 0001](decisions/0001-supported-winpe-build-profile.md).
 
+The servicing host is part of this pin. Use an elevated Windows PowerShell 5.1
+host whose servicing stack is Windows `10.0.26100.x` (Windows 11 24H2/25H2),
+alongside the matching ADK and WinPE add-on. A newer host build is not assumed
+to be compatible with this offline-provider operation: on Windows `10.0.26200.x`
+the ADK `10.0.26100.x` provider may fail to attach during `/Add-Package`.
+The repository preflight records the host and tool versions so an unsupported
+host is visible before an integration build is attempted.
+
 Read-only planning may omit `-OptionalComponentRoot`. Preflight and execution
 derive it from the ADK root when omitted. Additional `-OptionalComponentPath`
 values are explicit supplemental packages installed after the required profile
@@ -138,6 +146,9 @@ qualification only; no staged output or boot qualification is claimed.
 ## Intended Windows-only pipeline
 
 The operator will install a supported Windows ADK and Windows PE add-on locally.
+For this profile, the required installed baseline is ADK and WinPE add-on
+`10.1.26100.2454` with Microsoft's current applicable ADK servicing patch.
+Do not substitute the `10.1.28000.1` ARM64-only kit for this AMD64 profile.
 The guarded executor models these steps, but Windows integration remains to be
 completed:
 

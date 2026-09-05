@@ -130,6 +130,13 @@ could not attach for offline package servicing. No replacement artifact was
 published and the prior candidate remained unchanged. See the
 [bounded rebuild record](qualification/2026-09-04-capture-workflow-rebuild-attempt.md).
 
+The required build baseline remains ADK/WinPE `10.1.26100.2454` (AMD64,
+`en-US`) with the current ADK servicing patch, on a matching Windows
+`10.0.26100.x` servicing host. The current WS01 host is `10.0.26200.x`; its
+installed ADK is present but is not a qualified servicing environment for this
+profile. A fresh WIM must therefore be built on a matching host before the
+capture changes can be packaged.
+
 The initial EFI/MSR/Windows layout executor subsequently passed a guarded
 Windows PowerShell 5.1 run against one marked disposable VHDX, including exact
 post-mutation verification. The first attempt exposed Windows Storage's
