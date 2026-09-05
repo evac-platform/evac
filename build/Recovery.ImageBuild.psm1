@@ -143,7 +143,9 @@ function New-RecoveryStartnetContent {
     return @(
         '@echo off'
         'wpeinit'
-        'powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $launcher
+        'set "PATH=%SystemRoot%\System32\WindowsPowerShell\v1.0;%SystemRoot%\System32;%PATH%"'
+        'set "PATHEXT=.COM;.EXE;.BAT;.CMD"'
+        '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoExit -NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $launcher
         ''
     ) -join "`r`n"
 }

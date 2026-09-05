@@ -89,6 +89,40 @@ Describe 'Recovery.Tui' {
         $screen -join "`n" | Should -Not -Match '[^\x00-\x7F]'
     }
 
+    It 'normalizes PowerShell host KeyInfo without casting it to ConsoleKeyInfo' {
+        InModuleScope Recovery.Tui {
+            $up = New-Object System.Management.Automation.Host.KeyInfo(
+                38,
+                [char]0,
+                [System.Management.Automation.Host.ControlKeyStates]0,
+                $true
+            )
+            $digit = New-Object System.Management.Automation.Host.KeyInfo(
+                49,
+                [char]'1',
+                [System.Management.Automation.Host.ControlKeyStates]0,
+                $true
+            )
+
+            ConvertFrom-RecoveryTuiKey -KeyInfo $up | Should -Be 'Up'
+            ConvertFrom-RecoveryTuiKey -KeyInfo $digit | Should -Be '1'
+        }
+    }
+
+    It 'continues to normalize ConsoleKeyInfo input' {
+        InModuleScope Recovery.Tui {
+            $key = New-Object ConsoleKeyInfo(
+                [char]'q',
+                [ConsoleKey]::Q,
+                $false,
+                $false,
+                $false
+            )
+
+            ConvertFrom-RecoveryTuiKey -KeyInfo $key | Should -Be 'Quit'
+        }
+    }
+
     It 'keeps native and destructive tools outside the presentation module' {
         $tokens = $null
         $parseErrors = $null

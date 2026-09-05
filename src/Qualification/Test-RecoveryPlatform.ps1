@@ -4,7 +4,9 @@
 param (
     [string]$PlatformRoot,
 
-    [string]$EvidencePath
+    [string]$EvidencePath,
+
+    [switch]$NoThrow
 )
 
 $ErrorActionPreference = 'Stop'
@@ -113,8 +115,7 @@ foreach ($commandName in @(
 
 foreach ($moduleName in @('Storage', 'Dism')) {
     Add-QualificationCheck -Name "Module:$moduleName" -Test {
-        Import-Module -Name $moduleName -Force -ErrorAction Stop
-        $module = Get-Module -Name $moduleName -ErrorAction Stop
+        $module = Import-Module -Name $moduleName -PassThru -ErrorAction Stop
         '{0} {1}' -f $module.Name, $module.Version
     }.GetNewClosure()
 }
@@ -162,18 +163,20 @@ $modulePaths = @(
 foreach ($relativeModulePath in $modulePaths) {
     Add-QualificationCheck -Name "PlatformModule:$relativeModulePath" -Test {
         $modulePath = Join-Path $PlatformRoot $relativeModulePath
-        Import-Module -Name $modulePath -Force -ErrorAction Stop
+        Import-Module -Name $modulePath -ErrorAction Stop
         $modulePath
     }.GetNewClosure()
 }
 
 Add-QualificationCheck -Name 'TuiFoundation' -Test {
+    $tuiModule = Join-Path $PlatformRoot 'src\Tui\Recovery.Tui.psd1'
+    Import-Module -Name $tuiModule -ErrorAction Stop
     $context = [pscustomobject]@{
         ContextVersion = '1.0'
         SessionId = [Guid]::NewGuid()
     }
-    $state = New-RecoveryTuiState -PlatformContext $context
-    $screen = @(Format-RecoveryTuiScreen -State $state -Width 78)
+    $state = Recovery.Tui\New-RecoveryTuiState -PlatformContext $context
+    $screen = @(Recovery.Tui\Format-RecoveryTuiScreen -State $state -Width 78)
     if ($state.Pages.Count -ne 10 -or $screen.Count -eq 0 -or
             $screen[0] -notmatch '^\+-+\+$') {
         throw 'The TUI could not initialize its navigation and plain-text renderer.'
@@ -224,6 +227,6 @@ if (-not [string]::IsNullOrWhiteSpace($EvidencePath)) {
 }
 
 $result
-if (-not $result.Passed) {
+if (-not $result.Passed -and -not $NoThrow) {
     throw 'WinPE runtime PowerShell qualification failed. Inspect the returned checks or evidence file.'
 }

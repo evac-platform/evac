@@ -33,29 +33,47 @@ until this candidate runs on the laptop.
 Use the laptop's one-time UEFI boot menu to select the identified Ventoy USB,
 then choose the exact newly copied WIM. Keep existing firmware security policy;
 report a Secure Boot failure rather than changing firmware or keys during this
-test. Wait for project startup. Press **Q** to leave the TUI. If at a CMD prompt,
-start `powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass`.
+test. The generated startup command uses WinPE's absolute Windows PowerShell
+path and retains that initialized process after the TUI exits or fails. Press
+**Q** to enter its PowerShell fallback.
 
-Run these commands in PowerShell. `$env:SystemDrive` is the running WinPE RAM
-volume, used only to locate the embedded platform. It never selects the Windows
-source or image destination. The default embedded configuration keeps bootstrap
-logs on that RAM volume. Do not run a separately modified USB copy of the code.
+Run the repo-owned discovery collector from that initialized process. It calls
+only runtime qualification, cached preflight, cached storage inventory, and the
+existing read-only offline-Windows discovery service. It continues across
+independent read-only failures and returns them by phase.
+
+```powershell
+$discoveryScript = Join-Path $PlatformContext.PlatformRoot `
+    'src\Qualification\Invoke-RecoveryDiscoveryQualification.ps1'
+$discovery = & $discoveryScript -PlatformContext $PlatformContext
+$discovery | ConvertTo-Json -Depth 30
+```
+
+To persist the same JSON plus a text copy, pass an explicitly selected directory
+on a discovered USB, SD, or MMC disk. The collector maps that path back to the
+cached partition and stable disk identity before writing. It refuses local or
+unmapped paths and never chooses a destination itself.
+
+```powershell
+$discovery = & $discoveryScript `
+    -PlatformContext $PlatformContext `
+    -EvidenceDirectory 'E:\RecoveryEvidence'
+$discovery | ConvertTo-Json -Depth 30
+```
+
+If a technician intentionally starts another PowerShell process, rehydrate it
+through the supported launcher rather than importing individual modules or
+reconstructing context fields:
 
 ```powershell
 $platformRoot = Join-Path $env:SystemDrive 'RecoveryPlatform'
-. (Join-Path $platformRoot 'launcher/Start-Recovery.ps1') -NoTui
-$PlatformContext.RuntimeIdentity | ConvertTo-Json -Depth 12
-& (Join-Path $platformRoot 'src/Qualification/Test-RecoveryPlatform.ps1') `
-    -PlatformRoot $platformRoot | ConvertTo-Json -Depth 12
-$preflight = Invoke-RecoveryCommand -Name platform.preflight -Context $PlatformContext
-$preflight | ConvertTo-Json -Depth 12
-$inventoryResult = Invoke-RecoveryCommand -Name storage.inventory -Context $PlatformContext
-$inventory = $inventoryResult.Data
-$inventory | ConvertTo-Json -Depth 12
-Import-Module (Join-Path $platformRoot 'src/Storage/Recovery.Storage.psd1')
-$windows = @(Get-RecoveryWindowsInstallation -Inventory $inventory)
-$windows | ConvertTo-Json -Depth 12
+. (Join-Path $platformRoot 'launcher\Start-Recovery.ps1') -NoTui
 ```
+
+This repeats only the platform's defined read-only bootstrap inventories. It
+does not restore an old process object and does not invoke a planning or
+execution command. `$env:SystemDrive` locates the WinPE RAM payload only; it
+never selects a Windows source or image destination.
 
 STOP here. No capture, repository creation, evidence writes to physical storage,
 drive-letter assignment, unlock, format, clear, apply, boot repair or BCD change.
@@ -63,8 +81,9 @@ The self-test checks that commands exist; it does not invoke mutating commands.
 Discovery reads storage and filesystem metadata. Bootstrap logging is RAM-only
 under the supplied default configuration.
 
-Send back the complete runtime identity, qualification checks, preflight result,
-inventory JSON and Windows-installation JSON, plus:
+Send back the complete collector JSON or the two explicit evidence files. They
+contain the runtime identity, qualification checks, preflight result, inventory,
+Windows installations, and phase-specific errors. Also report:
 
 1. Which physical devices you connected (laptop internal drive, Ventoy USB,
    intended destination USB), their model/capacity, and which you propose as

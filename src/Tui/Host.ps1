@@ -1,18 +1,42 @@
 function ConvertFrom-RecoveryTuiKey {
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][ConsoleKeyInfo]$KeyInfo)
+    param ([Parameter(Mandatory)][object]$KeyInfo)
 
-    switch ($KeyInfo.Key) {
+    $keyProperty = $KeyInfo.PSObject.Properties['Key']
+    $keyName = if ($null -eq $keyProperty) { $null } else {
+        [string]$keyProperty.Value
+    }
+    switch ($keyName) {
         'UpArrow' { return 'Up' }
         'DownArrow' { return 'Down' }
         'Enter' { return 'Open' }
         'Escape' { return 'Home' }
         'Q' { return 'Quit' }
     }
-    if ($KeyInfo.KeyChar -ge '1' -and $KeyInfo.KeyChar -le '9') {
-        return [string]$KeyInfo.KeyChar
+
+    $virtualKeyProperty = $KeyInfo.PSObject.Properties['VirtualKeyCode']
+    if ($null -ne $virtualKeyProperty) {
+        switch ([int]$virtualKeyProperty.Value) {
+            38 { return 'Up' }
+            40 { return 'Down' }
+            13 { return 'Open' }
+            27 { return 'Home' }
+            81 { return 'Quit' }
+        }
     }
-    if ($KeyInfo.KeyChar -eq '0') { return '10' }
+
+    $characterProperty = $KeyInfo.PSObject.Properties['Character']
+    if ($null -eq $characterProperty) {
+        $characterProperty = $KeyInfo.PSObject.Properties['KeyChar']
+    }
+    $character = if ($null -eq $characterProperty) { [char]0 } else {
+        [char]$characterProperty.Value
+    }
+    if ($character -ge '1' -and $character -le '9') {
+        return [string]$character
+    }
+    if ($character -eq '0') { return '10' }
+    if ([char]::ToUpperInvariant($character) -eq 'Q') { return 'Quit' }
     return $null
 }
 

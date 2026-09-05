@@ -25,7 +25,7 @@ function Import-RecoveryPlatformModule {
 
     if (-not (Test-Path -LiteralPath $modulePath)) {
         if ($Optional) {
-            return $false
+            return
         }
 
         throw "Required recovery module '$Name' was not found at '$modulePath'."
@@ -35,8 +35,6 @@ function Import-RecoveryPlatformModule {
         $modulePath `
         -Force `
         -ErrorAction Stop
-
-    return $true
 }
 
 

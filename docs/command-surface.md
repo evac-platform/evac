@@ -7,6 +7,11 @@ hands it to the presentation-only `Recovery.Tui` module. The initial TUI wires
 only cached status/inventory pages; its remaining destinations do not invent
 workflow state or bypass this command boundary. `-NoTui`, or a TUI
 initialization failure, retains the basic PowerShell command fallback.
+The generated WinPE startup keeps its initialized PowerShell process alive, and
+the launcher exposes the explicit `$PlatformContext` and `$CommandCatalog` in
+that process. A new process is supported by dot-sourcing
+`launcher/Start-Recovery.ps1 -NoTui`, which reconstructs state through the same
+read-only bootstrap rather than relying on parent-process variables.
 
 Command delivery follows this sequence:
 

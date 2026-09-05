@@ -66,6 +66,26 @@ Describe 'WinPE runtime qualification contract' {
         $failure | Should -Be 'WinPE runtime PowerShell qualification failed. Inspect the returned checks or evidence file.'
     }
 
+    It 'returns all failed checks without throwing when NoThrow is requested' {
+        $result = & $scriptPath -NoThrow
+
+        $result.Passed | Should -BeFalse
+        @($result.Checks | Where-Object Name -eq 'WinPEEnvironment').Count |
+            Should -Be 1
+        ($result.Checks | Where-Object Name -eq 'WinPEEnvironment').Passed |
+            Should -BeFalse
+    }
+
+    It 'does not remove an initialized command module from the caller session' {
+        Import-Module (Join-Path $root 'src/Commands/Recovery.Commands.psd1') -Force
+
+        $null = & $scriptPath -NoThrow
+
+        Get-Module Recovery.Commands | Should -Not -BeNullOrEmpty
+        Get-Command Invoke-RecoveryCommand -ErrorAction Stop |
+            Should -Not -BeNullOrEmpty
+    }
+
     It 'contains no disk or image mutation commands' {
         $tokens = $null
         $parseErrors = $null

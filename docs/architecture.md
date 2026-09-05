@@ -81,7 +81,7 @@ commands are exposed; storage refresh remains absent. See
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext`, including trusted embedded runtime identity when present |
-| `launcher/` | Thin shell-safe bootstrap, TUI handoff, and retained PowerShell/CLI fallback; no workflow behavior |
+| `launcher/` | Thin shell-safe bootstrap, best-effort console sizing, TUI handoff, and retained PowerShell/CLI fallback; no workflow behavior |
 | `build/` | Windows/ADK preflight and confirmed staged-WIM assembly |
 | `plugins/` | Official plugin source and public-contract consumers; currently a reserved boundary |
 

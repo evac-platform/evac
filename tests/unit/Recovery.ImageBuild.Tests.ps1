@@ -47,6 +47,10 @@ Describe 'Recovery.ImageBuild' {
             $content | Should -Match '%SystemDrive%\\RecoveryPlatform'
             $content | Should -Not -Match '[Xx]:\\'
             $content | Should -Match 'Start-Recovery\.ps1'
+            $content | Should -Match '-NoExit'
+            $content | Should -Match '%SystemRoot%\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe'
+            $content | Should -Match '(?m)^set "PATH='
+            $content | Should -Match '(?m)^set "PATHEXT='
         }
     }
 

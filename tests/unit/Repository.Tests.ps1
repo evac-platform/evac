@@ -51,8 +51,19 @@ Describe 'Repository safety conventions' {
             -LiteralPath (Join-Path $root 'launcher/Start-Recovery.ps1') `
             -Raw
 
-        $launcher | Should -Match '\$script:PlatformContext\s*='
+        $launcher | Should -Match '\$global:PlatformContext\s*='
         $launcher | Should -Not -Match '\$null\s*=\s*\$platformContext'
+    }
+
+    It 'keeps the initialized startup PowerShell process interactive' {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        $builder = Get-Content `
+            -LiteralPath (Join-Path $root 'build/Recovery.ImageBuild.psm1') `
+            -Raw
+
+        $builder | Should -Match '-NoExit'
+        $builder | Should -Match 'WindowsPowerShell\\v1\.0\\powershell\.exe'
+        $builder | Should -Match 'PATHEXT'
     }
 
     It 'keeps build planning out of runtime ImageManagement' {

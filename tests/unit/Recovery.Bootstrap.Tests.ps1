@@ -68,9 +68,11 @@ Describe 'Recovery.Bootstrap' {
             }
         }
 
-        $context = Start-RecoveryPlatform `
-            -PlatformRoot $root `
-            -LauncherRoot $launcherRoot
+        $contexts = @(Start-RecoveryPlatform `
+                -PlatformRoot $root `
+                -LauncherRoot $launcherRoot)
+        $contexts.Count | Should -Be 1
+        $context = $contexts[0]
 
         $context.Modules.Environment | Should -Not -BeNullOrEmpty
         $context.Modules.Storage | Should -Not -BeNullOrEmpty
@@ -85,6 +87,10 @@ Describe 'Recovery.Bootstrap' {
         $context.Repositories.Count | Should -Be 0
         $context.PlatformDataCandidates.Count | Should -Be 0
         Test-Path -LiteralPath $logPath | Should -BeTrue
+
+        Import-Module (Join-Path $root 'src/Commands/Recovery.Commands.psd1') -Force
+        $status = Invoke-RecoveryCommand -Name platform.status -Context $context
+        $status.Status | Should -Be 'Succeeded'
     }
 
     It 'rejects an invalid embedded runtime build identity' {

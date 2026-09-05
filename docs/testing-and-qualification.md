@@ -56,6 +56,15 @@ navigation, fixed-size and colorless display behavior, storage, networking,
 logging, and recovery UI. Later imaging releases require a disposable capture, verify,
 blank-disk restore, offline verify, and successful restored-Windows boot.
 
+The runtime self-test supports `-NoThrow` for the repo-owned discovery collector.
+The default behavior remains fail-closed. Qualification module probes must not
+force-reload or remove modules retained by the initialized technician session.
+`src/Qualification/Invoke-RecoveryDiscoveryQualification.ps1` records failed
+qualification, preflight, storage discovery, and offline-Windows discovery as
+separate phases so one read-only failure does not conceal independent evidence.
+It writes evidence only when the technician supplies a path mapped to a cached
+external-disk identity.
+
 ## Level 4: physical qualification
 
 Exercise representative UEFI/GPT hardware, NVMe, SATA, USB repositories,
@@ -65,6 +74,13 @@ only after that exact release WIM boots through Ventoy.
 Real disk and boot tests require marked disposable isolated infrastructure.
 Tests must never infer Disk 0 or a drive-letter target. Failures, environment,
 qualification evidence, and unrun levels belong in release notes.
+
+The 2026-09-05 disposable-laptop pass proved that the exact corrected WIM booted
+through Ventoy, then exposed launcher/session defects before storage discovery
+could complete. That result and the corrective qualification boundary are
+recorded in
+[`qualification/2026-09-05-discovery-only-laptop.md`](qualification/2026-09-05-discovery-only-laptop.md).
+It is not a completed discovery or capture qualification.
 
 The initial guarded GPT layout executor passed one host-side Windows PowerShell
 5.1 run against a separately marked disposable VHDX. The retained result,
