@@ -71,12 +71,6 @@ jobs:
                   throw 'CI shim must be mocked.'
               }
           }
-          if (-not (Get-Command Get-Partition -ErrorAction SilentlyContinue)) {
-              function global:Get-Partition {
-                  param($DiskNumber)
-                  throw 'CI shim must be mocked.'
-              }
-          }
           if (-not (Get-Command Remove-Partition -ErrorAction SilentlyContinue)) {
               function global:Remove-Partition {
                   param($InputObject, [switch]$Confirm)
