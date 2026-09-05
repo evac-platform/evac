@@ -6,6 +6,28 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
         $modulePath = Join-Path $root `
             'src/Layout/Providers/MicrosoftStorage/Recovery.Layout.MicrosoftStorage.psd1'
         Import-Module $modulePath -Force
+        $providerModule = Get-Module Recovery.Layout.MicrosoftStorage
+        & $providerModule {
+            if (-not (Get-Command Get-Partition -ErrorAction SilentlyContinue)) {
+                function script:Get-Partition {
+                    param($DiskNumber, $ErrorAction)
+                    throw 'Test shim must be mocked.'
+                }
+            }
+        }
+    }
+
+    AfterAll {
+        $providerModule = Get-Module Recovery.Layout.MicrosoftStorage
+        if ($null -ne $providerModule) {
+            & $providerModule {
+                if ((Test-Path Function:\script:Get-Partition) -and
+                    -not (Get-Command Get-Partition -CommandType Cmdlet `
+                        -ErrorAction SilentlyContinue)) {
+                    Remove-Item Function:\script:Get-Partition
+                }
+            }
+        }
     }
 
     It 'publishes only the provider factory and declares bounded capabilities' {
@@ -27,12 +49,6 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
     }
 
     It 'passes only an explicit disk number and returned partition object to native commands' {
-        if (-not (Get-Command Get-Partition -ErrorAction SilentlyContinue)) {
-            function Get-Partition {
-                param($DiskNumber, $ErrorAction)
-                throw 'Test shim must be mocked.'
-            }
-        }
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk {}
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Initialize-Disk {}
         $automaticMsr = [pscustomobject]@{
