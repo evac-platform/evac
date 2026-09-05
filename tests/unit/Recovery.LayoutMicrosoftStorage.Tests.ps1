@@ -29,24 +29,19 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
     It 'passes only an explicit disk number and returned partition object to native commands' {
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk {}
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Initialize-Disk {}
-        $automaticMsr = New-CimInstance `
-            -ClassName MSFT_Partition `
-            -Namespace root/Microsoft/Windows/Storage `
-            -ClientOnly `
-            -Property @{
-                DiskNumber = 7
-                PartitionNumber = 1
-                GptType = '{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
-            }
+        $automaticMsr = [pscustomobject]@{
+            DiskNumber = 7
+            PartitionNumber = 1
+            GptType = '{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
+        }
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Get-Partition {
             $automaticMsr
         }
         Mock -ModuleName Recovery.Layout.MicrosoftStorage Remove-Partition {}
-        $createdPartition = New-CimInstance `
-            -ClassName MSFT_Partition `
-            -Namespace root/Microsoft/Windows/Storage `
-            -ClientOnly `
-            -Property @{ DiskNumber = 7; PartitionNumber = 3 }
+        $createdPartition = [pscustomobject]@{
+            DiskNumber = 7
+            PartitionNumber = 3
+        }
         Mock -ModuleName Recovery.Layout.MicrosoftStorage New-Partition {
             $createdPartition
         }
