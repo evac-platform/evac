@@ -11,3 +11,21 @@ layout harness uses a separately marked, newly created VHDX and requires a
 second target-bound confirmation invocation before partition mutation.
 The capture harness likewise uses a new marked VHDX and isolated repository;
 its persisted plan requires a separate exact confirmation before DISM capture.
+
+On WS01, run the complete unit suite in Windows PowerShell with the explicitly
+installed Pester version:
+
+```powershell
+Remove-Module Pester -Force -ErrorAction SilentlyContinue
+Import-Module Pester -RequiredVersion 6.1.0 -Force
+(Get-Module Pester).Version
+if ((Get-Module Pester).Version -ne [version]'6.1.0') {
+    throw 'Pester 6.1.0 is required on WS01.'
+}
+Invoke-Pester -Path ./tests/unit -CI
+```
+
+Windows Storage provider tests use client-only `MSFT_Partition` CIM fixtures
+to retain native parameter-binding checks. Linux absent-command shims cannot
+validate those native CIM types; passing Linux CI does not replace the Windows
+suite. All storage mutations remain mocked on both hosts.

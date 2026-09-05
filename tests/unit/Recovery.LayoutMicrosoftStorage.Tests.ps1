@@ -64,6 +64,22 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
             DiskNumber = 7
             PartitionNumber = 3
         }
+        # Native Storage mocks retain CIM parameter types. Client-only fixtures
+        # exercise that binding without creating or querying any real partition.
+        # Linux uses the plain objects with its absent-command mock signatures.
+        if ($env:OS -eq 'Windows_NT') {
+            $automaticMsr = New-CimInstance -ClientOnly -ClassName MSFT_Partition `
+                -Namespace root/Microsoft/Windows/Storage -Property @{
+                    DiskNumber = [uint32]7
+                    PartitionNumber = [uint32]1
+                    GptType = '{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
+                }
+            $createdPartition = New-CimInstance -ClientOnly -ClassName MSFT_Partition `
+                -Namespace root/Microsoft/Windows/Storage -Property @{
+                    DiskNumber = [uint32]7
+                    PartitionNumber = [uint32]3
+                }
+        }
         Mock -ModuleName Recovery.Layout.MicrosoftStorage New-Partition {
             $createdPartition
         }
