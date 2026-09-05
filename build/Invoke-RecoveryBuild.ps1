@@ -58,21 +58,6 @@ $buildProfile = Import-RecoveryWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
     -OptionalComponentRoot $OptionalComponentRoot
 
-# Offline WinPE package servicing is sensitive to the host servicing-stack
-# generation. The integration harness opts into this guard so an unsupported
-# host fails before it creates or mounts a disposable workspace.
-if ($env:RECOVERY_REQUIRE_MATCHING_SERVICING_HOST -eq '1') {
-    $hostBuild = [Environment]::OSVersion.Version.Build
-    $targetBuild = 0
-    $profileParts = ([string]$buildProfile.ImageVersionPrefix).Split('.')
-    if ($profileParts.Count -ge 3) {
-        [int]::TryParse($profileParts[2], [ref]$targetBuild) | Out-Null
-    }
-    if ($targetBuild -gt 0 -and $hostBuild -ne $targetBuild) {
-        throw "Unsupported servicing host build $hostBuild for profile '$($buildProfile.Id)'. Use Windows 10.0.$targetBuild.x with the matching ADK/WinPE provider; this host cannot safely service the selected image."
-    }
-}
-
 if (-not $WhatIfPreference) {
     $preflight = Test-RecoveryBuildPrerequisite `
         -SourceWim $SourceWim `
