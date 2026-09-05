@@ -10,12 +10,6 @@ The first qualified build target is AMD64 Windows PE from Windows ADK
 runtime language is `en-US`. ARM64 and additional languages require separate,
 reviewed profiles and qualification results.
 
-The host servicing environment is pinned with the profile: integration builds
-must run on an elevated Windows `10.0.26100.x` host with the matching ADK/WinPE
-provider. A newer host build is not accepted without a separate qualification,
-because offline package servicing can fail when the host servicing stack is
-newer than the provider generation.
-
 The repository-owned profile is
 `build/profiles/WinPE-Recovery.amd64.psd1`. Operators explicitly provide the
 matching local `WinPE_OCs` directory; the project does not discover, download,
