@@ -624,6 +624,27 @@ function Test-RecoveryBuildPrerequisite {
                 -Required $true `
                 -Detail 'Image execution requires an elevated administrator session.'))
 
+    if ($env:RECOVERY_REQUIRE_MATCHING_SERVICING_HOST -eq '1' -and
+            $null -ne $BuildProfile -and $isWindows) {
+        $hostBuild = [Environment]::OSVersion.Version.Build
+        $targetBuild = 0
+        $profileParts = ([string]$BuildProfile.ImageVersionPrefix).Split('.')
+        if ($profileParts.Count -ge 3) {
+            [int]::TryParse($profileParts[2], [ref]$targetBuild) | Out-Null
+        }
+        $hostMatches = $targetBuild -gt 0 -and $hostBuild -eq $targetBuild
+        $checks.Add((New-RecoveryBuildValidationCheck `
+                    -Name 'MatchingServicingHost' `
+                    -Passed $hostMatches `
+                    -Required $true `
+                    -Detail $(if ($hostMatches) {
+                            "Servicing host build $hostBuild matches the profile."
+                        }
+                        else {
+                            "Servicing host build $hostBuild does not match profile build $targetBuild; use Windows 10.0.$targetBuild.x with the matching ADK/WinPE provider."
+                        })))
+    }
+
     $repositoryPrerequisites = @(
         (Join-Path $repositoryRoot 'launcher/Start-Recovery.ps1')
         (Join-Path $repositoryRoot 'src')
