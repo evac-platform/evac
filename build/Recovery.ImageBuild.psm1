@@ -347,12 +347,6 @@ function Invoke-RecoveryMountStagedImage {
         [object]$Plan
     )
 
-    $adkDism = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\DISM\dism.exe'
-    if ($env:RECOVERY_USE_ADK_NATIVE_DISM -eq '1' -and (Test-Path -LiteralPath $adkDism -PathType Leaf)) {
-        $output = @(& $adkDism /English /Mount-Image "/ImageFile:$($Plan.StagedWim)" "/Index:$($Plan.ImageIndex)" "/MountDir:$($Plan.MountPath)" /CheckIntegrity 2>&1)
-        if ($LASTEXITCODE -ne 0) { throw "ADK DISM Mount-Image failed with exit code ${LASTEXITCODE}: $($output -join ' ')" }
-        return
-    }
     Mount-WindowsImage `
         -ImagePath $Plan.StagedWim `
         -Index $Plan.ImageIndex `
@@ -372,12 +366,6 @@ function Invoke-RecoveryDismountStagedImage {
     )
 
     if ($Save) {
-        $adkDism = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\DISM\dism.exe'
-        if ($env:RECOVERY_USE_ADK_NATIVE_DISM -eq '1' -and (Test-Path -LiteralPath $adkDism -PathType Leaf)) {
-            $output = @(& $adkDism /English /Unmount-Image "/MountDir:$MountPath" /Commit /CheckIntegrity 2>&1)
-            if ($LASTEXITCODE -ne 0) { throw "ADK DISM commit failed with exit code ${LASTEXITCODE}: $($output -join ' ')" }
-            return
-        }
         Dismount-WindowsImage `
             -Path $MountPath `
             -Save `
@@ -385,12 +373,6 @@ function Invoke-RecoveryDismountStagedImage {
             -ErrorAction Stop | Out-Null
     }
     else {
-        $adkDism = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\DISM\dism.exe'
-        if ($env:RECOVERY_USE_ADK_NATIVE_DISM -eq '1' -and (Test-Path -LiteralPath $adkDism -PathType Leaf)) {
-            $output = @(& $adkDism /English /Unmount-Image "/MountDir:$MountPath" /Discard 2>&1)
-            if ($LASTEXITCODE -ne 0) { throw "ADK DISM discard failed with exit code ${LASTEXITCODE}: ${output}" }
-            return
-        }
         Dismount-WindowsImage `
             -Path $MountPath `
             -Discard `
