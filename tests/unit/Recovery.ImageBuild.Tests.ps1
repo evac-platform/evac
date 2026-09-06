@@ -173,6 +173,58 @@ Describe 'Recovery.ImageBuild' {
         }
     }
 
+    It 'waits until a newly mounted image accepts DISM servicing queries' {
+        InModuleScope Recovery.ImageBuild {
+            $script:servicingReadinessAttempt = 0
+            Mock Get-WindowsPackage {
+                $script:servicingReadinessAttempt++
+                if ($script:servicingReadinessAttempt -lt 3) {
+                    throw 'The parameter is incorrect.'
+                }
+                @()
+            }
+            Mock Start-Sleep {}
+            $mountPath = Join-Path $TestDrive 'mounted-image'
+            New-Item -ItemType Directory -Force -Path (Join-Path $mountPath 'Windows\System32') | Out-Null
+
+            {
+                Wait-RecoveryMountedImageServicingReady `
+                    -MountPath $mountPath `
+                    -MaximumAttempts 5 `
+                    -RetryDelaySeconds 2
+            } | Should -Not -Throw
+
+            Should -Invoke Get-WindowsPackage -Times 3 -ParameterFilter {
+                $Path -eq $mountPath
+            }
+            Should -Invoke Start-Sleep -Times 2 -ParameterFilter {
+                $Seconds -eq 2
+            }
+        }
+    }
+
+    It 'preserves the original package-add error when fallback inspection fails' {
+        InModuleScope Recovery.ImageBuild {
+            Mock Add-WindowsPackage { throw 'original package add failure' }
+            Mock Get-WindowsPackage { throw 'secondary inspection failure' }
+
+            {
+                Invoke-RecoveryAddOptionalComponent `
+                    -MountPath 'C:\mounted-image' `
+                    -PackagePath 'component.cab' `
+                    -ExpectedPackageIdentity 'expected-package'
+            } | Should -Throw '*original package add failure*'
+        }
+    }
+
+    It 'fails clearly when the mounted servicing path is not an image root' {
+        InModuleScope Recovery.ImageBuild {
+            {
+                Wait-RecoveryMountedImageServicingReady -MountPath (Join-Path $TestDrive 'missing-mount')
+            } | Should -Throw '*Mounted image path is invalid for DISM servicing*'
+        }
+    }
+
     It 'rejects a profile package with the wrong architecture' {
         $profilePlan = [pscustomobject]@{
             BuildProfile = [pscustomobject]@{ Id = 'test-profile' }
@@ -417,6 +469,7 @@ Describe 'Recovery.ImageBuild' {
         Mock -ModuleName Recovery.ImageBuild Publish-RecoveryBuildFile {}
         Mock -ModuleName Recovery.ImageBuild Publish-RecoveryBuildTextFile {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Wait-RecoveryMountedImageServicingReady {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryAddOptionalComponent {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
@@ -443,6 +496,10 @@ Describe 'Recovery.ImageBuild' {
             -ParameterFilter {
                 $PackagePath -eq $component.StagedPath
             } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Wait-RecoveryMountedImageServicingReady `
+            -ParameterFilter { $MountPath -eq $componentPlan.MountPath } `
             -Times 1
         Should -Invoke -ModuleName Recovery.ImageBuild `
             -CommandName Test-RecoveryImageBuildCommand `

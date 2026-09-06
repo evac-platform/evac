@@ -381,6 +381,60 @@ function Invoke-RecoveryDismountStagedImage {
 }
 
 
+function Wait-RecoveryMountedImageServicingReady {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$MountPath,
+
+        [ValidateRange(1, 10)]
+        [int]$MaximumAttempts = 5,
+
+        [ValidateRange(0, 10)]
+        [int]$RetryDelaySeconds = 2
+    )
+
+    $lastError = $null
+    Write-Host 'DISM servicing diagnostics' -ForegroundColor DarkGray
+    Write-Host "Path = [$MountPath]" -ForegroundColor DarkGray
+    Write-Host "Type = $($MountPath.GetType().FullName)" -ForegroundColor DarkGray
+    Write-Host "Exists = $(Test-Path -LiteralPath $MountPath)" -ForegroundColor DarkGray
+    Write-Host "WindowsExists = $(Test-Path -LiteralPath (Join-Path $MountPath 'Windows'))" -ForegroundColor DarkGray
+    Write-Host "System32Exists = $(Test-Path -LiteralPath (Join-Path $MountPath 'Windows\System32'))" -ForegroundColor DarkGray
+    if (-not (Test-Path -LiteralPath (Join-Path $MountPath 'Windows') -PathType Container) -or
+        -not (Test-Path -LiteralPath (Join-Path $MountPath 'Windows\System32') -PathType Container)) {
+        throw "Mounted image path is invalid for DISM servicing: [$MountPath]. Expected Windows and Windows\System32 directories."
+    }
+    try {
+        $normalizedPath = [System.IO.Path]::GetFullPath([string]$MountPath)
+        Write-Host "NormalizedPath = [$normalizedPath]" -ForegroundColor DarkGray
+    }
+    catch {
+        Write-Host "NormalizedPath = [unavailable: $($_.Exception.Message)]" -ForegroundColor DarkGray
+    }
+    try {
+        Get-WindowsImage -Mounted | Format-List * | Out-Host
+    }
+    catch {
+        Write-Host "Mounted image enumeration failed: $($_.Exception.Message)" -ForegroundColor DarkGray
+    }
+    for ($attempt = 1; $attempt -le $MaximumAttempts; $attempt++) {
+        try {
+            [void]@(Get-WindowsPackage -Path $MountPath -ErrorAction Stop)
+            return
+        }
+        catch {
+            $lastError = $_
+            if ($attempt -lt $MaximumAttempts -and $RetryDelaySeconds -gt 0) {
+                Start-Sleep -Seconds $RetryDelaySeconds
+            }
+        }
+    }
+
+    throw "The mounted image did not become ready for DISM servicing after $MaximumAttempts attempts. $($lastError.Exception.Message)"
+}
+
+
 function Invoke-RecoveryAddOptionalComponent {
     [CmdletBinding()]
     param (
@@ -401,13 +455,19 @@ function Invoke-RecoveryAddOptionalComponent {
             -ErrorAction Stop | Out-Null
     }
     catch {
+        $addError = $_
         if ([string]::IsNullOrWhiteSpace($ExpectedPackageIdentity) -or
                 -not (Get-Command Get-WindowsPackage -ErrorAction SilentlyContinue)) {
-            throw
+            throw $addError
         }
-        $installed = @(Get-WindowsPackage -Path $MountPath -ErrorAction Stop |
-            Where-Object { [string]$_.PackageName -eq $ExpectedPackageIdentity })
-        if ($installed.Count -eq 0) { throw }
+        try {
+            $installed = @(Get-WindowsPackage -Path $MountPath -ErrorAction Stop |
+                Where-Object { [string]$_.PackageName -eq $ExpectedPackageIdentity })
+        }
+        catch {
+            throw $addError
+        }
+        if ($installed.Count -eq 0) { throw $addError }
         Write-Warning "Optional component is already installed; continuing: $ExpectedPackageIdentity"
     }
 }
@@ -1245,6 +1305,10 @@ function Invoke-RecoveryImageBuild {
         Write-Host "[STEP $buildStep/$buildStepCount] Mounting the staged WIM."
         Invoke-RecoveryMountStagedImage -Plan $Plan
         $imageMounted = $true
+
+        if (@($Plan.OptionalComponents).Count -gt 0) {
+            Wait-RecoveryMountedImageServicingReady -MountPath $Plan.MountPath
+        }
 
         Assert-RecoveryProfileOptionalComponents -Plan $Plan
 
