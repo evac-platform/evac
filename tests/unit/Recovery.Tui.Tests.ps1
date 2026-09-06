@@ -26,10 +26,11 @@ Describe 'Recovery.Tui' {
 
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'diagnostics', 'providers',
-            'images', 'capture', 'deploy', 'boot-repair', 'tools'
+            'images', 'capture', 'deploy', 'boot-repair', 'analytics', 'tools'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
-            'home', 'storage', 'network', 'diagnostics', 'providers', 'tools'
+            'home', 'storage', 'network', 'diagnostics', 'providers',
+            'analytics', 'tools'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -61,6 +62,42 @@ Describe 'Recovery.Tui' {
         $state.CurrentViewModel.Lines -join ' ' | Should -Match 'ProcessId: 4242'
         Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand -Times 1 `
             -ParameterFilter { $Name -eq 'platform.diagnostic-shell' }
+    }
+
+    It 'dumps analytics through command-layer destination discovery and an explicit selection' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { '1' }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'analytics.destinations') {
+                    return [pscustomobject]@{
+                        Status = 'Succeeded'
+                        Data = [pscustomobject]@{ Candidates = @([pscustomobject]@{
+                                    SuggestedDirectory = 'E:\RecoveryAnalytics'
+                                }) }
+                    }
+                }
+                [pscustomobject]@{
+                    Status = 'Succeeded'
+                    Data = [pscustomobject]@{ Evidence = [pscustomobject]@{
+                            JsonPath='E:\RecoveryAnalytics\dump.json'
+                            TextPath='E:\RecoveryAnalytics\dump.txt'
+                            DiscoveryJsonPath='E:\RecoveryAnalytics\discovery.json'
+                        } }
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+
+            [void](Invoke-RecoveryTuiAnalyticsDump -State $state)
+
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'dump\.json'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'analytics.dump' -and
+                $Parameters.EvidenceDirectory -eq 'E:\RecoveryAnalytics'
+            }
+        }
     }
 
     It 'dispatches a functional page only through the command layer' {

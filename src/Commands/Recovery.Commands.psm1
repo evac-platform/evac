@@ -102,6 +102,8 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.diagnostic-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open an independent plain PowerShell diagnostic console without sharing mutable session state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover external USB, SD, or MMC paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'analytics.dump'; Phase = 'Tool'; Category = 'Diagnostics'; Description = 'Collect read-only discovery and diagnostic command output at an explicitly selected external path.'; IsMutating = $false; Parameters = @('EvidenceDirectory','CommandName'); RequiredParameters = @('EvidenceDirectory') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'deployment.verify'; Phase = 'Verification'; Category = 'Deployment'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
@@ -236,6 +238,47 @@ function Invoke-RecoveryCommand {
                         -Stage $Name `
                         -Message 'The diagnostic PowerShell console could not be opened.' `
                         -TechnicalDetails $_.Exception.Message))
+        }
+    }
+    if ($Name -eq 'analytics.dump') {
+        try {
+            $platformRoot = [string](Get-RecoveryCommandContextProperty `
+                    $Context 'PlatformRoot')
+            if ([string]::IsNullOrWhiteSpace($platformRoot)) {
+                throw 'Analytics collection requires PlatformContext.PlatformRoot.'
+            }
+            $scriptPath = Join-Path $platformRoot `
+                'src/Qualification/Invoke-RecoveryAnalyticsDump.ps1'
+            $analyticsParameters = @{
+                PlatformContext = $Context
+                PlatformRoot = $platformRoot
+                EvidenceDirectory = [string]$Parameters.EvidenceDirectory
+            }
+            if ($Parameters.ContainsKey('CommandName')) {
+                $analyticsParameters.CommandName = @($Parameters.CommandName)
+            }
+            $analytics = & $scriptPath @analyticsParameters
+            $failed = @($analytics.CommandOutputs | Where-Object {
+                    $_.Status -notin @('Succeeded', 'SucceededWithWarnings')
+                })
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status $(if ($failed.Count) { 'SucceededWithWarnings' } else { 'Succeeded' }) `
+                -Data (Copy-RecoveryCommandData $analytics)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Analytics.DumpFailed' `
+                        -Category Configuration `
+                        -Stage $Name `
+                        -Message 'The analytics dump could not be written.' `
+                        -TechnicalDetails $_.Exception.Message `
+                        -SuggestedAction 'Select a discovered external path or enter a valid external or UNC directory.'))
         }
     }
     if ($Name -in @(
@@ -480,6 +523,35 @@ function Invoke-RecoveryCommand {
         'storage.inventory' {
             Copy-RecoveryCommandData `
                 (Get-RecoveryFreshStorageInventory)
+        }
+        'analytics.destinations' {
+            $inventory = Get-RecoveryFreshStorageInventory
+            $candidates = New-Object System.Collections.Generic.List[object]
+            foreach ($partition in @($inventory.Partitions)) {
+                $disks = @($inventory.Disks | Where-Object {
+                        $_.DiskNumber -eq $partition.DiskNumber -and
+                        [string]$_.BusType -in @('USB', 'SD', 'MMC') -and
+                        -not [string]::IsNullOrWhiteSpace([string]$_.StableId)
+                    })
+                if ($disks.Count -ne 1) { continue }
+                foreach ($accessPath in @($partition.AccessPaths)) {
+                    $rootPath = [IO.Path]::GetPathRoot([string]$accessPath)
+                    if ([string]::IsNullOrWhiteSpace($rootPath)) { continue }
+                    $candidates.Add([pscustomobject][ordered]@{
+                            RootPath = $rootPath
+                            SuggestedDirectory = Join-Path $rootPath 'RecoveryAnalytics'
+                            DiskStableId = [string]$disks[0].StableId
+                            PartitionStableId = [string]$partition.StableId
+                            BusType = [string]$disks[0].BusType
+                            FileSystem = [string]$partition.FileSystem
+                            SizeRemainingBytes = $partition.SizeRemainingBytes
+                        })
+                }
+            }
+            [pscustomobject][ordered]@{
+                DetectedAtUtc = $inventory.DetectedAtUtc
+                Candidates = $candidates.ToArray()
+            }
         }
         'network.inventory' {
             Copy-RecoveryCommandData `

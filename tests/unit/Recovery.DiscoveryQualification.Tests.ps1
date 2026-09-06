@@ -151,6 +151,36 @@ Describe 'Read-only recovery discovery qualification' {
         $content | Should -Not -Match '-Name\s+[''\"](?:capture|deployment|layout|boot-repair)\.'
     }
 
+    It 'keeps the analytics collector read-only and delegates to the discovery collector' {
+        $analyticsPath = Join-Path $root `
+            'src/Qualification/Invoke-RecoveryAnalyticsDump.ps1'
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [Management.Automation.Language.Parser]::ParseFile(
+            $analyticsPath,
+            [ref]$tokens,
+            [ref]$parseErrors
+        )
+        $commands = @($ast.FindAll(
+                {
+                    param($node)
+                    $node -is [Management.Automation.Language.CommandAst]
+                },
+                $true
+            ) | ForEach-Object { $_.GetCommandName() })
+
+        $parseErrors.Count | Should -Be 0
+        $content = Get-Content -LiteralPath $analyticsPath -Raw
+        $content | Should -Match 'Invoke-RecoveryDiscoveryQualification\.ps1'
+        foreach ($forbidden in @(
+                'bcdboot', 'bcdedit', 'Clear-Disk', 'dism', 'diskpart',
+                'Format-Volume', 'Initialize-Disk', 'Mount-WindowsImage',
+                'New-Partition', 'Remove-Partition', 'Set-Partition'
+            )) {
+            $commands | Should -Not -Contain $forbidden
+        }
+    }
+
     It 'emits a bounded versioned evidence schema with explicit identity and health fields' {
         $context = New-TestDiscoveryContext
         $context.RuntimeIdentity = [pscustomobject]@{

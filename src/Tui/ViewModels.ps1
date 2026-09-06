@@ -12,6 +12,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'deploy'; Title = 'Deploy'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair'; Command = $null; Wired = $false }
+        [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
     )
 }
@@ -141,6 +142,24 @@ function Get-RecoveryTuiViewModel {
     }
     $lines = if ($Page.Id -eq 'storage' -and $null -ne $data) {
         @(Format-RecoveryTuiStorageLines -Inventory $data)
+    }
+    elseif ($Page.Id -eq 'analytics' -and $null -ne $data) {
+        $candidateLines = New-Object System.Collections.Generic.List[string]
+        $candidateLines.Add('Press Enter again to select a discovered destination or type a path.')
+        $index = 1
+        foreach ($candidate in @($data.Candidates)) {
+            $candidateLines.Add(('{0}. {1}  {2}  Free={3}' -f
+                    $index, $candidate.SuggestedDirectory,
+                    $candidate.FileSystem,
+                    (Format-RecoveryTuiByteSize $candidate.SizeRemainingBytes)))
+            $candidateLines.Add(('    Disk={0}  Partition={1}' -f
+                    $candidate.DiskStableId, $candidate.PartitionStableId))
+            $index++
+        }
+        if ($index -eq 1) {
+            $candidateLines.Add('No external paths were discovered; an explicit UNC path may be entered.')
+        }
+        $candidateLines.ToArray()
     }
     else {
         @(ConvertTo-RecoveryTuiContentLines -InputObject $data)

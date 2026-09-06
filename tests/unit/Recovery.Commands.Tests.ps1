@@ -26,10 +26,12 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 24
+        $catalog.Count | Should -Be 26
         @($catalog | Where-Object IsMutating).Count | Should -Be 6
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
+        $catalog.Name | Should -Contain 'analytics.destinations'
+        $catalog.Name | Should -Contain 'analytics.dump'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
         $catalog.Name | Should -Contain 'operation.confirmation'
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 6
@@ -62,6 +64,31 @@ Describe 'Recovery.Commands' {
         $result.Data.Disks[0].StableId = 'changed-copy'
         $context.Storage.Disks[0].StableId | Should -Be 'disk-id'
         Should -Invoke -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory -Times 1
+    }
+
+    It 'discovers analytics destinations only through external stable storage identities' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory {
+            [pscustomobject]@{
+                DetectedAtUtc = [DateTime]'2026-09-06T04:34:17Z'
+                Disks = @(
+                    [pscustomobject]@{ DiskNumber=0; StableId='internal'; BusType='NVMe' }
+                    [pscustomobject]@{ DiskNumber=4; StableId='usb-stable'; BusType='USB' }
+                )
+                Partitions = @(
+                    [pscustomobject]@{ DiskNumber=0; StableId='internal-part'; AccessPaths=@('C:\'); FileSystem='NTFS'; SizeRemainingBytes=[UInt64]1GB }
+                    [pscustomobject]@{ DiskNumber=4; StableId='usb-part'; AccessPaths=@('E:\'); FileSystem='exFAT'; SizeRemainingBytes=[UInt64]10GB }
+                )
+            }
+        }
+
+        $result = Invoke-RecoveryCommand `
+            -Name analytics.destinations `
+            -Context (New-TestPlatformContext)
+
+        $result.Status | Should -Be 'Succeeded'
+        @($result.Data.Candidates).Count | Should -Be 1
+        $result.Data.Candidates[0].SuggestedDirectory | Should -Be 'E:\RecoveryAnalytics'
+        $result.Data.Candidates[0].DiskStableId | Should -Be 'usb-stable'
     }
 
     It 'does not expose provider handlers' {

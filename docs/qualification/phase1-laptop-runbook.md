@@ -46,6 +46,15 @@ The Storage Inventory page takes a fresh snapshot and displays every disk and
 partition with stable identity, capacity, access path, filesystem/volume
 health, free space, and safety blockers. It never selects a target.
 
+The **Dump Analytics** page provides the supported evidence workflow. Open it
+once to refresh and display external USB, SD, and MMC destination candidates.
+Press **Enter** again, then enter a displayed number or type an explicit
+external/UNC directory. The command layer validates the destination, runs the
+existing read-only discovery collector, and adds platform, network,
+diagnostics, and imaging-provider command results. It writes timestamped JSON
+and text files and displays their exact paths. It does not invoke workflow
+simulation, capture, deployment, layout, boot repair, or any native mutation.
+
 Run the repo-owned discovery collector from the initialized process. It calls
 only runtime qualification, cached preflight, fresh storage inventory, and the
 existing read-only offline-Windows discovery service. It continues across
@@ -109,6 +118,10 @@ EFI type is `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`; MSR is
 `de94bba4-06d1-4d40-a16a-bfd50179d6ac`. These explain inventory, never select a
 target. Keep disk/partition IDs intact for review; do not send recovery keys,
 credentials, personal files or a transcript containing them.
+
+For the menu workflow, send back the displayed `recovery-analytics-*.json`
+file. Its `Discovery` property contains the same bounded discovery evidence;
+`CommandOutputs` contains the additional read-only command results.
 
 ## Capture procedure — only after explicit authorization
 

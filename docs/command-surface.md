@@ -4,7 +4,7 @@
 TUI, plugins, and automation are clients of the same catalog and dispatcher.
 The launcher boots the runtime, retains an explicit `PlatformContext`, and
 hands it to the presentation-only `Recovery.Tui` module. The initial TUI wires
-only status/inventory pages and a diagnostic-shell tool; its remaining destinations do not invent
+status/inventory pages, the analytics dump, and a diagnostic-shell tool; its remaining destinations do not invent
 workflow state or bypass this command boundary. `-NoTui`, or a TUI
 initialization failure, retains the basic PowerShell command fallback.
 The generated WinPE startup keeps its initialized PowerShell process alive, and
@@ -35,6 +35,8 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `network.inventory` | Inventory | Returns a detached copy of cached network discovery. |
 | `diagnostics.inventory` | Inventory | Reports whether diagnostics are enabled and returns cached data. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
+| `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
+| `analytics.dump` | Tool | Runs the existing discovery collector plus selected parameterless read-only commands and writes timestamped JSON/text at an explicit validated destination. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
 | `platform.diagnostic-shell` | Tool | Opens an independent plain Windows PowerShell console without sharing mutable session state. |
 | `operation.confirmation` | Validation | Creates a content-bound challenge for the exact returned mutating plan. |

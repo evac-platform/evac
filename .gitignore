@@ -23,6 +23,7 @@ PlatformData/credentials/
 
 # Test and analysis output
 TestResults/
+logs/
 testResults.xml
 coverage/
 *.trx

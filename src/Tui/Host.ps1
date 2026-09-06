@@ -61,7 +61,11 @@ function Start-RecoveryTui {
             ForEach-Object { Write-Host $_ }
         $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
         $action = ConvertFrom-RecoveryTuiKey -KeyInfo $key
-        if ($action -match '^\d+$') {
+        if ($action -eq 'Open' -and $state.CurrentPageId -eq 'analytics' -and
+                $state.Pages[$state.SelectedIndex].Id -eq 'analytics') {
+            [void](Invoke-RecoveryTuiAnalyticsDump -State $state)
+        }
+        elseif ($action -match '^\d+$') {
             $selected = [int]$action - 1
             if ($selected -lt $state.Pages.Count) {
                 $state.SelectedIndex = $selected
@@ -73,4 +77,60 @@ function Start-RecoveryTui {
         }
     }
     Clear-Host
+}
+
+function Invoke-RecoveryTuiAnalyticsDump {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $destinations = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'analytics.destinations' `
+        -Context $State.PlatformContext
+    if ($destinations.Status -ne 'Succeeded') {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'analytics'; Title = 'Dump Analytics'; Status = 'Failed'
+            Lines = @($destinations.Errors | ForEach-Object { $_.Message })
+        }
+        return $State
+    }
+    $candidates = @($destinations.Data.Candidates)
+    Write-Host ''
+    for ($index = 0; $index -lt $candidates.Count; $index++) {
+        Write-Host ('{0}. {1}' -f ($index + 1), $candidates[$index].SuggestedDirectory)
+    }
+    $selection = Read-Host 'Destination number or explicit external/UNC directory (blank cancels)'
+    if ([string]::IsNullOrWhiteSpace($selection)) { return $State }
+
+    $selectedIndex = 0
+    $directory = if ([int]::TryParse($selection, [ref]$selectedIndex) -and
+            $selectedIndex -ge 1 -and $selectedIndex -le $candidates.Count) {
+        [string]$candidates[$selectedIndex - 1].SuggestedDirectory
+    }
+    else { $selection }
+
+    $result = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'analytics.dump' `
+        -Context $State.PlatformContext `
+        -Parameters @{ EvidenceDirectory = $directory }
+    $State.CurrentViewModel = if ($result.Status -in @('Succeeded', 'SucceededWithWarnings')) {
+        [pscustomobject][ordered]@{
+            PageId = 'analytics'
+            Title = 'Dump Analytics'
+            Status = [string]$result.Status
+            Lines = @(
+                "JSON: $($result.Data.Evidence.JsonPath)"
+                "Text: $($result.Data.Evidence.TextPath)"
+                "Discovery JSON: $($result.Data.Evidence.DiscoveryJsonPath)"
+            )
+        }
+    }
+    else {
+        [pscustomobject][ordered]@{
+            PageId = 'analytics'
+            Title = 'Dump Analytics'
+            Status = 'Failed'
+            Lines = @($result.Errors | ForEach-Object { $_.Message })
+        }
+    }
+    return $State
 }
