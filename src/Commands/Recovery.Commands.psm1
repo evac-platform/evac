@@ -76,6 +76,31 @@ function Get-RecoveryFreshStorageInventory {
     return Recovery.Storage\Get-RecoveryStorageInventory
 }
 
+function Get-RecoveryCommandAccessRoot {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][string]$Path)
+
+    if ($Path -match '^(?<Drive>[A-Za-z]):[\\/]') {
+        return '{0}:\' -f $Matches.Drive.ToUpperInvariant()
+    }
+
+    return [IO.Path]::GetPathRoot($Path)
+}
+
+function Join-RecoveryCommandAccessRoot {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][string]$RootPath,
+        [Parameter(Mandatory)][string]$ChildPath
+    )
+
+    if ($RootPath -match '^[A-Za-z]:\\$') {
+        return $RootPath + $ChildPath
+    }
+
+    return Join-Path $RootPath $ChildPath
+}
+
 function Assert-RecoveryCommandContext {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$Context)
@@ -535,11 +560,14 @@ function Invoke-RecoveryCommand {
                     })
                 if ($disks.Count -ne 1) { continue }
                 foreach ($accessPath in @($partition.AccessPaths)) {
-                    $rootPath = [IO.Path]::GetPathRoot([string]$accessPath)
+                    $rootPath = Get-RecoveryCommandAccessRoot `
+                        -Path ([string]$accessPath)
                     if ([string]::IsNullOrWhiteSpace($rootPath)) { continue }
                     $candidates.Add([pscustomobject][ordered]@{
                             RootPath = $rootPath
-                            SuggestedDirectory = Join-Path $rootPath 'RecoveryAnalytics'
+                            SuggestedDirectory = Join-RecoveryCommandAccessRoot `
+                                -RootPath $rootPath `
+                                -ChildPath 'RecoveryAnalytics'
                             DiskStableId = [string]$disks[0].StableId
                             PartitionStableId = [string]$partition.StableId
                             BusType = [string]$disks[0].BusType
