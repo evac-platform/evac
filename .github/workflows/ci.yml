@@ -40,6 +40,12 @@ jobs:
                   throw 'CI shim must be mocked.'
               }
           }
+          if (-not (Get-Command Add-WindowsPackage -ErrorAction SilentlyContinue)) {
+              function global:Add-WindowsPackage {
+                  param($Path, $PackagePath, [switch]$NoRestart, $ErrorAction)
+                  throw 'CI shim must be mocked.'
+              }
+          }
           if (-not (Get-Command Get-WindowsImage -ErrorAction SilentlyContinue)) {
               function global:Get-WindowsImage {
                   param($ImagePath, $Index)
