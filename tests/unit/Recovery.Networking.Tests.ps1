@@ -162,6 +162,12 @@ Describe 'Recovery.Networking' {
         Mock -ModuleName Recovery.Networking Test-RecoveryNetworkCommand { $true }
         Mock -ModuleName Recovery.Networking Invoke-RecoveryNetworkAdapterQuery { @() }
         Mock -ModuleName Recovery.Networking Invoke-RecoveryIPConfigurationQuery { @() }
+        Mock -ModuleName Recovery.Networking Get-RecoveryNetworkHardwareCandidate {
+            [pscustomobject]@{
+                InstanceId='PCI\VEN_8086&DEV_1234'
+                HardwareIds=@('PCI\VEN_8086&DEV_1234')
+            }
+        }
 
         $inventory = Initialize-RecoveryNetworking
 
@@ -169,6 +175,102 @@ Describe 'Recovery.Networking' {
         $inventory.CapabilityState | Should -Be 'Unavailable'
         $inventory.CapabilityReason | Should -Be 'NoAdaptersDetected'
         $inventory.Warnings -join ' ' | Should -Match 'no network adapters'
+        $inventory.HardwareCandidates[0].InstanceId | Should -Be `
+            'PCI\VEN_8086&DEV_1234'
+    }
+
+    It 'enumerates likely network PCI hardware including a missing-driver device' {
+        Mock -ModuleName Recovery.Networking Invoke-RecoveryNetworkHardwareQuery {
+            @(
+                [pscustomobject]@{
+                    Name='Ethernet Controller'; PNPDeviceID='PCI\VEN_8086&DEV_1234'
+                    PNPClass=$null; ConfigManagerErrorCode=28
+                    HardwareID=@('PCI\VEN_8086&DEV_1234&SUBSYS_0001')
+                    CompatibleID=@('PCI\CC_020000')
+                }
+                [pscustomobject]@{
+                    Name='Audio Device'; PNPDeviceID='PCI\VEN_9999&DEV_0001'
+                    PNPClass='Media'; ConfigManagerErrorCode=0
+                    CompatibleID=@('PCI\CC_040300')
+                }
+            )
+        }
+
+        $candidates = @(Get-RecoveryNetworkHardwareCandidate)
+
+        $candidates.Count | Should -Be 1
+        $candidates[0].InstanceId | Should -Be 'PCI\VEN_8086&DEV_1234'
+        $candidates[0].HardwareIds | Should -Contain `
+            'PCI\VEN_8086&DEV_1234&SUBSYS_0001'
+        $candidates[0].Likelihood | Should -Be 'LikelyNetworkAdapter'
+    }
+
+    It 'runs post-drvload rediscovery DHCP validation and trusted-time upgrade' {
+        InModuleScope Recovery.Networking {
+            $script:inventoryCall = 0
+            Mock Get-RecoveryNetworkInventory {
+                $script:inventoryCall++
+                [pscustomobject]@{
+                    IsUsable = $script:inventoryCall -gt 1
+                    Adapters = @(); IPConfigurations = @()
+                }
+            }
+            Mock Get-RecoveryNetworkHardwareCandidate {
+                [pscustomobject]@{
+                    InstanceId='PCI\VEN_8086&DEV_1234'
+                    HardwareIds=@('PCI\VEN_8086&DEV_1234')
+                }
+            }
+            Mock Invoke-RecoveryPnpRediscovery {
+                [pscustomobject]@{ Attempted=$true; Succeeded=$true }
+            }
+            Mock Invoke-RecoveryNetworkInitialization {
+                [pscustomobject]@{ Attempted=$true; Succeeded=$true }
+            }
+            Mock Invoke-RecoveryDhcpRenewal {
+                [pscustomobject]@{ Attempted=$true; Succeeded=$true }
+            }
+            Mock Test-RecoveryDnsResolution {
+                [pscustomobject]@{ Name=$Name; Succeeded=$true; Addresses=@('192.0.2.1') }
+            }
+            Mock Test-RecoveryNetworkConnectivity {
+                [pscustomobject]@{ Target=$Target; Reachable=$true }
+            }
+            Mock Initialize-RecoveryTime {
+                [pscustomobject]@{
+                    TimeSource='NetworkTime'; TimeSourceConfidence='Trusted'
+                    TimestampsTrusted=$true
+                }
+            }
+
+            $result = Invoke-RecoveryNicRecovery `
+                -DriverLoadResult ([pscustomobject]@{ Status='Succeeded' }) `
+                -ConnectivityTarget '192.0.2.1' -DnsName 'time.example'
+
+            $result.BeforeInventory.IsUsable | Should -BeFalse
+            $result.AfterInventory.IsUsable | Should -BeTrue
+            $result.PnpRediscovery.Succeeded | Should -BeTrue
+            $result.NetworkInitialization.Succeeded | Should -BeTrue
+            $result.DhcpRenewal.Succeeded | Should -BeTrue
+            $result.DnsTest.Succeeded | Should -BeTrue
+            $result.ConnectivityTest.Reachable | Should -BeTrue
+            $result.Time.TimeSource | Should -Be 'NetworkTime'
+            $result.TimestampConfidenceUpgraded | Should -BeTrue
+            Should -Invoke Initialize-RecoveryTime -Times 1 `
+                -ParameterFilter { $Force }
+        }
+    }
+
+    It 'does not start NIC recovery after a failed driver load' {
+        InModuleScope Recovery.Networking {
+            Mock Invoke-RecoveryPnpRediscovery {}
+
+            { Invoke-RecoveryNicRecovery `
+                    -DriverLoadResult ([pscustomobject]@{ Status='Failed' }) `
+                    -ConnectivityTarget '192.0.2.1' -DnsName 'time.example' } |
+                Should -Throw '*successful explicitly confirmed driver-load*'
+            Should -Invoke Invoke-RecoveryPnpRediscovery -Times 0
+        }
     }
 
     It 'contains no network mutation commands' {

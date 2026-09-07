@@ -65,6 +65,42 @@ Describe 'Read-only recovery discovery qualification' {
         $result.StorageInventory | Should -Not -BeNullOrEmpty
     }
 
+    It 'retains addressability protection structural and derived identity evidence' {
+        $context = New-TestDiscoveryContext
+        $global:RecoveryDiscoveryTestInventory = [pscustomobject]@{
+            DetectedAtUtc=[DateTime]::UtcNow; StorageCmdletsAvailable=$true
+            Disks=@([pscustomobject]@{
+                    DiskNumber=0; StableId='disk-a'; IdentityKind='UniqueId'
+                    AddressableForMutation=$true
+                    ProtectedReasons=@('InternalDisk'); SafetyFlags=@()
+                })
+            Partitions=@([pscustomobject]@{
+                    DiskNumber=0; PartitionNumber=2
+                    StableId='derived:mbr:sha256:test'
+                    ParentDiskStableId='disk-a'
+                    IdentityKind='DerivedMbrPartition'; IdentityIsNative=$false
+                    PartitionRole='MicrosoftReserved'
+                    VolumeSemanticState='NotApplicable'
+                    AddressableForMutation=$true
+                    ProtectedReasons=@('ReservedPartition'); SafetyFlags=@()
+                    AccessPaths=@()
+                })
+        }
+
+        $result = & $scriptPath -PlatformContext $context -PlatformRoot $root
+
+        $result.StorageInventory.Disks[0].AddressableForMutation |
+            Should -BeTrue
+        $result.StorageInventory.Disks[0].ProtectedReasons |
+            Should -Contain 'InternalDisk'
+        $result.StorageInventory.Partitions[0].IdentityKind |
+            Should -Be 'DerivedMbrPartition'
+        $result.StorageInventory.Partitions[0].IdentityIsNative |
+            Should -BeFalse
+        $result.StorageInventory.Partitions[0].VolumeSemanticState |
+            Should -Be 'NotApplicable'
+    }
+
     It 'persists JSON and text only to an explicitly mapped external disk' {
         $evidenceDirectory = Join-Path $TestDrive 'evidence'
         $context = New-TestDiscoveryContext `

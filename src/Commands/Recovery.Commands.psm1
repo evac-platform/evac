@@ -18,6 +18,9 @@ Import-Module $storageModule -ErrorAction Stop
 $driverModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Drivers/Recovery.DriverLoading.psd1'
 Import-Module $driverModule -ErrorAction Stop
+$networkModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Networking/Recovery.Networking.psd1'
+Import-Module $networkModule -ErrorAction Stop
 $diagnosticsModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Diagnostics/Recovery.Diagnostics.psd1'
 Import-Module $diagnosticsModule -ErrorAction Stop
@@ -95,9 +98,25 @@ function Copy-RecoveryCommandData {
 
 function Get-RecoveryFreshStorageInventory {
     [CmdletBinding()]
-    param()
+    param (
+        [switch]$IncludeProtectionAssessment
+    )
 
-    return Recovery.Storage\Get-RecoveryStorageInventory
+    return Recovery.Storage\Get-RecoveryStorageInventory `
+        -IncludeProtectionAssessment:$IncludeProtectionAssessment
+}
+
+function Invoke-RecoveryCommandNicRecovery {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$DriverLoadResult,
+        [Parameter(Mandatory)][string]$ConnectivityTarget,
+        [Parameter(Mandatory)][string]$DnsName
+    )
+    return Recovery.Networking\Invoke-RecoveryNicRecovery `
+        -DriverLoadResult $DriverLoadResult `
+        -ConnectivityTarget $ConnectivityTarget `
+        -DnsName $DnsName
 }
 
 function Get-RecoveryCommandAccessRoot {
@@ -145,11 +164,12 @@ function Get-RecoveryCommandCatalog {
 
     return @(
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
-        [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Take a fresh read-only disk, partition, and volume inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Take a fresh read-only disk, partition, and volume inventory; optionally include deeper Windows-installation and BitLocker protection assessment.'; IsMutating = $false; Parameters = @('IncludeProtectionAssessment'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'network.inventory'; Phase = 'Inventory'; Category = 'Network'; Description = 'Show the cached read-only network inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.inventory'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Show driver inventory and explicit driver-loading capability state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
-        [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan loading only the top-level INF files in an explicit technician-selected directory.'; IsMutating = $false; Parameters = @('DirectoryPath'); RequiredParameters = @('DirectoryPath') }
+        [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan an explicit INF file or the top-level INF files in a technician-selected directory, with optional hardware-ID matching.'; IsMutating = $false; Parameters = @('Path','HardwareId'); RequiredParameters = @('Path') }
         [pscustomobject][ordered]@{ Name = 'drivers.load.execute'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Load an exactly confirmed and content-revalidated INF set into the active WinPE session.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a confirmed driver load, rescan PnP, initialize WinPE networking, renew DHCP, validate DNS/connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
         [pscustomobject][ordered]@{ Name = 'diagnostics.inventory'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Show cached diagnostics when the module was enabled.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
@@ -298,6 +318,32 @@ function Invoke-RecoveryCommand {
                         -Stage $Name `
                         -Message 'The requested diagnostic console could not be opened.' `
                         -TechnicalDetails $_.Exception.Message))
+        }
+    }
+    if ($Name -eq 'network.recover') {
+        try {
+            $result = Invoke-RecoveryCommandNicRecovery `
+                -DriverLoadResult $Parameters.DriverLoadResult `
+                -ConnectivityTarget $Parameters.ConnectivityTarget `
+                -DnsName $Parameters.DnsName
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $result)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Network.RecoveryFailed' `
+                        -Category Provider `
+                        -Stage $Name `
+                        -Message 'NIC recovery did not complete.' `
+                        -TechnicalDetails $_.Exception.Message `
+                        -SuggestedAction 'Review the exact driver result and retry with explicit DNS and connectivity targets.'))
         }
     }
     if ($Name -eq 'analytics.dump') {
@@ -622,8 +668,12 @@ function Invoke-RecoveryCommand {
             }
         }
         'storage.inventory' {
+            $includeProtectionAssessment = $Parameters.ContainsKey(
+                'IncludeProtectionAssessment') -and
+                [bool]$Parameters.IncludeProtectionAssessment
             Copy-RecoveryCommandData `
-                (Get-RecoveryFreshStorageInventory)
+                (Get-RecoveryFreshStorageInventory `
+                    -IncludeProtectionAssessment:$includeProtectionAssessment)
         }
         'analytics.destinations' {
             $inventory = Get-RecoveryFreshStorageInventory

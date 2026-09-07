@@ -37,12 +37,11 @@ function Get-RecoveryDriverProvider {
     [CmdletBinding()]
     param()
 
-    if (Get-Command -Name 'Get-CimInstance' -ErrorAction SilentlyContinue) {
-        return 'CIM'
+    if (Get-Command -Name 'Get-WindowsDriver' -ErrorAction SilentlyContinue) {
+        return 'PowerShellDism'
     }
-
-    if (Get-Command -Name 'Get-WmiObject' -ErrorAction SilentlyContinue) {
-        return 'WMI'
+    if (Get-Command -Name 'dism.exe' -ErrorAction SilentlyContinue) {
+        return 'DismExe'
     }
 
     return $null
@@ -53,23 +52,34 @@ function Invoke-RecoveryDriverQuery {
     [CmdletBinding()]
     param()
 
-    $getCimInstance = Get-Command `
-        -Name 'Get-CimInstance' `
+    $getWindowsDriver = Get-Command -Name 'Get-WindowsDriver' `
         -ErrorAction SilentlyContinue
-    if ($getCimInstance) {
-        & $getCimInstance `
-            -ClassName 'Win32_PnPSignedDriver' `
-            -ErrorAction Stop
+    if ($null -ne $getWindowsDriver) {
+        & $getWindowsDriver -Online -All -ErrorAction Stop
         return
     }
-
-    $getWmiObject = Get-Command `
-        -Name 'Get-WmiObject' `
-        -ErrorAction SilentlyContinue
-    if ($getWmiObject) {
-        & $getWmiObject `
-            -Class 'Win32_PnPSignedDriver' `
-            -ErrorAction Stop
+    $dism = Get-Command -Name 'dism.exe' -ErrorAction SilentlyContinue
+    if ($null -eq $dism) { return }
+    $output = @(& $dism.Source '/Online' '/Get-Drivers' '/All' '/English' `
+            '/Format:List' 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        throw "dism.exe driver inventory failed with exit code $LASTEXITCODE`: $($output -join ' ')"
+    }
+    $record = [ordered]@{}
+    foreach ($line in @($output | ForEach-Object { [string]$_ })) {
+        if ([string]::IsNullOrWhiteSpace($line)) {
+            if ($record.Count -gt 0) {
+                [pscustomobject]$record
+                $record = [ordered]@{}
+            }
+            continue
+        }
+        if ($line -match '^\s*([^:]+?)\s*:\s*(.*)$') {
+            $record[$matches[1].Trim()] = $matches[2].Trim()
+        }
+    }
+    if ($record.Count -gt 0) {
+        [pscustomobject]$record
     }
 }
 
@@ -77,29 +87,118 @@ function Invoke-RecoveryDriverQuery {
 function Get-RecoveryDriver {
     <#
     .SYNOPSIS
-    Returns a normalized read-only inventory of installed signed drivers.
+    Returns a normalized read-only inventory of installed driver packages.
 
     .DESCRIPTION
-    Queries the active runtime with CIM or WMI. It does not stage, install,
-    remove, or load any driver package.
+    Uses the PowerShell DISM provider and falls back to dism.exe. PnP device
+    state is intentionally inventoried by a separate provider.
     #>
     [CmdletBinding()]
     param()
 
     foreach ($driver in @(Invoke-RecoveryDriverQuery)) {
         [pscustomobject]@{
-            DeviceName       = Get-RecoveryDriverProperty -InputObject $driver -Name 'DeviceName'
-            DeviceClass      = Get-RecoveryDriverProperty -InputObject $driver -Name 'DeviceClass'
-            DeviceId         = Get-RecoveryDriverProperty -InputObject $driver -Name 'DeviceID'
-            Manufacturer     = Get-RecoveryDriverProperty -InputObject $driver -Name 'Manufacturer'
-            DriverProvider   = Get-RecoveryDriverProperty -InputObject $driver -Name 'DriverProviderName'
-            DriverVersion    = Get-RecoveryDriverProperty -InputObject $driver -Name 'DriverVersion'
-            DriverDate       = Get-RecoveryDriverProperty -InputObject $driver -Name 'DriverDate'
-            InfName          = Get-RecoveryDriverProperty -InputObject $driver -Name 'InfName'
-            IsSigned         = Get-RecoveryDriverProperty -InputObject $driver -Name 'IsSigned'
-            Signer           = Get-RecoveryDriverProperty -InputObject $driver -Name 'Signer'
-            Started          = Get-RecoveryDriverProperty -InputObject $driver -Name 'Started'
-            Status           = Get-RecoveryDriverProperty -InputObject $driver -Name 'Status'
+            PublishedName = $(if (Get-RecoveryDriverProperty $driver 'Driver') {
+                    Get-RecoveryDriverProperty $driver 'Driver'
+                }
+                else { Get-RecoveryDriverProperty $driver 'Published Name' })
+            OriginalFileName = $(if (Get-RecoveryDriverProperty $driver `
+                        'OriginalFileName') {
+                    Get-RecoveryDriverProperty $driver 'OriginalFileName'
+                }
+                else { Get-RecoveryDriverProperty $driver 'Original File Name' })
+            ProviderName = $(if (Get-RecoveryDriverProperty $driver `
+                        'ProviderName') {
+                    Get-RecoveryDriverProperty $driver 'ProviderName'
+                }
+                else { Get-RecoveryDriverProperty $driver 'Provider Name' })
+            ClassName = $(if (Get-RecoveryDriverProperty $driver 'ClassName') {
+                    Get-RecoveryDriverProperty $driver 'ClassName'
+                }
+                else { Get-RecoveryDriverProperty $driver 'Class Name' })
+            ClassGuid = Get-RecoveryDriverProperty $driver 'ClassGuid'
+            Version = $(if (Get-RecoveryDriverProperty $driver 'Version') {
+                    Get-RecoveryDriverProperty $driver 'Version'
+                }
+                else { Get-RecoveryDriverProperty $driver 'DriverVersion' })
+            Date = $(if (Get-RecoveryDriverProperty $driver 'Date') {
+                    Get-RecoveryDriverProperty $driver 'Date'
+                }
+                else { Get-RecoveryDriverProperty $driver 'DriverDate' })
+            Inbox = Get-RecoveryDriverProperty $driver 'Inbox'
+            BootCritical = $(if ($null -ne (Get-RecoveryDriverProperty $driver `
+                            'BootCritical')) {
+                    Get-RecoveryDriverProperty $driver 'BootCritical'
+                }
+                else { Get-RecoveryDriverProperty $driver 'Boot Critical' })
+            Source = 'InstalledDriverPackage'
+        }
+    }
+}
+
+function Get-RecoveryDeviceProvider {
+    [CmdletBinding()]
+    param()
+    if (Get-Command -Name 'Get-PnpDevice' -ErrorAction SilentlyContinue) {
+        return 'PnpDevice'
+    }
+    if (Get-Command -Name 'Get-CimInstance' -ErrorAction SilentlyContinue) {
+        return 'CIM'
+    }
+    if (Get-Command -Name 'Get-WmiObject' -ErrorAction SilentlyContinue) {
+        return 'WMI'
+    }
+    return $null
+}
+
+function Invoke-RecoveryDeviceQuery {
+    [CmdletBinding()]
+    param()
+    $getPnp = Get-Command -Name 'Get-PnpDevice' -ErrorAction SilentlyContinue
+    if ($null -ne $getPnp) {
+        & $getPnp -PresentOnly -ErrorAction Stop
+        return
+    }
+    $getCim = Get-Command -Name 'Get-CimInstance' -ErrorAction SilentlyContinue
+    if ($null -ne $getCim) {
+        & $getCim -ClassName 'Win32_PnPEntity' -ErrorAction Stop
+        return
+    }
+    $getWmi = Get-Command -Name 'Get-WmiObject' -ErrorAction SilentlyContinue
+    if ($null -ne $getWmi) {
+        & $getWmi -Class 'Win32_PnPEntity' -ErrorAction Stop
+    }
+}
+
+function Get-RecoveryDetectedDevice {
+    [CmdletBinding()]
+    param()
+    foreach ($device in @(Invoke-RecoveryDeviceQuery)) {
+        $instanceId = Get-RecoveryDriverProperty $device 'InstanceId'
+        if ([string]::IsNullOrWhiteSpace([string]$instanceId)) {
+            $instanceId = Get-RecoveryDriverProperty $device 'PNPDeviceID'
+        }
+        [pscustomobject][ordered]@{
+            FriendlyName = $(if (Get-RecoveryDriverProperty $device `
+                        'FriendlyName') {
+                    Get-RecoveryDriverProperty $device 'FriendlyName'
+                }
+                else { Get-RecoveryDriverProperty $device 'Name' })
+            InstanceId = $instanceId
+            Class = $(if (Get-RecoveryDriverProperty $device 'Class') {
+                    Get-RecoveryDriverProperty $device 'Class'
+                }
+                else { Get-RecoveryDriverProperty $device 'PNPClass' })
+            Status = Get-RecoveryDriverProperty $device 'Status'
+            ProblemCode = $(if ($null -ne (Get-RecoveryDriverProperty $device `
+                            'ProblemCode')) {
+                    Get-RecoveryDriverProperty $device 'ProblemCode'
+                }
+                else { Get-RecoveryDriverProperty $device 'ConfigManagerErrorCode' })
+            Manufacturer = Get-RecoveryDriverProperty $device 'Manufacturer'
+            Service = Get-RecoveryDriverProperty $device 'Service'
+            Present = Get-RecoveryDriverProperty $device 'Present'
+            Source = 'DetectedOrLoadedDevice'
         }
     }
 }
@@ -131,7 +230,7 @@ function Get-RecoveryDriverInventory {
                 $_.Exception.Message -match '(?i)invalid class'
             $inventoryState = if ($isMissingClass) { 'Unavailable' } else { 'Degraded' }
             $inventoryReason = if ($isMissingClass) {
-                'SignedDriverInventoryClassUnavailable'
+                'InstalledDriverPackageProviderUnavailable'
             }
             else { 'InventoryQueryFailed' }
             $inventoryError = [pscustomobject][ordered]@{
@@ -140,8 +239,30 @@ function Get-RecoveryDriverInventory {
                 FullyQualifiedErrorId = $_.FullyQualifiedErrorId
                 ScriptStackTrace = $_.ScriptStackTrace
             }
-            $warnings.Add(('Signed-driver inventory is {0}: {1}' -f
+            $warnings.Add(('Installed driver-package inventory is {0}: {1}' -f
                     $inventoryReason, $_.Exception.Message))
+        }
+    }
+    $deviceProvider = Get-RecoveryDeviceProvider
+    $devices = @()
+    $deviceError = $null
+    $deviceState = if ($null -eq $deviceProvider) { 'Unavailable' } else { 'Available' }
+    $deviceReason = if ($null -eq $deviceProvider) {
+        'DetectedDeviceProviderUnavailable'
+    }
+    else { 'DetectedDeviceProviderAvailable' }
+    if ($null -ne $deviceProvider) {
+        try { $devices = @(Get-RecoveryDetectedDevice) }
+        catch {
+            $deviceState = 'Degraded'
+            $deviceReason = 'DetectedDeviceQueryFailed'
+            $deviceError = [pscustomobject][ordered]@{
+                Type = $_.Exception.GetType().FullName
+                Message = $_.Exception.Message
+                FullyQualifiedErrorId = $_.FullyQualifiedErrorId
+                ScriptStackTrace = $_.ScriptStackTrace
+            }
+            $warnings.Add("Detected-device inventory failed: $($_.Exception.Message)")
         }
     }
     $nativeLoader = Get-RecoveryDriverLoader
@@ -153,7 +274,16 @@ function Get-RecoveryDriverInventory {
         CapabilityReason = $inventoryReason
         Provider      = $provider
         Drivers       = $drivers
+        InstalledDriverPackageProvider = $provider
+        InstalledDriverPackageCapabilityState = $inventoryState
+        InstalledDriverPackageCapabilityReason = $inventoryReason
+        InstalledDriverPackages = $drivers
         InventoryError = $inventoryError
+        DetectedDeviceProvider = $deviceProvider
+        DetectedDeviceCapabilityState = $deviceState
+        DetectedDeviceCapabilityReason = $deviceReason
+        DetectedDevices = $devices
+        DetectedDeviceError = $deviceError
         Warnings = $warnings.ToArray()
         DriverLoadCapabilityState = $(if ($null -eq $nativeLoader) {
                 'Unavailable'
@@ -178,27 +308,53 @@ function Get-RecoveryDriverLoader {
 
 function Get-RecoveryDriverInfSnapshot {
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DirectoryPath)
-
-    $resolved = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
-        $DirectoryPath
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Path,
+        [string[]]$HardwareId = @()
     )
-    if (-not [IO.Directory]::Exists($resolved)) {
-        throw "Driver directory does not exist: $resolved"
+
+    $resolved = $ExecutionContext.SessionState.Path.
+        GetUnresolvedProviderPathFromPSPath($Path)
+    if ([IO.Directory]::Exists($resolved)) {
+        $selectionType = 'Directory'
+        $directoryPath = $resolved
+        $files = @(Get-ChildItem -LiteralPath $resolved -Filter '*.inf' `
+                -ErrorAction Stop | Where-Object { -not $_.PSIsContainer } |
+            Sort-Object FullName)
     }
-    $files = @(Get-ChildItem -LiteralPath $resolved -Filter '*.inf' `
-            -ErrorAction Stop | Where-Object { -not $_.PSIsContainer } |
-        Sort-Object FullName)
+    elseif ([IO.File]::Exists($resolved) -and
+            [IO.Path]::GetExtension($resolved).Equals(
+                '.inf', [StringComparison]::OrdinalIgnoreCase)) {
+        $selectionType = 'InfFile'
+        $directoryPath = Split-Path -Parent $resolved
+        $files = @(Get-Item -LiteralPath $resolved -ErrorAction Stop)
+    }
+    else {
+        throw "Driver path is not an existing directory or INF file: $resolved"
+    }
     if ($files.Count -eq 0) {
         throw "Driver directory contains no INF files at its top level: $resolved"
     }
+    $normalizedIds = @($HardwareId | Where-Object {
+            -not [string]::IsNullOrWhiteSpace([string]$_)
+        } | ForEach-Object { ([string]$_).Trim() } | Select-Object -Unique)
     return [pscustomobject][ordered]@{
-        DirectoryPath = $resolved
+        SelectionType = $selectionType
+        SelectedPath = $resolved
+        DirectoryPath = $directoryPath
+        HardwareIds = $normalizedIds
         InfFiles = @($files | ForEach-Object {
+                $content = Get-Content -LiteralPath $_.FullName -Raw `
+                    -ErrorAction Stop
+                $matches = @($normalizedIds | Where-Object {
+                        $content.IndexOf([string]$_,
+                            [StringComparison]::OrdinalIgnoreCase) -ge 0
+                    })
                 [pscustomobject][ordered]@{
                     Path = $_.FullName
                     Sha256 = (Get-FileHash -LiteralPath $_.FullName `
                             -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+                    MatchedHardwareIds = $matches
                 }
             })
     }
@@ -211,14 +367,16 @@ function New-RecoveryDriverLoadPlan {
     #>
     [CmdletBinding()]
     param (
-        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DirectoryPath,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Path,
+        [string[]]$HardwareId = @(),
         [Guid]$OperationId = [Guid]::NewGuid()
     )
 
     if ($null -eq (Get-RecoveryDriverLoader)) {
         throw 'drvload.exe is unavailable in this runtime.'
     }
-    $snapshot = Get-RecoveryDriverInfSnapshot -DirectoryPath $DirectoryPath
+    $snapshot = Get-RecoveryDriverInfSnapshot `
+        -Path $Path -HardwareId $HardwareId
     $mutations = New-Object System.Collections.Generic.List[object]
     $sequence = 1
     foreach ($inf in @($snapshot.InfFiles)) {
@@ -230,7 +388,20 @@ function New-RecoveryDriverLoadPlan {
             })
         $sequence++
     }
-    $leaf = Split-Path -Leaf $snapshot.DirectoryPath
+    $leaf = Split-Path -Leaf $snapshot.SelectedPath
+    $matchedCount = @($snapshot.InfFiles | Where-Object {
+            @($_.MatchedHardwareIds).Count -gt 0
+        }).Count
+    $hardwareMatchState = if ($snapshot.HardwareIds.Count -eq 0) {
+        'NotRequested'
+    }
+    elseif ($matchedCount -gt 0) { 'Matched' }
+    else { 'NoMatch' }
+    $warnings = New-Object System.Collections.Generic.List[string]
+    $warnings.Add('Drivers affect only the active WinPE session. Subdirectories are not scanned.')
+    if ($hardwareMatchState -eq 'NoMatch') {
+        $warnings.Add('No selected INF text matched the supplied hardware IDs; review before confirming.')
+    }
     return New-RecoveryOperationPlan `
         -OperationId $OperationId `
         -OperationType 'RuntimeDriverLoad' `
@@ -238,12 +409,16 @@ function New-RecoveryDriverLoadPlan {
         -ProviderId 'microsoft.drvload' `
         -Parameters @{
             DirectoryPath = $snapshot.DirectoryPath
+            SelectedPath = $snapshot.SelectedPath
+            SelectionType = $snapshot.SelectionType
             InfFiles = @($snapshot.InfFiles)
+            HardwareIds = @($snapshot.HardwareIds)
+            HardwareMatchState = $hardwareMatchState
             Recursive = $false
             RequiredConfirmation = "LOAD DRIVERS $leaf"
         } `
         -PlannedMutations $mutations.ToArray() `
-        -Warnings @('Drivers affect only the active WinPE session. Subdirectories are not scanned.')
+        -Warnings $warnings.ToArray()
 }
 
 function Invoke-RecoveryNativeDriverLoad {
@@ -284,7 +459,9 @@ function Invoke-RecoveryDriverLoad {
     }
     $loader = Get-RecoveryDriverLoader
     if ($null -eq $loader) { throw 'drvload.exe became unavailable before execution.' }
-    $fresh = Get-RecoveryDriverInfSnapshot -DirectoryPath $Plan.Parameters.DirectoryPath
+    $fresh = Get-RecoveryDriverInfSnapshot `
+        -Path $Plan.Parameters.SelectedPath `
+        -HardwareId @($Plan.Parameters.HardwareIds)
     $planned = @($Plan.Parameters.InfFiles)
     if ($fresh.InfFiles.Count -ne $planned.Count) {
         throw 'The INF set changed after confirmation; simulate again.'
@@ -352,6 +529,7 @@ function Initialize-RecoveryDriverLoading {
 
 
 Export-ModuleMember -Function @(
+    'Get-RecoveryDetectedDevice'
     'Get-RecoveryDriver'
     'Get-RecoveryDriverInventory'
     'Initialize-RecoveryDriverLoading'

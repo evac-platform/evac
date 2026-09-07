@@ -161,7 +161,7 @@ Describe 'Recovery.Tui' {
             $state.CurrentViewModel.Lines -join ' ' | Should -Match 'Loaded: 1'
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'drivers.load.simulate' -and
-                $Parameters.DirectoryPath -eq 'E:\NIC'
+                $Parameters.Path -eq 'E:\NIC'
             }
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'drivers.load.execute' -and

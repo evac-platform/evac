@@ -34,8 +34,8 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 30
-        @($catalog | Where-Object IsMutating).Count | Should -Be 7
+        $catalog.Count | Should -Be 31
+        @($catalog | Where-Object IsMutating).Count | Should -Be 8
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'
@@ -45,12 +45,13 @@ Describe 'Recovery.Commands' {
         $catalog.Name | Should -Contain 'drivers.inventory'
         $catalog.Name | Should -Contain 'drivers.load.simulate'
         $catalog.Name | Should -Contain 'drivers.load.execute'
+        $catalog.Name | Should -Contain 'network.recover'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
         $catalog.Name | Should -Contain 'operation.confirmation'
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 7
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 4
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 7
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 8
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0
@@ -85,6 +86,34 @@ Describe 'Recovery.Commands' {
         $network.Data.Inventory.CapabilityReason | Should -Be 'NoAdaptersDetected'
         $drivers.Data.ModuleState.State | Should -Be 'DisabledByProfile'
         $diagnostics.Data.ModuleState.State | Should -Be 'DisabledByProfile'
+    }
+
+    It 'exposes the explicit post-driver-load NIC recovery workflow' {
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryCommandNicRecovery {
+            [pscustomobject]@{
+                DriverLoadStatus='Succeeded'
+                TimestampConfidenceUpgraded=$true
+                Time=[pscustomobject]@{ TimeSource='NetworkTime' }
+            }
+        }
+        $driverResult = [pscustomobject]@{ Status='Succeeded' }
+
+        $result = Invoke-RecoveryCommand -Name 'network.recover' `
+            -Context (New-TestPlatformContext) -Parameters @{
+                DriverLoadResult=$driverResult
+                ConnectivityTarget='192.0.2.1'
+                DnsName='time.example'
+            }
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.TimestampConfidenceUpgraded | Should -BeTrue
+        $result.Data.Time.TimeSource | Should -Be 'NetworkTime'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Invoke-RecoveryCommandNicRecovery -Times 1 -ParameterFilter {
+                $DriverLoadResult -eq $driverResult -and
+                $ConnectivityTarget -eq '192.0.2.1' -and
+                $DnsName -eq 'time.example'
+            }
     }
 
     It 'returns a detached fresh inventory instead of the bootstrap snapshot' {

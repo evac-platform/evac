@@ -84,6 +84,22 @@ preserves the current clock, reports `FirmwareOrRuntimeClock` / `Unvalidated`,
 sets `TimestampsTrusted` to false, and continues with a persistent warning.
 See [Time correctness](time-correctness.md).
 
+Driver qualification records three independent provider surfaces: installed
+packages from PowerShell DISM or `dism.exe /Online /Get-Drivers`, detected or
+loaded devices from PnP/CIM, and runtime INF loading through `drvload.exe`.
+Absence of `Win32_PnPSignedDriver` is not a provider failure. For NIC recovery,
+record likely PCI/PnP hardware IDs, the selected INF hashes and advisory match
+result, the confirmed load, PnP rediscovery, WinPE network initialization, DHCP,
+fresh adapter/IP inventory, explicit DNS/connectivity tests, and the subsequent
+Time confidence state. No OEM package is bundled or downloaded.
+
+Structured physical results can be compared with
+`Compare-RecoveryQualificationEvidence` from
+`src/Qualification/Recovery.QualificationComparison.psd1`. The report separates
+capabilities added/removed/changed, warnings, provider changes, thresholded
+timing regressions, safety-state regressions and timestamp-trust changes. It
+accepts discovery or analytics JSON paths and does not modify either input.
+
 ## Level 4: physical qualification
 
 Exercise representative UEFI/GPT hardware, NVMe, SATA, USB repositories,

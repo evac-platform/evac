@@ -148,12 +148,12 @@ function Invoke-RecoveryTuiDriverLoad {
     param ([Parameter(Mandatory)][object]$State)
 
     $State.RenderInitialized = $false
-    $directory = Read-Host 'Directory containing INF files (blank cancels)'
-    if ([string]::IsNullOrWhiteSpace($directory)) { return $State }
+    $driverPath = Read-Host 'INF file or directory containing INF files (blank cancels)'
+    if ([string]::IsNullOrWhiteSpace($driverPath)) { return $State }
     $simulation = Recovery.Commands\Invoke-RecoveryCommand `
         -Name 'drivers.load.simulate' `
         -Context $State.PlatformContext `
-        -Parameters @{ DirectoryPath = $directory }
+        -Parameters @{ Path = $driverPath }
     if ($simulation.Status -ne 'Succeeded') {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
             PageId = 'drivers'; Title = 'Load / Inventory Drivers'; Status = 'Failed'

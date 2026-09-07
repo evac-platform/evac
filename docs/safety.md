@@ -3,13 +3,30 @@
 Recovery media runs with high privilege around valuable data. Safe behavior is
 a product requirement, not merely a user-interface concern.
 
-Storage inventory uses `IsEligibleForGuardedMutation` only to mean that minimum
-identity and health prerequisites exist. It is never authorization and is not
-consumed by execution modules. Every mutation still requires role-compatible
-targets, stable parent/child identity, operation-specific validation, a bound
-exact-confirmation challenge, and immediate pre-mutation revalidation. EFI,
-System, Windows, and Recovery partitions do not become mutable merely because
-this inventory field is true.
+Storage inventory separates whether an object can be addressed from whether it
+is protected. `AddressableForMutation` means only that identity, size and online
+state are sufficient to name the object. `ProtectedReasons` records independent
+policy facts such as `InternalDisk`, `ContainsDetectedWindowsInstallation`,
+`BootCritical`, `ContainsRecoveryEnvironment`, `BitLockerEncrypted`, reserved
+partition role, or technician protection. The legacy
+`IsEligibleForGuardedMutation` summary remains for compatibility, is never
+authorization, and is not consumed by execution modules. Every mutation still
+requires role-compatible targets, stable parent/child identity,
+operation-specific validation, a bound exact-confirmation challenge, and
+immediate pre-mutation revalidation.
+
+GPT partition GUIDs remain native stable identities. MBR partitions without a
+GUID receive a deterministic SHA-256-derived correlation identity bound to the
+parent disk stable ID, partition number, starting offset, size and MBR type. It
+is explicitly labeled `DerivedMbrPartition` with `IdentityIsNative=false` and
+must never be represented as a native provider identity. Disk number and drive
+letter remain display/association data only.
+
+Structural partition roles are explicit. A Microsoft Reserved partition has
+`VolumeSemanticState=NotApplicable`; absence of filesystem or volume health is
+normal and does not create a false health warning. EFI, Windows Recovery, and
+recognized OEM/reserved roles are protected and reported independently from
+their observable volume state.
 
 ## Non-negotiable rules
 
@@ -74,9 +91,13 @@ Plugins are manifest-driven and never executed merely because a script exists.
 Trusting a technician plugin binds the exact version and content hash.
 
 Runtime driver loading uses the same plan/challenge boundary. Only top-level
-INF files in an explicit directory are hashed into the plan. Exact confirmation
+INF files in an explicit directory, or one explicit INF, are hashed into the
+plan. Optional hardware-ID matching is advisory and recorded. Exact confirmation
 and immediate path/hash revalidation are required before `drvload`; recursive
-media scanning and automatic loading are prohibited.
+media scanning, package downloads, and automatic loading are prohibited. The
+separate `network.recover` command can then perform runtime PnP/network/DHCP
+initialization and explicit DNS/connectivity tests. Time confidence is upgraded
+only if the refreshed network is usable and synchronization itself succeeds.
 
 Repository browsing probes only `RecoveryImages/repository.json` beneath
 explicit roots and enumerates only immediate Image Set directories. It does not

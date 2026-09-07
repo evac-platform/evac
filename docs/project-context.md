@@ -34,6 +34,10 @@ The repository currently includes:
 - Windows PowerShell 5.1-compatible runtime modules;
 - safe discovery for disks, partitions, networking, drivers, diagnostics, and
   explicitly rooted image repositories;
+- installed-driver packages separated from detected devices and confirmed
+  runtime INF loading, with an explicit post-load NIC/DHCP/time-sync workflow;
+- storage addressability separated from protection reasons, structural
+  partition semantics, and derived MBR correlation identities;
 - configuration, redacted logging, versioned operation contracts,
   content-bound confirmation challenges, and checkpoint journals;
 - read-only WIM inspection and hashing;
@@ -47,6 +51,8 @@ The repository currently includes:
   restoration;
 - Pester unit tests, cross-platform repository validation, a marked Windows/ADK
   integration harness, and an embedded WinPE runtime qualification test;
+- structured qualification comparison for capability, warning, provider,
+  timing, safety-state, and timestamp-trust regressions;
 - a product-facing, framework-neutral command catalog over retained platform
   context, including read-only inventory/status, cached runtime preflight, and
   workflow-specific simulation plus the guarded capture execution sequence;

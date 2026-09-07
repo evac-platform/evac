@@ -109,6 +109,10 @@ function Format-RecoveryTuiStorageLines {
     $lines.Add("Fresh snapshot: $($Inventory.DetectedAtUtc)  Disks: $($disks.Count)  Partitions: $($partitions.Count)")
     foreach ($disk in $disks) {
         $flags = @($disk.SafetyFlags | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+        $protected = @(Get-RecoveryTuiPropertyValue $disk `
+            'ProtectedReasons' @() | Where-Object {
+                -not [string]::IsNullOrWhiteSpace([string]$_)
+            })
         $lines.Add(('D{0} {1} {2} {3} {4}' -f
                 $disk.DiskNumber, $disk.BusType,
                 (Format-RecoveryTuiByteSize $disk.SizeBytes),
@@ -116,10 +120,21 @@ function Format-RecoveryTuiStorageLines {
         $lines.Add(('    Health={0}/{1}  ID[{2}]={3}' -f
                 $disk.HealthStatus, (@($disk.OperationalStatus) -join ','),
                 $disk.IdentityKind, $disk.StableId))
-        $lines.Add(('    Serial={0}  Safety={1}' -f $disk.SerialNumber,
-                $(if ($flags.Count) { $flags -join ',' } else { 'Eligible' })))
+        $lines.Add(('    Serial={0}  Addressable={1}  Safety={2}' -f
+                $disk.SerialNumber,
+                (Get-RecoveryTuiPropertyValue $disk `
+                    'AddressableForMutation' 'Unknown'),
+                $(if ($flags.Count) { $flags -join ',' } else { 'Clear' })))
+        $lines.Add(('    Protected={0}' -f $(if ($protected.Count) {
+                        $protected -join ','
+                    }
+                    else { 'None' })))
         foreach ($partition in @($partitions | Where-Object DiskNumber -eq $disk.DiskNumber)) {
             $partitionFlags = @($partition.SafetyFlags | Where-Object {
+                    -not [string]::IsNullOrWhiteSpace([string]$_)
+                })
+            $partitionProtected = @(Get-RecoveryTuiPropertyValue $partition `
+                'ProtectedReasons' @() | Where-Object {
                     -not [string]::IsNullOrWhiteSpace([string]$_)
                 })
             $access = @($partition.AccessPaths | Where-Object {
@@ -131,8 +146,24 @@ function Format-RecoveryTuiStorageLines {
                     (Format-RecoveryTuiByteSize $partition.SizeRemainingBytes),
                     $partition.VolumeHealthStatus,
                     (@($partition.VolumeOperationalStatus) -join ',')))
-            $lines.Add(('        ID={0}  Safety={1}' -f $partition.StableId,
-                    $(if ($partitionFlags.Count) { $partitionFlags -join ',' } else { 'Eligible' })))
+            $lines.Add(('        ID[{0}]={1}  Role={2}  VolumeState={3}' -f
+                    (Get-RecoveryTuiPropertyValue $partition `
+                        'IdentityKind' 'Unknown'), $partition.StableId,
+                    (Get-RecoveryTuiPropertyValue $partition `
+                        'PartitionRole' 'Unknown'),
+                    (Get-RecoveryTuiPropertyValue $partition `
+                        'VolumeSemanticState' 'Unknown')))
+            $lines.Add(('        Addressable={0}  Safety={1}  Protected={2}' -f
+                    (Get-RecoveryTuiPropertyValue $partition `
+                        'AddressableForMutation' 'Unknown'),
+                    $(if ($partitionFlags.Count) {
+                            $partitionFlags -join ','
+                        }
+                        else { 'Clear' }),
+                    $(if ($partitionProtected.Count) {
+                            $partitionProtected -join ','
+                        }
+                        else { 'None' })))
         }
     }
     return $lines.ToArray()

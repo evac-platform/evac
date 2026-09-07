@@ -80,7 +80,8 @@ snapshot remains startup evidence. See [shared command surface](command-surface.
 | `src/Layout` | Exact GPT/UEFI planning, guarded EFI/MSR/Windows execution, and read-only verification |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
 | `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
-| `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Read-only capability discovery |
+| `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Capability discovery, explicit provider state, and confirmed runtime NIC/driver recovery boundaries |
+| `src/Qualification` | Runtime/discovery evidence collection and read-only structured regression comparison |
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext`, including trusted embedded runtime identity when present |
 | `launcher/` | Thin shell-safe bootstrap, best-effort console sizing, TUI handoff, and retained PowerShell/CLI fallback; no workflow behavior |
 | `build/` | Windows/ADK preflight and confirmed staged-WIM assembly |

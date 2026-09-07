@@ -153,6 +153,130 @@ Describe 'Recovery.Storage' {
         $repairNeeded.SafetyFlags | Should -Contain 'VolumeHealthNotHealthy'
     }
 
+    It 'treats an MSR without a filesystem or volume as a normal structural partition' {
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryDiskQuery {
+            [pscustomobject]@{
+                Number=7; UniqueId='external-disk'; Size=[UInt64]64GB
+                BusType='USB'; PartitionStyle='GPT'; OperationalStatus=@('Online')
+                HealthStatus='Healthy'; IsOffline=$false; IsReadOnly=$false
+            }
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryPartitionQuery {
+            [pscustomobject]@{
+                DiskNumber=7; PartitionNumber=2; Guid='{msr-guid}'
+                Size=[UInt64]16MB; Offset=[UInt64]201MB
+                GptType='{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
+                AccessPaths=@()
+            }
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryVolumeQuery { $null }
+
+        $partition = (Get-RecoveryStorageInventory).Partitions[0]
+
+        $partition.PartitionRole | Should -Be 'MicrosoftReserved'
+        $partition.VolumeSemanticState | Should -Be 'NotApplicable'
+        $partition.SafetyFlags | Should -Not -Contain 'NoFileSystem'
+        $partition.SafetyFlags | Should -Not -Contain 'VolumeHealthUnknown'
+        $partition.SafetyFlags | Should -Not -Contain `
+            'VolumeOperationalStatusNotHealthy'
+        $partition.AddressableForMutation | Should -BeTrue
+        $partition.ProtectedReasons | Should -Contain 'ReservedPartition'
+        $partition.IsEligibleForGuardedMutation | Should -BeFalse
+    }
+
+    It 'creates deterministic derived identities for MBR partitions' {
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryDiskQuery {
+            [pscustomobject]@{
+                Number=4; UniqueId='usb-stable'; Size=[UInt64]128GB
+                BusType='USB'; PartitionStyle='MBR'; OperationalStatus=@('Online')
+                HealthStatus='Healthy'; IsOffline=$false; IsReadOnly=$false
+            }
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryPartitionQuery {
+            @(
+                [pscustomobject]@{
+                    DiskNumber=4; PartitionNumber=1; Guid=$null
+                    Size=[UInt64]64GB; Offset=[UInt64]1MB; MbrType='IFS'
+                    AccessPaths=@()
+                }
+                [pscustomobject]@{
+                    DiskNumber=4; PartitionNumber=2; Guid=$null
+                    Size=[UInt64]32GB; Offset=[UInt64]65GB; MbrType='IFS'
+                    AccessPaths=@()
+                }
+            )
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryVolumeQuery { $null }
+
+        $first = Get-RecoveryStorageInventory
+        $second = Get-RecoveryStorageInventory
+
+        $first.Partitions[0].StableId | Should -Match `
+            '^derived:mbr:sha256:[0-9a-f]{64}$'
+        $first.Partitions[0].IdentityKind | Should -Be 'DerivedMbrPartition'
+        $first.Partitions[0].IdentityIsNative | Should -BeFalse
+        $first.Partitions[0].StableId | Should -Be $second.Partitions[0].StableId
+        $first.Partitions[0].StableId | Should -Not -Be `
+            $first.Partitions[1].StableId
+        $first.Partitions[0].SafetyFlags | Should -Not -Contain `
+            'MissingStableIdentity'
+    }
+
+    It 'protects internal disks even when WinPE boot and system flags are false' {
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryDiskQuery {
+            [pscustomobject]@{
+                Number=0; UniqueId='internal-stable'; Size=[UInt64]512GB
+                BusType='NVMe'; PartitionStyle='GPT'; OperationalStatus=@('Online')
+                HealthStatus='Healthy'; IsBoot=$false; IsSystem=$false
+                IsOffline=$false; IsReadOnly=$false
+            }
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryPartitionQuery { @() }
+
+        $disk = (Get-RecoveryStorageInventory).Disks[0]
+
+        $disk.AddressableForMutation | Should -BeTrue
+        $disk.ProtectedReasons | Should -Contain 'InternalDisk'
+        $disk.IsEligibleForGuardedMutation | Should -BeFalse
+    }
+
+    It 'protects a partition and parent disk containing detected Windows' {
+        $installationRoot = Join-Path $TestDrive 'protected-windows'
+        $configPath = Join-Path $installationRoot 'Windows/System32/Config'
+        [void][IO.Directory]::CreateDirectory($configPath)
+        [IO.File]::WriteAllText((Join-Path $configPath 'SYSTEM'), 'fixture')
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryDiskQuery {
+            [pscustomobject]@{
+                Number=8; UniqueId='external-windows'; Size=[UInt64]64GB
+                BusType='USB'; PartitionStyle='GPT'; OperationalStatus=@('Online')
+                HealthStatus='Healthy'; IsOffline=$false; IsReadOnly=$false
+            }
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryPartitionQuery {
+            [pscustomobject]@{
+                DiskNumber=8; PartitionNumber=3; Guid='{windows-guid}'
+                Size=[UInt64]60GB; Offset=[UInt64]1GB
+                GptType='{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}'
+                AccessPaths=@($installationRoot)
+            }
+        }
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryVolumeQuery {
+            [pscustomobject]@{
+                FileSystem='NTFS'; HealthStatus='Healthy'
+                OperationalStatus=@('OK')
+            }
+        }
+
+        $inventory = Get-RecoveryStorageInventory `
+            -IncludeProtectionAssessment
+
+        $inventory.WindowsInstallations.Count | Should -Be 1
+        $inventory.Partitions[0].ProtectedReasons | Should -Contain `
+            'ContainsDetectedWindowsInstallation'
+        $inventory.Disks[0].ProtectedReasons | Should -Contain `
+            'ContainsDetectedWindowsInstallation'
+    }
+
     It 'discovers Windows installations beneath explicit roots' {
         $installationRoot = Join-Path $TestDrive 'offline-os'
         $configPath = Join-Path $installationRoot 'Windows/System32/Config'

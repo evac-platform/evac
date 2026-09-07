@@ -20,32 +20,65 @@ Describe 'Recovery.DriverLoading' {
         Remove-Module Recovery.DriverLoading -ErrorAction SilentlyContinue
     }
 
-    It 'normalizes installed signed-driver information' {
+    It 'normalizes installed DISM driver-package information' {
         Mock -ModuleName Recovery.DriverLoading `
             -CommandName Invoke-RecoveryDriverQuery `
             -MockWith {
                 [pscustomobject]@{
-                    DeviceName = 'Example Network Adapter'
-                    DeviceClass = 'NET'
-                    DeviceID = 'PCI\VEN_0000'
-                    Manufacturer = 'Example'
-                    DriverProviderName = 'Example'
-                    DriverVersion = '1.2.3.4'
-                    DriverDate = [DateTime]'2026-01-01'
-                    InfName = 'oem1.inf'
-                    IsSigned = $true
-                    Signer = 'Example Signer'
-                    Started = $true
-                    Status = 'OK'
+                    Driver = 'oem1.inf'
+                    OriginalFileName = 'example.inf'
+                    ClassName = 'Net'
+                    ProviderName = 'Example'
+                    Version = '1.2.3.4'
+                    Date = [DateTime]'2026-01-01'
+                    Inbox = $false
                 }
             }
 
         $driver = Get-RecoveryDriver
 
-        $driver.DeviceClass | Should -Be 'NET'
-        $driver.DriverVersion | Should -Be '1.2.3.4'
-        $driver.InfName | Should -Be 'oem1.inf'
-        $driver.IsSigned | Should -BeTrue
+        $driver.PublishedName | Should -Be 'oem1.inf'
+        $driver.OriginalFileName | Should -Be 'example.inf'
+        $driver.ClassName | Should -Be 'Net'
+        $driver.Version | Should -Be '1.2.3.4'
+        $driver.Source | Should -Be 'InstalledDriverPackage'
+    }
+
+    It 'prefers PowerShell DISM and falls back to dism.exe for packages' {
+        InModuleScope Recovery.DriverLoading {
+            Mock Get-Command {
+                if ($Name -eq 'Get-WindowsDriver') { return 'Get-WindowsDriver' }
+                if ($Name -eq 'dism.exe') {
+                    return [pscustomobject]@{ Source='dism.exe' }
+                }
+                return $null
+            }
+            Get-RecoveryDriverProvider | Should -Be 'PowerShellDism'
+
+            Mock Get-Command {
+                if ($Name -eq 'dism.exe') {
+                    return [pscustomobject]@{ Source='dism.exe' }
+                }
+                return $null
+            }
+            Get-RecoveryDriverProvider | Should -Be 'DismExe'
+        }
+    }
+
+    It 'normalizes detected devices separately from installed packages' {
+        Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryDeviceQuery {
+            [pscustomobject]@{
+                Name='Example Network Adapter'; PNPDeviceID='PCI\VEN_0000'
+                PNPClass='Net'; Status='Error'; ConfigManagerErrorCode=28
+            }
+        }
+
+        $device = Get-RecoveryDetectedDevice
+
+        $device.InstanceId | Should -Be 'PCI\VEN_0000'
+        $device.Class | Should -Be 'Net'
+        $device.ProblemCode | Should -Be 28
+        $device.Source | Should -Be 'DetectedOrLoadedDevice'
     }
 
     It 'returns an empty inventory when no provider is available' {
@@ -58,6 +91,9 @@ Describe 'Recovery.DriverLoading' {
         Mock -ModuleName Recovery.DriverLoading `
             -CommandName Get-RecoveryDriverLoader `
             -MockWith { $null }
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDeviceProvider {
+            $null
+        }
 
         $inventory = Initialize-RecoveryDriverLoading
 
@@ -67,12 +103,22 @@ Describe 'Recovery.DriverLoading' {
         $inventory.CapabilityState | Should -Be 'Unavailable'
         $inventory.CapabilityReason | Should -Be 'InventoryProviderUnavailable'
         $inventory.DriverLoadCapabilityState | Should -Be 'Unavailable'
+        $inventory.InstalledDriverPackages.Count | Should -Be 0
+        $inventory.DetectedDevices.Count | Should -Be 0
     }
 
-    It 'keeps driver loading available when WinPE lacks the signed-driver CIM class' {
-        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverProvider { 'CIM' }
+    It 'keeps driver loading available when package inventory is unavailable' {
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverProvider {
+            $null
+        }
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDeviceProvider {
+            'CIM'
+        }
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDetectedDevice {
+            @()
+        }
         Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriver {
-            throw 'Invalid class'
+            throw 'must not query packages'
         }
         Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {
             [pscustomobject]@{ Source = 'X:\Windows\System32\drvload.exe' }
@@ -82,10 +128,16 @@ Describe 'Recovery.DriverLoading' {
 
         $inventory.CommandStatus | Should -Be 'Succeeded'
         $inventory.CapabilityState | Should -Be 'Unavailable'
-        $inventory.CapabilityReason | Should -Be 'SignedDriverInventoryClassUnavailable'
+        $inventory.CapabilityReason | Should -Be 'InventoryProviderUnavailable'
         $inventory.DriverLoadCapabilityState | Should -Be 'Available'
         $inventory.Drivers.Count | Should -Be 0
-        $inventory.InventoryError.Message | Should -Match 'Invalid class'
+        $inventory.InventoryError | Should -BeNullOrEmpty
+        $inventory.DetectedDeviceCapabilityState | Should -Be 'Available'
+    }
+
+    It 'does not use Win32_PnPSignedDriver as an inventory authority' {
+        (Get-Content -LiteralPath $modulePath -Raw) |
+            Should -Not -Match 'Win32_PnPSignedDriver'
     }
 
     It 'loads only the exact confirmed top-level INF set' {
@@ -102,7 +154,7 @@ Describe 'Recovery.DriverLoading' {
             [pscustomobject]@{ ExitCode = 0; Output = @('loaded') }
         }
 
-        $plan = New-RecoveryDriverLoadPlan -DirectoryPath $directory
+        $plan = New-RecoveryDriverLoadPlan -Path $directory
         $challenge = New-RecoveryOperationConfirmationChallenge `
             -OperationPlan $plan
         $result = Invoke-RecoveryDriverLoad `
@@ -119,6 +171,45 @@ Describe 'Recovery.DriverLoading' {
             Invoke-RecoveryNativeDriverLoad -Times 2
     }
 
+    It 'plans one explicit INF and reports hardware-ID matches without inferring authority' {
+        $directory = Join-Path $TestDrive 'matched-driver'
+        [void](New-Item -Path $directory -ItemType Directory -Force)
+        $matchingInf = Join-Path $directory 'nic.inf'
+        $otherInf = Join-Path $directory 'other.inf'
+        Set-Content -LiteralPath $matchingInf -Value `
+            'PCI\VEN_8086&DEV_1234 = InstallSection'
+        Set-Content -LiteralPath $otherInf -Value 'PCI\VEN_9999&DEV_9999'
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {
+            [pscustomobject]@{ Source = 'drvload.exe' }
+        }
+
+        $plan = New-RecoveryDriverLoadPlan -Path $matchingInf `
+            -HardwareId 'PCI\VEN_8086&DEV_1234'
+
+        $plan.Parameters.SelectionType | Should -Be 'InfFile'
+        @($plan.Parameters.InfFiles).Count | Should -Be 1
+        $plan.Parameters.HardwareMatchState | Should -Be 'Matched'
+        $plan.Parameters.InfFiles[0].MatchedHardwareIds | Should -Contain `
+            'PCI\VEN_8086&DEV_1234'
+        $plan.PlannedMutations[0].Target | Should -Be $matchingInf
+    }
+
+    It 'warns but does not silently reject an explicitly selected unmatched INF' {
+        $directory = Join-Path $TestDrive 'unmatched-driver'
+        [void](New-Item -Path $directory -ItemType Directory -Force)
+        Set-Content -LiteralPath (Join-Path $directory 'nic.inf') `
+            -Value 'PCI\VEN_9999&DEV_9999'
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {
+            [pscustomobject]@{ Source = 'drvload.exe' }
+        }
+
+        $plan = New-RecoveryDriverLoadPlan -Path $directory `
+            -HardwareId 'PCI\VEN_8086&DEV_1234'
+
+        $plan.Parameters.HardwareMatchState | Should -Be 'NoMatch'
+        $plan.Warnings -join ' ' | Should -Match 'No selected INF text matched'
+    }
+
     It 'fails closed when INF content changes after confirmation' {
         $directory = Join-Path $TestDrive 'changed-drivers'
         [void](New-Item -Path $directory -ItemType Directory -Force)
@@ -130,7 +221,7 @@ Describe 'Recovery.DriverLoading' {
         Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad {
             throw 'must not execute'
         }
-        $plan = New-RecoveryDriverLoadPlan -DirectoryPath $directory
+        $plan = New-RecoveryDriverLoadPlan -Path $directory
         $challenge = New-RecoveryOperationConfirmationChallenge `
             -OperationPlan $plan
         Set-Content -LiteralPath $infPath -Value 'after'

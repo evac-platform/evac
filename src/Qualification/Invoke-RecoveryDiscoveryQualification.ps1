@@ -110,6 +110,10 @@ function ConvertTo-RecoveryDiscoveryInventory {
                 IsInternal = Get-RecoveryDiscoveryProperty $_ 'IsInternal'
                 IsExternal = Get-RecoveryDiscoveryProperty $_ 'IsExternal'
                 IsRemovable = Get-RecoveryDiscoveryProperty $_ 'IsRemovable'
+                AddressableForMutation = Get-RecoveryDiscoveryProperty `
+                    $_ 'AddressableForMutation'
+                ProtectedReasons = ConvertTo-RecoveryDiscoveryStringArray `
+                    (Get-RecoveryDiscoveryProperty $_ 'ProtectedReasons')
                 IsEligibleForGuardedMutation = Get-RecoveryDiscoveryProperty $_ 'IsEligibleForGuardedMutation'
                 SafetyFlags = ConvertTo-RecoveryDiscoveryStringArray `
                     (Get-RecoveryDiscoveryProperty $_ 'SafetyFlags')
@@ -124,10 +128,12 @@ function ConvertTo-RecoveryDiscoveryInventory {
                 StableId = Get-RecoveryDiscoveryProperty $_ 'StableId'
                 ParentDiskStableId = Get-RecoveryDiscoveryProperty $_ 'ParentDiskStableId'
                 IdentityKind = Get-RecoveryDiscoveryProperty $_ 'IdentityKind'
+                IdentityIsNative = Get-RecoveryDiscoveryProperty $_ 'IdentityIsNative'
                 Guid = Get-RecoveryDiscoveryProperty $_ 'Guid'
                 Type = Get-RecoveryDiscoveryProperty $_ 'Type'
                 GptType = Get-RecoveryDiscoveryProperty $_ 'GptType'
                 MbrType = Get-RecoveryDiscoveryProperty $_ 'MbrType'
+                PartitionRole = Get-RecoveryDiscoveryProperty $_ 'PartitionRole'
                 SizeBytes = Get-RecoveryDiscoveryProperty $_ 'SizeBytes'
                 OffsetBytes = Get-RecoveryDiscoveryProperty $_ 'OffsetBytes'
                 DriveLetter = Get-RecoveryDiscoveryProperty $_ 'DriveLetter'
@@ -140,6 +146,10 @@ function ConvertTo-RecoveryDiscoveryInventory {
                 VolumeHealthStatus = Get-RecoveryDiscoveryProperty $_ 'VolumeHealthStatus'
                 VolumeOperationalStatus = ConvertTo-RecoveryDiscoveryStringArray `
                     (Get-RecoveryDiscoveryProperty $_ 'VolumeOperationalStatus')
+                VolumeSemanticState = Get-RecoveryDiscoveryProperty `
+                    $_ 'VolumeSemanticState'
+                BitLockerAssessment = Get-RecoveryDiscoveryProperty `
+                    $_ 'BitLockerAssessment'
                 IsActive = Get-RecoveryDiscoveryProperty $_ 'IsActive'
                 IsBoot = Get-RecoveryDiscoveryProperty $_ 'IsBoot'
                 IsSystem = Get-RecoveryDiscoveryProperty $_ 'IsSystem'
@@ -147,6 +157,10 @@ function ConvertTo-RecoveryDiscoveryInventory {
                 IsOffline = Get-RecoveryDiscoveryProperty $_ 'IsOffline'
                 IsReadOnly = Get-RecoveryDiscoveryProperty $_ 'IsReadOnly'
                 NoDefaultDriveLetter = Get-RecoveryDiscoveryProperty $_ 'NoDefaultDriveLetter'
+                AddressableForMutation = Get-RecoveryDiscoveryProperty `
+                    $_ 'AddressableForMutation'
+                ProtectedReasons = ConvertTo-RecoveryDiscoveryStringArray `
+                    (Get-RecoveryDiscoveryProperty $_ 'ProtectedReasons')
                 IsEligibleForGuardedMutation = Get-RecoveryDiscoveryProperty $_ 'IsEligibleForGuardedMutation'
                 SafetyFlags = ConvertTo-RecoveryDiscoveryStringArray `
                     (Get-RecoveryDiscoveryProperty $_ 'SafetyFlags')
@@ -347,7 +361,8 @@ if ($sessionReady) {
         Write-RecoveryDiscoveryStep 3 4 'Taking a fresh storage inventory.'
         $inventoryResult = Recovery.Commands\Invoke-RecoveryCommand `
             -Name 'storage.inventory' `
-            -Context $PlatformContext
+            -Context $PlatformContext `
+            -Parameters @{ IncludeProtectionAssessment = $true }
         if ($inventoryResult.Status -ne 'Succeeded') {
             throw "storage.inventory returned status '$($inventoryResult.Status)'."
         }

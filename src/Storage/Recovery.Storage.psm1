@@ -114,6 +114,62 @@ function Test-RecoveryHealthyOperationalStatus {
     return @($statuses | Where-Object { $_ -notin @('OK', 'Online') }).Count -eq 0
 }
 
+function Get-RecoveryPartitionRole {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$Partition)
+
+    $gptType = ([string](Get-RecoveryStorageProperty $Partition 'GptType')).
+        Trim().Trim('{', '}').ToLowerInvariant()
+    switch ($gptType) {
+        'c12a7328-f81f-11d2-ba4b-00a0c93ec93b' { return 'EfiSystem' }
+        'e3c9e316-0b5c-4db8-817d-f92df00215ae' { return 'MicrosoftReserved' }
+        'de94bba4-06d1-4d40-a16a-bfd50179d6ac' { return 'WindowsRecovery' }
+        'ebd0a0a2-b9e5-4433-87c0-68b6b72699c7' { return 'BasicData' }
+    }
+    $type = [string](Get-RecoveryStorageProperty $Partition 'Type')
+    $mbrType = [string](Get-RecoveryStorageProperty $Partition 'MbrType')
+    if ($type -match '(?i)recovery' -or $mbrType -match '^(0x)?27$') {
+        return 'WindowsRecovery'
+    }
+    if ($type -match '(?i)efi|system' -or $mbrType -match '^(0x)?ef$') {
+        return 'EfiSystem'
+    }
+    if ($type -match '(?i)microsoft reserved|\bmsr\b') {
+        return 'MicrosoftReserved'
+    }
+    if ($type -match '(?i)oem|reserved' -or
+            $mbrType -match '^(0x)?(12|de|84|ee)$') {
+        return 'OemOrReserved'
+    }
+    return 'DataOrUnknown'
+}
+
+function New-RecoveryDerivedMbrPartitionIdentity {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ParentDiskStableId,
+        [Parameter(Mandatory)][object]$Partition
+    )
+
+    $material = @(
+        'mbr-partition-v1'
+        $ParentDiskStableId.Trim()
+        [string](Get-RecoveryStorageProperty $Partition 'PartitionNumber')
+        [string](Get-RecoveryStorageProperty $Partition 'OffsetBytes')
+        [string](Get-RecoveryStorageProperty $Partition 'SizeBytes')
+        [string](Get-RecoveryStorageProperty $Partition 'MbrType')
+    ) -join '|'
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($material)
+        $hash = $algorithm.ComputeHash($bytes)
+        return 'derived:mbr:sha256:{0}' -f (($hash | ForEach-Object {
+                    $_.ToString('x2')
+                }) -join '')
+    }
+    finally { $algorithm.Dispose() }
+}
+
 function Invoke-RecoveryVolumeQuery {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$Partition)
@@ -284,6 +340,7 @@ function Get-RecoveryDisk {
         $isReadOnly = Get-RecoveryStorageProperty -InputObject $disk -Name 'IsReadOnly'
         $externalBus = [string]$busType -in @('USB', 'SD', 'MMC', '1394')
         $flags = New-Object System.Collections.Generic.List[string]
+        $protectedReasons = New-Object System.Collections.Generic.List[string]
         if ([string]::IsNullOrWhiteSpace([string]$stableId)) { $flags.Add('MissingStableIdentity') }
         if ($null -eq $size -or $size -eq 0) { $flags.Add('ZeroSize') }
         if ($isOffline -eq $true) { $flags.Add('Offline') }
@@ -300,6 +357,19 @@ function Get-RecoveryDisk {
         }
         elseif (-not (Test-RecoveryHealthyOperationalStatus $operationalStatus) -and
                 'NoMedia' -notin $flags) { $flags.Add('DiskOperationalStatusNotHealthy') }
+        if ($null -ne $busType -and -not $externalBus) {
+            $protectedReasons.Add('InternalDisk')
+        }
+        if ((Get-RecoveryStorageProperty -InputObject $disk -Name 'IsBoot') -eq $true -or
+                (Get-RecoveryStorageProperty -InputObject $disk -Name 'IsSystem') -eq $true) {
+            $protectedReasons.Add('BootCritical')
+        }
+        if ((Get-RecoveryStorageProperty -InputObject $disk -Name 'TechnicianProtected') -eq $true) {
+            $protectedReasons.Add('TechnicianDefined')
+        }
+        $addressable = -not [string]::IsNullOrWhiteSpace([string]$stableId) -and
+            $null -ne $size -and $size -gt 0 -and $isOffline -ne $true -and
+            $isReadOnly -ne $true -and 'NoMedia' -notin $flags
 
         $records.Add([pscustomobject]@{
             StableId         = $stableId
@@ -324,7 +394,10 @@ function Get-RecoveryDisk {
             IsExternal       = if ($null -eq $busType) { $null } else { $externalBus }
             IsRemovable      = if ($null -eq $busType) { $null } else { $externalBus }
             SafetyFlags      = $flags.ToArray()
-            IsEligibleForGuardedMutation = $flags.Count -eq 0
+            AddressableForMutation = $addressable
+            ProtectedReasons = $protectedReasons.ToArray()
+            IsEligibleForGuardedMutation = $addressable -and
+                $flags.Count -eq 0 -and $protectedReasons.Count -eq 0
             Location         = Get-RecoveryStorageProperty -InputObject $disk -Name 'Location'
             DevicePath       = Get-RecoveryStorageProperty -InputObject $disk -Name 'Path'
         })
@@ -336,6 +409,7 @@ function Get-RecoveryDisk {
     foreach ($record in $records) {
         if (@($ambiguous | Where-Object Name -eq $record.StableId).Count -gt 0) {
             $record.SafetyFlags = @($record.SafetyFlags) + 'AmbiguousStableIdentity'
+            $record.AddressableForMutation = $false
             $record.IsEligibleForGuardedMutation = $false
         }
         $record
@@ -395,9 +469,11 @@ function Get-RecoveryPartition {
         $partitionGuid = Get-RecoveryStorageProperty `
             -InputObject $partition `
             -Name 'Guid'
+        $role = Get-RecoveryPartitionRole -Partition $partition
 
         [pscustomobject]@{
             StableId        = if ($partitionGuid) { [string]$partitionGuid } else { $null }
+            IdentityIsNative = [bool]$partitionGuid
             DiskNumber      = Get-RecoveryStorageProperty -InputObject $partition -Name 'DiskNumber'
             PartitionNumber = Get-RecoveryStorageProperty -InputObject $partition -Name 'PartitionNumber'
             Guid            = $partitionGuid
@@ -409,6 +485,7 @@ function Get-RecoveryPartition {
             AccessPaths     = @(ConvertTo-RecoveryStringArray `
                 (Get-RecoveryStorageProperty -InputObject $partition -Name 'AccessPaths'))
             MbrType         = Get-RecoveryStorageProperty -InputObject $partition -Name 'MbrType'
+            PartitionRole   = $role
             IsActive        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsActive'
             IsBoot          = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsBoot'
             IsHidden        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsHidden'
@@ -416,6 +493,8 @@ function Get-RecoveryPartition {
             IsOffline       = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsOffline'
             IsReadOnly      = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsReadOnly'
             IsSystem        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsSystem'
+            TechnicianProtected = Get-RecoveryStorageProperty `
+                -InputObject $partition -Name 'TechnicianProtected'
             FileSystem      = if ($null -ne $volumeRecord) {
                 Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'FileSystem'
             } else { $null }
@@ -493,8 +572,22 @@ function Get-RecoveryWindowsInstallation {
         }
 
         try {
-            $bitLockerAssessment = Get-RecoveryBitLockerAssessment `
-                -MountPoint ([string]$candidate.RootPath)
+            $matchingPartitions = @()
+            if ($null -ne $Inventory -and $null -ne $Inventory.Partitions) {
+                $matchingPartitions = @($Inventory.Partitions | Where-Object {
+                        $_.DiskNumber -eq $candidate.DiskNumber -and
+                        $_.PartitionNumber -eq $candidate.PartitionNumber
+                    })
+            }
+            $bitLockerAssessment = if ($matchingPartitions.Count -eq 1 -and
+                    $null -ne $matchingPartitions[0].PSObject.Properties[
+                        'BitLockerAssessment']) {
+                $matchingPartitions[0].BitLockerAssessment
+            }
+            else {
+                Get-RecoveryBitLockerAssessment `
+                    -MountPoint ([string]$candidate.RootPath)
+            }
             if ($bitLockerAssessment.Status -eq 'EncryptedLocked') {
                 $candidateKey = if (-not [string]::IsNullOrWhiteSpace(
                         [string]$candidate.PartitionStableId)) {
@@ -647,39 +740,115 @@ function Get-RecoveryStorageInventory {
     Returns a point-in-time read-only disk and partition inventory.
     #>
     [CmdletBinding()]
-    param()
+    param (
+        [switch]$IncludeProtectionAssessment
+    )
 
     $disks = @(Get-RecoveryDisk)
     $partitions = @(Get-RecoveryPartition)
     foreach ($partition in $partitions) {
         $parents = @($disks | Where-Object DiskNumber -eq $partition.DiskNumber)
         $parentId = if ($parents.Count -eq 1) { $parents[0].StableId } else { $null }
-        $identityKind = if (-not [string]::IsNullOrWhiteSpace([string]$partition.StableId)) {
-            'Guid'
-        } else { $null }
+        $identityKind = if (-not [string]::IsNullOrWhiteSpace(
+                [string]$partition.StableId)) { 'Guid' } else { $null }
+        if ([string]::IsNullOrWhiteSpace([string]$partition.StableId) -and
+                -not [string]::IsNullOrWhiteSpace([string]$parentId)) {
+            $partition.StableId = New-RecoveryDerivedMbrPartitionIdentity `
+                -ParentDiskStableId ([string]$parentId) -Partition $partition
+            $partition.IdentityIsNative = $false
+            $identityKind = 'DerivedMbrPartition'
+        }
         $flags = New-Object System.Collections.Generic.List[string]
+        $protectedReasons = New-Object System.Collections.Generic.List[string]
         if ([string]::IsNullOrWhiteSpace([string]$partition.StableId)) { $flags.Add('MissingStableIdentity') }
         if ([string]::IsNullOrWhiteSpace([string]$parentId)) { $flags.Add('MissingParentDiskStableIdentity') }
         if ($null -eq $partition.SizeBytes -or [UInt64]$partition.SizeBytes -eq 0) { $flags.Add('ZeroSize') }
         if ($partition.IsOffline -eq $true) { $flags.Add('Offline') }
         if ($partition.IsReadOnly -eq $true) { $flags.Add('ReadOnly') }
-        if ([string]::IsNullOrWhiteSpace([string]$partition.FileSystem)) { $flags.Add('NoFileSystem') }
-        if ([string]::IsNullOrWhiteSpace([string]$partition.VolumeHealthStatus)) {
-            $flags.Add('VolumeHealthUnknown')
+        $isStructural = [string]$partition.PartitionRole -in @(
+            'EfiSystem', 'MicrosoftReserved', 'WindowsRecovery', 'OemOrReserved')
+        $volumeObserved = -not [string]::IsNullOrWhiteSpace(
+            [string]$partition.FileSystem) -or
+            -not [string]::IsNullOrWhiteSpace(
+                [string]$partition.VolumeHealthStatus) -or
+            @($partition.VolumeOperationalStatus).Count -gt 0
+        if (-not $isStructural) {
+            if ([string]::IsNullOrWhiteSpace([string]$partition.FileSystem)) {
+                $flags.Add('NoFileSystem')
+            }
+            if ([string]::IsNullOrWhiteSpace([string]$partition.VolumeHealthStatus)) {
+                $flags.Add('VolumeHealthUnknown')
+            }
+            elseif ([string]$partition.VolumeHealthStatus -ne 'Healthy') {
+                $flags.Add('VolumeHealthNotHealthy')
+            }
+            if (-not (Test-RecoveryHealthyOperationalStatus `
+                    $partition.VolumeOperationalStatus)) {
+                $flags.Add('VolumeOperationalStatusNotHealthy')
+            }
         }
-        elseif ([string]$partition.VolumeHealthStatus -ne 'Healthy') {
+        elseif ($volumeObserved -and
+                -not [string]::IsNullOrWhiteSpace(
+                    [string]$partition.VolumeHealthStatus) -and
+                [string]$partition.VolumeHealthStatus -ne 'Healthy') {
             $flags.Add('VolumeHealthNotHealthy')
         }
-        if (-not (Test-RecoveryHealthyOperationalStatus $partition.VolumeOperationalStatus)) {
-            $flags.Add('VolumeOperationalStatusNotHealthy')
+        $volumeSemanticState = if (-not $volumeObserved -and
+                [string]$partition.PartitionRole -in @(
+                    'MicrosoftReserved', 'OemOrReserved')) { 'NotApplicable' }
+            elseif (-not $volumeObserved -and $isStructural) {
+                'NotObservedStructuralPartition'
+            }
+            elseif ([string]::IsNullOrWhiteSpace([string]$partition.FileSystem)) {
+                'MissingFileSystem'
+            }
+            elseif ('VolumeHealthNotHealthy' -in $flags) { 'Degraded' }
+            else { 'Healthy' }
+        if ($parents.Count -eq 1 -and $parents[0].IsInternal -eq $true) {
+            $protectedReasons.Add('InternalDisk')
         }
+        if ($partition.IsBoot -eq $true -or $partition.IsSystem -eq $true -or
+                [string]$partition.PartitionRole -eq 'EfiSystem') {
+            $protectedReasons.Add('BootCritical')
+        }
+        if ([string]$partition.PartitionRole -eq 'WindowsRecovery') {
+            $protectedReasons.Add('ContainsRecoveryEnvironment')
+        }
+        if ([string]$partition.PartitionRole -in @(
+                'MicrosoftReserved', 'OemOrReserved')) {
+            $protectedReasons.Add('ReservedPartition')
+        }
+        if ($partition.TechnicianProtected -eq $true) {
+            $protectedReasons.Add('TechnicianDefined')
+        }
+        $bitLocker = $null
+        $accessPaths = @($partition.AccessPaths | Where-Object {
+                -not [string]::IsNullOrWhiteSpace([string]$_)
+            })
+        if ($IncludeProtectionAssessment -and $accessPaths.Count -gt 0) {
+            $bitLocker = Get-RecoveryBitLockerAssessment `
+                -MountPoint ([string]$accessPaths[0])
+            if ([string]$bitLocker.Status -in @(
+                    'EncryptedLocked', 'EncryptedUnlocked', 'ProtectionSuspended')) {
+                $protectedReasons.Add('BitLockerEncrypted')
+            }
+        }
+        $addressable = -not [string]::IsNullOrWhiteSpace(
+                [string]$partition.StableId) -and
+            -not [string]::IsNullOrWhiteSpace([string]$parentId) -and
+            $null -ne $partition.SizeBytes -and [UInt64]$partition.SizeBytes -gt 0 -and
+            $partition.IsOffline -ne $true -and $partition.IsReadOnly -ne $true
         Add-Member -InputObject $partition -NotePropertyName ParentDiskStableId -NotePropertyValue $parentId -Force
         Add-Member -InputObject $partition -NotePropertyName IdentityKind -NotePropertyValue $identityKind -Force
+        Add-Member -InputObject $partition -NotePropertyName VolumeSemanticState -NotePropertyValue $volumeSemanticState -Force
+        Add-Member -InputObject $partition -NotePropertyName BitLockerAssessment -NotePropertyValue $bitLocker -Force
         Add-Member -InputObject $partition -NotePropertyName SafetyFlags -NotePropertyValue $flags.ToArray() -Force
-        Add-Member -InputObject $partition -NotePropertyName IsEligibleForGuardedMutation -NotePropertyValue ($flags.Count -eq 0) -Force
+        Add-Member -InputObject $partition -NotePropertyName AddressableForMutation -NotePropertyValue $addressable -Force
+        Add-Member -InputObject $partition -NotePropertyName ProtectedReasons -NotePropertyValue $protectedReasons.ToArray() -Force
+        Add-Member -InputObject $partition -NotePropertyName IsEligibleForGuardedMutation -NotePropertyValue ($addressable -and $flags.Count -eq 0 -and $protectedReasons.Count -eq 0) -Force
     }
 
-    return [pscustomobject]@{
+    $inventory = [pscustomobject]@{
         DetectedAtUtc            = Get-RecoveryUtcNow
         StorageCmdletsAvailable  = (
             (Test-RecoveryStorageCommand -Name 'Get-Disk') -and
@@ -688,6 +857,50 @@ function Get-RecoveryStorageInventory {
         Disks                    = $disks
         Partitions               = $partitions
     }
+    $windowsInstallations = @()
+    if ($IncludeProtectionAssessment) {
+        $windowsInstallations = @(Get-RecoveryWindowsInstallation `
+            -Inventory $inventory)
+    }
+    foreach ($installation in $windowsInstallations) {
+        foreach ($partition in @($partitions | Where-Object {
+                    $_.StableId -eq $installation.PartitionStableId
+                })) {
+            if ('ContainsDetectedWindowsInstallation' -notin
+                    @($partition.ProtectedReasons)) {
+                $partition.ProtectedReasons = @($partition.ProtectedReasons) +
+                    'ContainsDetectedWindowsInstallation'
+                $partition.IsEligibleForGuardedMutation = $false
+            }
+        }
+    }
+    foreach ($disk in $disks) {
+        $reasons = New-Object System.Collections.Generic.List[string]
+        foreach ($reason in @($disk.ProtectedReasons)) { $reasons.Add($reason) }
+        $children = @($partitions | Where-Object DiskNumber -eq $disk.DiskNumber)
+        if (@($children | Where-Object {
+                    'ContainsDetectedWindowsInstallation' -in $_.ProtectedReasons
+                }).Count -gt 0) { $reasons.Add('ContainsDetectedWindowsInstallation') }
+        if (@($children | Where-Object {
+                    'ContainsRecoveryEnvironment' -in $_.ProtectedReasons
+                }).Count -gt 0) { $reasons.Add('ContainsRecoveryEnvironment') }
+        if (@($children | Where-Object {
+                    'BitLockerEncrypted' -in $_.ProtectedReasons
+                }).Count -gt 0) { $reasons.Add('BitLockerEncrypted') }
+        $disk.ProtectedReasons = @($reasons | Select-Object -Unique)
+        $disk.IsEligibleForGuardedMutation = [bool]$disk.AddressableForMutation -and
+            @($disk.SafetyFlags).Count -eq 0 -and
+            @($disk.ProtectedReasons).Count -eq 0
+    }
+    $inventory | Add-Member -NotePropertyName WindowsInstallations `
+        -NotePropertyValue $windowsInstallations
+    $inventory | Add-Member -NotePropertyName ProtectionAssessmentState `
+        -NotePropertyValue $(if ($IncludeProtectionAssessment) {
+                'Detailed'
+            } else {
+                'Basic'
+            })
+    return $inventory
 }
 
 
