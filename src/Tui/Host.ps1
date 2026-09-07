@@ -236,15 +236,30 @@ function Invoke-RecoveryTuiAnalyticsDump {
     for ($index = 0; $index -lt $candidates.Count; $index++) {
         Write-Host ('{0}. {1}' -f ($index + 1), $candidates[$index].SuggestedDirectory)
     }
-    $selection = Read-Host 'Destination number or explicit external/UNC directory (blank cancels)'
-    if ([string]::IsNullOrWhiteSpace($selection)) { return $State }
+    Write-Host 'M. Manual Path (or type a path directly)   Q. Cancel'
+    $selection = Read-Host 'Destination (Enter selects the only destination, if present)'
+    if ($selection -eq 'q') { return $State }
+    if ([string]::IsNullOrWhiteSpace($selection)) {
+        if ($candidates.Count -eq 1) { $selection = '1' }
+        else { return $State }
+    }
+    if ($selection -eq 'm') {
+        $selection = Read-Host "Manual path [$($State.LastManualAnalyticsPath)]"
+        if ([string]::IsNullOrWhiteSpace($selection)) {
+            $selection = $State.LastManualAnalyticsPath
+        }
+        if ([string]::IsNullOrWhiteSpace($selection)) { return $State }
+    }
 
     $selectedIndex = 0
     $directory = if ([int]::TryParse($selection, [ref]$selectedIndex) -and
             $selectedIndex -ge 1 -and $selectedIndex -le $candidates.Count) {
         [string]$candidates[$selectedIndex - 1].SuggestedDirectory
     }
-    else { $selection }
+    else {
+        $State.LastManualAnalyticsPath = $selection
+        $selection
+    }
 
     $result = Recovery.Commands\Invoke-RecoveryCommand `
         -Name 'analytics.dump' `

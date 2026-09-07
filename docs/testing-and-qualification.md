@@ -133,3 +133,18 @@ candidate recorded in
 [`qualification/2026-09-03-windows-adk-build.md`](qualification/2026-09-03-windows-adk-build.md).
 This is bounded evidence for one machine, not representative Level 4 hardware
 coverage.
+# Analytics schema 2.0 and interactive time qualification
+
+Analytics JSON now wraps the original evidence in `Document` and stores repeated
+objects in `SharedObjects`. A sole `$ref` object names a shared-object key.
+`Expand-RecoveryAnalyticsEvidence` restores the original evidence; qualification
+comparison expands schema 2.0 automatically and still accepts older evidence.
+The formatted text contains the same reference map. Standalone discovery files
+retain their existing schema. Validate both expansion equivalence and reduced
+serialized size before consuming a new analytics format.
+
+On the next physical boot, exercise the Time & Date menu, cancellation and
+exact confirmation, timezone provenance, and synchronization feedback. Check
+that opening Dump Analytics immediately accepts destination input, Enter selects
+the sole discovered destination, Manual Path immediately prompts for input, and
+the last manual path remains available during the same TUI session.

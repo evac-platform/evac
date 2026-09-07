@@ -15,6 +15,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true }
+        [pscustomobject]@{ Id = 'time'; Title = 'Time & Date'; Command = 'platform.status'; Wired = $true }
         [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true }
     )
 }
@@ -30,6 +31,7 @@ function New-RecoveryTuiState {
         CurrentPageId = 'home'
         CurrentViewModel = $null
         NumberBuffer = ''
+        LastManualAnalyticsPath = ''
         LastMessage = $null
         RenderedLineCount = 0
         RenderInitialized = $false

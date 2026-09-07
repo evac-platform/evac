@@ -14,6 +14,7 @@ foreach ($privateFile in @(
         'Rendering.ps1'
         'Foundation.ps1'
         'Host.ps1'
+        'TimeMenu.ps1'
     )) {
     . (Join-Path $PSScriptRoot $privateFile)
 }

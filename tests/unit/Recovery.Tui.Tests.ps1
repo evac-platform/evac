@@ -27,11 +27,11 @@ Describe 'Recovery.Tui' {
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'tools',
-            'command-prompt', 'analytics'
+            'command-prompt', 'time', 'analytics'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'tools', 'command-prompt', 'analytics'
+            'tools', 'command-prompt', 'time', 'analytics'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -277,14 +277,14 @@ Describe 'Recovery.Tui' {
 
     It 'keeps the selected final option visible in a short console viewport' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-        $state.SelectedIndex = 12
-        $state.NumberBuffer = '13'
+        $state.SelectedIndex = 13
+        $state.NumberBuffer = '14'
 
         $screen = @(Format-RecoveryTuiScreen -State $state -Width 60 -Height 20)
 
         $screen.Count | Should -Be 20
-        $screen -join "`n" | Should -Match '>\s+13\. Dump Analytics'
-        $screen -join "`n" | Should -Match 'Option: 13_'
+        $screen -join "`n" | Should -Match '>\s+14\. Dump Analytics'
+        $screen -join "`n" | Should -Match 'Option: 14_'
     }
 
     It 'writes fixed-frame padding rows without rejecting empty strings' {
@@ -312,7 +312,7 @@ Describe 'Recovery.Tui' {
             -Width 60
 
         $result.Initialized | Should -BeTrue
-        $result.PageCount | Should -Be 13
+        $result.PageCount | Should -Be 14
         $result.PageIds | Should -Contain 'tools'
         $result.PageIds | Should -Contain 'command-prompt'
         $result.RenderWidth | Should -Be 60

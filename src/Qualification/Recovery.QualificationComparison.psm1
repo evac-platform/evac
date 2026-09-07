@@ -21,8 +21,13 @@ function Import-RecoveryQualificationEvidence {
     if ($Evidence -is [string]) {
         $resolved = $ExecutionContext.SessionState.Path.
             GetUnresolvedProviderPathFromPSPath([string]$Evidence)
-        return Get-Content -LiteralPath $resolved -Raw -ErrorAction Stop |
+        $Evidence = Get-Content -LiteralPath $resolved -Raw -ErrorAction Stop |
             ConvertFrom-Json -ErrorAction Stop
+    }
+    if ((Get-RecoveryComparisonProperty $Evidence 'SchemaVersion') -eq '2.0' -and
+            $null -ne (Get-RecoveryComparisonProperty $Evidence 'SharedObjects')) {
+        Import-Module (Join-Path $PSScriptRoot 'Recovery.AnalyticsSerialization.psm1') -ErrorAction Stop
+        return Expand-RecoveryAnalyticsEvidence -Evidence $Evidence
     }
     return $Evidence
 }

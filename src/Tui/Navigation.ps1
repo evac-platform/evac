@@ -37,6 +37,8 @@ function Invoke-RecoveryTuiAction {
         'Down' { return Move-RecoveryTuiSelection -State $State -Direction 1 }
         'Open' {
             $page = @($State.Pages)[$State.SelectedIndex]
+            if ($page.Id -eq 'time') { return Invoke-RecoveryTuiTimeMenu -State $State }
+            if ($page.Id -eq 'analytics') { return Invoke-RecoveryTuiAnalyticsDump -State $State }
             return Set-RecoveryTuiPage -State $State -PageId $page.Id
         }
         'Home' { return Set-RecoveryTuiPage -State $State -PageId 'home' }

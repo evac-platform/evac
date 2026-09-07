@@ -88,6 +88,12 @@ while timestamps remain explicitly untrusted until a clock source is confirmed.
 
 ## Technician-supplied offline correction
 
+The Time & Date menu provides Set Date, Set Time, Set Time Zone, Synchronize
+from Network, Detailed Time Status, and Back. Date/time edits display a plan
+and require its exact confirmation. Ambiguous or invalid DST times require an
+explicit DateTimeOffset through the diagnostic shell. Manual timezone changes
+record technician timezone provenance separately from absolute-clock trust.
+
 The Home page and `Get-RecoveryTimeStatus` expose current local and UTC values,
 RTC interpretation, runtime and offline timezone/DST context, source,
 confidence, trust, and correction state. Normal discovery never prompts.

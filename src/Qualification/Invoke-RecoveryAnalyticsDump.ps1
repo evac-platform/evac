@@ -120,7 +120,10 @@ $result = [pscustomobject][ordered]@{
         DiscoveryTextPath = $discovery.Evidence.TextPath
     }
 }
-$json = $result | ConvertTo-Json -Depth 40
+Import-Module (Join-Path $PSScriptRoot 'Recovery.AnalyticsSerialization.psm1') -ErrorAction Stop
+$compact = Compress-RecoveryAnalyticsEvidence -Evidence $result
+$json = $compact | ConvertTo-Json -Depth 80 -Compress
 [IO.File]::WriteAllText($jsonPath, $json, (New-Object Text.UTF8Encoding($false)))
-[IO.File]::WriteAllText($textPath, $json, (New-Object Text.UTF8Encoding($false)))
+$readable = $compact | ConvertTo-Json -Depth 80
+[IO.File]::WriteAllText($textPath, $readable, (New-Object Text.UTF8Encoding($false)))
 $result
