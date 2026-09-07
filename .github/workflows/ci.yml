@@ -27,7 +27,7 @@ jobs:
         run: ./tools/Test-PowerShellSyntax.ps1
       - name: Install Pester for the current CI user
         shell: pwsh
-        run: Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force
+        run: Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force
       - name: Run platform-independent Pester tests
         shell: pwsh
         run: |
@@ -37,6 +37,12 @@ jobs:
           if (-not (Get-Command Get-WindowsPackage -ErrorAction SilentlyContinue)) {
               function global:Get-WindowsPackage {
                   param([switch]$Online, $PackagePath, $Path)
+                  throw 'CI shim must be mocked.'
+              }
+          }
+          if (-not (Get-Command Add-WindowsPackage -ErrorAction SilentlyContinue)) {
+              function global:Add-WindowsPackage {
+                  param($Path, $PackagePath, [switch]$NoRestart, $ErrorAction)
                   throw 'CI shim must be mocked.'
               }
           }
