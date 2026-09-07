@@ -387,6 +387,9 @@ Describe 'Recovery.Time' {
                     State='Detected'; TimeZoneId='Eastern Standard Time'
                     WindowsRoot='C:\Windows'; Detail='one installation'
                 } }
+            Mock Set-RecoveryRuntimeTimeZone { [pscustomobject]@{
+                    Applied=$true; Mechanism='TestTimeZone'
+                } }
             $first = Initialize-RecoveryTime -Force
             $first.TimeSourceConfidence | Should -Be 'LocallyAuthoritative'
 
