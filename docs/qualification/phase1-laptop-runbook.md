@@ -34,14 +34,15 @@ Use the laptop's one-time UEFI boot menu to select the identified Ventoy USB,
 then choose the exact newly copied WIM. Keep existing firmware security policy;
 report a Secure Boot failure rather than changing firmware or keys during this
 test. The generated startup command uses WinPE's absolute Windows PowerShell
-path and retains that initialized process after the TUI exits or fails. Press
-**Q** to enter its PowerShell fallback.
+path. The menu accepts Up/Down or a complete option number followed by Enter;
+its viewport follows the selection on short consoles. **Dump Analytics is
+always the final option.** Press **Q** only when ready to shut down WinPE.
 
 The TUI offers **Open Diagnostic PowerShell** and **Open Command Prompt**.
-Each opens a plain independent console without mutable platform session state;
-type `exit` to close it and return to the waiting TUI. Use the explicit
-`-NoTui` rehydration command below only if platform commands are needed in an
-independent PowerShell process.
+PowerShell starts through the supported `-NoTui` launcher and therefore has a
+fresh `$PlatformContext` and `$CommandCatalog`. Command Prompt starts in the
+platform root with bounded recovery context environment variables. Type `exit`
+to close either child and return to the waiting TUI.
 
 The Storage Inventory page takes a fresh snapshot and displays every disk and
 partition with stable identity, capacity, access path, filesystem/volume

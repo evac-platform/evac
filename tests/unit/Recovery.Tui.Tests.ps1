@@ -26,12 +26,12 @@ Describe 'Recovery.Tui' {
 
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'images', 'capture', 'deploy', 'boot-repair', 'analytics', 'tools',
-            'command-prompt'
+            'images', 'capture', 'deploy', 'boot-repair', 'tools',
+            'command-prompt', 'analytics'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'analytics', 'tools', 'command-prompt'
+            'tools', 'command-prompt', 'analytics'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -51,6 +51,7 @@ Describe 'Recovery.Tui' {
         $state.CurrentPageId | Should -Be 'home'
         [void](Invoke-RecoveryTuiAction -State $state -Action Quit)
         $state.IsRunning | Should -BeFalse
+        $state.ExitAction | Should -BeExactly 'Shutdown'
     }
 
     It 'opens the diagnostic shell only through its command-layer page' {
@@ -211,6 +212,54 @@ Describe 'Recovery.Tui' {
         $screen -join "`n" | Should -Not -Match '[^\x00-\x7F]'
     }
 
+    It 'keeps time warnings and module failures visible on Home' {
+        $page = [pscustomobject]@{
+            Id = 'home'
+            Title = 'Home / Platform Status'
+            Command = 'platform.status'
+            Wired = $true
+        }
+        $result = [pscustomobject]@{
+            Status = 'Succeeded'
+            Data = [pscustomobject]@{
+                SessionId = 'session-1'
+                Time = [pscustomobject]@{
+                    LocalTime = '2026-09-07T13:00:00'
+                    TimeZoneId = 'Pacific Standard Time'
+                    TimeSourceConfidence = 'OfflineWindows'
+                    Warnings = @('Network time synchronization was unavailable.')
+                }
+                Modules = [pscustomobject]@{
+                    DriverLoading = [pscustomobject]@{
+                        State = 'Degraded'
+                        Reason = 'InventoryClassUnavailable'
+                        Error = [pscustomobject]@{ Message = 'Invalid class' }
+                    }
+                }
+            }
+        }
+
+        $viewModel = Get-RecoveryTuiViewModel -Page $page -CommandResult $result
+        $text = $viewModel.Lines -join "`n"
+
+        $text | Should -Match 'Pacific Standard Time'
+        $text | Should -Match 'WARNING: Network time synchronization was unavailable'
+        $text | Should -Match 'Module DriverLoading: Degraded / InventoryClassUnavailable'
+        $text | Should -Match 'ERROR: Invalid class'
+    }
+
+    It 'keeps the selected final option visible in a short console viewport' {
+        $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
+        $state.SelectedIndex = 12
+        $state.NumberBuffer = '13'
+
+        $screen = @(Format-RecoveryTuiScreen -State $state -Width 60 -Height 20)
+
+        $screen.Count | Should -Be 20
+        $screen -join "`n" | Should -Match '>\s+13\. Dump Analytics'
+        $screen -join "`n" | Should -Match 'Option: 13_'
+    }
+
     It 'qualifies the production state and renderer without reading console input' {
         $result = Test-RecoveryTuiFoundation `
             -PlatformContext (New-TestTuiContext) `
@@ -257,7 +306,7 @@ Describe 'Recovery.Tui' {
             )
 
             ConvertFrom-RecoveryTuiKey -KeyInfo $up | Should -Be 'Up'
-            ConvertFrom-RecoveryTuiKey -KeyInfo $digit | Should -Be '1'
+            ConvertFrom-RecoveryTuiKey -KeyInfo $digit | Should -Be 'Digit:1'
         }
     }
 

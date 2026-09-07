@@ -34,7 +34,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `platform.status` | Inventory | Returns session, cached environment, and module availability. |
 | `storage.inventory` | Inventory | Takes and returns a fresh detached disk, partition, and volume inventory. |
 | `network.inventory` | Inventory | Reports successful invocation separately from adapter/IP capability state and returns cached discovery. |
-| `drivers.inventory` | Inventory | Reports driver inventory and the explicit availability/reason for technician driver loading. |
+| `drivers.inventory` | Inventory | Reports signed-driver inventory separately from technician driver-loading availability; a missing WinPE inventory class does not disable `drvload`. |
 | `drivers.load.simulate` | Simulation | Hashes and plans only top-level INF files from one technician-selected directory; it never recursively scans media. |
 | `drivers.load.execute` | Execution | Revalidates the exact INF paths and hashes, validates the content-bound exact confirmation, then invokes `drvload` for the active WinPE session. |
 | `diagnostics.inventory` | Inventory | Reports successful invocation, profile/module state, and cached diagnostics separately. |
@@ -42,8 +42,8 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
 | `analytics.dump` | Tool | Runs the existing discovery collector plus selected parameterless read-only commands and writes timestamped JSON/text at an explicit validated destination. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
-| `platform.diagnostic-shell` | Tool | Opens an independent Windows PowerShell console; typing `exit` closes it and returns to the waiting TUI. |
-| `platform.command-shell` | Tool | Opens an independent Command Prompt; typing `exit` closes it and returns to the waiting TUI. |
+| `platform.diagnostic-shell` | Tool | Opens Windows PowerShell through the supported `-NoTui` launcher so it has a fresh PlatformContext and command catalog; typing `exit` returns to the TUI. |
+| `platform.command-shell` | Tool | Opens Command Prompt in the platform root with bounded recovery context variables; typing `exit` returns to the TUI. |
 | `operation.confirmation` | Validation | Creates a content-bound challenge for the exact returned mutating plan. |
 | `capture.verify` | Verification | Read-only validation, provider inspection, and hashing of an exact staged capture. |
 | `deployment.verify` | Verification | Read-only structural verification of exact deployment evidence, target identities, Windows files, and UEFI files. |

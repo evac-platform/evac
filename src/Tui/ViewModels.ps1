@@ -13,9 +13,9 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'deploy'; Title = 'Deploy'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair'; Command = $null; Wired = $false }
-        [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true }
+        [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true }
     )
 }
 
@@ -29,6 +29,11 @@ function New-RecoveryTuiState {
         SelectedIndex = 0
         CurrentPageId = 'home'
         CurrentViewModel = $null
+        NumberBuffer = ''
+        LastMessage = $null
+        RenderedLineCount = 0
+        RenderInitialized = $false
+        ExitAction = $null
         IsRunning = $true
     }
 }
@@ -121,6 +126,32 @@ function Format-RecoveryTuiStorageLines {
     return $lines.ToArray()
 }
 
+function Format-RecoveryTuiStatusLines {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$Status)
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("Session: $($Status.SessionId)")
+    if ($null -ne $Status.Time) {
+        $lines.Add(('Time: {0}  Zone={1}  Trust={2}' -f
+                $Status.Time.LocalTime, $Status.Time.TimeZoneId,
+                $Status.Time.TimeSourceConfidence))
+        foreach ($warning in @($Status.Time.Warnings)) {
+            $lines.Add("WARNING: $warning")
+        }
+    }
+    if ($null -ne $Status.Modules) {
+        foreach ($module in @($Status.Modules.PSObject.Properties)) {
+            $lines.Add(('Module {0}: {1} / {2}' -f $module.Name,
+                    $module.Value.State, $module.Value.Reason))
+            if ($null -ne $module.Value.Error) {
+                $lines.Add("    ERROR: $($module.Value.Error.Message)")
+            }
+        }
+    }
+    return $lines.ToArray()
+}
+
 function Get-RecoveryTuiViewModel {
     [CmdletBinding()]
     param (
@@ -142,7 +173,10 @@ function Get-RecoveryTuiViewModel {
     $data = if ($null -eq $CommandResult) { $null } else {
         $CommandResult.Data
     }
-    $lines = if ($Page.Id -eq 'storage' -and $null -ne $data) {
+    $lines = if ($Page.Id -eq 'home' -and $null -ne $data) {
+        @(Format-RecoveryTuiStatusLines -Status $data)
+    }
+    elseif ($Page.Id -eq 'storage' -and $null -ne $data) {
         @(Format-RecoveryTuiStorageLines -Inventory $data)
     }
     elseif ($Page.Id -eq 'analytics' -and $null -ne $data) {

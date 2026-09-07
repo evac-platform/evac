@@ -71,14 +71,21 @@ function Set-RecoveryRuntimeTimeZone {
     param ([Parameter(Mandatory)][string]$TimeZoneId)
 
     [void][TimeZoneInfo]::FindSystemTimeZoneById($TimeZoneId)
+    $setTimeZone = Get-Command Set-TimeZone -ErrorAction SilentlyContinue
+    if ($null -ne $setTimeZone) {
+        & $setTimeZone -Id $TimeZoneId -ErrorAction Stop
+        [TimeZoneInfo]::ClearCachedData()
+        return
+    }
     $tzutil = Get-Command tzutil.exe -ErrorAction SilentlyContinue
     if ($null -eq $tzutil) {
-        throw 'tzutil.exe is unavailable; offline timezone context cannot be applied.'
+        throw 'Neither Set-TimeZone nor tzutil.exe is available; offline timezone context cannot be applied.'
     }
     $output = @(& $tzutil.Source '/s' $TimeZoneId 2>&1)
     if ($LASTEXITCODE -ne 0) {
         throw "tzutil.exe rejected timezone '$TimeZoneId': $($output -join ' ')"
     }
+    [TimeZoneInfo]::ClearCachedData()
 }
 
 function Get-RecoveryOfflineWindowsCandidates {

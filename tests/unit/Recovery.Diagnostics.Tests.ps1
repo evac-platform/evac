@@ -93,16 +93,25 @@ Describe 'Recovery.Diagnostics' {
             [pscustomobject]@{ Id = 4242; ExitCode = 0 }
         }
 
-        $result = Start-RecoveryDiagnosticShell
+        $platformRoot = Join-Path $TestDrive 'RecoveryPlatform'
+        $context = [pscustomobject]@{
+            PlatformRoot = $platformRoot
+            SessionId = [Guid]::NewGuid()
+            Environment = [pscustomobject]@{ Platform = 'WindowsPE' }
+        }
+        $result = Start-RecoveryDiagnosticShell -PlatformContext $context
 
         $result.ProcessId | Should -Be 4242
         $result.ExitCode | Should -Be 0
-        $result.ContextInherited | Should -BeFalse
+        $result.ContextAvailable | Should -BeTrue
+        $result.ContextMode | Should -Be 'FreshLauncherContext'
         $result.ReturnedToTui | Should -BeTrue
-        $result.RehydrationCommand | Should -Match 'Start-Recovery\.ps1.*-NoTui'
+        $result.LauncherPath | Should -Match 'Start-Recovery\.ps1'
         Should -Invoke -ModuleName Recovery.Diagnostics Start-Process -Times 1 `
             -ParameterFilter {
-                $FilePath -match 'powershell\.exe$' -and $PassThru -and $Wait
+                $FilePath -match 'powershell\.exe$' -and $PassThru -and $Wait -and
+                    $ArgumentList -contains '-NoTui' -and
+                    $WorkingDirectory -eq $platformRoot
             }
     }
 
@@ -112,11 +121,20 @@ Describe 'Recovery.Diagnostics' {
             [pscustomobject]@{ Id = 4343; ExitCode = 0 }
         }
 
-        $result = Start-RecoveryDiagnosticCommandPrompt
+        $platformRoot = Join-Path $TestDrive 'RecoveryPlatform'
+        $context = [pscustomobject]@{
+            PlatformRoot = $platformRoot
+            SessionId = [Guid]::NewGuid()
+            Environment = [pscustomobject]@{ Platform = 'WindowsPE' }
+        }
+        $result = Start-RecoveryDiagnosticCommandPrompt -PlatformContext $context
 
         $result.Shell | Should -BeExactly 'Command Prompt'
         $result.ProcessId | Should -Be 4343
         $result.ReturnCommand | Should -BeExactly 'exit'
+        $result.ContextAvailable | Should -BeTrue
+        $result.ContextVariables.RECOVERY_PLATFORM_ROOT |
+            Should -BeExactly $platformRoot
         $result.ReturnedToTui | Should -BeTrue
         Should -Invoke -ModuleName Recovery.Diagnostics Start-Process -Times 1 `
             -ParameterFilter {

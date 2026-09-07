@@ -155,4 +155,28 @@ Describe 'Recovery.Bootstrap' {
         $context.ModuleStates.Networking.Reason | Should -Be 'ConfigurationDisabled'
         Get-Module Recovery.Networking | Should -BeNullOrEmpty
     }
+
+    It 'uses the context-owned wpeutil path for an explicit WinPE shutdown' {
+        InModuleScope Recovery.Bootstrap {
+            Mock Test-Path { $true }
+            Mock Invoke-RecoveryShutdown {
+                [pscustomobject]@{ ExitCode = 0; Output = @() }
+            }
+            $context = [pscustomobject]@{
+                Environment = [pscustomobject]@{
+                    IsWinPE = $true
+                    Capabilities = [pscustomobject]@{
+                        WpeUtilPath = 'X:\Windows\System32\wpeutil.exe'
+                    }
+                }
+            }
+
+            $result = Stop-RecoveryPlatform -Context $context
+
+            $result.ExitCode | Should -Be 0
+            Should -Invoke Invoke-RecoveryShutdown -Times 1 -ParameterFilter {
+                $WpeUtilPath -eq 'X:\Windows\System32\wpeutil.exe'
+            }
+        }
+    }
 }

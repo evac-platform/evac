@@ -40,6 +40,10 @@ function Invoke-RecoveryTuiAction {
             return Set-RecoveryTuiPage -State $State -PageId $page.Id
         }
         'Home' { return Set-RecoveryTuiPage -State $State -PageId 'home' }
-        'Quit' { $State.IsRunning = $false; return $State }
+        'Quit' {
+            $State.ExitAction = 'Shutdown'
+            $State.IsRunning = $false
+            return $State
+        }
     }
 }

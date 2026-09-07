@@ -256,13 +256,12 @@ function Start-RecoveryDiagnosticShell {
     Opens an independent diagnostic PowerShell console.
 
     .DESCRIPTION
-    Starts a plain, separate process and waits for it to exit before returning
-    to the caller. The new process does not inherit PlatformContext or other
-    mutable session state. The returned guidance shows the supported read-only
-    rehydration command.
+    Starts a separate process through the supported launcher in NoTui mode,
+    giving it a freshly initialized PlatformContext and command catalog. It
+    waits for exit before returning to the TUI.
     #>
     [CmdletBinding()]
-    param()
+    param ([Parameter(Mandatory)][object]$PlatformContext)
 
     $systemRoot = [string]$env:SystemRoot
     if ([string]::IsNullOrWhiteSpace($systemRoot)) {
@@ -278,18 +277,28 @@ function Start-RecoveryDiagnosticShell {
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
         throw "Diagnostic PowerShell was not found: $executable"
     }
+    $platformRoot = [string]$PlatformContext.PlatformRoot
+    $launcher = Join-Path $platformRoot 'launcher\Start-Recovery.ps1'
+    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
+        throw "Recovery launcher was not found: $launcher"
+    }
 
     $process = Start-Process -FilePath $executable `
-        -ArgumentList @('-NoLogo', '-NoProfile', '-NoExit') `
+        -ArgumentList @('-NoLogo', '-NoProfile', '-NoExit',
+            '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $launcher),
+            '-NoTui') `
+        -WorkingDirectory $platformRoot `
         -WindowStyle Normal -Wait -PassThru -ErrorAction Stop
     return [pscustomobject][ordered]@{
         Shell = 'Windows PowerShell'
         ProcessId = $process.Id
         ExitCode = $process.ExitCode
         ExecutablePath = $executable
-        ContextInherited = $false
+        ContextAvailable = $true
+        ContextMode = 'FreshLauncherContext'
+        ParentSessionId = [string]$PlatformContext.SessionId
         ReturnedToTui = $true
-        RehydrationCommand = ". (Join-Path `$env:SystemDrive 'RecoveryPlatform\launcher\Start-Recovery.ps1') -NoTui"
+        LauncherPath = $launcher
     }
 }
 
@@ -300,7 +309,7 @@ function Start-RecoveryDiagnosticCommandPrompt {
     Opens an independent diagnostic Command Prompt and returns after exit.
     #>
     [CmdletBinding()]
-    param()
+    param ([Parameter(Mandatory)][object]$PlatformContext)
 
     $systemRoot = [string]$env:SystemRoot
     if ([string]::IsNullOrWhiteSpace($systemRoot)) {
@@ -314,15 +323,37 @@ function Start-RecoveryDiagnosticCommandPrompt {
         throw "Diagnostic Command Prompt was not found: $executable"
     }
 
-    $process = Start-Process -FilePath $executable `
-        -ArgumentList @('/D', '/Q', '/K') `
-        -WindowStyle Normal -Wait -PassThru -ErrorAction Stop
+    $platformRoot = [string]$PlatformContext.PlatformRoot
+    $variables = [ordered]@{
+        RECOVERY_PLATFORM_ROOT = $platformRoot
+        RECOVERY_SESSION_ID = [string]$PlatformContext.SessionId
+        RECOVERY_PLATFORM = [string]$PlatformContext.Environment.Platform
+    }
+    $previous = @{}
+    try {
+        foreach ($name in $variables.Keys) {
+            $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+            [Environment]::SetEnvironmentVariable($name, $variables[$name], 'Process')
+        }
+        $process = Start-Process -FilePath $executable `
+            -ArgumentList @('/D', '/Q', '/K',
+                'title WinPE Recovery Command Prompt') `
+            -WorkingDirectory $platformRoot `
+            -WindowStyle Normal -Wait -PassThru -ErrorAction Stop
+    }
+    finally {
+        foreach ($name in $variables.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process')
+        }
+    }
     return [pscustomobject][ordered]@{
         Shell = 'Command Prompt'
         ProcessId = $process.Id
         ExitCode = $process.ExitCode
         ExecutablePath = $executable
-        ContextInherited = $false
+        ContextAvailable = $true
+        ContextMode = 'EnvironmentVariables'
+        ContextVariables = [pscustomobject]$variables
         ReturnedToTui = $true
         ReturnCommand = 'exit'
     }

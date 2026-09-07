@@ -42,7 +42,13 @@ try {
                 $platformRoot `
                 'src\Tui\Recovery.Tui.psd1'
             Import-Module $tuiModule -Force -ErrorAction Stop
-            Start-RecoveryTui -PlatformContext $global:PlatformContext
+            $tuiResult = Start-RecoveryTui -PlatformContext $global:PlatformContext
+            if ($null -ne $tuiResult -and
+                    [string]$tuiResult.ExitAction -eq 'Shutdown') {
+                Write-Host 'Shutting down WinPE...'
+                Stop-RecoveryPlatform -Context $global:PlatformContext | Out-Null
+                return
+            }
         }
         catch {
             Write-Warning "The console TUI could not start: $($_.Exception.Message)"

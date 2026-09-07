@@ -11,7 +11,7 @@ function Test-RecoveryTuiFoundation {
     $screen = @(Format-RecoveryTuiScreen -State $state -Width $Width)
     $requiredPageIds = @('home', 'storage', 'network', 'drivers', 'diagnostics',
         'providers', 'images', 'capture', 'deploy', 'boot-repair',
-        'analytics', 'tools', 'command-prompt')
+        'tools', 'command-prompt', 'analytics')
     $actualPageIds = @($state.Pages | ForEach-Object { [string]$_.Id })
     $missingPageIds = @($requiredPageIds | Where-Object {
             $actualPageIds -notcontains $_

@@ -77,8 +77,9 @@ qualification and analytics record pre/post local and UTC snapshots, timezone,
 offset, DST, synchronization mechanism/result, source confidence, and trust.
 When network synchronization is unavailable, one unambiguous offline Windows
 SYSTEM hive may provide timezone context through a temporary read-only query;
-the offline installation is never changed. Time uncertainty warns but does not
-block recovery work.
+the offline installation is never changed. The runtime applies that ID through
+`Set-TimeZone` when available and otherwise through `tzutil.exe`. Time
+uncertainty warns but does not block recovery work.
 
 ## Level 4: physical qualification
 

@@ -69,6 +69,25 @@ Describe 'Recovery.DriverLoading' {
         $inventory.DriverLoadCapabilityState | Should -Be 'Unavailable'
     }
 
+    It 'keeps driver loading available when WinPE lacks the signed-driver CIM class' {
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverProvider { 'CIM' }
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriver {
+            throw 'Invalid class'
+        }
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {
+            [pscustomobject]@{ Source = 'X:\Windows\System32\drvload.exe' }
+        }
+
+        $inventory = Initialize-RecoveryDriverLoading
+
+        $inventory.CommandStatus | Should -Be 'Succeeded'
+        $inventory.CapabilityState | Should -Be 'Unavailable'
+        $inventory.CapabilityReason | Should -Be 'SignedDriverInventoryClassUnavailable'
+        $inventory.DriverLoadCapabilityState | Should -Be 'Available'
+        $inventory.Drivers.Count | Should -Be 0
+        $inventory.InventoryError.Message | Should -Match 'Invalid class'
+    }
+
     It 'loads only the exact confirmed top-level INF set' {
         $directory = Join-Path $TestDrive 'drivers'
         [void](New-Item -Path (Join-Path $directory 'nested') `

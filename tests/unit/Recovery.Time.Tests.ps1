@@ -65,6 +65,22 @@ Describe 'Recovery.Time' {
         }
     }
 
+    It 'uses Set-TimeZone when WinPE does not contain tzutil' {
+        InModuleScope Recovery.Time {
+            Mock Get-Command {
+                if ($Name -eq 'Set-TimeZone') { return 'Set-TimeZone' }
+                return $null
+            }
+            Mock Set-TimeZone {}
+
+            Set-RecoveryRuntimeTimeZone -TimeZoneId 'Eastern Standard Time'
+
+            Should -Invoke Set-TimeZone -Times 1 -ParameterFilter {
+                $Id -eq 'Eastern Standard Time'
+            }
+        }
+    }
+
     It 'uses authoritative network time when supported synchronization succeeds' {
         InModuleScope Recovery.Time {
             Mock Test-RecoveryTimeNetworkAvailable { $true }

@@ -114,12 +114,36 @@ function Get-RecoveryDriverInventory {
     param()
 
     $provider = Get-RecoveryDriverProvider
-    $drivers = @(Get-RecoveryDriver)
+    $drivers = @()
+    $inventoryError = $null
+    $warnings = New-Object System.Collections.Generic.List[string]
     $inventoryState = if ($null -eq $provider) { 'Unavailable' } else { 'Available' }
     $inventoryReason = if ($null -eq $provider) {
         'InventoryProviderUnavailable'
     }
     else { 'InventoryProviderAvailable' }
+    if ($null -ne $provider) {
+        try {
+            $drivers = @(Get-RecoveryDriver)
+        }
+        catch {
+            $isMissingClass = $_.FullyQualifiedErrorId -match '0x80041010' -or
+                $_.Exception.Message -match '(?i)invalid class'
+            $inventoryState = if ($isMissingClass) { 'Unavailable' } else { 'Degraded' }
+            $inventoryReason = if ($isMissingClass) {
+                'SignedDriverInventoryClassUnavailable'
+            }
+            else { 'InventoryQueryFailed' }
+            $inventoryError = [pscustomobject][ordered]@{
+                Type = $_.Exception.GetType().FullName
+                Message = $_.Exception.Message
+                FullyQualifiedErrorId = $_.FullyQualifiedErrorId
+                ScriptStackTrace = $_.ScriptStackTrace
+            }
+            $warnings.Add(('Signed-driver inventory is {0}: {1}' -f
+                    $inventoryReason, $_.Exception.Message))
+        }
+    }
     $nativeLoader = Get-RecoveryDriverLoader
 
     return [pscustomobject][ordered]@{
@@ -129,6 +153,8 @@ function Get-RecoveryDriverInventory {
         CapabilityReason = $inventoryReason
         Provider      = $provider
         Drivers       = $drivers
+        InventoryError = $inventoryError
+        Warnings = $warnings.ToArray()
         DriverLoadCapabilityState = $(if ($null -eq $nativeLoader) {
                 'Unavailable'
             }

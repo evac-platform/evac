@@ -12,6 +12,7 @@ function ConvertFrom-RecoveryTuiKey {
         'Enter' { return 'Open' }
         'Escape' { return 'Home' }
         'Q' { return 'Quit' }
+        'Backspace' { return 'Backspace' }
     }
 
     $virtualKeyProperty = $KeyInfo.PSObject.Properties['VirtualKeyCode']
@@ -22,6 +23,7 @@ function ConvertFrom-RecoveryTuiKey {
             13 { return 'Open' }
             27 { return 'Home' }
             81 { return 'Quit' }
+            8 { return 'Backspace' }
         }
     }
 
@@ -32,12 +34,39 @@ function ConvertFrom-RecoveryTuiKey {
     $character = if ($null -eq $characterProperty) { [char]0 } else {
         [char]$characterProperty.Value
     }
-    if ($character -ge '1' -and $character -le '9') {
-        return [string]$character
+    if ($character -ge '0' -and $character -le '9') {
+        return 'Digit:{0}' -f [string]$character
     }
-    if ($character -eq '0') { return '10' }
     if ([char]::ToUpperInvariant($character) -eq 'Q') { return 'Quit' }
     return $null
+}
+
+function Write-RecoveryTuiFrame {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][object]$RawUI,
+        [Parameter(Mandatory)][string[]]$Lines,
+        [Parameter(Mandatory)][int]$Width
+    )
+
+    if (-not $State.RenderInitialized) {
+        Clear-Host
+        $State.RenderInitialized = $true
+    }
+    else {
+        try {
+            $RawUI.CursorPosition = New-Object `
+                System.Management.Automation.Host.Coordinates(0, 0)
+        }
+        catch {
+            Clear-Host
+        }
+    }
+    foreach ($line in $Lines) {
+        Write-Host ([string]$line).PadRight($Width)
+    }
+    $State.RenderedLineCount = $Lines.Count
 }
 
 function Start-RecoveryTui {
@@ -51,17 +80,50 @@ function Start-RecoveryTui {
     $state = New-RecoveryTuiState -PlatformContext $PlatformContext
     [void](Set-RecoveryTuiPage -State $state -PageId 'home')
     while ($state.IsRunning) {
-        Clear-Host
         $screenWidth = 78
+        $screenHeight = 30
         $windowSize = $Host.UI.RawUI.PSObject.Properties['WindowSize']
         if ($null -ne $windowSize -and $null -ne $windowSize.Value) {
-            $screenWidth = [Math]::Max(40, [Math]::Min(160, [int]$windowSize.Value.Width))
+            $screenWidth = [Math]::Max(40,
+                [Math]::Min(160, [int]$windowSize.Value.Width - 1))
+            $screenHeight = [Math]::Max(16,
+                [Math]::Min(200, [int]$windowSize.Value.Height - 1))
         }
-        Format-RecoveryTuiScreen -State $state -Width $screenWidth |
-            ForEach-Object { Write-Host $_ }
+        $screen = @(Format-RecoveryTuiScreen -State $state `
+                -Width $screenWidth -Height $screenHeight)
+        Write-RecoveryTuiFrame -State $state -RawUI $Host.UI.RawUI `
+            -Lines $screen -Width $screenWidth
         $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
         $action = ConvertFrom-RecoveryTuiKey -KeyInfo $key
-        if ($action -eq 'Open' -and $state.CurrentPageId -eq 'analytics' -and
+        if ($action -like 'Digit:*') {
+            $digit = $action.Substring(6)
+            $candidate = $state.NumberBuffer + $digit
+            $number = 0
+            if ($candidate.Length -le $state.Pages.Count.ToString().Length -and
+                    [int]::TryParse($candidate, [ref]$number) -and
+                    $number -ge 1 -and $number -le $state.Pages.Count) {
+                $state.NumberBuffer = $candidate
+                $state.LastMessage = $null
+            }
+            else {
+                $state.NumberBuffer = ''
+                $state.LastMessage = "No option $candidate. Enter 1-$($state.Pages.Count)."
+            }
+        }
+        elseif ($action -eq 'Backspace') {
+            if ($state.NumberBuffer.Length -gt 0) {
+                $state.NumberBuffer = $state.NumberBuffer.Substring(
+                    0, $state.NumberBuffer.Length - 1)
+            }
+        }
+        elseif ($action -eq 'Open' -and $state.NumberBuffer.Length -gt 0) {
+            $selected = [int]$state.NumberBuffer - 1
+            $state.NumberBuffer = ''
+            $state.SelectedIndex = $selected
+            $state.LastMessage = $null
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+        }
+        elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'analytics' -and
                 $state.Pages[$state.SelectedIndex].Id -eq 'analytics') {
             [void](Invoke-RecoveryTuiAnalyticsDump -State $state)
         }
@@ -69,25 +131,20 @@ function Start-RecoveryTui {
                 $state.Pages[$state.SelectedIndex].Id -eq 'drivers') {
             [void](Invoke-RecoveryTuiDriverLoad -State $state)
         }
-        elseif ($action -match '^\d+$') {
-            $selected = [int]$action - 1
-            if ($selected -lt $state.Pages.Count) {
-                $state.SelectedIndex = $selected
-                [void](Invoke-RecoveryTuiAction -State $state -Action Open)
-            }
-        }
         elseif ($null -ne $action) {
+            $state.NumberBuffer = ''
+            $state.LastMessage = $null
             [void](Invoke-RecoveryTuiAction -State $state -Action $action)
         }
     }
-    Clear-Host
+    return $state
 }
 
 function Invoke-RecoveryTuiDriverLoad {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
-    Write-Host ''
+    $State.RenderInitialized = $false
     $directory = Read-Host 'Directory containing INF files (blank cancels)'
     if ([string]::IsNullOrWhiteSpace($directory)) { return $State }
     $simulation = Recovery.Commands\Invoke-RecoveryCommand `
@@ -160,6 +217,7 @@ function Invoke-RecoveryTuiAnalyticsDump {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
+    $State.RenderInitialized = $false
     $destinations = Recovery.Commands\Invoke-RecoveryCommand `
         -Name 'analytics.destinations' `
         -Context $State.PlatformContext

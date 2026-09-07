@@ -332,6 +332,38 @@ function Start-RecoveryPlatform {
 }
 
 
+function Invoke-RecoveryShutdown {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][string]$WpeUtilPath)
+
+    $output = @(& $WpeUtilPath 'shutdown' 2>&1)
+    return [pscustomobject][ordered]@{
+        ExitCode = $LASTEXITCODE
+        Output = @($output | ForEach-Object { [string]$_ })
+    }
+}
+
+function Stop-RecoveryPlatform {
+    <# .SYNOPSIS Shuts down an explicitly identified active WinPE runtime. #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$Context)
+
+    if ($null -eq $Context.Environment -or -not [bool]$Context.Environment.IsWinPE) {
+        throw 'Recovery shutdown is available only in an active WinPE context.'
+    }
+    $path = [string]$Context.Environment.Capabilities.WpeUtilPath
+    if ([string]::IsNullOrWhiteSpace($path) -or
+            -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw 'The active WinPE context does not contain a usable wpeutil.exe path.'
+    }
+    $result = Invoke-RecoveryShutdown -WpeUtilPath $path
+    if ($result.ExitCode -ne 0) {
+        throw "WinPE shutdown failed with exit code $($result.ExitCode): $($result.Output -join ' ')"
+    }
+    return $result
+}
+
 Export-ModuleMember -Function @(
     'Start-RecoveryPlatform'
+    'Stop-RecoveryPlatform'
 )

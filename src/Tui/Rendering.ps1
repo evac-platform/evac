@@ -10,7 +10,8 @@ function Format-RecoveryTuiScreen {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
-        [ValidateRange(40, 240)][int]$Width = 78
+        [ValidateRange(40, 240)][int]$Width = 78,
+        [ValidateRange(16, 200)][int]$Height = 40
     )
 
     $innerWidth = $Width - 4
@@ -19,8 +20,17 @@ function Format-RecoveryTuiScreen {
     $lines.Add('| ' + ('WinPE Recovery Platform'.PadRight($innerWidth)) + ' |')
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')
     $lines.Add('')
-    $lines.Add('Navigation')
-    for ($index = 0; $index -lt $State.Pages.Count; $index++) {
+    $pageCount = @($State.Pages).Count
+    $navigationRows = [Math]::Min($pageCount, [Math]::Max(4, $Height - 14))
+    $navigationStart = [Math]::Max(0, $State.SelectedIndex -
+        [Math]::Floor($navigationRows / 2))
+    $navigationStart = [Math]::Min($navigationStart,
+        [Math]::Max(0, $pageCount - $navigationRows))
+    $navigationEnd = [Math]::Min($pageCount - 1,
+        $navigationStart + $navigationRows - 1)
+    $lines.Add(('Navigation ({0}-{1} of {2})' -f
+            ($navigationStart + 1), ($navigationEnd + 1), $pageCount))
+    for ($index = $navigationStart; $index -le $navigationEnd; $index++) {
         $marker = if ($index -eq $State.SelectedIndex) { '>' } else { ' ' }
         $lines.Add((Limit-RecoveryTuiText `
                 -Text ('{0} {1,2}. {2}' -f $marker, ($index + 1), $State.Pages[$index].Title) `
@@ -36,12 +46,34 @@ function Format-RecoveryTuiScreen {
         $lines.Add((Limit-RecoveryTuiText `
                 -Text ('Status: ' + $viewModel.Status) -Width $Width))
         $lines.Add('-' * $Width)
-        foreach ($contentLine in @($viewModel.Lines)) {
+        $contentLines = @($viewModel.Lines)
+        $contentCapacity = [Math]::Max(0, $Height - $lines.Count - 2)
+        $visibleContentCount = [Math]::Min($contentLines.Count, $contentCapacity)
+        if ($contentLines.Count -gt $contentCapacity -and $contentCapacity -gt 0) {
+            $visibleContentCount = [Math]::Max(0, $contentCapacity - 1)
+        }
+        for ($contentIndex = 0; $contentIndex -lt $visibleContentCount; $contentIndex++) {
             $lines.Add((Limit-RecoveryTuiText `
-                    -Text ([string]$contentLine) -Width $Width))
+                    -Text ([string]$contentLines[$contentIndex]) -Width $Width))
+        }
+        if ($contentLines.Count -gt $visibleContentCount -and
+                $lines.Count -lt ($Height - 2)) {
+            $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
+                    ('... ({0} more line(s))' -f
+                        ($contentLines.Count - $visibleContentCount))))
         }
     }
-    $lines.Add('')
-    $lines.Add('Up/Down: select  Enter: open  Esc: home  Q: quit')
+    while ($lines.Count -lt ($Height - 2)) { $lines.Add('') }
+    $message = if ([string]::IsNullOrWhiteSpace([string]$State.LastMessage)) {
+        ''
+    }
+    else { [string]$State.LastMessage }
+    $lines.Add((Limit-RecoveryTuiText -Text $message -Width $Width))
+    $numberHint = if ([string]::IsNullOrWhiteSpace([string]$State.NumberBuffer)) {
+        'Number+Enter'
+    }
+    else { "Option: $($State.NumberBuffer)_" }
+    $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
+            "$numberHint | Up/Down | Enter open | Esc home | Q shutdown"))
     return $lines.ToArray()
 }

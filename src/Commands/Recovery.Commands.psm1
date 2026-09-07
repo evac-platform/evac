@@ -153,8 +153,8 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'diagnostics.inventory'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Show cached diagnostics when the module was enabled.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
-        [pscustomobject][ordered]@{ Name = 'platform.diagnostic-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open an independent PowerShell console and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
-        [pscustomobject][ordered]@{ Name = 'platform.command-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open an independent Command Prompt and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'platform.diagnostic-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open a contextual PowerShell console and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'platform.command-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open a contextual Command Prompt and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover external USB, SD, or MMC paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.dump'; Phase = 'Tool'; Category = 'Diagnostics'; Description = 'Collect read-only discovery and diagnostic command output at an explicitly selected external path.'; IsMutating = $false; Parameters = @('EvidenceDirectory','CommandName'); RequiredParameters = @('EvidenceDirectory') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
@@ -274,10 +274,12 @@ function Invoke-RecoveryCommand {
     if ($Name -in @('platform.diagnostic-shell', 'platform.command-shell')) {
         try {
             $shell = if ($Name -eq 'platform.diagnostic-shell') {
-                Recovery.Diagnostics\Start-RecoveryDiagnosticShell
+                Recovery.Diagnostics\Start-RecoveryDiagnosticShell `
+                    -PlatformContext $Context
             }
             else {
-                Recovery.Diagnostics\Start-RecoveryDiagnosticCommandPrompt
+                Recovery.Diagnostics\Start-RecoveryDiagnosticCommandPrompt `
+                    -PlatformContext $Context
             }
             return New-RecoveryOperationResult `
                 -OperationId $operationId `
@@ -611,6 +613,8 @@ function Invoke-RecoveryCommand {
             [pscustomobject][ordered]@{
                 ContextVersion = $Context.ContextVersion
                 SessionId = [string]$Context.SessionId
+                Time = Copy-RecoveryCommandData `
+                    (Get-RecoveryCommandContextProperty $Context 'Time')
                 Environment = Copy-RecoveryCommandData `
                     (Get-RecoveryCommandContextProperty $Context 'Environment')
                 Modules = Copy-RecoveryCommandData $moduleStates
