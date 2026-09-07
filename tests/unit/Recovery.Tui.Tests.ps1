@@ -225,8 +225,24 @@ Describe 'Recovery.Tui' {
                 SessionId = 'session-1'
                 Time = [pscustomobject]@{
                     LocalTime = '2026-09-07T13:00:00'
+                    RuntimeLocalTime = '2026-09-07T13:00:00-04:00'
+                    RuntimeUtcTime = '2026-09-07T17:00:00Z'
                     TimeZoneId = 'Pacific Standard Time'
-                    TimeSourceConfidence = 'OfflineWindows'
+                    UtcOffsetMinutes = 0
+                    DstState = 'Inactive'
+                    TimeSource = 'FirmwareOrRuntimeClock'
+                    TimeSourceConfidence = 'Unvalidated'
+                    TimestampsTrusted = $false
+                    RtcInterpretation = 'LocalTimeDefault'
+                    RtcInterpretationState = 'RegistryDefault'
+                    OfflineWindowsTimeZoneId = 'Pacific Standard Time'
+                    OfflineWindowsTimeZoneState = 'DetectedMismatch'
+                    OfflineWindowsExpectedUtcOffsetMinutes = -420
+                    OfflineWindowsDstState = 'Active'
+                    ClockCorrectionAttempted = $false
+                    ClockCorrectionApplied = $false
+                    ClockCorrectionSource = $null
+                    ClockCorrectionDelta = $null
                     Warnings = @('Network time synchronization was unavailable.')
                 }
                 Modules = [pscustomobject]@{
@@ -243,6 +259,11 @@ Describe 'Recovery.Tui' {
         $text = $viewModel.Lines -join "`n"
 
         $text | Should -Match 'Pacific Standard Time'
+        $text | Should -Match 'UTC=2026-09-07T17:00:00Z'
+        $text | Should -Match 'Time source: FirmwareOrRuntimeClock'
+        $text | Should -Match 'TimestampsTrusted=False'
+        $text | Should -Match 'Offline Windows zone: Pacific Standard Time'
+        $text | Should -Match 'Clock correction: Attempted=False\s+Applied=False'
         $text | Should -Match 'WARNING: Network time synchronization was unavailable'
         $text | Should -Match 'Module DriverLoading: Degraded / InventoryClassUnavailable'
         $text | Should -Match 'ERROR: Invalid class'

@@ -5,26 +5,82 @@ $ErrorActionPreference = 'Stop'
 
 $script:RecoveryTimeState = $null
 
+function Get-RecoveryObjectPropertyValue {
+    param (
+        [AllowNull()][object]$InputObject,
+        [Parameter(Mandatory)][string]$Name,
+        [AllowNull()][object]$Default = $null
+    )
+    if ($null -eq $InputObject) { return $Default }
+    $property = $InputObject.PSObject.Properties[$Name]
+    if ($null -eq $property) { return $Default }
+    return $property.Value
+}
+
 function Get-RecoverySystemClockSnapshot {
     [CmdletBinding()]
     param()
 
-    $local = [DateTime]::Now
-    $utc = [DateTime]::UtcNow
+    # These are observations from each supported runtime interface, not
+    # competing correction sources.
+    $getDateValue = Get-Date
+    $dateTimeUtcNow = [DateTime]::UtcNow
+    $dateTimeOffsetNow = [DateTimeOffset]::Now
     $zone = [TimeZoneInfo]::Local
+    $dst = [bool]$zone.IsDaylightSavingTime($dateTimeOffsetNow.LocalDateTime)
     return [pscustomobject][ordered]@{
-        LocalTime = $local
-        UtcTime = $utc
+        RuntimeLocalTime = $dateTimeOffsetNow.LocalDateTime
+        RuntimeUtcTime = $dateTimeOffsetNow.UtcDateTime
+        RuntimeDateTimeOffset = $dateTimeOffsetNow
+        GetDateValue = $getDateValue
+        DateTimeUtcNow = $dateTimeUtcNow
         TimeZoneId = $zone.Id
-        UtcOffsetMinutes = [int]$zone.GetUtcOffset($local).TotalMinutes
-        DaylightSavingActive = [bool]$zone.IsDaylightSavingTime($local)
+        UtcOffsetMinutes = [int]$dateTimeOffsetNow.Offset.TotalMinutes
+        DstState = $(if ($dst) { 'Active' } else { 'Inactive' })
+        DaylightSavingActive = $dst
     }
+}
+
+function Get-RecoveryRuntimeRtcContext {
+    [CmdletBinding()]
+    param()
+
+    $result = [ordered]@{
+        RtcInterpretation = 'Unknown'
+        RtcInterpretationState = 'Unavailable'
+        RealTimeIsUniversal = $null
+        FirmwareClockValue = $null
+        FirmwareClockState = 'Unavailable'
+        Detail = 'WinPE exposes no supported direct firmware-clock value through this platform.'
+    }
+    try {
+        $key = Get-ItemProperty `
+            -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\TimeZoneInformation' `
+            -ErrorAction Stop
+        $property = $key.PSObject.Properties['RealTimeIsUniversal']
+        if ($null -eq $property) {
+            $result.RtcInterpretation = 'LocalTimeDefault'
+            $result.RtcInterpretationState = 'RegistryDefault'
+            $result.RealTimeIsUniversal = $false
+            $result.Detail = 'Runtime registry has no RealTimeIsUniversal value; Windows default local-time RTC interpretation applies.'
+        }
+        else {
+            $isUtc = [int64]$property.Value -eq 1
+            $result.RtcInterpretation = $(if ($isUtc) { 'Utc' } else { 'LocalTime' })
+            $result.RtcInterpretationState = 'RegistryConfigured'
+            $result.RealTimeIsUniversal = $isUtc
+            $result.Detail = "Runtime RealTimeIsUniversal=$($property.Value)."
+        }
+    }
+    catch {
+        $result.Detail = "Runtime RTC interpretation could not be read: $($_.Exception.Message)"
+    }
+    return [pscustomobject]$result
 }
 
 function Test-RecoveryTimeNetworkAvailable {
     [CmdletBinding()]
     param()
-
     try {
         $getNetAdapter = Get-Command Get-NetAdapter -ErrorAction SilentlyContinue
         if ($null -ne $getNetAdapter) {
@@ -38,9 +94,7 @@ function Test-RecoveryTimeNetworkAvailable {
                     -Filter 'IPEnabled = TRUE' -ErrorAction Stop).Count -gt 0
         }
     }
-    catch {
-        return $false
-    }
+    catch { return $false }
     return $false
 }
 
@@ -51,41 +105,72 @@ function Invoke-RecoveryTimeSynchronization {
     $command = Get-Command w32tm.exe -ErrorAction SilentlyContinue
     if ($null -eq $command) {
         return [pscustomobject][ordered]@{
-            Attempted = $false; Succeeded = $false
-            Mechanism = $null
+            Attempted = $false; Succeeded = $false; Mechanism = $null
             Detail = 'w32tm.exe is unavailable in this runtime.'
         }
     }
     $output = @(& $command.Source '/resync' '/force' 2>&1)
     $exitCode = $LASTEXITCODE
     return [pscustomobject][ordered]@{
-        Attempted = $true
-        Succeeded = $exitCode -eq 0
+        Attempted = $true; Succeeded = $exitCode -eq 0
         Mechanism = 'WindowsTimeService'
         Detail = (($output | ForEach-Object { [string]$_ }) -join ' ').Trim()
     }
 }
 
-function Set-RecoveryRuntimeTimeZone {
+function Invoke-RecoveryTimeZoneUtility {
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][string]$TimeZoneId)
+    param (
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$TimeZoneId
+    )
+    $output = @(& $Path '/s' $TimeZoneId 2>&1)
+    return [pscustomobject][ordered]@{
+        ExitCode = $LASTEXITCODE
+        Output = @($output | ForEach-Object { [string]$_ })
+    }
+}
 
-    [void][TimeZoneInfo]::FindSystemTimeZoneById($TimeZoneId)
-    $setTimeZone = Get-Command Set-TimeZone -ErrorAction SilentlyContinue
-    if ($null -ne $setTimeZone) {
-        & $setTimeZone -Id $TimeZoneId -ErrorAction Stop
-        [TimeZoneInfo]::ClearCachedData()
-        return
-    }
+function Set-RecoveryRuntimeTimeZone {
+    <#
+    .SYNOPSIS Explicitly changes timezone/display context without setting time.
+    .DESCRIPTION
+    Automatic offline initialization never calls this function. It deliberately
+    contains no system-clock setter: timezone context alone cannot authorize an
+    absolute clock correction.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TimeZoneId)
+
+    $pre = Get-RecoverySystemClockSnapshot
     $tzutil = Get-Command tzutil.exe -ErrorAction SilentlyContinue
-    if ($null -eq $tzutil) {
-        throw 'Neither Set-TimeZone nor tzutil.exe is available; offline timezone context cannot be applied.'
+    if ($null -ne $tzutil) {
+        $native = Invoke-RecoveryTimeZoneUtility `
+            -Path ([string]$tzutil.Source) -TimeZoneId $TimeZoneId
+        if ($native.ExitCode -ne 0) {
+            throw "tzutil.exe rejected timezone '$TimeZoneId': $($native.Output -join ' ')"
+        }
+        $mechanism = 'TimeZoneUtility'
     }
-    $output = @(& $tzutil.Source '/s' $TimeZoneId 2>&1)
-    if ($LASTEXITCODE -ne 0) {
-        throw "tzutil.exe rejected timezone '$TimeZoneId': $($output -join ' ')"
+    else {
+        $setTimeZone = Get-Command Set-TimeZone -ErrorAction SilentlyContinue
+        if ($null -eq $setTimeZone) {
+            throw 'Neither tzutil.exe nor Set-TimeZone is available; runtime timezone context cannot be applied.'
+        }
+        & $setTimeZone -Id $TimeZoneId -ErrorAction Stop
+        $mechanism = 'Set-TimeZone'
     }
     [TimeZoneInfo]::ClearCachedData()
+    $post = Get-RecoverySystemClockSnapshot
+    return [pscustomobject][ordered]@{
+        Applied = $true; TimeZoneId = $TimeZoneId; Mechanism = $mechanism
+        PreRuntimeUtcTime = $pre.RuntimeUtcTime
+        PostRuntimeUtcTime = $post.RuntimeUtcTime
+        ClockCorrectionAttempted = $false
+        ClockCorrectionApplied = $false
+        ClockCorrectionDelta = $null
+        ClockCorrectionSource = $null
+    }
 }
 
 function Get-RecoveryOfflineWindowsCandidates {
@@ -109,7 +194,7 @@ function Get-RecoveryOfflineWindowsCandidates {
         })
 }
 
-function Read-RecoveryOfflineWindowsTimeZoneId {
+function Read-RecoveryOfflineWindowsTimeContext {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][string]$SystemHivePath)
 
@@ -125,17 +210,53 @@ function Read-RecoveryOfflineWindowsTimeZoneId {
         $loaded = $true
         $select = Get-ItemProperty `
             -LiteralPath "Registry::HKEY_LOCAL_MACHINE\$keyName\Select" `
-            -Name Current -ErrorAction Stop
+            -ErrorAction Stop
         $controlSet = 'ControlSet{0:D3}' -f [int]$select.Current
         $zone = Get-ItemProperty `
             -LiteralPath "Registry::HKEY_LOCAL_MACHINE\$keyName\$controlSet\Control\TimeZoneInformation" `
-            -Name TimeZoneKeyName -ErrorAction Stop
-        $id = ([string]$zone.TimeZoneKeyName).Trim([char]0).Trim()
+            -ErrorAction Stop
+        $id = ([string](Get-RecoveryObjectPropertyValue $zone 'TimeZoneKeyName' '')).
+            Trim([char]0).Trim()
         if ([string]::IsNullOrWhiteSpace($id)) {
             throw 'The offline TimeZoneKeyName value is empty.'
         }
-        [void][TimeZoneInfo]::FindSystemTimeZoneById($id)
-        return $id
+        $realTimeValue = Get-RecoveryObjectPropertyValue `
+            -InputObject $zone -Name 'RealTimeIsUniversal' -Default $null
+        $dynamicDisabled = Get-RecoveryObjectPropertyValue `
+            -InputObject $zone -Name 'DynamicDaylightTimeDisabled' -Default $null
+        $timeZone = $null
+        try { $timeZone = [TimeZoneInfo]::FindSystemTimeZoneById($id) }
+        catch { $timeZone = $null }
+        $nowUtc = [DateTime]::UtcNow
+        $expectedOffset = $null
+        $dstState = $(if ($null -ne $dynamicDisabled -and
+                    [int64]$dynamicDisabled -ne 0) { 'Disabled' } else { 'Unknown' })
+        if ($null -ne $timeZone) {
+            $expectedOffset = [int]$timeZone.GetUtcOffset($nowUtc).TotalMinutes
+            if ($dstState -ne 'Disabled') {
+                $targetLocal = [TimeZoneInfo]::ConvertTimeFromUtc($nowUtc, $timeZone)
+                $dstState = $(if ($timeZone.IsDaylightSavingTime($targetLocal)) {
+                        'Active'
+                    }
+                    else { 'Inactive' })
+            }
+        }
+        return [pscustomobject][ordered]@{
+            TimeZoneId = $id
+            ExpectedUtcOffsetMinutes = $expectedOffset
+            DstState = $dstState
+            Bias = Get-RecoveryObjectPropertyValue $zone 'Bias' $null
+            StandardBias = Get-RecoveryObjectPropertyValue $zone 'StandardBias' $null
+            DaylightBias = Get-RecoveryObjectPropertyValue $zone 'DaylightBias' $null
+            ActiveTimeBias = Get-RecoveryObjectPropertyValue $zone 'ActiveTimeBias' $null
+            DynamicDaylightTimeDisabled = $dynamicDisabled
+            RealTimeIsUniversal = $realTimeValue
+            RtcInterpretation = $(if ($null -eq $realTimeValue) {
+                    'LocalTimeDefault'
+                }
+                elseif ([int64]$realTimeValue -eq 1) { 'Utc' }
+                else { 'LocalTime' })
+        }
     }
     finally {
         if ($loaded) {
@@ -145,6 +266,13 @@ function Read-RecoveryOfflineWindowsTimeZoneId {
             }
         }
     }
+}
+
+function Read-RecoveryOfflineWindowsTimeZoneId {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][string]$SystemHivePath)
+    return [string](Read-RecoveryOfflineWindowsTimeContext `
+        -SystemHivePath $SystemHivePath).TimeZoneId
 }
 
 function Resolve-RecoveryOfflineWindowsTimeZoneContext {
@@ -166,13 +294,14 @@ function Resolve-RecoveryOfflineWindowsTimeZoneContext {
         }
     }
     try {
-        $id = Read-RecoveryOfflineWindowsTimeZoneId `
+        $context = Read-RecoveryOfflineWindowsTimeContext `
             -SystemHivePath $candidates[0].SystemHivePath
-        return [pscustomobject][ordered]@{
-            State = 'Detected'; TimeZoneId = $id
-            WindowsRoot = $candidates[0].WindowsRoot
-            Detail = 'Timezone context was read without modifying offline Windows.'
-        }
+        $context | Add-Member -NotePropertyName State -NotePropertyValue 'Detected'
+        $context | Add-Member -NotePropertyName WindowsRoot `
+            -NotePropertyValue $candidates[0].WindowsRoot
+        $context | Add-Member -NotePropertyName Detail `
+            -NotePropertyValue 'Timezone, DST, bias, and RTC context were read without modifying offline Windows.'
+        return $context
     }
     catch {
         return [pscustomobject][ordered]@{
@@ -189,15 +318,12 @@ function Get-RecoveryTimeConfigurationValue {
         [Parameter(Mandatory)][string]$Name,
         [AllowNull()][object]$Default
     )
-
     if ($null -eq $Configuration -or -not $Configuration.Contains('Time')) {
         return $Default
     }
     $time = $Configuration['Time']
     if (-not ($time -is [System.Collections.IDictionary]) -or
-            -not $time.Contains($Name)) {
-        return $Default
-    }
+            -not $time.Contains($Name)) { return $Default }
     return $time[$Name]
 }
 
@@ -213,6 +339,7 @@ function Initialize-RecoveryTime {
         return $script:RecoveryTimeState
     }
     $pre = Get-RecoverySystemClockSnapshot
+    $rtc = Get-RecoveryRuntimeRtcContext
     $warnings = New-Object System.Collections.Generic.List[string]
     $networkAvailable = Test-RecoveryTimeNetworkAvailable
     $syncEnabled = [bool](Get-RecoveryTimeConfigurationValue `
@@ -238,85 +365,210 @@ function Initialize-RecoveryTime {
         }
     }
 
-    $offlineContext = [pscustomobject][ordered]@{
-        State = 'NotNeeded'; TimeZoneId = $null; WindowsRoot = $null
-        Detail = 'Authoritative network time was established.'
+    $offlineContext = if ([string]::IsNullOrWhiteSpace(
+            $OfflineWindowsTimeZoneId)) {
+        Resolve-RecoveryOfflineWindowsTimeZoneContext
     }
-    if (-not $sync.Succeeded -and
-            [string]::IsNullOrWhiteSpace($OfflineWindowsTimeZoneId)) {
-        $offlineContext = Resolve-RecoveryOfflineWindowsTimeZoneContext
-        if (-not [string]::IsNullOrWhiteSpace([string]$offlineContext.TimeZoneId)) {
-            $OfflineWindowsTimeZoneId = [string]$offlineContext.TimeZoneId
-        }
-    }
-    elseif (-not $sync.Succeeded) {
-        $offlineContext = [pscustomobject][ordered]@{
+    else {
+        [pscustomobject][ordered]@{
             State = 'ProvidedByCaller'; TimeZoneId = $OfflineWindowsTimeZoneId
-            WindowsRoot = $null; Detail = 'Timezone context was supplied by the caller.'
+            WindowsRoot = $null; ExpectedUtcOffsetMinutes = $null
+            DstState = 'Unknown'; Bias = $null; StandardBias = $null
+            DaylightBias = $null; ActiveTimeBias = $null
+            DynamicDaylightTimeDisabled = $null; RealTimeIsUniversal = $null
+            RtcInterpretation = 'Unknown'
+            Detail = 'Timezone context was supplied by the caller and was not applied.'
         }
     }
-    $offlineZoneState = [string]$offlineContext.State
-    if (-not $sync.Succeeded -and
-            -not [string]::IsNullOrWhiteSpace($OfflineWindowsTimeZoneId)) {
-        try {
-            Set-RecoveryRuntimeTimeZone -TimeZoneId $OfflineWindowsTimeZoneId
-            $offlineZoneState = 'Applied'
+    $offlineState = [string]$offlineContext.State
+    if ($offlineState -eq 'AssessmentFailed') {
+        $warnings.Add("Offline Windows time context could not be assessed: $($offlineContext.Detail)")
+    }
+    if (-not [string]::IsNullOrWhiteSpace(
+            [string]$offlineContext.TimeZoneId)) {
+        if ([string]::Equals([string]$offlineContext.TimeZoneId,
+                [string]$pre.TimeZoneId,
+                [StringComparison]::OrdinalIgnoreCase)) {
+            $offlineState = 'DetectedMatch'
         }
-        catch {
-            $offlineZoneState = 'MalformedOrUnsupported'
-            $warnings.Add("Offline Windows timezone context was rejected: $($_.Exception.Message)")
+        else {
+            $offlineState = 'DetectedMismatch'
+            $warnings.Add("Offline Windows timezone '$($offlineContext.TimeZoneId)' differs from runtime timezone '$($pre.TimeZoneId)'; no automatic timezone or clock change was made.")
         }
     }
 
     $post = Get-RecoverySystemClockSnapshot
-    $plausible = $post.UtcTime.Year -ge 2020 -and $post.UtcTime.Year -le 2100
-    $source = 'SystemClock'
-    $confidence = 'Untrusted'
-    if ($sync.Succeeded) {
-        $source = 'AuthoritativeNetworkTime'
-        $confidence = 'Authoritative'
-    }
-    elseif ($offlineZoneState -eq 'Applied') {
-        $source = 'SystemClockWithOfflineWindowsTimeZone'
-        $confidence = 'TimezoneContextOnly'
-    }
-    elseif ($plausible) {
-        $confidence = 'PlausibleUnvalidated'
-    }
+    $plausible = $post.RuntimeUtcTime.Year -ge 2020 -and
+        $post.RuntimeUtcTime.Year -le 2100
+    $source = $(if ($sync.Succeeded) { 'NetworkTime' } else {
+            'FirmwareOrRuntimeClock'
+        })
+    $confidence = $(if ($sync.Succeeded) { 'Trusted' } else { 'Unvalidated' })
     if (-not $sync.Succeeded) {
         $warnings.Add('System time could not be validated. Evidence timestamps may be inaccurate.')
     }
     if (-not $plausible) {
-        $warnings.Add("The runtime clock is implausible: $($post.UtcTime.ToString('o')).")
+        $warnings.Add("The runtime clock is implausible: $($post.RuntimeUtcTime.ToString('o')).")
     }
+    $correctionDelta = $(if ($sync.Succeeded) {
+            $post.RuntimeUtcTime - $pre.RuntimeUtcTime
+        }
+        else { $null })
 
     $script:RecoveryTimeState = [pscustomobject][ordered]@{
         Initialized = $true
-        LocalTime = $post.LocalTime
-        UtcTime = $post.UtcTime
+        RuntimeLocalTime = $post.RuntimeLocalTime
+        RuntimeUtcTime = $post.RuntimeUtcTime
+        RuntimeDateTimeOffset = $post.RuntimeDateTimeOffset
+        GetDateValue = $post.GetDateValue
+        DateTimeUtcNow = $post.DateTimeUtcNow
+        LocalTime = $post.RuntimeLocalTime
+        UtcTime = $post.RuntimeUtcTime
         TimeZoneId = $post.TimeZoneId
         UtcOffsetMinutes = $post.UtcOffsetMinutes
+        DstState = $post.DstState
         DaylightSavingActive = $post.DaylightSavingActive
+        RtcInterpretation = $rtc.RtcInterpretation
+        RtcInterpretationState = $rtc.RtcInterpretationState
+        RealTimeIsUniversal = $rtc.RealTimeIsUniversal
+        FirmwareClockValue = $rtc.FirmwareClockValue
+        FirmwareClockState = $rtc.FirmwareClockState
+        RtcDetail = $rtc.Detail
         TimeSource = $source
         TimeSourceConfidence = $confidence
+        TimestampsTrusted = [bool]$sync.Succeeded
         SynchronizationAttempted = [bool]$sync.Attempted
         SynchronizationSucceeded = [bool]$sync.Succeeded
         SynchronizationMechanism = $sync.Mechanism
         SynchronizationDetail = $sync.Detail
         NetworkAvailable = $networkAvailable
-        OfflineWindowsTimeZoneState = $offlineZoneState
+        OfflineWindowsTimeZoneState = $offlineState
         OfflineWindowsTimeZoneId = $offlineContext.TimeZoneId
         OfflineWindowsRoot = $offlineContext.WindowsRoot
+        OfflineWindowsExpectedUtcOffsetMinutes = Get-RecoveryObjectPropertyValue `
+            $offlineContext 'ExpectedUtcOffsetMinutes' $null
+        OfflineWindowsDstState = Get-RecoveryObjectPropertyValue `
+            $offlineContext 'DstState' 'Unknown'
+        OfflineWindowsBias = Get-RecoveryObjectPropertyValue $offlineContext 'Bias' $null
+        OfflineWindowsStandardBias = Get-RecoveryObjectPropertyValue `
+            $offlineContext 'StandardBias' $null
+        OfflineWindowsDaylightBias = Get-RecoveryObjectPropertyValue `
+            $offlineContext 'DaylightBias' $null
+        OfflineWindowsActiveTimeBias = Get-RecoveryObjectPropertyValue `
+            $offlineContext 'ActiveTimeBias' $null
+        OfflineWindowsDynamicDaylightTimeDisabled = Get-RecoveryObjectPropertyValue `
+            $offlineContext 'DynamicDaylightTimeDisabled' $null
+        OfflineWindowsRealTimeIsUniversal = Get-RecoveryObjectPropertyValue `
+            $offlineContext 'RealTimeIsUniversal' $null
+        OfflineWindowsRtcInterpretation = Get-RecoveryObjectPropertyValue `
+            $offlineContext 'RtcInterpretation' 'Unknown'
         OfflineWindowsTimeZoneDetail = $offlineContext.Detail
-        PreCorrectionLocalTime = $pre.LocalTime
-        PreCorrectionUtcTime = $pre.UtcTime
-        PostCorrectionLocalTime = $post.LocalTime
-        PostCorrectionUtcTime = $post.UtcTime
+        TimeZoneContextApplied = $false
+        TimeZoneApplicationMechanism = $null
+        PreCorrectionLocalTime = $pre.RuntimeLocalTime
+        PreCorrectionUtcTime = $pre.RuntimeUtcTime
+        PostCorrectionLocalTime = $post.RuntimeLocalTime
+        PostCorrectionUtcTime = $post.RuntimeUtcTime
+        ClockCorrectionAttempted = [bool]$sync.Attempted
+        ClockCorrectionApplied = [bool]$sync.Succeeded
+        ClockCorrectionDelta = $correctionDelta
+        ClockCorrectionSource = $(if ($sync.Succeeded) { 'NetworkTime' } else { $null })
         ClockPlausible = $plausible
-        TimestampsTrusted = $confidence -eq 'Authoritative'
         Warnings = $warnings.ToArray()
     }
     return $script:RecoveryTimeState
+}
+
+function Set-RecoverySystemClockUtc {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][DateTime]$UtcTime)
+
+    $setDate = Get-Command Set-Date -ErrorAction Stop
+    $localTime = [TimeZoneInfo]::ConvertTimeFromUtc(
+        [DateTime]::SpecifyKind($UtcTime, [DateTimeKind]::Utc),
+        [TimeZoneInfo]::Local)
+    & $setDate -Date $localTime -ErrorAction Stop | Out-Null
+}
+
+function New-RecoveryManualTimeCorrectionPlan {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][DateTimeOffset]$CorrectTime,
+        [ValidateNotNullOrEmpty()][string]$Reason = 'Technician supplied time'
+    )
+
+    $snapshot = Get-RecoverySystemClockSnapshot
+    $targetUtc = $CorrectTime.UtcDateTime
+    return [pscustomobject][ordered]@{
+        SchemaId = 'winpe-recovery.manual-time-plan'
+        SchemaVersion = '1.0'
+        OperationId = [Guid]::NewGuid()
+        CreatedAtUtc = $snapshot.RuntimeUtcTime
+        CurrentRuntimeLocalTime = $snapshot.RuntimeLocalTime
+        CurrentRuntimeUtcTime = $snapshot.RuntimeUtcTime
+        TargetDateTimeOffset = $CorrectTime
+        TargetUtcTime = $targetUtc
+        Reason = $Reason
+        RequiredConfirmation = 'SET TIME {0}' -f $targetUtc.ToString(
+            'yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+        IsMutating = $true
+        ClockCorrectionSource = 'TechnicianSupplied'
+    }
+}
+
+function Set-RecoveryManualTime {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$Plan,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$ConfirmationText
+    )
+
+    if ($Plan.SchemaId -ne 'winpe-recovery.manual-time-plan' -or
+            $Plan.SchemaVersion -ne '1.0' -or -not [bool]$Plan.IsMutating) {
+        throw 'Manual time correction requires a supported immutable plan.'
+    }
+    $operationId = [Guid]::Empty
+    if (-not [Guid]::TryParse([string]$Plan.OperationId,
+            [ref]$operationId) -or $operationId -eq [Guid]::Empty) {
+        throw 'Manual time correction plan identity is invalid.'
+    }
+    if (-not $ConfirmationText.Equals([string]$Plan.RequiredConfirmation,
+            [StringComparison]::Ordinal)) {
+        throw 'Manual time correction confirmation does not exactly match the plan.'
+    }
+    $targetUtc = [DateTime]::SpecifyKind(
+        [DateTime]$Plan.TargetUtcTime, [DateTimeKind]::Utc)
+    $expectedConfirmation = 'SET TIME {0}' -f $targetUtc.ToString(
+        'yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+    if (-not ([string]$Plan.RequiredConfirmation).Equals(
+            $expectedConfirmation, [StringComparison]::Ordinal) -or
+            -not $ConfirmationText.Equals(
+                $expectedConfirmation, [StringComparison]::Ordinal)) {
+        throw 'Manual time correction plan target or confirmation was modified.'
+    }
+    $targetOffset = [DateTimeOffset]$Plan.TargetDateTimeOffset
+    if ($targetOffset.UtcDateTime -ne $targetUtc) {
+        throw 'Manual time correction plan contains inconsistent target values.'
+    }
+    $pre = Get-RecoverySystemClockSnapshot
+    Set-RecoverySystemClockUtc -UtcTime $targetUtc
+    $post = Get-RecoverySystemClockSnapshot
+    $script:RecoveryTimeState = $null
+    $state = Initialize-RecoveryTime -Configuration @{
+        Time = @{ NetworkSynchronizationEnabled = $false }
+    } -Force
+    $state.TimeSource = 'TechnicianSupplied'
+    $state.TimeSourceConfidence = 'TechnicianConfirmed'
+    $state.TimestampsTrusted = $true
+    $state.PreCorrectionLocalTime = $pre.RuntimeLocalTime
+    $state.PreCorrectionUtcTime = $pre.RuntimeUtcTime
+    $state.PostCorrectionLocalTime = $post.RuntimeLocalTime
+    $state.PostCorrectionUtcTime = $post.RuntimeUtcTime
+    $state.ClockCorrectionAttempted = $true
+    $state.ClockCorrectionApplied = $true
+    $state.ClockCorrectionDelta = $post.RuntimeUtcTime - $pre.RuntimeUtcTime
+    $state.ClockCorrectionSource = 'TechnicianSupplied'
+    return $state
 }
 
 function Get-RecoveryTimeStatus {
@@ -327,27 +579,26 @@ function Get-RecoveryTimeStatus {
         return Initialize-RecoveryTime -Configuration $null
     }
     $snapshot = Get-RecoverySystemClockSnapshot
-    $script:RecoveryTimeState.LocalTime = $snapshot.LocalTime
-    $script:RecoveryTimeState.UtcTime = $snapshot.UtcTime
+    foreach ($mapping in @{
+            RuntimeLocalTime='RuntimeLocalTime'; RuntimeUtcTime='RuntimeUtcTime'
+            RuntimeDateTimeOffset='RuntimeDateTimeOffset'; GetDateValue='GetDateValue'
+            DateTimeUtcNow='DateTimeUtcNow'; LocalTime='RuntimeLocalTime'
+            UtcTime='RuntimeUtcTime'; TimeZoneId='TimeZoneId'
+            UtcOffsetMinutes='UtcOffsetMinutes'; DstState='DstState'
+            DaylightSavingActive='DaylightSavingActive'
+        }.GetEnumerator()) {
+        $script:RecoveryTimeState.($mapping.Key) = $snapshot.($mapping.Value)
+    }
     return $script:RecoveryTimeState
 }
 
-function Get-RecoveryUtcNow {
-    [CmdletBinding()]
-    param()
-    return [DateTime]::UtcNow
-}
-
-function Get-RecoveryLocalNow {
-    [CmdletBinding()]
-    param()
-    return [DateTime]::Now
-}
-
+function Get-RecoveryUtcNow { [CmdletBinding()] param(); return [DateTime]::UtcNow }
+function Get-RecoveryLocalNow { [CmdletBinding()] param(); return [DateTime]::Now }
 function Get-RecoveryTimestamp {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Format)
-    return (Get-RecoveryUtcNow).ToString($Format, [Globalization.CultureInfo]::InvariantCulture)
+    return (Get-RecoveryUtcNow).ToString(
+        $Format, [Globalization.CultureInfo]::InvariantCulture)
 }
 
 Export-ModuleMember -Function @(
@@ -356,4 +607,7 @@ Export-ModuleMember -Function @(
     'Get-RecoveryTimeStatus'
     'Get-RecoveryUtcNow'
     'Initialize-RecoveryTime'
+    'New-RecoveryManualTimeCorrectionPlan'
+    'Set-RecoveryManualTime'
+    'Set-RecoveryRuntimeTimeZone'
 )

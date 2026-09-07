@@ -77,3 +77,8 @@ only after validating an active WinPE context and its recorded executable path.
 No capture, deployment, layout, boot repair, driver loading, BitLocker
 remediation, formatting, or other destructive operation is authorized by this
 qualification procedure.
+
+> Historical candidate warning: this WIM predates the Time correctness safety
+> redesign. Its automatic offline-timezone behavior must not be used as the
+> expected behavior for a new qualification. See
+> [Time correctness](../time-correctness.md).

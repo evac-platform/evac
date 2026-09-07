@@ -9,6 +9,9 @@
         'Get-RecoveryTimeStatus'
         'Get-RecoveryUtcNow'
         'Initialize-RecoveryTime'
+        'New-RecoveryManualTimeCorrectionPlan'
+        'Set-RecoveryManualTime'
+        'Set-RecoveryRuntimeTimeZone'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

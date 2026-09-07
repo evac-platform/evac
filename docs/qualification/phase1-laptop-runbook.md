@@ -48,6 +48,38 @@ The Storage Inventory page takes a fresh snapshot and displays every disk and
 partition with stable identity, capacity, access path, filesystem/volume
 health, free space, and safety blockers. It never selects a target.
 
+Before any other qualification, record the Home page Time lines. With the NIC
+still unavailable, confirm that runtime UTC advances normally and does not jump
+when offline Windows reports a timezone or crosses a DST boundary. The page
+must show `FirmwareOrRuntimeClock`, `Unvalidated`, `TimestampsTrusted=False`,
+`Clock correction: Attempted=False Applied=False`, and the offline timezone as
+independent diagnostic context. A mismatch is expected to warn, not compensate.
+
+If the displayed clock really is wrong and no trusted network source is
+available, use Diagnostic PowerShell for an explicit technician correction:
+
+```powershell
+$timeModule = Join-Path $PlatformContext.PlatformRoot `
+    'src\Core\Time\Recovery.Time.psd1'
+Import-Module $timeModule -Force
+Get-RecoveryTimeStatus | Format-List *
+$correctTime = [DateTimeOffset]::Parse((Read-Host `
+    'Correct local time including UTC offset, for example 2026-09-07T13:30:00-04:00'))
+$timePlan = New-RecoveryManualTimeCorrectionPlan `
+    -CorrectTime $correctTime -Reason (Read-Host 'Reason')
+$timePlan | Format-List *
+$timeResult = Set-RecoveryManualTime -Plan $timePlan `
+    -ConfirmationText (Read-Host 'Type RequiredConfirmation exactly')
+$timeResult | Format-List *
+```
+
+Do not paste or assign the confirmation from the plan. Review the current local
+and UTC values, target UTC, reason, and exact mutation first. A confirmed result
+must report `TechnicianSupplied` / `TechnicianConfirmed`, trusted timestamps,
+and its pre/post values and delta. Normal discovery never prompts or performs
+this workflow. If trusted network synchronization later succeeds, a fresh boot
+or initialization reports `NetworkTime` / `Trusted` independently of timezone.
+
 The **Dump Analytics** page provides the supported evidence workflow. Open it
 once to refresh and display external USB, SD, and MMC destination candidates.
 Press **Enter** again, then enter a displayed number or type an explicit
@@ -114,6 +146,9 @@ Windows installations, and phase-specific errors. Also report:
    access paths, filesystem, available bytes, hidden/system/recovery flags.
 4. Windows root plus partition/disk stable IDs and SYSTEM/SOFTWARE presence.
 5. Any missing device, blank identity, BitLocker/access error or startup error.
+6. The complete `Time` object, including both runtime clock observations,
+   runtime/offline timezone and DST context, RTC interpretation, source,
+   confidence, timestamp trust, and all correction fields.
 
 EFI type is `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`; MSR is
 `e3c9e316-0b5c-4db8-817d-f92df00215ae`; Microsoft recovery is

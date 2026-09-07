@@ -74,12 +74,15 @@ technician supplies a path mapped to the fresh external-disk inventory.
 
 Startup initializes the central time provider before ordinary logging. Runtime
 qualification and analytics record pre/post local and UTC snapshots, timezone,
-offset, DST, synchronization mechanism/result, source confidence, and trust.
-When network synchronization is unavailable, one unambiguous offline Windows
-SYSTEM hive may provide timezone context through a temporary read-only query;
-the offline installation is never changed. The runtime applies that ID through
-`Set-TimeZone` when available and otherwise through `tzutil.exe`. Time
-uncertainty warns but does not block recovery work.
+offset, DST, RTC interpretation, synchronization mechanism/result, source,
+confidence, trust, and any correction delta. One unambiguous offline Windows
+SYSTEM hive may provide timezone, bias, DST and RTC context through a temporary
+read-only query; the offline installation is never changed. That information
+is diagnostic only: startup does not apply its timezone and never derives an
+absolute clock correction from it. Without an authoritative source the runtime
+preserves the current clock, reports `FirmwareOrRuntimeClock` / `Unvalidated`,
+sets `TimestampsTrusted` to false, and continues with a persistent warning.
+See [Time correctness](time-correctness.md).
 
 ## Level 4: physical qualification
 

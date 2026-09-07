@@ -40,6 +40,13 @@ still completed and retained the full structured error.
    It no longer fails DriverLoading initialization or hides the independent
    `drvload.exe` capability.
 
+> Superseded Time conclusion: the subsequent physical pass demonstrated that
+> automatically applying discovered offline timezone context was itself unsafe.
+> Current startup treats this context as read-only diagnostics and does not call
+> either timezone mechanism. The explicit timezone helper now prefers
+> `tzutil.exe` and uses `Set-TimeZone` only when `tzutil.exe` is unavailable.
+> See [Time correctness](../time-correctness.md).
+
 ## Observed inventory
 
 The evidence contained two disks: the internal 500 GB Samsung NVMe disk and one

@@ -87,6 +87,18 @@ function Format-RecoveryTuiByteSize {
     return ('{0:N1} GiB' -f ([double]$Bytes / 1GB))
 }
 
+function Get-RecoveryTuiPropertyValue {
+    param (
+        [AllowNull()][object]$InputObject,
+        [Parameter(Mandatory)][string]$Name,
+        [AllowNull()][object]$Default = $null
+    )
+    if ($null -eq $InputObject) { return $Default }
+    $property = $InputObject.PSObject.Properties[$Name]
+    if ($null -eq $property) { return $Default }
+    return $property.Value
+}
+
 function Format-RecoveryTuiStorageLines {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$Inventory)
@@ -133,10 +145,56 @@ function Format-RecoveryTuiStatusLines {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("Session: $($Status.SessionId)")
     if ($null -ne $Status.Time) {
-        $lines.Add(('Time: {0}  Zone={1}  Trust={2}' -f
-                $Status.Time.LocalTime, $Status.Time.TimeZoneId,
-                $Status.Time.TimeSourceConfidence))
-        foreach ($warning in @($Status.Time.Warnings)) {
+        $legacyLocal = Get-RecoveryTuiPropertyValue $Status.Time `
+            'LocalTime' 'Unavailable'
+        $legacyUtc = Get-RecoveryTuiPropertyValue $Status.Time `
+            'UtcTime' 'Unavailable'
+        $runtimeLocal = Get-RecoveryTuiPropertyValue $Status.Time `
+            'RuntimeLocalTime' $legacyLocal
+        $runtimeUtc = Get-RecoveryTuiPropertyValue $Status.Time `
+            'RuntimeUtcTime' $legacyUtc
+        $source = Get-RecoveryTuiPropertyValue $Status.Time `
+            'TimeSource' 'Unknown'
+        $confidence = Get-RecoveryTuiPropertyValue $Status.Time `
+            'TimeSourceConfidence' 'Unknown'
+        $timeZoneId = Get-RecoveryTuiPropertyValue $Status.Time `
+            'TimeZoneId' 'Unknown'
+        $trusted = Get-RecoveryTuiPropertyValue $Status.Time `
+            'TimestampsTrusted' $false
+        $lines.Add(('Time: Local={0}  UTC={1}' -f $runtimeLocal, $runtimeUtc))
+        $lines.Add(('Time source: {0}  Confidence={1}  TimestampsTrusted={2}' -f
+                $source, $confidence, $trusted))
+        $lines.Add(('Runtime zone: {0}  OffsetMinutes={1}  DST={2}' -f
+                $timeZoneId,
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'UtcOffsetMinutes' 'Unknown'),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'DstState' 'Unknown')))
+        $lines.Add(('RTC interpretation: {0} ({1})' -f
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'RtcInterpretation' 'Unknown'),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'RtcInterpretationState' 'Unavailable')))
+        $lines.Add(('Offline Windows zone: {0}  State={1}  ExpectedOffsetMinutes={2}  DST={3}' -f
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'OfflineWindowsTimeZoneId' 'Unavailable'),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'OfflineWindowsTimeZoneState' 'Unavailable'),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'OfflineWindowsExpectedUtcOffsetMinutes' 'Unknown'),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'OfflineWindowsDstState' 'Unknown')))
+        $lines.Add(('Clock correction: Attempted={0}  Applied={1}  Source={2}  Delta={3}' -f
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'ClockCorrectionAttempted' $false),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'ClockCorrectionApplied' $false),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'ClockCorrectionSource' 'None'),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'ClockCorrectionDelta' 'None')))
+        foreach ($warning in @(Get-RecoveryTuiPropertyValue `
+                    $Status.Time 'Warnings' @())) {
             $lines.Add("WARNING: $warning")
         }
     }

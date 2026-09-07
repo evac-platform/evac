@@ -1,0 +1,111 @@
+# Time correctness
+
+Time handling separates four facts that must never be collapsed: the clock
+currently exposed by firmware/runtime, timezone and DST interpretation,
+authority for the absolute instant, and whether evidence timestamps are
+trusted.
+
+## Verified Windows and WinPE model
+
+Microsoft documents Windows system time as UTC-based and says it initializes
+from the real-time clock during startup. Microsoft's Windows manufacturing
+guidance also documents the Windows default of treating the CMOS clock as local
+time and warns against changing it for DST. The runtime registry can override
+that interpretation with `RealTimeIsUniversal`. These are related facts, not a
+license to infer or correct an absolute instant from a timezone.
+
+- [System Time](https://learn.microsoft.com/windows/win32/sysinfo/system-time)
+- [Manufacturing Windows Engineering Guide](https://learn.microsoft.com/windows-hardware/manufacture/desktop/manufacturing-windows-engineering-guide?view=windows-11)
+- [TIME_ZONE_INFORMATION](https://learn.microsoft.com/windows/win32/api/timezoneapi/ns-timezoneapi-time_zone_information)
+- [tzutil](https://learn.microsoft.com/windows-server/administration/windows-commands/tzutil)
+- [Set-TimeZone](https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-timezone)
+
+Before any correction the provider independently records `Get-Date`,
+`[DateTime]::UtcNow`, `[DateTimeOffset]::Now`, runtime local/UTC values, runtime
+timezone, effective offset and DST state. It reads runtime
+`RealTimeIsUniversal` when available. There is no supported direct
+firmware-clock value in this platform, so `FirmwareClockValue` remains null and
+`FirmwareClockState` is `Unavailable`; it is never fabricated.
+
+For one unambiguous offline Windows installation, the provider temporarily
+loads its SYSTEM hive read-only and records `TimeZoneKeyName`, `Bias`,
+`StandardBias`, `DaylightBias`, `ActiveTimeBias`,
+`DynamicDaylightTimeDisabled`, and `RealTimeIsUniversal` when present. Microsoft
+defines standard/daylight bias as additions to the base bias. The platform uses
+the operating system's timezone rules to calculate one expected effective
+offset; it does not add the bias values again.
+
+The physical evidence available for the 2026-09-07 issue proves that offline
+Windows timezone discovery preceded an approximately one-hour apparent shift.
+It does not contain enough before/after UTC and RTC observations to prove
+whether the absolute UTC clock moved or whether enabling timezone/DST context
+only changed local display interpretation. The prior startup path automatically
+applied the offline timezone after network validation failed, so it could make
+the displayed clock less correct without authority. That unsafe path has been
+removed.
+
+## Automatic behavior
+
+Startup may attempt `w32tm /resync /force` only when synchronization is enabled
+and a usable network interface is detected. Only a successful synchronization
+can automatically mark a correction applied and produce:
+
+```text
+TimeSource = NetworkTime
+TimeSourceConfidence = Trusted
+TimestampsTrusted = true
+```
+
+It records pre/post local and UTC values, delta, mechanism and success/failure.
+Failure does not block recovery work and does not authorize another correction.
+
+Without an authoritative source, including a machine with no NIC, startup makes
+no timezone or clock mutation and reports:
+
+```text
+TimeSource = FirmwareOrRuntimeClock
+TimeSourceConfidence = Unvalidated
+TimestampsTrusted = false
+ClockCorrectionAttempted = false
+ClockCorrectionApplied = false
+```
+
+Offline Windows timezone data remains visible as expected display context. A
+mismatch with the WinPE runtime is reported and never silently compensated.
+Malformed or ambiguous offline data is also reported without mutation.
+
+`Set-RecoveryRuntimeTimeZone` exists only for an explicit technician-directed
+display-context change. It prefers `tzutil.exe` and falls back to PowerShell
+5.1 `Set-TimeZone` when the executable is absent. It contains no clock setter,
+and automatic initialization never calls it. The long-term invariant is:
+
+> Timezone context alone can never authorize an absolute clock correction.
+
+## Technician-supplied offline correction
+
+The Home page and `Get-RecoveryTimeStatus` expose current local and UTC values,
+RTC interpretation, runtime and offline timezone/DST context, source,
+confidence, trust, and correction state. Normal discovery never prompts.
+
+When a technician has an independent correct time, use
+`New-RecoveryManualTimeCorrectionPlan` with a `DateTimeOffset`. Review its
+current and target UTC values and reason, then call `Set-RecoveryManualTime`
+while manually typing its exact `SET TIME ...Z` confirmation. The executor
+rejects an invalid identity, changed target, inconsistent offset/UTC pair, or
+non-exact confirmation before invoking `Set-Date`.
+
+A successful manual correction records `TechnicianSupplied`,
+`TechnicianConfirmed`, trusted timestamps, pre/post values, delta and source.
+It is stronger than timezone inference but remains distinguishable from trusted
+network time in evidence.
+
+## Required physical requalification
+
+Boot the next WIM with the NIC still unavailable. Capture Home and analytics
+before any manual action. Confirm runtime UTC advances monotonically, offline
+timezone/DST discovery causes no UTC correction, a timezone mismatch only
+warns, the source is `FirmwareOrRuntimeClock`, and timestamps are explicitly
+untrusted. If practical, repeat near or with fixtures representing a DST
+boundary. Separately exercise the guarded technician correction, record its
+confirmation and delta, and test trusted network synchronization only after a
+NIC is made usable.
