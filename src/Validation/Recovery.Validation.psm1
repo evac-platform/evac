@@ -3,6 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) `
+        'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
+
 function Get-RecoveryValidationProperty {
     [CmdletBinding()]
     param (
@@ -125,7 +128,7 @@ function Test-RecoveryRuntimePreflight {
         SchemaId = 'winpe-recovery.preflight-report'
         SchemaVersion = '1.0'
         Profile = 'Runtime'
-        EvaluatedAtUtc = [DateTime]::UtcNow
+        EvaluatedAtUtc = Get-RecoveryUtcNow
         Passed = $failedRequired.Count -eq 0
         Checks = $checks.ToArray()
     }

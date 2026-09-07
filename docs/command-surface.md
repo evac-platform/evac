@@ -4,7 +4,8 @@
 TUI, plugins, and automation are clients of the same catalog and dispatcher.
 The launcher boots the runtime, retains an explicit `PlatformContext`, and
 hands it to the presentation-only `Recovery.Tui` module. The initial TUI wires
-status/inventory pages, the analytics dump, and a diagnostic-shell tool; its remaining destinations do not invent
+status/inventory pages, the analytics dump, diagnostic shells, and an explicitly
+confirmed runtime-driver loader; its remaining destinations do not invent
 workflow state or bypass this command boundary. `-NoTui`, or a TUI
 initialization failure, retains the basic PowerShell command fallback.
 The generated WinPE startup keeps its initialized PowerShell process alive, and
@@ -32,13 +33,17 @@ contract. Command handlers do not invoke native Windows tools directly.
 | --- | --- | --- |
 | `platform.status` | Inventory | Returns session, cached environment, and module availability. |
 | `storage.inventory` | Inventory | Takes and returns a fresh detached disk, partition, and volume inventory. |
-| `network.inventory` | Inventory | Returns a detached copy of cached network discovery. |
-| `diagnostics.inventory` | Inventory | Reports whether diagnostics are enabled and returns cached data. |
+| `network.inventory` | Inventory | Reports successful invocation separately from adapter/IP capability state and returns cached discovery. |
+| `drivers.inventory` | Inventory | Reports driver inventory and the explicit availability/reason for technician driver loading. |
+| `drivers.load.simulate` | Simulation | Hashes and plans only top-level INF files from one technician-selected directory; it never recursively scans media. |
+| `drivers.load.execute` | Execution | Revalidates the exact INF paths and hashes, validates the content-bound exact confirmation, then invokes `drvload` for the active WinPE session. |
+| `diagnostics.inventory` | Inventory | Reports successful invocation, profile/module state, and cached diagnostics separately. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
 | `analytics.dump` | Tool | Runs the existing discovery collector plus selected parameterless read-only commands and writes timestamped JSON/text at an explicit validated destination. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
-| `platform.diagnostic-shell` | Tool | Opens an independent plain Windows PowerShell console without sharing mutable session state. |
+| `platform.diagnostic-shell` | Tool | Opens an independent Windows PowerShell console; typing `exit` closes it and returns to the waiting TUI. |
+| `platform.command-shell` | Tool | Opens an independent Command Prompt; typing `exit` closes it and returns to the waiting TUI. |
 | `operation.confirmation` | Validation | Creates a content-bound challenge for the exact returned mutating plan. |
 | `capture.verify` | Verification | Read-only validation, provider inspection, and hashing of an exact staged capture. |
 | `deployment.verify` | Verification | Read-only structural verification of exact deployment evidence, target identities, Windows files, and UEFI files. |
@@ -80,7 +85,7 @@ providers already retained in `PlatformContext`, and returns a content-bound
 report plus proposed evidence documents. It never writes `checksums.json`,
 changes `manifest.json`, or publishes staging.
 
-The capture, deployment, boot-repair, and layout execution commands use
+The driver-load, capture, deployment, boot-repair, and layout execution commands use
 service-only dispatch. Each requires
 the exact immutable plan, content-bound confirmation challenge, matching plan
 UUID, and case-sensitive phrase in the same request. Capture, evidence
@@ -95,6 +100,12 @@ planned evidence marker to the target. Both accept bounded stage-boundary
 cancellation and remain unqualified for production recovery use. Layout
 execution returns an in-memory reinspection-required journal and rejects WinRE
 plans until the required GPT attribute mutation is supported.
+
+Driver loading is enabled in the default WinPE profile because missing NIC or
+storage support can otherwise strand a technician. It remains operator-driven:
+the TUI asks for one directory, displays each planned INF, requires the exact
+content-bound phrase, and re-hashes the set immediately before loading. Driver
+subdirectories and arbitrary removable media are never scanned automatically.
 
 Physical capture simulation requires explicit source disk/partition and
 destination disk/partition stable identities. Planning and execution map both

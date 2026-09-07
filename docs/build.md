@@ -119,8 +119,11 @@ The verifier checks the provenance schema and output SHA-256. New builds use
 schema 1.3 and record the platform version, full Git commit when available,
 runtime payload path/size/SHA-256 records, profile ID, ADK target, architecture,
 language, profile version/SHA-256, resolved required-package identities/hashes,
-and plugin identities (currently empty). Schemas 1.0 through 1.2 remain
-readable. If explicit
+and plugin identities (currently empty). Git provenance also distinguishes
+modified tracked files from untracked files and retains a bounded changed-path
+list, so a dirty qualification build explains why it is dirty. The embedded
+WinPE version is the full selected image version rather than a profile prefix.
+Schemas 1.0 through 1.2 remain readable. If explicit
 source and profile files are provided, the verifier checks both hashes. When
 `Get-WindowsImage` is available, it confirms the recorded index is inspectable.
 

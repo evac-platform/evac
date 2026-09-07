@@ -3,6 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) `
+        'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
+
 $imagingModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Imaging/Engine/Recovery.Imaging.psd1'
 Import-Module $imagingModule -ErrorAction Stop
@@ -99,7 +102,7 @@ function Get-RecoveryWimMetadata {
     }
 
     return [pscustomobject][ordered]@{
-        InspectedAtUtc = [DateTime]::UtcNow
+        InspectedAtUtc = Get-RecoveryUtcNow
         Path = $resolvedPath
         SizeBytes = [UInt64]$file.Length
         LastWriteTimeUtc = $file.LastWriteTimeUtc

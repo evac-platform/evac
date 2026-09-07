@@ -3,6 +3,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$timeModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Time/Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
+
 
 function Test-RecoveryWindowsPlatform {
     [CmdletBinding()]
@@ -54,8 +58,10 @@ function Get-RecoveryWindowsVersionInfo {
     $result = [ordered]@{
         ProductName    = $null
         DisplayVersion = $null
-        Version        = $fallbackVersion.ToString()
-        Build          = $fallbackVersion.Build.ToString()
+        CanonicalVersion = $null
+        CanonicalBuild = $null
+        VersionSource = 'Unavailable'
+        LegacyCompatibilityVersion = $fallbackVersion.ToString()
     }
 
     try {
@@ -79,6 +85,12 @@ function Get-RecoveryWindowsVersionInfo {
         $currentVersion = Get-RecoveryEnvironmentProperty `
             -InputObject $versionData `
             -Name 'CurrentVersion'
+        $majorVersion = Get-RecoveryEnvironmentProperty `
+            -InputObject $versionData `
+            -Name 'CurrentMajorVersionNumber'
+        $minorVersion = Get-RecoveryEnvironmentProperty `
+            -InputObject $versionData `
+            -Name 'CurrentMinorVersionNumber'
 
         if ($productName) {
             $result.ProductName = [string]$productName
@@ -98,15 +110,21 @@ function Get-RecoveryWindowsVersionInfo {
         }
 
         if ($build) {
-            $result.Build = [string]$build
+            $result.CanonicalBuild = [string]$build
             if ($null -ne $ubr) {
-                $result.Build = '{0}.{1}' -f $build, $ubr
+                $result.CanonicalBuild = '{0}.{1}' -f $build, $ubr
+            }
+            if ($null -ne $majorVersion -and $null -ne $minorVersion) {
+                $result.CanonicalVersion = '{0}.{1}.{2}' -f `
+                    $majorVersion, $minorVersion, $result.CanonicalBuild
+                $result.VersionSource = 'RegistryBuildLab'
+            }
+            elseif ([int]$build -ge 10000) {
+                $result.CanonicalVersion = '10.0.{0}' -f $result.CanonicalBuild
+                $result.VersionSource = 'RegistryBuildWithWindows10Baseline'
             }
         }
-
-        if ($currentVersion) {
-            $result.Version = [string]$currentVersion
-        }
+        if ($currentVersion) { $result.LegacyCompatibilityVersion = [string]$currentVersion }
     }
     catch {
         # The registry metadata is optional in reduced WinPE images.
@@ -237,15 +255,19 @@ function Get-RecoveryEnvironment {
     }
 
     return [pscustomobject]@{
-        DetectedAtUtc       = [DateTime]::UtcNow
+        DetectedAtUtc       = Get-RecoveryUtcNow
         Platform            = $platformName
         IsWindows           = $isWindows
         IsWinPE             = $isWinPE
         PowerShellVersion   = $PSVersionTable.PSVersion.ToString()
         PowerShellEdition   = $powerShellEdition
         WindowsProductName  = if ($windowsVersion) { $windowsVersion.ProductName } else { $null }
-        WindowsVersion      = if ($windowsVersion) { $windowsVersion.Version } else { $null }
-        WindowsBuild        = if ($windowsVersion) { $windowsVersion.Build } else { $null }
+        WindowsVersion      = if ($windowsVersion) { $windowsVersion.CanonicalVersion } else { $null }
+        WindowsBuild        = if ($windowsVersion) { $windowsVersion.CanonicalBuild } else { $null }
+        WindowsVersionSource = if ($windowsVersion) { $windowsVersion.VersionSource } else { $null }
+        WindowsCompatibilityVersion = if ($windowsVersion) {
+            $windowsVersion.LegacyCompatibilityVersion
+        } else { $null }
         WindowsDisplayVersion = if ($windowsVersion) { $windowsVersion.DisplayVersion } else { $null }
         OperatingSystemArchitecture = Get-RecoveryArchitectureName -Scope OperatingSystem
         ProcessArchitecture = Get-RecoveryArchitectureName -Scope Process

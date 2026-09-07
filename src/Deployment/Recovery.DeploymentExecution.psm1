@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $srcRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $srcRoot 'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Confirmation/Recovery.Confirmation.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Journaling/Recovery.Journaling.psd1') -ErrorAction Stop
@@ -272,7 +273,7 @@ function Write-RecoveryDeploymentEvidenceMarker {
         TargetDiskStableId = [string]$Plan.Parameters.Target.DiskStableId
         TargetWindowsPartitionStableId = [string]$Plan.Parameters.Target.WindowsPartitionStableId
         TargetSystemPartitionStableId = [string]$Plan.Parameters.Target.SystemPartitionStableId
-        CompletedAtUtc = [DateTime]::UtcNow.ToString('o')
+        CompletedAtUtc = (Get-RecoveryUtcNow).ToString('o')
     }
     $temporary = $path + '.pending-' + [Guid]::NewGuid().ToString()
     [IO.File]::WriteAllText(

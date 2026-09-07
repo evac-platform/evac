@@ -11,6 +11,7 @@ Describe 'Recovery.Storage' {
     BeforeEach {
         Remove-Module Recovery.Storage -ErrorAction SilentlyContinue
         Import-Module $modulePath -Force
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryBitLockerQuery { $null }
     }
 
     AfterEach {
@@ -141,14 +142,14 @@ Describe 'Recovery.Storage' {
         ($inventory.Disks | Where-Object DiskNumber -eq 4).StableId | Should -Be 'USBSTOR\second-sandisk'
         foreach ($number in 2,3) {
             $slot = $inventory.Disks | Where-Object DiskNumber -eq $number
-            $slot.IsUsableForMutation | Should -BeFalse
+            $slot.IsEligibleForGuardedMutation | Should -BeFalse
             $slot.SafetyFlags | Should -Contain 'NoMedia'
             $slot.SafetyFlags | Should -Contain 'ZeroSize'
         }
         $repairNeeded = $inventory.Partitions | Where-Object { $_.DiskNumber -eq 4 -and $_.PartitionNumber -eq 1 }
         $repairNeeded.VolumeHealthStatus | Should -Be 'Warning'
         $repairNeeded.VolumeOperationalStatus | Should -Contain 'Full Repair Needed'
-        $repairNeeded.IsUsableForMutation | Should -BeFalse
+        $repairNeeded.IsEligibleForGuardedMutation | Should -BeFalse
         $repairNeeded.SafetyFlags | Should -Contain 'VolumeHealthNotHealthy'
     }
 
@@ -165,6 +166,63 @@ Describe 'Recovery.Storage' {
         $installation.RootPath | Should -Be $installationRoot
         $installation.HasSoftwareHive | Should -BeTrue
         $installation.DiskNumber | Should -BeNullOrEmpty
+        $installation.WindowsPresence | Should -Be 'Confirmed'
+    }
+
+    It 'maps read-only BitLocker provider states without changing the volume' {
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryBitLockerQuery {
+            [pscustomobject]@{
+                Provider='Get-BitLockerVolume'; VolumeStatus='FullyEncrypted'
+                LockStatus='Unlocked'; ProtectionStatus='On'; EncryptionPercentage=100
+            }
+        }
+        (Recovery.Storage\Get-RecoveryBitLockerAssessment -MountPoint 'C:\').Status |
+            Should -Be 'EncryptedUnlocked'
+
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryBitLockerQuery {
+            [pscustomobject]@{
+                Provider='Get-BitLockerVolume'; VolumeStatus='FullyEncrypted'
+                LockStatus='Locked'; ProtectionStatus='On'; EncryptionPercentage=100
+            }
+        }
+        (Recovery.Storage\Get-RecoveryBitLockerAssessment -MountPoint 'C:\').Status |
+            Should -Be 'EncryptedLocked'
+
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryBitLockerQuery {
+            [pscustomobject]@{
+                Provider='Get-BitLockerVolume'; VolumeStatus='FullyEncrypted'
+                LockStatus='Unlocked'; ProtectionStatus='Off'; EncryptionPercentage=100
+            }
+        }
+        (Recovery.Storage\Get-RecoveryBitLockerAssessment -MountPoint 'C:\').Status |
+            Should -Be 'ProtectionSuspended'
+    }
+
+    It 'returns actionable BitLocker assessment failure without modifying state' {
+        Mock -ModuleName Recovery.Storage Invoke-RecoveryBitLockerQuery {
+            throw 'Provider query failed.'
+        }
+        $assessment = Recovery.Storage\Get-RecoveryBitLockerAssessment -MountPoint 'C:\'
+        $assessment.Status | Should -Be 'AssessmentFailed'
+        $assessment.Error.Type | Should -Not -BeNullOrEmpty
+        $assessment.Error.Message | Should -Be 'Provider query failed.'
+    }
+
+    It 'reports a locked encrypted partition without pretending Windows is broken' {
+        Mock -ModuleName Recovery.Storage Get-RecoveryBitLockerAssessment {
+            [pscustomobject]@{ Status='EncryptedLocked'; Provider='fixture'; Error=$null }
+        }
+        $inventory = [pscustomobject]@{
+            Disks=@([pscustomobject]@{ DiskNumber=4; StableId='disk-4' })
+            Partitions=@([pscustomobject]@{
+                DiskNumber=4; PartitionNumber=3; StableId='partition-4'
+                AccessPaths=@('Q:\')
+            })
+        }
+        $candidate = Get-RecoveryWindowsInstallation -Inventory $inventory
+        $candidate.WindowsPresence | Should -Be 'UnknownLockedVolume'
+        $candidate.IsAccessible | Should -BeFalse
+        $candidate.BitLockerAssessment.Status | Should -Be 'EncryptedLocked'
     }
 
     It 'ignores directories that do not contain an offline SYSTEM hive' {
@@ -264,5 +322,17 @@ Describe 'Recovery.Storage' {
         foreach ($command in $forbidden) {
             $commands | Should -Not -Contain $command
         }
+    }
+
+    It 'never treats guarded-mutation eligibility as operation authorization' {
+        $mutationModules = Get-ChildItem -LiteralPath (Join-Path $root 'src') `
+            -Recurse -File -Filter '*Execution.psm1'
+        foreach ($module in $mutationModules) {
+            (Get-Content -LiteralPath $module.FullName -Raw) |
+                Should -Not -Match 'IsEligibleForGuardedMutation'
+        }
+        $storageContent = Get-Content -LiteralPath $modulePath -Raw
+        $storageContent | Should -Match 'IsEligibleForGuardedMutation'
+        $storageContent | Should -Not -Match 'IsUsableForMutation'
     }
 }

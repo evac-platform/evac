@@ -3,6 +3,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$timeModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Time/Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
+
 
 function Get-RecoveryStorageProperty {
     [CmdletBinding()]
@@ -125,6 +129,112 @@ function Invoke-RecoveryVolumeQuery {
 }
 
 
+function Invoke-RecoveryBitLockerQuery {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][string]$MountPoint)
+
+    $bitLockerCommand = Get-Command -Name 'Get-BitLockerVolume' `
+        -ErrorAction SilentlyContinue
+    if ($null -ne $bitLockerCommand) {
+        $volume = & $bitLockerCommand -MountPoint $MountPoint -ErrorAction Stop
+        if ($null -eq $volume) { return $null }
+        return [pscustomobject][ordered]@{
+            Provider = 'Get-BitLockerVolume'
+            VolumeStatus = [string](Get-RecoveryStorageProperty $volume 'VolumeStatus')
+            LockStatus = [string](Get-RecoveryStorageProperty $volume 'LockStatus')
+            ProtectionStatus = [string](Get-RecoveryStorageProperty $volume 'ProtectionStatus')
+            EncryptionPercentage = Get-RecoveryStorageProperty $volume 'EncryptionPercentage'
+        }
+    }
+
+    $getCim = Get-Command -Name 'Get-CimInstance' -ErrorAction SilentlyContinue
+    $invokeCim = Get-Command -Name 'Invoke-CimMethod' -ErrorAction SilentlyContinue
+    if ($null -eq $getCim -or $null -eq $invokeCim) { return $null }
+    $drive = [IO.Path]::GetPathRoot($MountPoint).TrimEnd('\')
+    if ($drive -notmatch '^[A-Za-z]:$') { return $null }
+    $escapedDrive = $drive.Replace("'", "''")
+    $volume = & $getCim `
+        -Namespace 'root\cimv2\Security\MicrosoftVolumeEncryption' `
+        -ClassName 'Win32_EncryptableVolume' `
+        -Filter "DriveLetter = '$escapedDrive'" `
+        -ErrorAction Stop
+    if ($null -eq $volume) { return $null }
+    $conversion = & $invokeCim -InputObject $volume `
+        -MethodName GetConversionStatus -ErrorAction Stop
+    $lock = & $invokeCim -InputObject $volume `
+        -MethodName GetLockStatus -ErrorAction Stop
+    $protection = & $invokeCim -InputObject $volume `
+        -MethodName GetProtectionStatus -ErrorAction Stop
+    return [pscustomobject][ordered]@{
+        Provider = 'Win32_EncryptableVolume'
+        VolumeStatus = [int](Get-RecoveryStorageProperty $conversion 'ConversionStatus')
+        LockStatus = [int](Get-RecoveryStorageProperty $lock 'LockStatus')
+        ProtectionStatus = [int](Get-RecoveryStorageProperty $protection 'ProtectionStatus')
+        EncryptionPercentage = Get-RecoveryStorageProperty $conversion 'EncryptionPercentage'
+    }
+}
+
+
+function Get-RecoveryBitLockerAssessment {
+    <#
+    .SYNOPSIS
+    Assesses BitLocker state without unlocking or changing the volume.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$MountPoint)
+
+    try {
+        $raw = Invoke-RecoveryBitLockerQuery -MountPoint $MountPoint
+        if ($null -eq $raw) {
+            return [pscustomobject][ordered]@{
+                Status = 'Unsupported'; Provider = $null
+                VolumeStatus = $null; LockStatus = $null
+                ProtectionStatus = $null; EncryptionPercentage = $null
+                Detail = 'No supported read-only BitLocker provider is available.'
+                Error = $null
+            }
+        }
+        $volumeStatus = Get-RecoveryStorageProperty $raw 'VolumeStatus'
+        $lockStatus = Get-RecoveryStorageProperty $raw 'LockStatus'
+        $protectionStatus = Get-RecoveryStorageProperty $raw 'ProtectionStatus'
+        $isDecrypted = [string]$volumeStatus -in @('FullyDecrypted', '0')
+        $isLocked = [string]$lockStatus -in @('Locked', '1')
+        $protectionOff = [string]$protectionStatus -in @('Off', '0')
+        $status = if ($isDecrypted) { 'NotEncrypted' }
+            elseif ($isLocked) { 'EncryptedLocked' }
+            elseif ($protectionOff) { 'ProtectionSuspended' }
+            elseif ([string]$lockStatus -in @('Unlocked', '0')) {
+                'EncryptedUnlocked'
+            }
+            else { 'Unknown' }
+        return [pscustomobject][ordered]@{
+            Status = $status
+            Provider = Get-RecoveryStorageProperty $raw 'Provider'
+            VolumeStatus = $volumeStatus
+            LockStatus = $lockStatus
+            ProtectionStatus = $protectionStatus
+            EncryptionPercentage = Get-RecoveryStorageProperty $raw 'EncryptionPercentage'
+            Detail = "BitLocker assessment completed with status '$status'."
+            Error = $null
+        }
+    }
+    catch {
+        return [pscustomobject][ordered]@{
+            Status = 'AssessmentFailed'; Provider = $null
+            VolumeStatus = $null; LockStatus = $null
+            ProtectionStatus = $null; EncryptionPercentage = $null
+            Detail = 'Read-only BitLocker assessment failed.'
+            Error = [pscustomobject][ordered]@{
+                Type = $_.Exception.GetType().FullName
+                Message = $_.Exception.Message
+                FullyQualifiedErrorId = $_.FullyQualifiedErrorId
+                ScriptStackTrace = $_.ScriptStackTrace
+            }
+        }
+    }
+}
+
+
 function Get-RecoveryDisk {
     <#
     .SYNOPSIS
@@ -214,7 +324,7 @@ function Get-RecoveryDisk {
             IsExternal       = if ($null -eq $busType) { $null } else { $externalBus }
             IsRemovable      = if ($null -eq $busType) { $null } else { $externalBus }
             SafetyFlags      = $flags.ToArray()
-            IsUsableForMutation = $flags.Count -eq 0
+            IsEligibleForGuardedMutation = $flags.Count -eq 0
             Location         = Get-RecoveryStorageProperty -InputObject $disk -Name 'Location'
             DevicePath       = Get-RecoveryStorageProperty -InputObject $disk -Name 'Path'
         })
@@ -226,7 +336,7 @@ function Get-RecoveryDisk {
     foreach ($record in $records) {
         if (@($ambiguous | Where-Object Name -eq $record.StableId).Count -gt 0) {
             $record.SafetyFlags = @($record.SafetyFlags) + 'AmbiguousStableIdentity'
-            $record.IsUsableForMutation = $false
+            $record.IsEligibleForGuardedMutation = $false
         }
         $record
     }
@@ -383,6 +493,30 @@ function Get-RecoveryWindowsInstallation {
         }
 
         try {
+            $bitLockerAssessment = Get-RecoveryBitLockerAssessment `
+                -MountPoint ([string]$candidate.RootPath)
+            if ($bitLockerAssessment.Status -eq 'EncryptedLocked') {
+                $candidateKey = if (-not [string]::IsNullOrWhiteSpace(
+                        [string]$candidate.PartitionStableId)) {
+                    'partition:' + [string]$candidate.PartitionStableId
+                }
+                else { 'path:' + [string]$candidate.RootPath }
+                if (-not $seen.Add($candidateKey)) { continue }
+                [pscustomobject]@{
+                    RootPath = [string]$candidate.RootPath
+                    WindowsPath = $null
+                    DiskNumber = $candidate.DiskNumber
+                    PartitionNumber = $candidate.PartitionNumber
+                    PartitionStableId = $candidate.PartitionStableId
+                    DiskStableId = $candidate.DiskStableId
+                    SystemHivePath = $null
+                    HasSoftwareHive = $false
+                    WindowsPresence = 'UnknownLockedVolume'
+                    IsAccessible = $false
+                    BitLockerAssessment = $bitLockerAssessment
+                }
+                continue
+            }
             $windowsPath = Join-Path $candidate.RootPath 'Windows'
             $configPath = Join-Path $windowsPath 'System32\Config'
             $systemHivePath = Join-Path $configPath 'SYSTEM'
@@ -416,6 +550,9 @@ function Get-RecoveryWindowsInstallation {
                 HasSoftwareHive  = Test-Path `
                     -LiteralPath $softwareHivePath `
                     -PathType Leaf
+                WindowsPresence = 'Confirmed'
+                IsAccessible = $true
+                BitLockerAssessment = $bitLockerAssessment
             }
         }
         catch {
@@ -539,11 +676,11 @@ function Get-RecoveryStorageInventory {
         Add-Member -InputObject $partition -NotePropertyName ParentDiskStableId -NotePropertyValue $parentId -Force
         Add-Member -InputObject $partition -NotePropertyName IdentityKind -NotePropertyValue $identityKind -Force
         Add-Member -InputObject $partition -NotePropertyName SafetyFlags -NotePropertyValue $flags.ToArray() -Force
-        Add-Member -InputObject $partition -NotePropertyName IsUsableForMutation -NotePropertyValue ($flags.Count -eq 0) -Force
+        Add-Member -InputObject $partition -NotePropertyName IsEligibleForGuardedMutation -NotePropertyValue ($flags.Count -eq 0) -Force
     }
 
     return [pscustomobject]@{
-        DetectedAtUtc            = [DateTime]::UtcNow
+        DetectedAtUtc            = Get-RecoveryUtcNow
         StorageCmdletsAvailable  = (
             (Test-RecoveryStorageCommand -Name 'Get-Disk') -and
             (Test-RecoveryStorageCommand -Name 'Get-Partition')
@@ -567,6 +704,7 @@ function Initialize-RecoveryStorage {
 
 
 Export-ModuleMember -Function @(
+    'Get-RecoveryBitLockerAssessment'
     'Get-RecoveryDisk'
     'Get-RecoveryImageFile'
     'Get-RecoveryPartition'

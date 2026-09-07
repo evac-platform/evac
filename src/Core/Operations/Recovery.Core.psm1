@@ -3,6 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) `
+        'Time/Recovery.Time.psd1') -ErrorAction Stop
+
 function New-RecoveryOperationId {
     [CmdletBinding()]
     param()
@@ -100,7 +103,7 @@ function New-RecoveryOperationPlan {
         SchemaVersion = '1.0'
         OperationId = $OperationId
         OperationType = $OperationType
-        CreatedAtUtc = [DateTime]::UtcNow
+        CreatedAtUtc = Get-RecoveryUtcNow
         IsMutating = $IsMutating
         ProviderId = if ([string]::IsNullOrWhiteSpace($ProviderId)) {
             $null
@@ -170,7 +173,7 @@ function New-RecoveryOperationError {
         ProviderErrorCode = $ProviderErrorCode
         IsRetryable = $IsRetryable
         SuggestedAction = $SuggestedAction
-        TimestampUtc = [DateTime]::UtcNow
+        TimestampUtc = Get-RecoveryUtcNow
     }
 }
 
@@ -220,7 +223,7 @@ function New-RecoveryOperationResult {
         Data = $Data
         Errors = @($Errors)
         Warnings = @($Warnings)
-        CompletedAtUtc = [DateTime]::UtcNow
+        CompletedAtUtc = Get-RecoveryUtcNow
     }
 }
 
@@ -276,7 +279,7 @@ function New-RecoveryOperationProgress {
         BytesProcessed = $BytesProcessed
         BytesTotal = $BytesTotal
         CurrentItem = $CurrentItem
-        TimestampUtc = [DateTime]::UtcNow
+        TimestampUtc = Get-RecoveryUtcNow
     }
 }
 

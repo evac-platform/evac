@@ -163,6 +163,13 @@ function Get-RecoveryBuildIdentity {
     }
 
     $sourceTreeDirty = $null
+    $sourceTreeStatus = [pscustomobject][ordered]@{
+        StatusAvailable = $false
+        ModifiedTrackedCount = $null
+        UntrackedCount = $null
+        ChangedPaths = @()
+        ChangedPathsTruncated = $false
+    }
     $gitRoot = $script:RecoveryBuildRepositoryRoot
     $gitMetadataPath = Join-Path $gitRoot '.git'
     $gitRepositoryAvailable = Test-Path -LiteralPath $gitMetadataPath
@@ -183,9 +190,28 @@ function Get-RecoveryBuildIdentity {
     if ($null -ne $gitCommand -and $gitRepositoryAvailable) {
         $status = @(& $gitCommand.Source `
                 -C $gitRoot `
-                status --porcelain --untracked-files=no 2>$null)
+                status --porcelain=v1 --untracked-files=normal 2>$null)
         if ($LASTEXITCODE -eq 0) {
             $sourceTreeDirty = $status.Count -gt 0
+            $tracked = @($status | Where-Object { $_ -notmatch '^\?\?' })
+            $untracked = @($status | Where-Object { $_ -match '^\?\?' })
+            $allPaths = @($status | ForEach-Object {
+                    $path = if ([string]$_.Length -gt 3) {
+                        [string]$_.Substring(3)
+                    }
+                    else { [string]$_ }
+                    if ($path -match ' -> (?<Destination>.+)$') {
+                        $path = $Matches.Destination
+                    }
+                    $path.Trim('"') -replace '\\', '/'
+                } | Sort-Object -Unique)
+            $sourceTreeStatus = [pscustomobject][ordered]@{
+                StatusAvailable = $true
+                ModifiedTrackedCount = $tracked.Count
+                UntrackedCount = $untracked.Count
+                ChangedPaths = @($allPaths | Select-Object -First 50)
+                ChangedPathsTruncated = $allPaths.Count -gt 50
+            }
         }
     }
     if (-not [string]::IsNullOrWhiteSpace($GitCommit) -and
@@ -197,6 +223,7 @@ function Get-RecoveryBuildIdentity {
         PlatformVersion = $PlatformVersion
         GitCommit = $GitCommit
         SourceTreeDirty = $sourceTreeDirty
+        SourceTreeStatus = $sourceTreeStatus
     }
 }
 

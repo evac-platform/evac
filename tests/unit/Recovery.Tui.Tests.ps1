@@ -25,12 +25,13 @@ Describe 'Recovery.Tui' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
 
         $state.Pages.Id | Should -Be @(
-            'home', 'storage', 'network', 'diagnostics', 'providers',
-            'images', 'capture', 'deploy', 'boot-repair', 'analytics', 'tools'
+            'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
+            'images', 'capture', 'deploy', 'boot-repair', 'analytics', 'tools',
+            'command-prompt'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
-            'home', 'storage', 'network', 'diagnostics', 'providers',
-            'analytics', 'tools'
+            'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
+            'analytics', 'tools', 'command-prompt'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -39,7 +40,7 @@ Describe 'Recovery.Tui' {
 
     It 'opens explicit placeholder destinations without workflow custody' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-        $state.SelectedIndex = 5
+        $state.SelectedIndex = 6
         [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
         $state.CurrentPageId | Should -Be 'images'
@@ -62,6 +63,18 @@ Describe 'Recovery.Tui' {
         $state.CurrentViewModel.Lines -join ' ' | Should -Match 'ProcessId: 4242'
         Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand -Times 1 `
             -ParameterFilter { $Name -eq 'platform.diagnostic-shell' }
+    }
+
+    It 'opens Command Prompt only through its command-layer page' {
+        Mock -ModuleName Recovery.Tui Invoke-RecoveryCommand {
+            [pscustomobject]@{ Status='Succeeded'; Data=[pscustomobject]@{ ProcessId=4343; ReturnedToTui=$true } }
+        }
+        $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
+        [void](Set-RecoveryTuiPage -State $state -PageId command-prompt)
+        $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+        $state.CurrentViewModel.Lines -join ' ' | Should -Match 'ReturnedToTui: True'
+        Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand -Times 1 `
+            -ParameterFilter { $Name -eq 'platform.command-shell' }
     }
 
     It 'dumps analytics through command-layer destination discovery and an explicit selection' {
@@ -96,6 +109,62 @@ Describe 'Recovery.Tui' {
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'analytics.dump' -and
                 $Parameters.EvidenceDirectory -eq 'E:\RecoveryAnalytics'
+            }
+        }
+    }
+
+    It 'loads a technician-selected INF directory only after exact confirmation' {
+        InModuleScope Recovery.Tui {
+            $script:readCount = 0
+            Mock Read-Host {
+                $script:readCount++
+                if ($script:readCount -eq 1) { return 'E:\NIC' }
+                return 'LOAD DRIVERS NIC'
+            }
+            Mock Write-Host {}
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'drivers.load.simulate') {
+                    return [pscustomobject]@{
+                        Status = 'Succeeded'; Errors = @()
+                        Data = [pscustomobject]@{
+                            OperationId = [Guid]::NewGuid()
+                            PlannedMutations = @([pscustomobject]@{
+                                    Target = 'E:\NIC\nic.inf'
+                                })
+                        }
+                    }
+                }
+                if ($Name -eq 'operation.confirmation') {
+                    return [pscustomobject]@{
+                        Status = 'Succeeded'; Errors = @()
+                        Data = [pscustomobject]@{ RequiredPhrase = 'LOAD DRIVERS NIC' }
+                    }
+                }
+                return [pscustomobject]@{
+                    Status = 'Succeeded'; Errors = @()
+                    Data = [pscustomobject]@{
+                        AttemptedCount=1; SucceededCount=1; FailedCount=0
+                        Results=@([pscustomobject]@{
+                                Path='E:\NIC\nic.inf'; Succeeded=$true; ExitCode=0
+                            })
+                    }
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+
+            [void](Invoke-RecoveryTuiDriverLoad -State $state)
+
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'Loaded: 1'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'drivers.load.simulate' -and
+                $Parameters.DirectoryPath -eq 'E:\NIC'
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'drivers.load.execute' -and
+                $Parameters.ConfirmationText -eq 'LOAD DRIVERS NIC'
             }
         }
     }
@@ -140,6 +209,36 @@ Describe 'Recovery.Tui' {
         $screen -join "`n" | Should -Match '>\s+1\. Home / Platform Status'
         $screen -join "`n" | Should -Match 'Session is ready\.'
         $screen -join "`n" | Should -Not -Match '[^\x00-\x7F]'
+    }
+
+    It 'qualifies the production state and renderer without reading console input' {
+        $result = Test-RecoveryTuiFoundation `
+            -PlatformContext (New-TestTuiContext) `
+            -Width 60
+
+        $result.Initialized | Should -BeTrue
+        $result.PageCount | Should -Be 13
+        $result.PageIds | Should -Contain 'tools'
+        $result.PageIds | Should -Contain 'command-prompt'
+        $result.RenderWidth | Should -Be 60
+    }
+
+    It 'returns actionable failure detail when the production renderer is broken' {
+        InModuleScope Recovery.Tui {
+            Mock Format-RecoveryTuiScreen { @('broken') }
+
+            $failure = $null
+            try {
+                Test-RecoveryTuiFoundation `
+                    -PlatformContext ([pscustomobject]@{ ContextVersion = '1.0' }) `
+                    -Width 60
+            }
+            catch { $failure = $_ }
+
+            $failure | Should -Not -BeNullOrEmpty
+            $failure.Exception.Message | Should -Match 'invalid top border'
+            $failure.Exception.Message | Should -Match 'width 60'
+        }
     }
 
     It 'normalizes PowerShell host KeyInfo without casting it to ConsoleKeyInfo' {

@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $srcRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $srcRoot 'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Imaging/Engine/Recovery.Imaging.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Repositories/Recovery.Repositories.psd1') -ErrorAction Stop
@@ -143,7 +144,7 @@ function New-RecoveryCaptureVerificationFailure {
         CaptureOperationId = [string]$Plan.Parameters.CaptureOperationId
         CapturePlanFingerprint = [string]$Plan.Parameters.CapturePlanFingerprint
         ImageSetId = [string]$Plan.Parameters.ImageSetId
-        VerifiedAtUtc = [DateTime]::UtcNow
+        VerifiedAtUtc = Get-RecoveryUtcNow
         Passed = $false
         Checks = @($Checks)
         Image = $null
@@ -370,7 +371,7 @@ function Test-RecoveryCapturedImageSet {
             CaptureOperationId = [string]$parameters.CaptureOperationId
             CapturePlanFingerprint = [string]$parameters.CapturePlanFingerprint
             ImageSetId = [string]$parameters.ImageSetId
-            VerifiedAtUtc = [DateTime]::UtcNow
+            VerifiedAtUtc = Get-RecoveryUtcNow
             Passed = $true
             Checks = $checks.ToArray()
             Image = [pscustomobject][ordered]@{

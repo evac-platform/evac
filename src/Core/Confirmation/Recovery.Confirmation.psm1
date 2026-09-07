@@ -3,6 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) `
+        'Time/Recovery.Time.psd1') -ErrorAction Stop
+
 $coreModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Operations/Recovery.Core.psd1'
 Import-Module $coreModule -ErrorAction Stop
@@ -126,7 +129,7 @@ function New-RecoveryOperationConfirmationChallenge {
             -OperationPlan $OperationPlan
         Mutations = @($summary)
         Warnings = @($OperationPlan.Warnings)
-        CreatedAtUtc = [DateTime]::UtcNow
+        CreatedAtUtc = Get-RecoveryUtcNow
     }
 }
 

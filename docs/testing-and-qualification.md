@@ -59,12 +59,26 @@ blank-disk restore, offline verify, and successful restored-Windows boot.
 The runtime self-test supports `-NoThrow` for the repo-owned discovery collector.
 The default behavior remains fail-closed. Qualification module probes must not
 force-reload or remove modules retained by the initialized technician session.
+The TUI foundation probe uses the production state factory and plain-text
+renderer without clearing the console or consuming keyboard input. Failed checks
+include structured error-record and recursive exception diagnostics so a saved
+analytics dump preserves actionable source and stack information.
 `src/Qualification/Invoke-RecoveryDiscoveryQualification.ps1` records failed
 qualification, preflight, fresh storage discovery, and offline-Windows discovery as
 separate phases so one read-only failure does not conceal independent evidence.
-Its schema 2.0 flattens runtime identity, disks, partitions, volume health, and
-Windows installations into bounded DTOs. It writes evidence only when the
+Its schema 2.1 flattens runtime identity, disks, partitions, volume health,
+read-only BitLocker assessment, and Windows installations into bounded DTOs.
+Collector failures carry structured PowerShell error and recursive exception
+diagnostics. It writes evidence only when the
 technician supplies a path mapped to the fresh external-disk inventory.
+
+Startup initializes the central time provider before ordinary logging. Runtime
+qualification and analytics record pre/post local and UTC snapshots, timezone,
+offset, DST, synchronization mechanism/result, source confidence, and trust.
+When network synchronization is unavailable, one unambiguous offline Windows
+SYSTEM hive may provide timezone context through a temporary read-only query;
+the offline installation is never changed. Time uncertainty warns but does not
+block recovery work.
 
 ## Level 4: physical qualification
 

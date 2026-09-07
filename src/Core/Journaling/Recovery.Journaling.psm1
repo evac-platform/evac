@@ -3,6 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) `
+        'Time/Recovery.Time.psd1') -ErrorAction Stop
+
 $coreModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Operations/Recovery.Core.psd1'
 Import-Module $coreModule -ErrorAction Stop
@@ -110,7 +113,7 @@ function New-RecoveryOperationJournal {
             -OperationPlan $OperationPlan
         PlannedMutationCount = $plannedMutationCount
         ResumePolicy = $ResumePolicy
-        CreatedAtUtc = [DateTime]::UtcNow
+        CreatedAtUtc = Get-RecoveryUtcNow
         State = 'Prepared'
         ActiveMutationSequence = $null
         LastCompletedMutationSequence = 0
@@ -256,7 +259,7 @@ function Add-RecoveryOperationCheckpoint {
         else {
             $ErrorCode
         }
-        TimestampUtc = [DateTime]::UtcNow
+        TimestampUtc = Get-RecoveryUtcNow
     }
     return [pscustomobject][ordered]@{
         SchemaId = $Journal.SchemaId

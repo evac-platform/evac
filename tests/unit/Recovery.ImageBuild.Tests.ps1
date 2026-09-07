@@ -155,6 +155,32 @@ Describe 'Recovery.ImageBuild' {
         }
     }
 
+    It 'embeds the full selected WinPE version and source-tree diagnostics' {
+        $plan.SourceWim | Add-Member -NotePropertyName Images -Force `
+            -NotePropertyValue @([pscustomobject]@{
+                    ImageIndex = 1
+                    Version = [Version]'10.0.26100.1'
+                })
+        [void][IO.Directory]::CreateDirectory(
+            [IO.Path]::GetDirectoryName($plan.RuntimeBuildIdentityPath)
+        )
+
+        InModuleScope Recovery.ImageBuild -Parameters @{ TestPlan = $plan } {
+            param($TestPlan)
+
+            Write-RecoveryRuntimeBuildIdentity `
+                -Plan $TestPlan `
+                -BuildTimestampUtc '2026-09-07T00:00:00.0000000Z'
+        }
+        $identity = Get-Content -LiteralPath $plan.RuntimeBuildIdentityPath `
+            -Raw | ConvertFrom-Json
+
+        $identity.WinPEVersion | Should -Be '10.0.26100.1'
+        $identity.WinPEVersion | Should -Not -Match '\.$'
+        $identity.SourceTreeStatus.StatusAvailable | Should -BeOfType ([bool])
+        $identity.SourceTreeStatus.ChangedPaths.Count | Should -BeLessOrEqual 50
+    }
+
     It 'inspects staged package metadata without opening the mounted WinPE image' {
         InModuleScope Recovery.ImageBuild {
             Mock Get-WindowsPackage {

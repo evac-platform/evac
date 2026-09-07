@@ -3,6 +3,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$timeModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Time/Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
+
 
 function Get-RecoveryNetworkProperty {
     [CmdletBinding()]
@@ -369,7 +373,7 @@ function Test-RecoveryNetworkConnectivity {
         return [pscustomobject]@{
             Target      = $Target
             Reachable   = [bool]$reachable
-            TestedAtUtc = [DateTime]::UtcNow
+            TestedAtUtc = Get-RecoveryUtcNow
             Error       = $null
         }
     }
@@ -377,7 +381,7 @@ function Test-RecoveryNetworkConnectivity {
         return [pscustomobject]@{
             Target      = $Target
             Reachable   = $false
-            TestedAtUtc = [DateTime]::UtcNow
+            TestedAtUtc = Get-RecoveryUtcNow
             Error       = $_.Exception.Message
         }
     }
@@ -408,12 +412,38 @@ function Get-RecoveryNetworkInventory {
         $ipProvider = 'CIM'
     }
 
-    return [pscustomobject]@{
-        DetectedAtUtc       = [DateTime]::UtcNow
+    $adapters = @(Get-RecoveryNetworkAdapter)
+    $ipConfigurations = @(Get-RecoveryIPConfiguration)
+    $capabilityState = 'Available'
+    $capabilityReason = 'AdapterAndIpConfigurationDetected'
+    $warnings = New-Object System.Collections.Generic.List[string]
+    if ($null -eq $adapterProvider -and $null -eq $ipProvider) {
+        $capabilityState = 'Unavailable'
+        $capabilityReason = 'InventoryProvidersUnavailable'
+        $warnings.Add('No supported network inventory provider is available.')
+    }
+    elseif ($adapters.Count -eq 0) {
+        $capabilityState = 'Unavailable'
+        $capabilityReason = 'NoAdaptersDetected'
+        $warnings.Add('Network inventory succeeded, but no network adapters were detected.')
+    }
+    elseif ($ipConfigurations.Count -eq 0) {
+        $capabilityState = 'Degraded'
+        $capabilityReason = 'NoIpConfigurationDetected'
+        $warnings.Add('Network adapters were detected, but no usable IP configuration is present.')
+    }
+
+    return [pscustomobject][ordered]@{
+        DetectedAtUtc       = Get-RecoveryUtcNow
+        CommandStatus       = 'Succeeded'
+        CapabilityState     = $capabilityState
+        CapabilityReason    = $capabilityReason
+        IsUsable            = $capabilityState -eq 'Available'
         AdapterProvider     = $adapterProvider
         IPProvider          = $ipProvider
-        Adapters            = @(Get-RecoveryNetworkAdapter)
-        IPConfigurations    = @(Get-RecoveryIPConfiguration)
+        Adapters            = $adapters
+        IPConfigurations    = $ipConfigurations
+        Warnings            = $warnings.ToArray()
     }
 }
 

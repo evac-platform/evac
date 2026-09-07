@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $srcRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $srcRoot 'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') `
     -ErrorAction Stop
 
@@ -264,7 +265,7 @@ function Get-RecoveryBootDiagnosis {
         SchemaId = 'winpe-recovery.boot-diagnosis'
         SchemaVersion = '1.0'
         DiagnosisId = $DiagnosisId
-        DiagnosedAtUtc = [DateTime]::UtcNow
+        DiagnosedAtUtc = Get-RecoveryUtcNow
         State = $state
         RecommendedAction = $recommendedAction
         Reason = $reason

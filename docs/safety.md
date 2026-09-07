@@ -3,6 +3,14 @@
 Recovery media runs with high privilege around valuable data. Safe behavior is
 a product requirement, not merely a user-interface concern.
 
+Storage inventory uses `IsEligibleForGuardedMutation` only to mean that minimum
+identity and health prerequisites exist. It is never authorization and is not
+consumed by execution modules. Every mutation still requires role-compatible
+targets, stable parent/child identity, operation-specific validation, a bound
+exact-confirmation challenge, and immediate pre-mutation revalidation. EFI,
+System, Windows, and Recovery partitions do not become mutable merely because
+this inventory field is true.
+
 ## Non-negotiable rules
 
 - Discovery is read-only and displays stable identifiers and relevant metadata.
@@ -34,8 +42,13 @@ current access path; a drive letter is never durable identity. A capture cannot
 write to its source volume. A different partition on the same physical disk is
 allowed only with a strong warning; another physical disk is preferred.
 
-BitLocker is a separate Storage capability. Reading encrypted content requires
-an unlocked volume. An approved bare-metal plan may erase a locked target only
+BitLocker is a separate read-only Storage assessment. Discovery reports
+`NotEncrypted`, `EncryptedUnlocked`, `EncryptedLocked`,
+`ProtectionSuspended`, `Unknown`, `AssessmentFailed`, or `Unsupported` without
+unlocking, suspending, decrypting, changing protectors, or recording secrets. A
+locked installation is reported as inaccessible/unknown, not as a broken
+Windows installation. Reading encrypted content requires an unlocked volume.
+An approved bare-metal plan may erase a locked target only
 when it explicitly states that encrypted contents will be destroyed. Recovery
 secrets are never persisted, serialized, or logged.
 
@@ -59,6 +72,11 @@ Startup may initialize hardware and DHCP. It does not mount SMB, authenticate,
 unlock a vault, probe the Internet, check for updates, or send telemetry.
 Plugins are manifest-driven and never executed merely because a script exists.
 Trusting a technician plugin binds the exact version and content hash.
+
+Runtime driver loading uses the same plan/challenge boundary. Only top-level
+INF files in an explicit directory are hashed into the plan. Exact confirmation
+and immediate path/hash revalidation are required before `drvload`; recursive
+media scanning and automatic loading are prohibited.
 
 Repository browsing probes only `RecoveryImages/repository.json` beneath
 explicit roots and enumerates only immediate Image Set directories. It does not

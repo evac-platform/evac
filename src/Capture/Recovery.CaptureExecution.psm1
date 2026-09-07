@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $srcRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $srcRoot 'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Confirmation/Recovery.Confirmation.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Journaling/Recovery.Journaling.psd1') -ErrorAction Stop
@@ -104,7 +105,7 @@ function Write-RecoveryCaptureMetadata {
     $staging = [string]$Plan.Parameters.Output.StagingPath
     $relativeImage = 'images/' + [IO.Path]::GetFileName([string]$CaptureData.ImagePath)
     $imageSetId = [string]$Plan.Parameters.ImageSetId
-    $now = [DateTime]::UtcNow.ToString('o')
+    $now = (Get-RecoveryUtcNow).ToString('o')
     $manifest = [pscustomobject][ordered]@{
         SchemaId = 'winpe-recovery.image-set-manifest'; SchemaVersion = '1.0'
         ImageSetId = $imageSetId; CreatedAtUtc = $now

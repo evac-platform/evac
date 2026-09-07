@@ -17,27 +17,40 @@ Describe 'Recovery.Commands' {
                 Storage = [pscustomobject]@{ Disks = @([pscustomobject]@{ StableId = 'disk-id' }) }
                 Networking = [pscustomobject]@{ Adapters = @([pscustomobject]@{ Name = 'Ethernet' }) }
                 Diagnostics = $null
+                DriverLoading = $null
                 Providers = @([pscustomobject]@{ ProviderId = 'microsoft.dism'; Name = 'Microsoft DISM'; Version = '1.0'; Capabilities = @([pscustomobject]@{ Name = 'InspectWim'; IsMutating = $false }); Constraints = [pscustomobject]@{ Available = $true }; Handlers = @{ InspectWim = { throw 'not exposed' } } })
                 RuntimeIdentity = [pscustomobject]@{ SchemaId = 'winpe-recovery.runtime-build'; PlatformVersion = '0.1.0'; GitCommit = $null }
                 Modules = [pscustomobject]@{ Environment = [pscustomobject]@{}; Storage = [pscustomobject]@{}; Networking = [pscustomobject]@{}; DriverLoading = $null; Diagnostics = $null }
+                ModuleStates = [pscustomobject]@{
+                    Environment = [pscustomobject]@{ State='Available'; Reason='Initialized' }
+                    Storage = [pscustomobject]@{ State='Available'; Reason='Initialized' }
+                    Networking = [pscustomobject]@{ State='Available'; Reason='Initialized' }
+                    DriverLoading = [pscustomobject]@{ State='DisabledByProfile'; Reason='ConfigurationDisabled' }
+                    Diagnostics = [pscustomobject]@{ State='DisabledByProfile'; Reason='ConfigurationDisabled' }
+                }
             }
         }
     }
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 26
-        @($catalog | Where-Object IsMutating).Count | Should -Be 6
+        $catalog.Count | Should -Be 30
+        @($catalog | Where-Object IsMutating).Count | Should -Be 7
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
+        $catalog.Name | Should -Contain 'platform.diagnostic-shell'
+        $catalog.Name | Should -Contain 'platform.command-shell'
         $catalog.Name | Should -Contain 'analytics.destinations'
         $catalog.Name | Should -Contain 'analytics.dump'
+        $catalog.Name | Should -Contain 'drivers.inventory'
+        $catalog.Name | Should -Contain 'drivers.load.simulate'
+        $catalog.Name | Should -Contain 'drivers.load.execute'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
         $catalog.Name | Should -Contain 'operation.confirmation'
-        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 6
+        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 7
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 4
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 6
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 7
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0
@@ -51,8 +64,27 @@ Describe 'Recovery.Commands' {
         $result = Invoke-RecoveryCommand -Name 'platform.status' -Context $context
         $result.Status | Should -Be 'Succeeded'
         $result.Data.SessionId | Should -Be ([string]$context.SessionId)
-        $result.Data.Modules.Storage | Should -BeTrue
-        $result.Data.Modules.Diagnostics | Should -BeFalse
+        $result.Data.Modules.Storage.State | Should -Be 'Available'
+        $result.Data.Modules.Diagnostics.State | Should -Be 'DisabledByProfile'
+        $result.Data.ModuleStates.Storage.State | Should -Be 'Available'
+        $result.Data.ModuleStates.Diagnostics.State | Should -Be 'DisabledByProfile'
+    }
+
+    It 'separates successful inventory commands from unavailable capabilities' {
+        $context = New-TestPlatformContext
+        $context.Networking | Add-Member -NotePropertyName CommandStatus -NotePropertyValue Succeeded
+        $context.Networking | Add-Member -NotePropertyName CapabilityState -NotePropertyValue Unavailable
+        $context.Networking | Add-Member -NotePropertyName CapabilityReason -NotePropertyValue NoAdaptersDetected
+
+        $network = Invoke-RecoveryCommand -Name network.inventory -Context $context
+        $drivers = Invoke-RecoveryCommand -Name drivers.inventory -Context $context
+        $diagnostics = Invoke-RecoveryCommand -Name diagnostics.inventory -Context $context
+
+        $network.Status | Should -Be 'Succeeded'
+        $network.Data.CommandStatus | Should -Be 'Succeeded'
+        $network.Data.Inventory.CapabilityReason | Should -Be 'NoAdaptersDetected'
+        $drivers.Data.ModuleState.State | Should -Be 'DisabledByProfile'
+        $diagnostics.Data.ModuleState.State | Should -Be 'DisabledByProfile'
     }
 
     It 'returns a detached fresh inventory instead of the bootstrap snapshot' {

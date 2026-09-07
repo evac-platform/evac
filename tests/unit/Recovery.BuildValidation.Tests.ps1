@@ -723,6 +723,45 @@ Describe 'Recovery.BuildValidation' {
             Should -BeTrue
     }
 
+    It 'does not report a missing image index when metadata inspection is unavailable' {
+        $outputWim = Join-Path $TestDrive 'unavailable-metadata.wim'
+        [System.IO.File]::WriteAllText($outputWim, 'generated image')
+        $outputHash = (Get-FileHash `
+            -LiteralPath $outputWim `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+        [pscustomobject]@{
+            SchemaVersion = '1.0'
+            PlanId = [Guid]::NewGuid()
+            BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
+            ImageIndex = 1
+            SourceWim = [pscustomobject]@{ Sha256 = ('a' * 64) }
+            OutputWim = [pscustomobject]@{ Sha256 = $outputHash }
+        } | ConvertTo-Json -Depth 5 |
+            Set-Content -LiteralPath "$outputWim.provenance.json"
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    MetadataAvailable = $false
+                    Images = @()
+                    InspectionErrors = @([pscustomobject]@{
+                            TechnicalDetails = 'Elevation is required.'
+                        })
+                }
+            }
+
+        $result = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $imageIndexCheck = $result.Checks |
+            Where-Object Name -eq 'OutputImageIndex'
+
+        $result.IsValid | Should -BeTrue
+        $imageIndexCheck.Passed | Should -BeTrue
+        $imageIndexCheck.Required | Should -BeFalse
+        $imageIndexCheck.Detail | Should -Match 'inspection was unavailable'
+        $imageIndexCheck.Detail | Should -Match 'Elevation is required'
+    }
+
     It 'verifies schema 1.1 build-profile provenance' {
         $outputWim = Join-Path $TestDrive 'profile-output.wim'
         $profilePath = Join-Path $TestDrive 'profile.psd1'

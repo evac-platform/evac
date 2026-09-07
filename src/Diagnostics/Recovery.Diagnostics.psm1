@@ -3,6 +3,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$timeModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Time/Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
+
 
 function Get-RecoveryDiagnosticProperty {
     [CmdletBinding()]
@@ -213,9 +217,19 @@ function Get-RecoveryDiagnosticsInventory {
     [CmdletBinding()]
     param()
 
-    return [pscustomobject]@{
-        DetectedAtUtc  = [DateTime]::UtcNow
-        Provider       = Get-RecoveryDiagnosticProvider
+    $provider = Get-RecoveryDiagnosticProvider
+    return [pscustomobject][ordered]@{
+        DetectedAtUtc  = Get-RecoveryUtcNow
+        CommandStatus  = 'Succeeded'
+        CapabilityState = $(if ($null -eq $provider) {
+                'Unavailable'
+            }
+            else { 'Available' })
+        CapabilityReason = $(if ($null -eq $provider) {
+                'InventoryProviderUnavailable'
+            }
+            else { 'InventoryProviderAvailable' })
+        Provider       = $provider
         ComputerSystem = Get-RecoveryComputerSystem
         Processors     = @(Get-RecoveryProcessor)
         Memory         = Get-RecoveryMemorySummary
@@ -242,9 +256,10 @@ function Start-RecoveryDiagnosticShell {
     Opens an independent diagnostic PowerShell console.
 
     .DESCRIPTION
-    Starts a plain, separate process and returns bounded launch metadata. The
-    new process does not inherit PlatformContext or other mutable session state.
-    The returned guidance shows the supported read-only rehydration command.
+    Starts a plain, separate process and waits for it to exit before returning
+    to the caller. The new process does not inherit PlatformContext or other
+    mutable session state. The returned guidance shows the supported read-only
+    rehydration command.
     #>
     [CmdletBinding()]
     param()
@@ -266,13 +281,50 @@ function Start-RecoveryDiagnosticShell {
 
     $process = Start-Process -FilePath $executable `
         -ArgumentList @('-NoLogo', '-NoProfile', '-NoExit') `
-        -WindowStyle Normal -PassThru -ErrorAction Stop
+        -WindowStyle Normal -Wait -PassThru -ErrorAction Stop
     return [pscustomobject][ordered]@{
         Shell = 'Windows PowerShell'
         ProcessId = $process.Id
+        ExitCode = $process.ExitCode
         ExecutablePath = $executable
         ContextInherited = $false
+        ReturnedToTui = $true
         RehydrationCommand = ". (Join-Path `$env:SystemDrive 'RecoveryPlatform\launcher\Start-Recovery.ps1') -NoTui"
+    }
+}
+
+
+function Start-RecoveryDiagnosticCommandPrompt {
+    <#
+    .SYNOPSIS
+    Opens an independent diagnostic Command Prompt and returns after exit.
+    #>
+    [CmdletBinding()]
+    param()
+
+    $systemRoot = [string]$env:SystemRoot
+    if ([string]::IsNullOrWhiteSpace($systemRoot)) {
+        $systemRoot = [string][Environment]::GetEnvironmentVariable('WINDIR')
+    }
+    if ([string]::IsNullOrWhiteSpace($systemRoot)) {
+        $systemRoot = [IO.Path]::GetTempPath().TrimEnd('\', '/')
+    }
+    $executable = Join-Path $systemRoot 'System32\cmd.exe'
+    if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+        throw "Diagnostic Command Prompt was not found: $executable"
+    }
+
+    $process = Start-Process -FilePath $executable `
+        -ArgumentList @('/D', '/Q', '/K') `
+        -WindowStyle Normal -Wait -PassThru -ErrorAction Stop
+    return [pscustomobject][ordered]@{
+        Shell = 'Command Prompt'
+        ProcessId = $process.Id
+        ExitCode = $process.ExitCode
+        ExecutablePath = $executable
+        ContextInherited = $false
+        ReturnedToTui = $true
+        ReturnCommand = 'exit'
     }
 }
 
@@ -284,5 +336,6 @@ Export-ModuleMember -Function @(
     'Get-RecoveryMemorySummary'
     'Get-RecoveryProcessor'
     'Initialize-RecoveryDiagnostics'
+    'Start-RecoveryDiagnosticCommandPrompt'
     'Start-RecoveryDiagnosticShell'
 )

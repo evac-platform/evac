@@ -17,6 +17,12 @@
         MinimumLevel = 'Information'
     }
 
+    Time = @{
+        # Uses a supported runtime synchronization mechanism only when a usable
+        # network interface is detected. Failure warns and does not block work.
+        NetworkSynchronizationEnabled = $true
+    }
+
     Modules = @{
         Environment = @{
             Enabled = $true
@@ -30,12 +36,14 @@
             Enabled = $true
         }
 
-        # These inventories may be slower on some WinPE hardware. They are
-        # implemented but remain opt-in during bootstrap.
+        # Driver loading is enabled so a technician can explicitly load a
+        # reviewed INF directory when WinPE lacks NIC or storage support.
         DriverLoading = @{
-            Enabled = $false
+            Enabled = $true
         }
 
+        # Extended diagnostics inventory remains opt-in because it can be
+        # slower on some WinPE hardware.
         Diagnostics = @{
             Enabled = $false
         }

@@ -15,6 +15,7 @@ Describe 'Recovery.Bootstrap' {
                 'Recovery.Logging'
                 'Recovery.Networking'
                 'Recovery.Storage'
+                'Recovery.Time'
             )) {
             Remove-Module $moduleName -ErrorAction SilentlyContinue
         }
@@ -29,6 +30,7 @@ Describe 'Recovery.Bootstrap' {
                 'Recovery.Logging'
                 'Recovery.Networking'
                 'Recovery.Storage'
+                'Recovery.Time'
             )) {
             Remove-Module $moduleName -ErrorAction SilentlyContinue
         }
@@ -79,6 +81,11 @@ Describe 'Recovery.Bootstrap' {
         $context.Modules.Networking | Should -Not -BeNullOrEmpty
         $context.Modules.DriverLoading | Should -Not -BeNullOrEmpty
         $context.Modules.Diagnostics | Should -Not -BeNullOrEmpty
+        $context.Time.Initialized | Should -BeTrue
+        $context.Time.PSObject.Properties.Name | Should -Contain 'TimeSourceConfidence'
+        $context.ModuleStates.Networking.State | Should -Be 'Available'
+        $context.ModuleStates.DriverLoading.State | Should -Be 'Available'
+        $context.ModuleStates.Diagnostics.State | Should -Be 'Available'
         $context.ContextVersion | Should -Be '1.0'
         $context.SessionId | Should -BeOfType ([Guid])
         $context.Environment | Should -Be $context.Modules.Environment
@@ -144,6 +151,8 @@ Describe 'Recovery.Bootstrap' {
             -LauncherRoot $launcherRoot
 
         $context.Modules.Networking | Should -BeNullOrEmpty
+        $context.ModuleStates.Networking.State | Should -Be 'DisabledByProfile'
+        $context.ModuleStates.Networking.Reason | Should -Be 'ConfigurationDisabled'
         Get-Module Recovery.Networking | Should -BeNullOrEmpty
     }
 }

@@ -3,6 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) `
+        'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
+
 function Get-RecoveryRepositoryProperty {
     [CmdletBinding()]
     param (
@@ -576,7 +579,7 @@ function Get-RecoveryImageCatalog {
         SchemaVersion = '1.0'
         RepositoryId = $repository.RepositoryId
         RepositoryPath = $repository.RepositoryPath
-        GeneratedAtUtc = [DateTime]::UtcNow
+        GeneratedAtUtc = Get-RecoveryUtcNow
         IsDisposable = $true
         Entries = $entries.ToArray()
     }

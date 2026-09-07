@@ -347,12 +347,45 @@ function Invoke-RecoveryMountStagedImage {
         [object]$Plan
     )
 
-    Mount-WindowsImage `
+    Write-Host 'Pre-mount diagnostics' -ForegroundColor DarkGray
+    $stagedFile = Get-Item -LiteralPath $Plan.StagedWim -Force -ErrorAction Stop
+    Write-Host "StagedWim = [$($stagedFile.FullName)]" -ForegroundColor DarkGray
+    Write-Host "SHA256 = $((Get-FileHash -LiteralPath $stagedFile.FullName -Algorithm SHA256).Hash)" -ForegroundColor DarkGray
+    Write-Host "Length = $($stagedFile.Length); Attributes = $($stagedFile.Attributes); LastWriteTimeUtc = $($stagedFile.LastWriteTimeUtc.ToString('o'))" -ForegroundColor DarkGray
+    Write-Host "MountPath = [$($Plan.MountPath)]" -ForegroundColor DarkGray
+    $mountEntries = @(Get-ChildItem -LiteralPath $Plan.MountPath -Force -ErrorAction Stop)
+    Write-Host "Mount directory empty = $($mountEntries.Count -eq 0)" -ForegroundColor DarkGray
+    Write-Host 'Current mounted-image state:' -ForegroundColor DarkGray
+    try { @(Get-WindowsImage -Mounted) | Format-List * | Out-Host }
+    catch { Write-Host "Mounted image enumeration failed: $($_.Exception.Message)" -ForegroundColor DarkGray }
+
+    $mountTimer = [Diagnostics.Stopwatch]::StartNew()
+    $mountResult = Mount-WindowsImage `
         -ImagePath $Plan.StagedWim `
         -Index $Plan.ImageIndex `
         -Path $Plan.MountPath `
         -CheckIntegrity `
-        -ErrorAction Stop | Out-Null
+        -ErrorAction Stop
+    $mountTimer.Stop()
+    Write-Host "Mount elapsed = $($mountTimer.Elapsed)" -ForegroundColor DarkGray
+    try {
+        $mountedAfter = @(Get-WindowsImage -Mounted)
+        $mountedAfter | Format-List * | Out-Host
+        Write-Host "Exact matching mount record for [$($Plan.MountPath)]:" -ForegroundColor DarkGray
+        @($mountedAfter | Where-Object {
+                [string]$_.Path -eq [string]$Plan.MountPath -or
+                [string]$_.MountPath -eq [string]$Plan.MountPath
+            }) | Select-Object MountStatus, MountMode, ImagePath, ImageIndex, Path, MountPath |
+            Format-List | Out-Host
+    }
+    catch { Write-Host "Mounted image enumeration failed: $($_.Exception.Message)" -ForegroundColor DarkGray }
+    Write-Host "Windows exists = $(Test-Path -LiteralPath (Join-Path $Plan.MountPath 'Windows') -PathType Container)" -ForegroundColor DarkGray
+    Write-Host "Windows\System32 exists = $(Test-Path -LiteralPath (Join-Path $Plan.MountPath 'Windows\System32') -PathType Container)" -ForegroundColor DarkGray
+    Write-Host "Staged WIM SHA256 after mount = $((Get-FileHash -LiteralPath $stagedFile.FullName -Algorithm SHA256).Hash)" -ForegroundColor DarkGray
+
+    Write-Host 'Mount-WindowsImage returned:' -ForegroundColor DarkGray
+    $mountResult | Format-List * | Out-Host
+    return $mountResult
 }
 
 
@@ -387,12 +420,59 @@ function Wait-RecoveryMountedImageServicingReady {
         [Parameter(Mandatory)]
         [string]$MountPath,
 
+        [string]$StagedWim,
+
         [ValidateRange(1, 10)]
         [int]$MaximumAttempts = 5,
 
         [ValidateRange(0, 10)]
         [int]$RetryDelaySeconds = 2
     )
+
+    function Write-MountedImageState {
+        param([string]$Context)
+
+        Write-Host "[$Context] Get-WindowsImage -Mounted:" -ForegroundColor DarkGray
+        try {
+            $mounted = @(Get-WindowsImage -Mounted)
+            if ($mounted.Count -eq 0) {
+                Write-Host '  [no mounted-image records]' -ForegroundColor DarkGray
+            }
+            else {
+                $mounted | Format-List * | Out-Host
+                $matching = @($mounted | Where-Object {
+                        [string]$_.Path -eq $MountPath -or
+                        [string]$_.MountPath -eq $MountPath
+                    })
+                Write-Host "[$Context] Matching mount record for [$MountPath]:" -ForegroundColor DarkGray
+                if ($matching.Count -eq 0) {
+                    Write-Host '  [no matching record]' -ForegroundColor DarkGray
+                }
+                else {
+                    $matching | Select-Object MountStatus, MountMode, ImagePath, ImageIndex, Path, MountPath |
+                        Format-List | Out-Host
+                }
+            }
+        }
+        catch {
+            Write-Host "  enumeration failed: $($_.Exception.Message)" -ForegroundColor DarkGray
+        }
+    }
+
+    function Write-WimState {
+        param([string]$Context)
+
+        Write-Host "[$Context] Staged WIM: [$StagedWim]" -ForegroundColor DarkGray
+        if ([string]::IsNullOrWhiteSpace($StagedWim)) { return }
+        try {
+            $file = Get-Item -LiteralPath $StagedWim -Force -ErrorAction Stop
+            Write-Host "  Length=$($file.Length); Attributes=$($file.Attributes); LastWriteTimeUtc=$($file.LastWriteTimeUtc.ToString('o'))" -ForegroundColor DarkGray
+            Write-Host "  SHA256=$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash)" -ForegroundColor DarkGray
+        }
+        catch {
+            Write-Host "  file diagnostics failed: $($_.Exception.Message)" -ForegroundColor DarkGray
+        }
+    }
 
     $lastError = $null
     Write-Host 'DISM servicing diagnostics' -ForegroundColor DarkGray
@@ -412,25 +492,34 @@ function Wait-RecoveryMountedImageServicingReady {
     catch {
         Write-Host "NormalizedPath = [unavailable: $($_.Exception.Message)]" -ForegroundColor DarkGray
     }
-    try {
-        Get-WindowsImage -Mounted | Format-List * | Out-Host
-    }
-    catch {
-        Write-Host "Mounted image enumeration failed: $($_.Exception.Message)" -ForegroundColor DarkGray
-    }
+    Write-MountedImageState -Context 'Initial'
     for ($attempt = 1; $attempt -le $MaximumAttempts; $attempt++) {
+        Write-Host "DISM readiness attempt $attempt of $MaximumAttempts" -ForegroundColor DarkGray
+        Write-MountedImageState -Context "Attempt $attempt"
         try {
             [void]@(Get-WindowsPackage -Path $MountPath -ErrorAction Stop)
             return
         }
         catch {
             $lastError = $_
+            Write-Host "Readiness attempt $attempt failed:" -ForegroundColor DarkGray
+            Write-Host "  ExceptionType=$($_.Exception.GetType().FullName)" -ForegroundColor DarkGray
+            Write-Host "  Message=$($_.Exception.Message)" -ForegroundColor DarkGray
+            Write-Host "  HRESULT=$($_.Exception.HResult)" -ForegroundColor DarkGray
+            Write-Host "  FullyQualifiedErrorId=$($_.FullyQualifiedErrorId)" -ForegroundColor DarkGray
+            Write-Host "  CategoryInfo=$($_.CategoryInfo)" -ForegroundColor DarkGray
+            Write-Host "  TargetObject=$($_.TargetObject)" -ForegroundColor DarkGray
+            Write-Host "  ErrorDetails=$($_.ErrorDetails)" -ForegroundColor DarkGray
+            Write-Host "  InvocationInfo=$($_.InvocationInfo.PositionMessage)" -ForegroundColor DarkGray
+            Write-Host "  ScriptStackTrace=$($_.ScriptStackTrace)" -ForegroundColor DarkGray
+            Write-WimState -Context "Attempt $attempt failure"
             if ($attempt -lt $MaximumAttempts -and $RetryDelaySeconds -gt 0) {
                 Start-Sleep -Seconds $RetryDelaySeconds
             }
         }
     }
 
+    Write-MountedImageState -Context 'Final failure before cleanup'
     throw "The mounted image did not become ready for DISM servicing after $MaximumAttempts attempts. $($lastError.Exception.Message)"
 }
 
@@ -521,12 +610,20 @@ function Write-RecoveryRuntimeBuildIdentity {
         [string]$BuildTimestampUtc
     )
 
+    $selectedImages = @($Plan.SourceWim.Images | Where-Object {
+            $_.ImageIndex -eq $Plan.ImageIndex
+        })
+    $selectedImage = if ($selectedImages.Count -eq 1) {
+        $selectedImages[0]
+    }
+    else { $null }
     $identity = [ordered]@{
         SchemaId = 'winpe-recovery.runtime-build'
         SchemaVersion = '1.1'
         PlatformVersion = $Plan.BuildIdentity.PlatformVersion
         GitCommit = $Plan.BuildIdentity.GitCommit
         SourceTreeDirty = $Plan.BuildIdentity.SourceTreeDirty
+        SourceTreeStatus = $Plan.BuildIdentity.SourceTreeStatus
         BuildTimestampUtc = $BuildTimestampUtc
         BuildProfile = $(if ($null -eq $Plan.BuildProfile) { $null } else {
                 [ordered]@{
@@ -541,8 +638,8 @@ function Write-RecoveryRuntimeBuildIdentity {
         AdkVersion = $(if ($null -eq $Plan.BuildProfile) { $null } else {
                 $Plan.BuildProfile.AdkVersion
             })
-        WinPEVersion = $(if ($null -eq $Plan.BuildProfile) { $null } else {
-                $Plan.BuildProfile.ImageVersionPrefix
+        WinPEVersion = $(if ($null -eq $selectedImage) { $null } else {
+                [string]$selectedImage.Version
             })
         Language = $(if ($null -eq $Plan.BuildProfile) { $null } else {
                 $Plan.BuildProfile.Language
@@ -837,6 +934,7 @@ function Write-RecoveryBuildProvenance {
         PlatformVersion = $Plan.BuildIdentity.PlatformVersion
         GitCommit = $Plan.BuildIdentity.GitCommit
         SourceTreeDirty = $Plan.BuildIdentity.SourceTreeDirty
+        SourceTreeStatus = $Plan.BuildIdentity.SourceTreeStatus
         Architecture = $(if ($null -ne $Plan.BuildProfile) {
                 $Plan.BuildProfile.Architecture
             }
@@ -1307,7 +1405,9 @@ function Invoke-RecoveryImageBuild {
         $imageMounted = $true
 
         if (@($Plan.OptionalComponents).Count -gt 0) {
-            Wait-RecoveryMountedImageServicingReady -MountPath $Plan.MountPath
+            Wait-RecoveryMountedImageServicingReady `
+                -MountPath $Plan.MountPath `
+                -StagedWim $Plan.StagedWim
         }
 
         Assert-RecoveryProfileOptionalComponents -Plan $Plan

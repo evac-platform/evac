@@ -7,7 +7,7 @@
     "SchemaId",
     "SchemaVersion",
     "QualifiedAtUtc",
-    "PowerShellVersion",
+    "PowerShellVersion", "Time",
     "IsWinPE",
     "BuildIdentity",
     "Passed",
@@ -19,6 +19,7 @@
     "QualifiedAtUtc": { "type": "string", "format": "date-time" },
     "ComputerName": { "type": ["string", "null"] },
     "PowerShellVersion": { "type": "string" },
+    "Time": { "type": "object" },
     "IsWinPE": { "const": true },
     "BuildIdentity": {
       "type": "object",
@@ -28,6 +29,7 @@
         "PlatformVersion": { "type": "string" },
         "GitCommit": { "type": ["string", "null"] },
         "SourceTreeDirty": { "type": ["boolean", "null"] },
+        "SourceTreeStatus": { "type": ["object", "null"] },
         "BuildTimestampUtc": { "type": "string", "format": "date-time" },
         "ProfileId": { "type": "string", "minLength": 1 },
         "ProfileVersion": { "type": "string", "minLength": 1 },
@@ -44,11 +46,12 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["Name", "Passed", "Detail"],
+        "required": ["Name", "Passed", "Detail", "Diagnostics"],
         "properties": {
           "Name": { "type": "string" },
           "Passed": { "type": "boolean" },
-          "Detail": { "type": "string" }
+          "Detail": { "type": "string" },
+          "Diagnostics": { "type": ["object", "null"] }
         },
         "additionalProperties": false
       }

@@ -3,6 +3,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$timeModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Time/Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
 $coreModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Core/Operations/Recovery.Core.psd1'
 Import-Module $coreModule -ErrorAction Stop
@@ -12,6 +15,9 @@ Import-Module $validationModule -ErrorAction Stop
 $storageModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Storage/Recovery.Storage.psd1'
 Import-Module $storageModule -ErrorAction Stop
+$driverModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Drivers/Recovery.DriverLoading.psd1'
+Import-Module $driverModule -ErrorAction Stop
 $diagnosticsModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Diagnostics/Recovery.Diagnostics.psd1'
 Import-Module $diagnosticsModule -ErrorAction Stop
@@ -57,6 +63,24 @@ function Get-RecoveryCommandContextProperty {
         return $null
     }
     return $property.Value
+}
+
+function Get-RecoveryCommandModuleState {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$Context,
+        [Parameter(Mandatory)][string]$Name
+    )
+
+    $states = Get-RecoveryCommandContextProperty $Context 'ModuleStates'
+    if ($null -ne $states) {
+        $property = $states.PSObject.Properties[$Name]
+        if ($null -ne $property) { return $property.Value }
+    }
+    return [pscustomobject][ordered]@{
+        State = 'Unavailable'
+        Reason = 'ModuleStateNotReported'
+    }
 }
 
 function Copy-RecoveryCommandData {
@@ -123,10 +147,14 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Take a fresh read-only disk, partition, and volume inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'network.inventory'; Phase = 'Inventory'; Category = 'Network'; Description = 'Show the cached read-only network inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'drivers.inventory'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Show driver inventory and explicit driver-loading capability state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan loading only the top-level INF files in an explicit technician-selected directory.'; IsMutating = $false; Parameters = @('DirectoryPath'); RequiredParameters = @('DirectoryPath') }
+        [pscustomobject][ordered]@{ Name = 'drivers.load.execute'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Load an exactly confirmed and content-revalidated INF set into the active WinPE session.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'diagnostics.inventory'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Show cached diagnostics when the module was enabled.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
-        [pscustomobject][ordered]@{ Name = 'platform.diagnostic-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open an independent plain PowerShell diagnostic console without sharing mutable session state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'platform.diagnostic-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open an independent PowerShell console and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'platform.command-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open an independent Command Prompt and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover external USB, SD, or MMC paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.dump'; Phase = 'Tool'; Category = 'Diagnostics'; Description = 'Collect read-only discovery and diagnostic command output at an explicitly selected external path.'; IsMutating = $false; Parameters = @('EvidenceDirectory','CommandName'); RequiredParameters = @('EvidenceDirectory') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
@@ -243,9 +271,14 @@ function Invoke-RecoveryCommand {
                 -Errors @($errorRecord)
         }
     }
-    if ($Name -eq 'platform.diagnostic-shell') {
+    if ($Name -in @('platform.diagnostic-shell', 'platform.command-shell')) {
         try {
-            $shell = Recovery.Diagnostics\Start-RecoveryDiagnosticShell
+            $shell = if ($Name -eq 'platform.diagnostic-shell') {
+                Recovery.Diagnostics\Start-RecoveryDiagnosticShell
+            }
+            else {
+                Recovery.Diagnostics\Start-RecoveryDiagnosticCommandPrompt
+            }
             return New-RecoveryOperationResult `
                 -OperationId $operationId `
                 -OperationType $Name `
@@ -261,7 +294,7 @@ function Invoke-RecoveryCommand {
                         -Code 'Diagnostics.ShellLaunchFailed' `
                         -Category Configuration `
                         -Stage $Name `
-                        -Message 'The diagnostic PowerShell console could not be opened.' `
+                        -Message 'The requested diagnostic console could not be opened.' `
                         -TechnicalDetails $_.Exception.Message))
         }
     }
@@ -357,9 +390,45 @@ function Invoke-RecoveryCommand {
             'capture.publish.execute',
             'deployment.execute',
             'boot-repair.execute',
-            'layout.execute'
+            'layout.execute',
+            'drivers.load.execute'
         )) {
         try {
+            if ($Name -eq 'drivers.load.execute') {
+                $moduleState = Get-RecoveryCommandModuleState `
+                    -Context $Context -Name 'DriverLoading'
+                if ([string]$moduleState.State -ne 'Available') {
+                    throw "Driver loading is not available: $($moduleState.State) / $($moduleState.Reason)."
+                }
+                $driverResult = Recovery.DriverLoading\Invoke-RecoveryDriverLoad `
+                    -Plan $Parameters.Plan `
+                    -Challenge $Parameters.Challenge `
+                    -ConfirmedPlanId $Parameters.ConfirmedPlanId `
+                    -ConfirmationText $Parameters.ConfirmationText
+                $driverErrors = @($driverResult.Results | Where-Object {
+                        -not $_.Succeeded
+                    } | ForEach-Object {
+                        New-RecoveryOperationError `
+                            -Code 'Drivers.NativeLoadFailed' `
+                            -Category Provider `
+                            -Severity $(if ($driverResult.Status -eq 'Failed') {
+                                    'Error'
+                                } else { 'Warning' }) `
+                            -Stage $Name `
+                            -Message "Driver load failed: $($_.Path)" `
+                            -TechnicalDetails $(if ($null -ne $_.Error) {
+                                    $_.Error
+                                } else { @($_.Output) -join ' ' }) `
+                            -ProviderId 'microsoft.drvload' `
+                            -ProviderErrorCode ([string]$_.ExitCode)
+                    })
+                return New-RecoveryOperationResult `
+                    -OperationId $Parameters.Plan.OperationId `
+                    -OperationType $Name `
+                    -Status $driverResult.Status `
+                    -Data (Copy-RecoveryCommandData $driverResult) `
+                    -Errors $driverErrors
+            }
             $providers = @(Get-RecoveryCommandContextProperty $Context 'Providers')
             if ($Name -eq 'capture.execute') {
                 $runtimeIdentity = Get-RecoveryCommandContextProperty `
@@ -505,6 +574,14 @@ function Invoke-RecoveryCommand {
                 'layout.simulate' {
                     New-RecoveryBareMetalLayoutPlan @planningParameters
                 }
+                'drivers.load.simulate' {
+                    $moduleState = Get-RecoveryCommandModuleState `
+                        -Context $Context -Name 'DriverLoading'
+                    if ([string]$moduleState.State -ne 'Available') {
+                        throw "Driver loading is not available: $($moduleState.State) / $($moduleState.Reason)."
+                    }
+                    New-RecoveryDriverLoadPlan @planningParameters
+                }
             }
             return New-RecoveryOperationResult `
                 -OperationId $operationId `
@@ -530,19 +607,14 @@ function Invoke-RecoveryCommand {
 
     $data = switch ($Name) {
         'platform.status' {
-            $modules = Get-RecoveryCommandContextProperty $Context 'Modules'
-            $moduleState = [ordered]@{}
-            if ($null -ne $modules) {
-                foreach ($property in $modules.PSObject.Properties) {
-                    $moduleState[$property.Name] = $null -ne $property.Value
-                }
-            }
+            $moduleStates = Get-RecoveryCommandContextProperty $Context 'ModuleStates'
             [pscustomobject][ordered]@{
                 ContextVersion = $Context.ContextVersion
                 SessionId = [string]$Context.SessionId
                 Environment = Copy-RecoveryCommandData `
                     (Get-RecoveryCommandContextProperty $Context 'Environment')
-                Modules = [pscustomobject]$moduleState
+                Modules = Copy-RecoveryCommandData $moduleStates
+                ModuleStates = Copy-RecoveryCommandData $moduleStates
             }
         }
         'storage.inventory' {
@@ -582,12 +654,29 @@ function Invoke-RecoveryCommand {
             }
         }
         'network.inventory' {
-            Copy-RecoveryCommandData `
-                (Get-RecoveryCommandContextProperty $Context 'Networking')
+            [pscustomobject][ordered]@{
+                CommandStatus = 'Succeeded'
+                ModuleState = Copy-RecoveryCommandData `
+                    (Get-RecoveryCommandModuleState $Context 'Networking')
+                Inventory = Copy-RecoveryCommandData `
+                    (Get-RecoveryCommandContextProperty $Context 'Networking')
+            }
+        }
+        'drivers.inventory' {
+            [pscustomobject][ordered]@{
+                CommandStatus = 'Succeeded'
+                ModuleState = Copy-RecoveryCommandData `
+                    (Get-RecoveryCommandModuleState $Context 'DriverLoading')
+                Inventory = Copy-RecoveryCommandData `
+                    (Get-RecoveryCommandContextProperty $Context 'DriverLoading')
+            }
         }
         'diagnostics.inventory' {
             $inventory = Get-RecoveryCommandContextProperty $Context 'Diagnostics'
             [pscustomobject][ordered]@{
+                CommandStatus = 'Succeeded'
+                ModuleState = Copy-RecoveryCommandData `
+                    (Get-RecoveryCommandModuleState $Context 'Diagnostics')
                 Enabled = $null -ne $inventory
                 Inventory = Copy-RecoveryCommandData $inventory
             }

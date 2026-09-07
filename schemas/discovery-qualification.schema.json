@@ -1,18 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/discovery-qualification-2.0.json",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/discovery-qualification-2.1.json",
   "title": "Recovery discovery qualification evidence",
   "type": "object",
   "required": [
-    "SchemaId", "SchemaVersion", "CollectedAtUtc", "PlatformRoot",
+    "SchemaId", "SchemaVersion", "CollectedAtUtc", "Time", "PlatformRoot",
     "SessionReady", "QualificationPassed", "PreflightPassed",
     "DiscoveryPassed", "Passed", "RuntimeIdentity", "RuntimeQualification",
     "Preflight", "StorageInventory", "WindowsInstallations", "Errors", "Evidence"
   ],
   "properties": {
     "SchemaId": { "const": "winpe-recovery.discovery-qualification" },
-    "SchemaVersion": { "const": "2.0" },
+    "SchemaVersion": { "const": "2.1" },
     "CollectedAtUtc": { "type": "string", "format": "date-time" },
+    "Time": { "type": "object" },
     "PlatformRoot": { "type": "string", "minLength": 1 },
     "SessionReady": { "type": "boolean" },
     "QualificationPassed": { "type": "boolean" },
@@ -31,10 +32,11 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["Phase", "Message"],
+        "required": ["Phase", "Message", "Diagnostics"],
         "properties": {
           "Phase": { "type": "string", "minLength": 1 },
-          "Message": { "type": "string", "minLength": 1 }
+          "Message": { "type": "string", "minLength": 1 },
+          "Diagnostics": { "type": ["object", "null"] }
         },
         "additionalProperties": false
       }
@@ -76,7 +78,7 @@
     },
     "disk": {
       "type": "object",
-      "required": ["DiskNumber", "StableId", "IdentityKind", "SizeBytes", "BusType", "OperationalStatus", "HealthStatus", "IsUsableForMutation", "SafetyFlags"],
+      "required": ["DiskNumber", "StableId", "IdentityKind", "SizeBytes", "BusType", "OperationalStatus", "HealthStatus", "IsEligibleForGuardedMutation", "SafetyFlags"],
       "properties": {
         "DiskNumber": { "$ref": "#/$defs/nullableInteger" },
         "StableId": { "$ref": "#/$defs/nullableString" },
@@ -99,7 +101,7 @@
         "IsInternal": { "$ref": "#/$defs/nullableBoolean" },
         "IsExternal": { "$ref": "#/$defs/nullableBoolean" },
         "IsRemovable": { "$ref": "#/$defs/nullableBoolean" },
-        "IsUsableForMutation": { "$ref": "#/$defs/nullableBoolean" },
+        "IsEligibleForGuardedMutation": { "$ref": "#/$defs/nullableBoolean" },
         "SafetyFlags": { "$ref": "#/$defs/stringArray" },
         "Location": { "$ref": "#/$defs/nullableString" },
         "DevicePath": { "$ref": "#/$defs/nullableString" }
@@ -108,7 +110,7 @@
     },
     "partition": {
       "type": "object",
-      "required": ["DiskNumber", "PartitionNumber", "StableId", "ParentDiskStableId", "IdentityKind", "AccessPaths", "SizeBytes", "VolumeHealthStatus", "VolumeOperationalStatus", "IsUsableForMutation", "SafetyFlags"],
+      "required": ["DiskNumber", "PartitionNumber", "StableId", "ParentDiskStableId", "IdentityKind", "AccessPaths", "SizeBytes", "VolumeHealthStatus", "VolumeOperationalStatus", "IsEligibleForGuardedMutation", "SafetyFlags"],
       "properties": {
         "DiskNumber": { "$ref": "#/$defs/nullableInteger" },
         "PartitionNumber": { "$ref": "#/$defs/nullableInteger" },
@@ -136,7 +138,7 @@
         "IsOffline": { "$ref": "#/$defs/nullableBoolean" },
         "IsReadOnly": { "$ref": "#/$defs/nullableBoolean" },
         "NoDefaultDriveLetter": { "$ref": "#/$defs/nullableBoolean" },
-        "IsUsableForMutation": { "$ref": "#/$defs/nullableBoolean" },
+        "IsEligibleForGuardedMutation": { "$ref": "#/$defs/nullableBoolean" },
         "SafetyFlags": { "$ref": "#/$defs/stringArray" }
       },
       "additionalProperties": false
@@ -153,7 +155,7 @@
     },
     "windowsInstallation": {
       "type": "object",
-      "required": ["RootPath", "WindowsPath", "DiskNumber", "PartitionNumber", "DiskStableId", "PartitionStableId", "SystemHivePath", "SoftwareHivePath", "HasSoftwareHive", "IsAccessible", "AccessStatus", "BitLockerStatus", "QualificationErrors"],
+      "required": ["RootPath", "WindowsPath", "DiskNumber", "PartitionNumber", "DiskStableId", "PartitionStableId", "SystemHivePath", "SoftwareHivePath", "HasSoftwareHive", "WindowsPresence", "IsAccessible", "AccessStatus", "BitLockerStatus", "BitLockerAssessment", "QualificationErrors"],
       "properties": {
         "RootPath": { "$ref": "#/$defs/nullableString" },
         "WindowsPath": { "$ref": "#/$defs/nullableString" },
@@ -164,9 +166,11 @@
         "SystemHivePath": { "$ref": "#/$defs/nullableString" },
         "SoftwareHivePath": { "$ref": "#/$defs/nullableString" },
         "HasSoftwareHive": { "type": "boolean" },
+        "WindowsPresence": { "$ref": "#/$defs/nullableString" },
         "IsAccessible": { "type": "boolean" },
         "AccessStatus": { "type": "string" },
         "BitLockerStatus": { "type": "string" },
+        "BitLockerAssessment": { "type": "object" },
         "QualificationErrors": { "$ref": "#/$defs/stringArray" }
       },
       "additionalProperties": false

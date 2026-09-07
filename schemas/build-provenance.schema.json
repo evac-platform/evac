@@ -28,6 +28,18 @@
     "PlatformVersion": { "type": "string" },
     "GitCommit": { "type": ["string", "null"], "pattern": "^[a-fA-F0-9]{40}$" },
     "SourceTreeDirty": { "type": ["boolean", "null"] },
+    "SourceTreeStatus": {
+      "type": "object",
+      "required": ["StatusAvailable", "ModifiedTrackedCount", "UntrackedCount", "ChangedPaths", "ChangedPathsTruncated"],
+      "properties": {
+        "StatusAvailable": { "type": "boolean" },
+        "ModifiedTrackedCount": { "type": ["integer", "null"], "minimum": 0 },
+        "UntrackedCount": { "type": ["integer", "null"], "minimum": 0 },
+        "ChangedPaths": { "type": "array", "maxItems": 50, "items": { "type": "string" } },
+        "ChangedPathsTruncated": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
     "Architecture": { "enum": ["amd64", "arm64"] },
     "AdkVersion": { "type": "string" },
     "WinPEVersion": { "type": "string" },

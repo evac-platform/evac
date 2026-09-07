@@ -72,9 +72,11 @@
   provenance and checksum verification passed for that exact candidate.
 - The embedded PowerShell self-test passed after a physical Ventoy boot. All 20
   checks succeeded, including Storage, DISM, WMI/CIM, and platform imports.
-- The patched supported ADK servicing baseline subsequently produced and
-  verified the 2026-09-06 physical discovery candidate. Another build is
-  required after the storage/discovery corrections from that field pass.
+- The patched supported ADK servicing baseline and elevation broker 1.3.2
+  produced the post-field-correction discovery candidate on 2026-09-06.
+  Checksum, provenance, image-index, required-package, startup-script, and all
+  77 embedded runtime-payload hash checks passed against an isolated mounted
+  copy. Physical boot qualification of this exact candidate remains pending.
 
 ## 3. Image catalog and offline capture
 

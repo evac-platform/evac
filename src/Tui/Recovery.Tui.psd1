@@ -11,6 +11,7 @@
         'New-RecoveryTuiState'
         'Set-RecoveryTuiPage'
         'Start-RecoveryTui'
+        'Test-RecoveryTuiFoundation'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

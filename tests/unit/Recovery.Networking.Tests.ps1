@@ -152,6 +152,23 @@ Describe 'Recovery.Networking' {
         $inventory.IPProvider | Should -BeNullOrEmpty
         $inventory.Adapters.Count | Should -Be 0
         $inventory.IPConfigurations.Count | Should -Be 0
+        $inventory.CommandStatus | Should -Be 'Succeeded'
+        $inventory.CapabilityState | Should -Be 'Unavailable'
+        $inventory.CapabilityReason | Should -Be 'InventoryProvidersUnavailable'
+        $inventory.IsUsable | Should -BeFalse
+    }
+
+    It 'distinguishes successful inventory from no adapters detected' {
+        Mock -ModuleName Recovery.Networking Test-RecoveryNetworkCommand { $true }
+        Mock -ModuleName Recovery.Networking Invoke-RecoveryNetworkAdapterQuery { @() }
+        Mock -ModuleName Recovery.Networking Invoke-RecoveryIPConfigurationQuery { @() }
+
+        $inventory = Initialize-RecoveryNetworking
+
+        $inventory.CommandStatus | Should -Be 'Succeeded'
+        $inventory.CapabilityState | Should -Be 'Unavailable'
+        $inventory.CapabilityReason | Should -Be 'NoAdaptersDetected'
+        $inventory.Warnings -join ' ' | Should -Match 'no network adapters'
     }
 
     It 'contains no network mutation commands' {

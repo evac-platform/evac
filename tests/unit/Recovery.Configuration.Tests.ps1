@@ -12,7 +12,7 @@ Describe 'Recovery.Configuration' {
 
         $configuration.SchemaVersion | Should -Be '1.0'
         $configuration.PlatformData.SelectedIdentity | Should -BeNullOrEmpty
-        $configuration.Modules.DriverLoading.Enabled | Should -BeFalse
+        $configuration.Modules.DriverLoading.Enabled | Should -BeTrue
     }
 
     It 'rejects an unsupported schema version' {

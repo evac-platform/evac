@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $srcRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $srcRoot 'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') `
     -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Repositories/Recovery.Repositories.psd1') `
@@ -358,7 +359,7 @@ function New-RecoveryOfflineCapturePlan {
         }
         $generalizationDeclaration = [pscustomobject][ordered]@{
             DeclaredByTechnician = $true
-            DeclaredAtUtc = [DateTime]::UtcNow
+            DeclaredAtUtc = Get-RecoveryUtcNow
             ConflictingEvidenceOverride = [bool]$OverrideConflictingGeneralizationEvidence
         }
     }

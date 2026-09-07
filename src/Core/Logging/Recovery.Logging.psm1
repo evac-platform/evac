@@ -3,6 +3,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$timeModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Time/Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
+
 $script:LoggingState = [ordered]@{
     Enabled      = $false
     Initialized  = $false
@@ -107,7 +111,7 @@ function Resolve-RecoveryLogTarget {
         [string]$ConfiguredPath
     )
 
-    $timestamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
+    $timestamp = Get-RecoveryTimestamp -Format 'yyyyMMdd-HHmmss'
     $defaultFileName = 'Recovery-{0}-{1}.log' -f $timestamp, $PID
     $targets = New-Object System.Collections.Generic.List[object]
 
@@ -267,7 +271,8 @@ function Write-RecoveryLog {
 
     # Keep each event on one line so embedded newlines cannot forge log entries.
     $safeMessage = $safeMessage.Replace("`r", '\r').Replace("`n", '\n')
-    $timestamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    $timestamp = Get-RecoveryTimestamp `
+        -Format 'yyyy-MM-ddTHH:mm:ss.fffZ'
     $line = '[{0}] [{1}] {2}' -f $timestamp, $Level.ToUpperInvariant(), $safeMessage
     $event = [ordered]@{
         SchemaId = 'winpe-recovery.log-event'

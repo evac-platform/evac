@@ -19,11 +19,14 @@ function Get-RecoveryBuiltInConfiguration {
             Path = $null
             MinimumLevel = 'Information'
         }
+        Time = [ordered]@{
+            NetworkSynchronizationEnabled = $true
+        }
         Modules = [ordered]@{
             Environment = @{ Enabled = $true }
             Storage = @{ Enabled = $true }
             Networking = @{ Enabled = $true }
-            DriverLoading = @{ Enabled = $false }
+            DriverLoading = @{ Enabled = $true }
             Diagnostics = @{ Enabled = $false }
         }
         PlatformData = [ordered]@{

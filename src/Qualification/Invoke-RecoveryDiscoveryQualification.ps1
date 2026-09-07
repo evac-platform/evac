@@ -20,6 +20,8 @@ if ([string]::IsNullOrWhiteSpace($PlatformRoot)) {
     }
 }
 $PlatformRoot = [IO.Path]::GetFullPath($PlatformRoot)
+$timeModule = Join-Path $PlatformRoot 'src\Core\Time\Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
 $collectorTimer = [Diagnostics.Stopwatch]::StartNew()
 
 function Write-RecoveryDiscoveryStep {
@@ -67,6 +69,7 @@ function ConvertTo-RecoveryDiscoveryRuntimeIdentity {
                 PlatformVersion = Get-RecoveryDiscoveryProperty $identity 'PlatformVersion'
                 GitCommit = Get-RecoveryDiscoveryProperty $identity 'GitCommit'
                 SourceTreeDirty = Get-RecoveryDiscoveryProperty $identity 'SourceTreeDirty'
+                SourceTreeStatus = Get-RecoveryDiscoveryProperty $identity 'SourceTreeStatus'
                 BuildTimestampUtc = Get-RecoveryDiscoveryProperty $identity 'BuildTimestampUtc'
                 Architecture = Get-RecoveryDiscoveryProperty $identity 'Architecture'
                 AdkVersion = Get-RecoveryDiscoveryProperty $identity 'AdkVersion'
@@ -107,7 +110,7 @@ function ConvertTo-RecoveryDiscoveryInventory {
                 IsInternal = Get-RecoveryDiscoveryProperty $_ 'IsInternal'
                 IsExternal = Get-RecoveryDiscoveryProperty $_ 'IsExternal'
                 IsRemovable = Get-RecoveryDiscoveryProperty $_ 'IsRemovable'
-                IsUsableForMutation = Get-RecoveryDiscoveryProperty $_ 'IsUsableForMutation'
+                IsEligibleForGuardedMutation = Get-RecoveryDiscoveryProperty $_ 'IsEligibleForGuardedMutation'
                 SafetyFlags = ConvertTo-RecoveryDiscoveryStringArray `
                     (Get-RecoveryDiscoveryProperty $_ 'SafetyFlags')
                 Location = Get-RecoveryDiscoveryProperty $_ 'Location'
@@ -144,7 +147,7 @@ function ConvertTo-RecoveryDiscoveryInventory {
                 IsOffline = Get-RecoveryDiscoveryProperty $_ 'IsOffline'
                 IsReadOnly = Get-RecoveryDiscoveryProperty $_ 'IsReadOnly'
                 NoDefaultDriveLetter = Get-RecoveryDiscoveryProperty $_ 'NoDefaultDriveLetter'
-                IsUsableForMutation = Get-RecoveryDiscoveryProperty $_ 'IsUsableForMutation'
+                IsEligibleForGuardedMutation = Get-RecoveryDiscoveryProperty $_ 'IsEligibleForGuardedMutation'
                 SafetyFlags = ConvertTo-RecoveryDiscoveryStringArray `
                     (Get-RecoveryDiscoveryProperty $_ 'SafetyFlags')
             }
@@ -163,6 +166,15 @@ function ConvertTo-RecoveryDiscoveryWindowsInstallations {
     return @($Installations | ForEach-Object {
             $hasSoftware = [bool](Get-RecoveryDiscoveryProperty $_ 'HasSoftwareHive')
             $windowsPath = Get-RecoveryDiscoveryProperty $_ 'WindowsPath'
+            $assessment = Get-RecoveryDiscoveryProperty $_ 'BitLockerAssessment'
+            if ($null -eq $assessment) {
+                $assessment = Recovery.Storage\Get-RecoveryBitLockerAssessment `
+                    -MountPoint ([string](Get-RecoveryDiscoveryProperty $_ 'RootPath'))
+            }
+            $assessmentStatus = [string](Get-RecoveryDiscoveryProperty $assessment 'Status')
+            $assessmentError = Get-RecoveryDiscoveryProperty $assessment 'Error'
+            $isAccessible = Get-RecoveryDiscoveryProperty $_ 'IsAccessible'
+            if ($null -eq $isAccessible) { $isAccessible = $true }
             [pscustomobject][ordered]@{
                 RootPath = Get-RecoveryDiscoveryProperty $_ 'RootPath'
                 WindowsPath = $windowsPath
@@ -175,20 +187,64 @@ function ConvertTo-RecoveryDiscoveryWindowsInstallations {
                     Join-Path $windowsPath 'System32\Config\SOFTWARE'
                 } else { $null }
                 HasSoftwareHive = $hasSoftware
-                IsAccessible = $true
-                AccessStatus = 'Accessible'
-                BitLockerStatus = 'NotAssessed'
-                QualificationErrors = @()
+                WindowsPresence = Get-RecoveryDiscoveryProperty $_ 'WindowsPresence'
+                IsAccessible = [bool]$isAccessible
+                AccessStatus = $(if ($assessmentStatus -eq 'EncryptedLocked') {
+                        'EncryptedLocked'
+                    }
+                    elseif ($isAccessible) { 'Accessible' }
+                    else { 'Inaccessible' })
+                BitLockerStatus = $assessmentStatus
+                BitLockerAssessment = $assessment
+                QualificationErrors = $(if ($assessmentStatus -eq 'AssessmentFailed') {
+                        @([string](Get-RecoveryDiscoveryProperty $assessmentError 'Message'))
+                    }
+                    else { @() })
             }
         })
 }
 
+function ConvertTo-RecoveryDiscoveryException {
+    param ([AllowNull()][System.Exception]$Exception)
+
+    if ($null -eq $Exception) { return $null }
+    return [pscustomobject][ordered]@{
+        Type = $Exception.GetType().FullName
+        Message = $Exception.Message
+        StackTrace = $Exception.StackTrace
+        InnerException = ConvertTo-RecoveryDiscoveryException `
+            -Exception $Exception.InnerException
+    }
+}
+
+function ConvertTo-RecoveryDiscoveryErrorRecord {
+    param ([Parameter(Mandatory)][Management.Automation.ErrorRecord]$ErrorRecord)
+
+    $invocation = $ErrorRecord.InvocationInfo
+    return [pscustomobject][ordered]@{
+        Exception = ConvertTo-RecoveryDiscoveryException $ErrorRecord.Exception
+        FullyQualifiedErrorId = $ErrorRecord.FullyQualifiedErrorId
+        CategoryInfo = [string]$ErrorRecord.CategoryInfo
+        ScriptName = $(if ($null -eq $invocation) { $null } else { $invocation.ScriptName })
+        LineNumber = $(if ($null -eq $invocation) { $null } else { $invocation.ScriptLineNumber })
+        PositionMessage = $(if ($null -eq $invocation) { $null } else { $invocation.PositionMessage })
+        ScriptStackTrace = $ErrorRecord.ScriptStackTrace
+    }
+}
+
 function New-RecoveryDiscoveryError {
-    param ([string]$Phase, [string]$Message)
+    param (
+        [string]$Phase,
+        [string]$Message,
+        [AllowNull()][Management.Automation.ErrorRecord]$ErrorRecord
+    )
 
     [pscustomobject][ordered]@{
         Phase = $Phase
         Message = $Message
+        Diagnostics = $(if ($null -eq $ErrorRecord) { $null } else {
+                ConvertTo-RecoveryDiscoveryErrorRecord $ErrorRecord
+            })
     }
 }
 
@@ -269,7 +325,8 @@ try {
 catch {
     $errors.Add((New-RecoveryDiscoveryError `
                 -Phase 'RuntimeQualification' `
-                -Message $_.Exception.Message))
+                -Message $_.Exception.Message `
+                -ErrorRecord $_))
 }
 
 if ($sessionReady) {
@@ -282,7 +339,8 @@ if ($sessionReady) {
     catch {
         $errors.Add((New-RecoveryDiscoveryError `
                     -Phase 'Preflight' `
-                    -Message $_.Exception.Message))
+                    -Message $_.Exception.Message `
+                    -ErrorRecord $_))
     }
 
     try {
@@ -298,7 +356,8 @@ if ($sessionReady) {
     catch {
         $errors.Add((New-RecoveryDiscoveryError `
                     -Phase 'StorageInventory' `
-                    -Message $_.Exception.Message))
+                    -Message $_.Exception.Message `
+                    -ErrorRecord $_))
     }
 }
 
@@ -315,7 +374,8 @@ if ($null -ne $inventory) {
     catch {
         $errors.Add((New-RecoveryDiscoveryError `
                     -Phase 'WindowsDiscovery' `
-                    -Message $_.Exception.Message))
+                    -Message $_.Exception.Message `
+                    -ErrorRecord $_))
     }
 }
 
@@ -328,8 +388,9 @@ $boundedInventory = ConvertTo-RecoveryDiscoveryInventory $inventory
 $boundedWindows = ConvertTo-RecoveryDiscoveryWindowsInstallations $windowsInstallations
 $result = [pscustomobject][ordered]@{
     SchemaId = 'winpe-recovery.discovery-qualification'
-    SchemaVersion = '2.0'
-    CollectedAtUtc = [DateTime]::UtcNow.ToString('o')
+    SchemaVersion = '2.1'
+    CollectedAtUtc = (Get-RecoveryUtcNow).ToString('o')
+    Time = Get-RecoveryTimeStatus
     PlatformRoot = $PlatformRoot
     SessionReady = $sessionReady
     QualificationPassed = $qualificationPassed
@@ -357,7 +418,7 @@ if (-not [string]::IsNullOrWhiteSpace($EvidenceDirectory)) {
             -Path $EvidenceDirectory `
             -Inventory $inventory
         [void][IO.Directory]::CreateDirectory($directory)
-        $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
+        $stamp = Get-RecoveryTimestamp -Format 'yyyyMMddTHHmmssZ'
         $jsonPath = Join-Path $directory "discovery-qualification-$stamp.json"
         $textPath = Join-Path $directory "discovery-qualification-$stamp.txt"
         $result.Evidence = [pscustomobject][ordered]@{
@@ -391,7 +452,8 @@ if (-not [string]::IsNullOrWhiteSpace($EvidenceDirectory)) {
         $result.Evidence = $null
         $errors.Add((New-RecoveryDiscoveryError `
                     -Phase 'Evidence' `
-                    -Message $_.Exception.Message))
+                    -Message $_.Exception.Message `
+                    -ErrorRecord $_))
         $result.Errors = $errors.ToArray()
     }
 }

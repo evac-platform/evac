@@ -37,10 +37,11 @@ test. The generated startup command uses WinPE's absolute Windows PowerShell
 path and retains that initialized process after the TUI exits or fails. Press
 **Q** to enter its PowerShell fallback.
 
-Open **Tools / Open Diagnostic PowerShell** before a long operation when an
-independent troubleshooting console may be useful. The new console is plain
-and does not inherit mutable session state. Use the explicit `-NoTui`
-rehydration command below only if platform commands are needed there.
+The TUI offers **Open Diagnostic PowerShell** and **Open Command Prompt**.
+Each opens a plain independent console without mutable platform session state;
+type `exit` to close it and return to the waiting TUI. Use the explicit
+`-NoTui` rehydration command below only if platform commands are needed in an
+independent PowerShell process.
 
 The Storage Inventory page takes a fresh snapshot and displays every disk and
 partition with stable identity, capacity, access path, filesystem/volume

@@ -3,6 +3,16 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$timeModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Time/Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
+$coreModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Operations/Recovery.Core.psd1'
+Import-Module $coreModule -ErrorAction Stop
+$confirmationModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Core/Confirmation/Recovery.Confirmation.psd1'
+Import-Module $confirmationModule -ErrorAction Stop
+
 
 function Get-RecoveryDriverProperty {
     [CmdletBinding()]
@@ -103,10 +113,202 @@ function Get-RecoveryDriverInventory {
     [CmdletBinding()]
     param()
 
-    return [pscustomobject]@{
-        DetectedAtUtc = [DateTime]::UtcNow
-        Provider      = Get-RecoveryDriverProvider
-        Drivers       = @(Get-RecoveryDriver)
+    $provider = Get-RecoveryDriverProvider
+    $drivers = @(Get-RecoveryDriver)
+    $inventoryState = if ($null -eq $provider) { 'Unavailable' } else { 'Available' }
+    $inventoryReason = if ($null -eq $provider) {
+        'InventoryProviderUnavailable'
+    }
+    else { 'InventoryProviderAvailable' }
+    $nativeLoader = Get-RecoveryDriverLoader
+
+    return [pscustomobject][ordered]@{
+        DetectedAtUtc = Get-RecoveryUtcNow
+        CommandStatus = 'Succeeded'
+        CapabilityState = $inventoryState
+        CapabilityReason = $inventoryReason
+        Provider      = $provider
+        Drivers       = $drivers
+        DriverLoadCapabilityState = $(if ($null -eq $nativeLoader) {
+                'Unavailable'
+            }
+            else { 'Available' })
+        DriverLoadCapabilityReason = $(if ($null -eq $nativeLoader) {
+                'NativeLoaderUnavailable'
+            }
+            else { 'ExplicitConfirmedInfLoadAvailable' })
+        NativeLoader = $(if ($null -eq $nativeLoader) { $null } else {
+                [string]$nativeLoader.Source
+            })
+    }
+}
+
+function Get-RecoveryDriverLoader {
+    [CmdletBinding()]
+    param()
+
+    return Get-Command -Name 'drvload.exe' -ErrorAction SilentlyContinue
+}
+
+function Get-RecoveryDriverInfSnapshot {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DirectoryPath)
+
+    $resolved = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
+        $DirectoryPath
+    )
+    if (-not [IO.Directory]::Exists($resolved)) {
+        throw "Driver directory does not exist: $resolved"
+    }
+    $files = @(Get-ChildItem -LiteralPath $resolved -Filter '*.inf' `
+            -ErrorAction Stop | Where-Object { -not $_.PSIsContainer } |
+        Sort-Object FullName)
+    if ($files.Count -eq 0) {
+        throw "Driver directory contains no INF files at its top level: $resolved"
+    }
+    return [pscustomobject][ordered]@{
+        DirectoryPath = $resolved
+        InfFiles = @($files | ForEach-Object {
+                [pscustomobject][ordered]@{
+                    Path = $_.FullName
+                    Sha256 = (Get-FileHash -LiteralPath $_.FullName `
+                            -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+                }
+            })
+    }
+}
+
+function New-RecoveryDriverLoadPlan {
+    <#
+    .SYNOPSIS
+    Creates a content-bound plan for loading only top-level INF files.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DirectoryPath,
+        [Guid]$OperationId = [Guid]::NewGuid()
+    )
+
+    if ($null -eq (Get-RecoveryDriverLoader)) {
+        throw 'drvload.exe is unavailable in this runtime.'
+    }
+    $snapshot = Get-RecoveryDriverInfSnapshot -DirectoryPath $DirectoryPath
+    $mutations = New-Object System.Collections.Generic.List[object]
+    $sequence = 1
+    foreach ($inf in @($snapshot.InfFiles)) {
+        $mutations.Add([pscustomobject][ordered]@{
+                Sequence = $sequence
+                Action = 'LoadRuntimeDriver'
+                Target = $inf.Path
+                Effect = 'Load this exact INF into the active WinPE session.'
+            })
+        $sequence++
+    }
+    $leaf = Split-Path -Leaf $snapshot.DirectoryPath
+    return New-RecoveryOperationPlan `
+        -OperationId $OperationId `
+        -OperationType 'RuntimeDriverLoad' `
+        -IsMutating $true `
+        -ProviderId 'microsoft.drvload' `
+        -Parameters @{
+            DirectoryPath = $snapshot.DirectoryPath
+            InfFiles = @($snapshot.InfFiles)
+            Recursive = $false
+            RequiredConfirmation = "LOAD DRIVERS $leaf"
+        } `
+        -PlannedMutations $mutations.ToArray() `
+        -Warnings @('Drivers affect only the active WinPE session. Subdirectories are not scanned.')
+}
+
+function Invoke-RecoveryNativeDriverLoad {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][string]$LoaderPath,
+        [Parameter(Mandatory)][string]$InfPath
+    )
+
+    $output = @(& $LoaderPath $InfPath 2>&1)
+    return [pscustomobject][ordered]@{
+        ExitCode = $LASTEXITCODE
+        Output = @($output | ForEach-Object { [string]$_ })
+    }
+}
+
+function Invoke-RecoveryDriverLoad {
+    <#
+    .SYNOPSIS
+    Loads the exact confirmed INF set after content revalidation.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$Plan,
+        [Parameter(Mandatory)][object]$Challenge,
+        [Parameter(Mandatory)][Guid]$ConfirmedPlanId,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$ConfirmationText
+    )
+
+    [void](Test-RecoveryOperationConfirmation `
+        -OperationPlan $Plan `
+        -Challenge $Challenge `
+        -ConfirmedPlanId $ConfirmedPlanId `
+        -ConfirmationText $ConfirmationText)
+    if ([string]$Plan.OperationType -ne 'RuntimeDriverLoad' -or
+            [string]$Plan.ProviderId -ne 'microsoft.drvload') {
+        throw 'The confirmed plan is not a supported runtime driver-load plan.'
+    }
+    $loader = Get-RecoveryDriverLoader
+    if ($null -eq $loader) { throw 'drvload.exe became unavailable before execution.' }
+    $fresh = Get-RecoveryDriverInfSnapshot -DirectoryPath $Plan.Parameters.DirectoryPath
+    $planned = @($Plan.Parameters.InfFiles)
+    if ($fresh.InfFiles.Count -ne $planned.Count) {
+        throw 'The INF set changed after confirmation; simulate again.'
+    }
+    for ($index = 0; $index -lt $planned.Count; $index++) {
+        if (-not ([string]$fresh.InfFiles[$index].Path).Equals(
+                [string]$planned[$index].Path, [StringComparison]::OrdinalIgnoreCase) -or
+                -not ([string]$fresh.InfFiles[$index].Sha256).Equals(
+                [string]$planned[$index].Sha256, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'An INF path or content hash changed after confirmation; simulate again.'
+        }
+    }
+
+    $results = New-Object System.Collections.Generic.List[object]
+    foreach ($inf in @($fresh.InfFiles)) {
+        try {
+            $native = Invoke-RecoveryNativeDriverLoad `
+                -LoaderPath $loader.Source -InfPath $inf.Path
+            $results.Add([pscustomobject][ordered]@{
+                    Path = $inf.Path
+                    Sha256 = $inf.Sha256
+                    Succeeded = [int]$native.ExitCode -eq 0
+                    ExitCode = [int]$native.ExitCode
+                    Output = @($native.Output)
+                    Error = $null
+                })
+        }
+        catch {
+            $results.Add([pscustomobject][ordered]@{
+                    Path = $inf.Path
+                    Sha256 = $inf.Sha256
+                    Succeeded = $false
+                    ExitCode = $null
+                    Output = @()
+                    Error = $_.Exception.Message
+                })
+        }
+    }
+    $failed = @($results | Where-Object { -not $_.Succeeded })
+    return [pscustomobject][ordered]@{
+        LoadedAtUtc = Get-RecoveryUtcNow
+        DirectoryPath = $fresh.DirectoryPath
+        Recursive = $false
+        Status = $(if ($failed.Count -eq 0) { 'Succeeded' }
+            elseif ($failed.Count -eq $results.Count) { 'Failed' }
+            else { 'SucceededWithWarnings' })
+        AttemptedCount = $results.Count
+        SucceededCount = $results.Count - $failed.Count
+        FailedCount = $failed.Count
+        Results = $results.ToArray()
     }
 }
 
@@ -127,4 +329,6 @@ Export-ModuleMember -Function @(
     'Get-RecoveryDriver'
     'Get-RecoveryDriverInventory'
     'Initialize-RecoveryDriverLoading'
+    'Invoke-RecoveryDriverLoad'
+    'New-RecoveryDriverLoadPlan'
 )

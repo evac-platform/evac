@@ -18,6 +18,10 @@ Describe 'WinPE runtime qualification contract' {
         $content | Should -Match 'ReadKey'
         $content | Should -Match 'ConsoleRendering'
         $content | Should -Match 'TuiFoundation'
+        $content | Should -Match 'Test-RecoveryTuiFoundation'
+        $content | Should -Match 'FullyQualifiedErrorId'
+        $content | Should -Match 'ScriptStackTrace'
+        $content | Should -Not -Match 'Pages\.Count -ne 10'
         $content | Should -Not -Match 'WinFormsRuntime'
         $content | Should -Not -Match 'System\.Windows\.Forms'
         $content | Should -Match 'RuntimeBuildIdentity'
@@ -74,6 +78,15 @@ Describe 'WinPE runtime qualification contract' {
             Should -Be 1
         ($result.Checks | Where-Object Name -eq 'WinPEEnvironment').Passed |
             Should -BeFalse
+        $diagnostics = ($result.Checks |
+                Where-Object Name -eq 'WinPEEnvironment').Diagnostics
+        $diagnostics.Exception.Type | Should -Not -BeNullOrEmpty
+        $diagnostics.Exception.Message | Should -Match 'MiniNT marker'
+        $diagnostics.FullyQualifiedErrorId | Should -Not -BeNullOrEmpty
+        $diagnostics.CategoryInfo | Should -Not -BeNullOrEmpty
+        $diagnostics.LineNumber | Should -BeGreaterThan 0
+        $diagnostics.PositionMessage | Should -Not -BeNullOrEmpty
+        $diagnostics.ScriptStackTrace | Should -Not -BeNullOrEmpty
     }
 
     It 'does not remove an initialized command module from the caller session' {

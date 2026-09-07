@@ -6,6 +6,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'home'; Title = 'Home / Platform Status'; Command = 'platform.status'; Wired = $true }
         [pscustomobject]@{ Id = 'storage'; Title = 'Storage Inventory'; Command = 'storage.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'network'; Title = 'Network Inventory'; Command = 'network.inventory'; Wired = $true }
+        [pscustomobject]@{ Id = 'drivers'; Title = 'Load / Inventory Drivers'; Command = 'drivers.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'diagnostics'; Title = 'Diagnostics Inventory'; Command = 'diagnostics.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true }
         [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = $null; Wired = $false }
@@ -14,6 +15,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
+        [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true }
     )
 }
 
@@ -160,6 +162,21 @@ function Get-RecoveryTuiViewModel {
             $candidateLines.Add('No external paths were discovered; an explicit UNC path may be entered.')
         }
         $candidateLines.ToArray()
+    }
+    elseif ($Page.Id -eq 'drivers' -and $null -ne $data) {
+        $driverLines = New-Object System.Collections.Generic.List[string]
+        $driverLines.Add('Press Enter again to choose a directory containing INF files.')
+        $driverLines.Add('Only top-level INF files are planned; subdirectories are never scanned.')
+        $driverLines.Add("Module: $($data.ModuleState.State) / $($data.ModuleState.Reason)")
+        if ($null -ne $data.Inventory) {
+            $driverLines.Add(('Inventory: {0} / {1}; Load: {2} / {3}' -f
+                    $data.Inventory.CapabilityState,
+                    $data.Inventory.CapabilityReason,
+                    $data.Inventory.DriverLoadCapabilityState,
+                    $data.Inventory.DriverLoadCapabilityReason))
+            $driverLines.Add("Installed signed-driver records: $(@($data.Inventory.Drivers).Count)")
+        }
+        $driverLines.ToArray()
     }
     else {
         @(ConvertTo-RecoveryTuiContentLines -InputObject $data)

@@ -82,20 +82,46 @@ Describe 'Recovery.Diagnostics' {
         $inventory.Processors.Count | Should -Be 0
         $inventory.Memory.InstalledBytes | Should -BeNullOrEmpty
         $inventory.Firmware | Should -BeNullOrEmpty
+        $inventory.CommandStatus | Should -Be 'Succeeded'
+        $inventory.CapabilityState | Should -Be 'Unavailable'
+        $inventory.CapabilityReason | Should -Be 'InventoryProviderUnavailable'
     }
 
-    It 'opens a separate plain shell without claiming inherited context' {
+    It 'opens a separate plain PowerShell and waits so exit returns to the TUI' {
         Mock -ModuleName Recovery.Diagnostics Test-Path { $true }
         Mock -ModuleName Recovery.Diagnostics Start-Process {
-            [pscustomobject]@{ Id = 4242 }
+            [pscustomobject]@{ Id = 4242; ExitCode = 0 }
         }
 
         $result = Start-RecoveryDiagnosticShell
 
         $result.ProcessId | Should -Be 4242
+        $result.ExitCode | Should -Be 0
         $result.ContextInherited | Should -BeFalse
+        $result.ReturnedToTui | Should -BeTrue
         $result.RehydrationCommand | Should -Match 'Start-Recovery\.ps1.*-NoTui'
         Should -Invoke -ModuleName Recovery.Diagnostics Start-Process -Times 1 `
-            -ParameterFilter { $FilePath -match 'powershell\.exe$' -and $PassThru }
+            -ParameterFilter {
+                $FilePath -match 'powershell\.exe$' -and $PassThru -and $Wait
+            }
+    }
+
+    It 'opens Command Prompt and waits so exit returns to the TUI' {
+        Mock -ModuleName Recovery.Diagnostics Test-Path { $true }
+        Mock -ModuleName Recovery.Diagnostics Start-Process {
+            [pscustomobject]@{ Id = 4343; ExitCode = 0 }
+        }
+
+        $result = Start-RecoveryDiagnosticCommandPrompt
+
+        $result.Shell | Should -BeExactly 'Command Prompt'
+        $result.ProcessId | Should -Be 4343
+        $result.ReturnCommand | Should -BeExactly 'exit'
+        $result.ReturnedToTui | Should -BeTrue
+        Should -Invoke -ModuleName Recovery.Diagnostics Start-Process -Times 1 `
+            -ParameterFilter {
+                $FilePath -match 'cmd\.exe$' -and $PassThru -and $Wait -and
+                    $ArgumentList -contains '/K'
+            }
     }
 }

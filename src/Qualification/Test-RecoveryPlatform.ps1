@@ -13,8 +13,45 @@ $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($PlatformRoot)) {
     $PlatformRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 }
+$timeModule = Join-Path $PlatformRoot 'src\Core\Time\Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
 $checks = New-Object System.Collections.Generic.List[object]
 $runtimeBuildIdentity = $null
+
+function ConvertTo-RecoveryQualificationException {
+    param ([AllowNull()][System.Exception]$Exception)
+
+    if ($null -eq $Exception) { return $null }
+    return [pscustomobject][ordered]@{
+        Type = $Exception.GetType().FullName
+        Message = $Exception.Message
+        StackTrace = $Exception.StackTrace
+        InnerException = ConvertTo-RecoveryQualificationException `
+            -Exception $Exception.InnerException
+    }
+}
+
+function ConvertTo-RecoveryQualificationError {
+    param ([Parameter(Mandatory)][System.Management.Automation.ErrorRecord]$ErrorRecord)
+
+    $invocation = $ErrorRecord.InvocationInfo
+    return [pscustomobject][ordered]@{
+        Exception = ConvertTo-RecoveryQualificationException `
+            -Exception $ErrorRecord.Exception
+        FullyQualifiedErrorId = $ErrorRecord.FullyQualifiedErrorId
+        CategoryInfo = [string]$ErrorRecord.CategoryInfo
+        ScriptName = $(if ($null -eq $invocation) { $null } else {
+                $invocation.ScriptName
+            })
+        LineNumber = $(if ($null -eq $invocation) { $null } else {
+                $invocation.ScriptLineNumber
+            })
+        PositionMessage = $(if ($null -eq $invocation) { $null } else {
+                $invocation.PositionMessage
+            })
+        ScriptStackTrace = $ErrorRecord.ScriptStackTrace
+    }
+}
 
 function Add-QualificationCheck {
     param (
@@ -28,13 +65,15 @@ function Add-QualificationCheck {
                 Name = $Name
                 Passed = $true
                 Detail = [string]$detail
+                Diagnostics = $null
             })
     }
     catch {
         $checks.Add([pscustomobject][ordered]@{
                 Name = $Name
                 Passed = $false
-                Detail = $_.Exception.Message
+                Detail = "Qualification check '$Name' failed: $($_.Exception.Message)"
+                Diagnostics = ConvertTo-RecoveryQualificationError -ErrorRecord $_
             })
     }
 }
@@ -139,10 +178,35 @@ Add-QualificationCheck -Name 'CIMQuery' -Test {
     [string]$operatingSystem.Version
 }
 
+Add-QualificationCheck -Name 'NetworkCapability' -Test {
+    $modulePath = Join-Path $PlatformRoot `
+        'src\Networking\Recovery.Networking.psd1'
+    Import-Module -Name $modulePath -ErrorAction Stop
+    $inventory = Recovery.Networking\Get-RecoveryNetworkInventory
+    if ([string]$inventory.CapabilityState -ne 'Available') {
+        return ('WARNING: optional networking capability is {0}: {1}.' -f
+            $inventory.CapabilityState, $inventory.CapabilityReason)
+    }
+    'Networking capability is available.'
+}
+Add-QualificationCheck -Name 'DriverLoadCapability' -Test {
+    $modulePath = Join-Path $PlatformRoot `
+        'src\Drivers\Recovery.DriverLoading.psd1'
+    Import-Module -Name $modulePath -ErrorAction Stop
+    $inventory = Recovery.DriverLoading\Get-RecoveryDriverInventory
+    if ([string]$inventory.DriverLoadCapabilityState -ne 'Available') {
+        return ('WARNING: optional runtime driver loading is {0}: {1}.' -f
+            $inventory.DriverLoadCapabilityState,
+            $inventory.DriverLoadCapabilityReason)
+    }
+    'Runtime driver loading is available.'
+}
+
 $modulePaths = @(
     'src\Core\Operations\Recovery.Core.psd1'
     'src\Core\Configuration\Recovery.Configuration.psd1'
     'src\Core\Logging\Recovery.Logging.psd1'
+    'src\Core\Time\Recovery.Time.psd1'
     'src\Commands\Recovery.Commands.psd1'
     'src\Tui\Recovery.Tui.psd1'
     'src\Capture\Recovery.CaptureExecution.psd1'
@@ -156,6 +220,9 @@ $modulePaths = @(
     'src\Validation\Recovery.Validation.psd1'
     'src\Environment\Recovery.Environment.psd1'
     'src\Storage\Recovery.Storage.psd1'
+    'src\Networking\Recovery.Networking.psd1'
+    'src\Drivers\Recovery.DriverLoading.psd1'
+    'src\Diagnostics\Recovery.Diagnostics.psd1'
     'src\Imaging\Engine\Recovery.Imaging.psd1'
     'src\ImageManagement\Recovery.ImageManagement.psd1'
     'src\Bootstrap\Recovery.Bootstrap.psd1'
@@ -175,29 +242,29 @@ Add-QualificationCheck -Name 'TuiFoundation' -Test {
         ContextVersion = '1.0'
         SessionId = [Guid]::NewGuid()
     }
-    $state = Recovery.Tui\New-RecoveryTuiState -PlatformContext $context
-    $screen = @(Recovery.Tui\Format-RecoveryTuiScreen -State $state -Width 78)
-    if ($state.Pages.Count -ne 10 -or $screen.Count -eq 0 -or
-            $screen[0] -notmatch '^\+-+\+$') {
-        throw 'The TUI could not initialize its navigation and plain-text renderer.'
-    }
-    'TUI navigation state and fixed-width ASCII renderer initialized.'
+    $foundation = Recovery.Tui\Test-RecoveryTuiFoundation `
+        -PlatformContext $context `
+        -Width 78
+    'TUI production state and renderer initialized ({0} pages, {1} lines).' -f
+        $foundation.PageCount, $foundation.RenderedLineCount
 }
 
 $failed = @($checks | Where-Object { -not $_.Passed })
 $result = [pscustomobject][ordered]@{
     SchemaId = 'winpe-recovery.runtime-qualification'
     SchemaVersion = '1.1'
-    QualifiedAtUtc = [DateTime]::UtcNow.ToString('o')
+    QualifiedAtUtc = (Get-RecoveryUtcNow).ToString('o')
     ComputerName = $env:COMPUTERNAME
     PowerShellVersion = [string]$PSVersionTable.PSVersion
     IsWinPE = Test-Path -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT'
+    Time = Get-RecoveryTimeStatus
     BuildIdentity = $(if ($null -eq $runtimeBuildIdentity) { $null } else {
             [pscustomobject][ordered]@{
                 SchemaVersion = $runtimeBuildIdentity.SchemaVersion
                 PlatformVersion = $runtimeBuildIdentity.PlatformVersion
                 GitCommit = $runtimeBuildIdentity.GitCommit
                 SourceTreeDirty = $runtimeBuildIdentity.SourceTreeDirty
+                SourceTreeStatus = $runtimeBuildIdentity.SourceTreeStatus
                 BuildTimestampUtc = $runtimeBuildIdentity.BuildTimestampUtc
                 ProfileId = $runtimeBuildIdentity.BuildProfile.Id
                 ProfileVersion = $runtimeBuildIdentity.BuildProfile.Version

@@ -1435,31 +1435,50 @@ function Test-RecoveryBuildArtifact {
 
         $metadataCommandAvailable = Test-RecoveryBuildValidationCommand `
             -Name 'Get-WindowsImage'
+        $metadataInspectionAvailable = $false
         $imageIndexFound = $false
         $metadataDetail = 'Get-WindowsImage is unavailable; cryptographic checks remain valid.'
         if ($metadataCommandAvailable -and $outputExists) {
             try {
                 $outputMetadata = Get-RecoveryBuildValidationSourceMetadata `
                     -ImagePath $resolvedOutput
-                $imageIndexFound = @(
-                    $outputMetadata.Images |
-                        Where-Object { $_.ImageIndex -eq $parsedImageIndex }
-                ).Count -gt 0
-                $metadataDetail = $(if ($imageIndexFound) {
-                        "Image index $parsedImageIndex was found in the generated WIM."
+                $metadataInspectionAvailable = [bool]$outputMetadata.MetadataAvailable
+                if ($metadataInspectionAvailable) {
+                    $imageIndexFound = @(
+                        $outputMetadata.Images |
+                            Where-Object { $_.ImageIndex -eq $parsedImageIndex }
+                    ).Count -gt 0
+                    $metadataDetail = $(if ($imageIndexFound) {
+                            "Image index $parsedImageIndex was found in the generated WIM."
+                        }
+                        else {
+                            "Image index $parsedImageIndex was not found in the generated WIM."
+                        })
+                }
+                else {
+                    $inspectionMessages = @(
+                        $outputMetadata.InspectionErrors |
+                            ForEach-Object { [string]$_.TechnicalDetails } |
+                            Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+                    )
+                    $metadataDetail = if ($inspectionMessages.Count -gt 0) {
+                        'WIM metadata inspection was unavailable: {0}' -f `
+                            (($inspectionMessages -join ' ') -replace '[\r\n]+', ' ').Trim()
                     }
                     else {
-                        "Image index $parsedImageIndex was not found in the generated WIM."
-                    })
+                        'WIM metadata inspection was unavailable; cryptographic checks remain valid.'
+                    }
+                }
             }
             catch {
-                $metadataDetail = $_.Exception.Message
+                $metadataDetail = 'WIM metadata inspection was unavailable: {0}' -f `
+                    $_.Exception.Message
             }
         }
         $checks.Add((New-RecoveryBuildValidationCheck `
                     -Name 'OutputImageIndex' `
-                    -Passed $(if ($metadataCommandAvailable) { $imageIndexFound } else { $true }) `
-                    -Required $metadataCommandAvailable `
+                    -Passed $(if ($metadataInspectionAvailable) { $imageIndexFound } else { $true }) `
+                    -Required $metadataInspectionAvailable `
                     -Detail $metadataDetail))
     }
 

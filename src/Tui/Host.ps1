@@ -65,6 +65,10 @@ function Start-RecoveryTui {
                 $state.Pages[$state.SelectedIndex].Id -eq 'analytics') {
             [void](Invoke-RecoveryTuiAnalyticsDump -State $state)
         }
+        elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'drivers' -and
+                $state.Pages[$state.SelectedIndex].Id -eq 'drivers') {
+            [void](Invoke-RecoveryTuiDriverLoad -State $state)
+        }
         elseif ($action -match '^\d+$') {
             $selected = [int]$action - 1
             if ($selected -lt $state.Pages.Count) {
@@ -77,6 +81,79 @@ function Start-RecoveryTui {
         }
     }
     Clear-Host
+}
+
+function Invoke-RecoveryTuiDriverLoad {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    Write-Host ''
+    $directory = Read-Host 'Directory containing INF files (blank cancels)'
+    if ([string]::IsNullOrWhiteSpace($directory)) { return $State }
+    $simulation = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'drivers.load.simulate' `
+        -Context $State.PlatformContext `
+        -Parameters @{ DirectoryPath = $directory }
+    if ($simulation.Status -ne 'Succeeded') {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'drivers'; Title = 'Load / Inventory Drivers'; Status = 'Failed'
+            Lines = @($simulation.Errors | ForEach-Object {
+                    '{0}: {1} {2}' -f $_.Code, $_.Message, $_.TechnicalDetails
+                })
+        }
+        return $State
+    }
+    $challengeResult = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'operation.confirmation' `
+        -Context $State.PlatformContext `
+        -Parameters @{ Plan = $simulation.Data }
+    if ($challengeResult.Status -ne 'Succeeded') {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'drivers'; Title = 'Load / Inventory Drivers'; Status = 'Failed'
+            Lines = @($challengeResult.Errors | ForEach-Object { $_.Message })
+        }
+        return $State
+    }
+    Write-Host ''
+    Write-Host "Planned INF files: $(@($simulation.Data.PlannedMutations).Count)"
+    @($simulation.Data.PlannedMutations) | ForEach-Object {
+        Write-Host ("  $($_.Target)")
+    }
+    Write-Host "Type exactly: $($challengeResult.Data.RequiredPhrase)"
+    $confirmation = Read-Host 'Confirmation (blank cancels)'
+    if ([string]::IsNullOrWhiteSpace($confirmation)) { return $State }
+    $result = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'drivers.load.execute' `
+        -Context $State.PlatformContext `
+        -Parameters @{
+            Plan = $simulation.Data
+            Challenge = $challengeResult.Data
+            ConfirmedPlanId = $simulation.Data.OperationId
+            ConfirmationText = $confirmation
+        }
+    $State.CurrentViewModel = [pscustomobject][ordered]@{
+        PageId = 'drivers'
+        Title = 'Load / Inventory Drivers'
+        Status = [string]$result.Status
+        Lines = if ($result.Status -in @('Succeeded', 'SucceededWithWarnings')) {
+            @(
+                "Attempted: $($result.Data.AttemptedCount)"
+                "Loaded: $($result.Data.SucceededCount)"
+                "Failed: $($result.Data.FailedCount)"
+                @($result.Data.Results | ForEach-Object {
+                        '{0}: {1} (exit {2})' -f $_.Path,
+                        $(if ($_.Succeeded) { 'Loaded' } else { 'Failed' }),
+                        $_.ExitCode
+                    })
+            )
+        }
+        else {
+            @($result.Errors | ForEach-Object {
+                    '{0}: {1} {2}' -f $_.Code, $_.Message, $_.TechnicalDetails
+                })
+        }
+    }
+    return $State
 }
 
 function Invoke-RecoveryTuiAnalyticsDump {

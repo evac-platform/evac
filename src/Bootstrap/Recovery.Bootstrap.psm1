@@ -136,9 +136,19 @@ function Start-RecoveryPlatform {
     #
     # Module initialization order is intentional.
     #
-    # Logging comes first so later modules can report
-    # initialization failures through a common mechanism.
+    # Time comes before logging so every log/evidence timestamp uses the same
+    # validated clock state. Time uncertainty warns but never blocks recovery.
     #
+
+    Import-RecoveryPlatformModule `
+        -PlatformRoot $PlatformRoot `
+        -Name 'Time' `
+        -RelativePath 'Core/Time'
+    $timeState = Initialize-RecoveryTime `
+        -Configuration $configuration
+    foreach ($warning in @($timeState.Warnings)) {
+        Write-Warning $warning
+    }
 
     Import-RecoveryPlatformModule `
         -PlatformRoot $PlatformRoot `
@@ -184,19 +194,23 @@ function Start-RecoveryPlatform {
             Name = 'Networking'
             RelativePath = 'Networking'
             Initializer = 'Initialize-RecoveryNetworking'
+            OptionalCapability = $true
         }
         [pscustomobject]@{
             Name = 'DriverLoading'
             RelativePath = 'Drivers'
             Initializer = 'Initialize-RecoveryDriverLoading'
+            OptionalCapability = $true
         }
         [pscustomobject]@{
             Name = 'Diagnostics'
             RelativePath = 'Diagnostics'
             Initializer = 'Initialize-RecoveryDiagnostics'
+            OptionalCapability = $true
         }
     )
     $moduleState = [ordered]@{}
+    $moduleStatuses = [ordered]@{}
 
     foreach ($module in $coreModules) {
         if (-not (Test-RecoveryPlatformModuleEnabled `
@@ -209,6 +223,13 @@ function Start-RecoveryPlatform {
             }
 
             $moduleState[$module.Name] = $null
+            $moduleStatuses[$module.Name] = [pscustomobject][ordered]@{
+                State = 'DisabledByProfile'
+                Reason = 'ConfigurationDisabled'
+                Enabled = $false
+                Initialized = $false
+                Error = $null
+            }
             continue
         }
 
@@ -218,20 +239,54 @@ function Start-RecoveryPlatform {
                 -Message "Loading module: $($module.Name)"
         }
 
-        Import-RecoveryPlatformModule `
-            -PlatformRoot $PlatformRoot `
-            -Name $module.Name `
-            -RelativePath $module.RelativePath
+        try {
+            Import-RecoveryPlatformModule `
+                -PlatformRoot $PlatformRoot `
+                -Name $module.Name `
+                -RelativePath $module.RelativePath
 
-        $initializer = Get-Command `
-            -Name "Recovery.$($module.Name)\$($module.Initializer)" `
-            -CommandType Function `
-            -ErrorAction SilentlyContinue
-        if ($null -eq $initializer) {
-            throw "Module '$($module.Name)' does not export '$($module.Initializer)'."
+            $initializer = Get-Command `
+                -Name "Recovery.$($module.Name)\$($module.Initializer)" `
+                -CommandType Function `
+                -ErrorAction SilentlyContinue
+            if ($null -eq $initializer) {
+                throw "Module '$($module.Name)' does not export '$($module.Initializer)'."
+            }
+
+            $moduleState[$module.Name] = & $initializer
+            $moduleStatuses[$module.Name] = [pscustomobject][ordered]@{
+                State = 'Available'
+                Reason = 'Initialized'
+                Enabled = $true
+                Initialized = $true
+                Error = $null
+            }
         }
-
-        $moduleState[$module.Name] = & $initializer
+        catch {
+            $optionalProperty = $module.PSObject.Properties['OptionalCapability']
+            $isOptionalCapability = $null -ne $optionalProperty -and
+                [bool]$optionalProperty.Value
+            if (-not $isOptionalCapability) { throw }
+            $moduleState[$module.Name] = $null
+            $moduleStatuses[$module.Name] = [pscustomobject][ordered]@{
+                State = 'InitializationFailed'
+                Reason = 'ModuleInitializationFailed'
+                Enabled = $true
+                Initialized = $false
+                Error = [pscustomobject][ordered]@{
+                    Type = $_.Exception.GetType().FullName
+                    Message = $_.Exception.Message
+                    FullyQualifiedErrorId = $_.FullyQualifiedErrorId
+                    ScriptStackTrace = $_.ScriptStackTrace
+                }
+            }
+            if (Get-Command Write-RecoveryLog -ErrorAction SilentlyContinue) {
+                Write-RecoveryLog -Level Warning -Message (
+                    "Optional capability initialization failed: {0}. {1}" -f
+                    $module.Name, $_.Exception.Message)
+            }
+            continue
+        }
 
         if (Get-Command Write-RecoveryLog -ErrorAction SilentlyContinue) {
             Write-RecoveryLog `
@@ -261,15 +316,18 @@ function Start-RecoveryPlatform {
         SessionId = [Guid]::NewGuid()
         PlatformRoot = $PlatformRoot
         Configuration = $configuration
+        Time = $timeState
         Environment = $moduleState.Environment
         Storage = $moduleState.Storage
         Networking = $moduleState.Networking
+        DriverLoading = $moduleState.DriverLoading
         Providers = $providers
         RuntimeIdentity = $runtimeIdentity
         Diagnostics = $moduleState.Diagnostics
         Repositories = @()
         PlatformDataCandidates = @()
         Modules = [pscustomobject]$moduleState
+        ModuleStates = [pscustomobject]$moduleStatuses
     }
 }
 

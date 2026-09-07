@@ -191,14 +191,14 @@ Describe 'Read-only recovery discovery qualification' {
         }
         $context.Storage = [pscustomobject]@{
             DetectedAtUtc=[DateTime]::UtcNow; StorageCmdletsAvailable=$true
-            Disks=@([pscustomobject]@{ DiskNumber=4; StableId='disk-4'; IdentityKind='UniqueId'; FriendlyName='USB'; SizeBytes=[UInt64]250GB; BusType='USB'; OperationalStatus=@('Online'); HealthStatus='Healthy'; SafetyFlags=@(); IsUsableForMutation=$true })
-            Partitions=@([pscustomobject]@{ DiskNumber=4; PartitionNumber=1; StableId='partition-4'; ParentDiskStableId='disk-4'; IdentityKind='Guid'; AccessPaths=@('I:\'); FileSystem='NTFS'; SizeBytes=[UInt64]200GB; SizeRemainingBytes=[UInt64]150GB; VolumeHealthStatus='Healthy'; VolumeOperationalStatus=@('OK'); SafetyFlags=@(); IsUsableForMutation=$true })
+            Disks=@([pscustomobject]@{ DiskNumber=4; StableId='disk-4'; IdentityKind='UniqueId'; FriendlyName='USB'; SizeBytes=[UInt64]250GB; BusType='USB'; OperationalStatus=@('Online'); HealthStatus='Healthy'; SafetyFlags=@(); IsEligibleForGuardedMutation=$true })
+            Partitions=@([pscustomobject]@{ DiskNumber=4; PartitionNumber=1; StableId='partition-4'; ParentDiskStableId='disk-4'; IdentityKind='Guid'; AccessPaths=@('I:\'); FileSystem='NTFS'; SizeBytes=[UInt64]200GB; SizeRemainingBytes=[UInt64]150GB; VolumeHealthStatus='Healthy'; VolumeOperationalStatus=@('OK'); SafetyFlags=@(); IsEligibleForGuardedMutation=$true })
         }
         $global:RecoveryDiscoveryTestInventory = $context.Storage
 
         $result = & $scriptPath -PlatformContext $context -PlatformRoot $root
 
-        $result.SchemaVersion | Should -Be '2.0'
+        $result.SchemaVersion | Should -Be '2.1'
         $result.RuntimeIdentity.BuildIdentity.GitCommit | Should -Be ('a' * 40)
         $result.StorageInventory.Disks[0].PSObject.Properties.Name | Should -Contain 'SafetyFlags'
         $result.StorageInventory.Partitions[0].PSObject.Properties.Name | Should -Contain 'VolumeHealthStatus'

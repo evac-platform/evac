@@ -6,11 +6,14 @@ Describe 'Recovery.DriverLoading' {
         $modulePath = Join-Path `
             $root `
             'src/Drivers/Recovery.DriverLoading.psm1'
+        $confirmationModulePath = Join-Path $root `
+            'src/Core/Confirmation/Recovery.Confirmation.psd1'
     }
 
     BeforeEach {
         Remove-Module Recovery.DriverLoading -ErrorAction SilentlyContinue
         Import-Module $modulePath -Force
+        Import-Module $confirmationModulePath -Force
     }
 
     AfterEach {
@@ -52,38 +55,73 @@ Describe 'Recovery.DriverLoading' {
         Mock -ModuleName Recovery.DriverLoading `
             -CommandName Invoke-RecoveryDriverQuery `
             -MockWith { @() }
+        Mock -ModuleName Recovery.DriverLoading `
+            -CommandName Get-RecoveryDriverLoader `
+            -MockWith { $null }
 
         $inventory = Initialize-RecoveryDriverLoading
 
         $inventory.Provider | Should -BeNullOrEmpty
         $inventory.Drivers.Count | Should -Be 0
+        $inventory.CommandStatus | Should -Be 'Succeeded'
+        $inventory.CapabilityState | Should -Be 'Unavailable'
+        $inventory.CapabilityReason | Should -Be 'InventoryProviderUnavailable'
+        $inventory.DriverLoadCapabilityState | Should -Be 'Unavailable'
     }
 
-    It 'contains no driver mutation commands' {
-        $tokens = $null
-        $parseErrors = $null
-        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
-            $modulePath,
-            [ref]$tokens,
-            [ref]$parseErrors
-        )
-        $commands = $ast.FindAll(
-            {
-                param($node)
-                $node -is [System.Management.Automation.Language.CommandAst]
-            },
-            $true
-        ) | ForEach-Object { $_.GetCommandName() }
-        $forbidden = @(
-            'Add-WindowsDriver'
-            'Remove-WindowsDriver'
-            'pnputil.exe'
-            'drvload.exe'
-        )
-
-        $parseErrors.Count | Should -Be 0
-        foreach ($command in $forbidden) {
-            $commands | Should -Not -Contain $command
+    It 'loads only the exact confirmed top-level INF set' {
+        $directory = Join-Path $TestDrive 'drivers'
+        [void](New-Item -Path (Join-Path $directory 'nested') `
+            -ItemType Directory -Force)
+        Set-Content -LiteralPath (Join-Path $directory 'nic.inf') -Value 'nic'
+        Set-Content -LiteralPath (Join-Path $directory 'storage.inf') -Value 'storage'
+        Set-Content -LiteralPath (Join-Path $directory 'nested\ignored.inf') -Value 'ignored'
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {
+            [pscustomobject]@{ Source = 'drvload.exe' }
         }
+        Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad {
+            [pscustomobject]@{ ExitCode = 0; Output = @('loaded') }
+        }
+
+        $plan = New-RecoveryDriverLoadPlan -DirectoryPath $directory
+        $challenge = New-RecoveryOperationConfirmationChallenge `
+            -OperationPlan $plan
+        $result = Invoke-RecoveryDriverLoad `
+            -Plan $plan `
+            -Challenge $challenge `
+            -ConfirmedPlanId $plan.OperationId `
+            -ConfirmationText $challenge.RequiredPhrase
+
+        $plan.Parameters.Recursive | Should -BeFalse
+        @($plan.Parameters.InfFiles).Count | Should -Be 2
+        $result.Status | Should -Be 'Succeeded'
+        $result.SucceededCount | Should -Be 2
+        Should -Invoke -ModuleName Recovery.DriverLoading `
+            Invoke-RecoveryNativeDriverLoad -Times 2
+    }
+
+    It 'fails closed when INF content changes after confirmation' {
+        $directory = Join-Path $TestDrive 'changed-drivers'
+        [void](New-Item -Path $directory -ItemType Directory -Force)
+        $infPath = Join-Path $directory 'nic.inf'
+        Set-Content -LiteralPath $infPath -Value 'before'
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {
+            [pscustomobject]@{ Source = 'drvload.exe' }
+        }
+        Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad {
+            throw 'must not execute'
+        }
+        $plan = New-RecoveryDriverLoadPlan -DirectoryPath $directory
+        $challenge = New-RecoveryOperationConfirmationChallenge `
+            -OperationPlan $plan
+        Set-Content -LiteralPath $infPath -Value 'after'
+
+        {
+            Invoke-RecoveryDriverLoad -Plan $plan -Challenge $challenge `
+                -ConfirmedPlanId $plan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase
+        } | Should -Throw '*changed after confirmation*'
+        Should -Invoke -ModuleName Recovery.DriverLoading `
+            Invoke-RecoveryNativeDriverLoad -Times 0
     }
 }

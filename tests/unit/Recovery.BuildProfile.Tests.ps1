@@ -89,6 +89,24 @@ Describe 'WinPE recovery build profile' {
         }
     }
 
+    It 'captures trustworthy bounded source-tree status at plan time' {
+        $identity = InModuleScope Recovery.BuildPlanning `
+            -Parameters @{ TestRoot = [string]$root } {
+            param($TestRoot)
+
+            Get-RecoveryBuildIdentity -PlatformPath $TestRoot
+        }
+
+        $identity.SourceTreeStatus.StatusAvailable | Should -BeOfType ([bool])
+        if ($identity.SourceTreeStatus.StatusAvailable) {
+            $identity.SourceTreeDirty | Should -Be `
+                (($identity.SourceTreeStatus.ModifiedTrackedCount +
+                    $identity.SourceTreeStatus.UntrackedCount) -gt 0)
+            $identity.SourceTreeStatus.ChangedPaths.Count |
+                Should -BeLessOrEqual 50
+        }
+    }
+
     It 'rejects a profile root missing any required component' {
         $incompleteRoot = Join-Path $TestDrive 'incomplete-components'
         New-TestOptionalComponentRoot `

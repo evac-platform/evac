@@ -8,12 +8,43 @@ param (
     [string[]]$CommandName = @(
         'platform.status',
         'network.inventory',
+        'drivers.inventory',
         'diagnostics.inventory',
         'imaging.providers'
     )
 )
 
 $ErrorActionPreference = 'Stop'
+$timeModule = Join-Path $PlatformRoot 'src\Core\Time\Recovery.Time.psd1'
+Import-Module $timeModule -ErrorAction Stop
+
+function ConvertTo-RecoveryAnalyticsException {
+    param ([AllowNull()][System.Exception]$Exception)
+
+    if ($null -eq $Exception) { return $null }
+    return [pscustomobject][ordered]@{
+        Type = $Exception.GetType().FullName
+        Message = $Exception.Message
+        StackTrace = $Exception.StackTrace
+        InnerException = ConvertTo-RecoveryAnalyticsException `
+            -Exception $Exception.InnerException
+    }
+}
+
+function ConvertTo-RecoveryAnalyticsErrorRecord {
+    param ([Parameter(Mandatory)][Management.Automation.ErrorRecord]$ErrorRecord)
+
+    $invocation = $ErrorRecord.InvocationInfo
+    return [pscustomobject][ordered]@{
+        Exception = ConvertTo-RecoveryAnalyticsException $ErrorRecord.Exception
+        FullyQualifiedErrorId = $ErrorRecord.FullyQualifiedErrorId
+        CategoryInfo = [string]$ErrorRecord.CategoryInfo
+        ScriptName = $(if ($null -eq $invocation) { $null } else { $invocation.ScriptName })
+        LineNumber = $(if ($null -eq $invocation) { $null } else { $invocation.ScriptLineNumber })
+        PositionMessage = $(if ($null -eq $invocation) { $null } else { $invocation.PositionMessage })
+        ScriptStackTrace = $ErrorRecord.ScriptStackTrace
+    }
+}
 $discoveryScript = Join-Path $PlatformRoot `
     'src\Qualification\Invoke-RecoveryDiscoveryQualification.ps1'
 $catalog = @(Recovery.Commands\Get-RecoveryCommandCatalog)
@@ -30,7 +61,8 @@ foreach ($name in $requestedNames) {
     if (@($descriptor[0].RequiredParameters).Count -ne 0) {
         throw "Analytics command '$name' requires workflow parameters and cannot be collected automatically."
     }
-    if ($name -like 'analytics.*' -or $name -eq 'platform.diagnostic-shell') {
+    if ($name -like 'analytics.*' -or
+            $name -in @('platform.diagnostic-shell', 'platform.command-shell')) {
         throw "Analytics command '$name' cannot be included in an analytics dump."
     }
 }
@@ -64,18 +96,20 @@ foreach ($name in $requestedNames) {
                 Data = $null
                 Errors = @([pscustomobject][ordered]@{
                         Message = $_.Exception.Message
+                        Diagnostics = ConvertTo-RecoveryAnalyticsErrorRecord $_
                     })
             })
     }
 }
 
-$stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
+$stamp = Get-RecoveryTimestamp -Format 'yyyyMMddTHHmmssfffZ'
 $jsonPath = Join-Path $discovery.Evidence.Directory "recovery-analytics-$stamp.json"
 $textPath = Join-Path $discovery.Evidence.Directory "recovery-analytics-$stamp.txt"
 $result = [pscustomobject][ordered]@{
     SchemaId = 'winpe-recovery.analytics-dump'
     SchemaVersion = '1.0'
-    CollectedAtUtc = [DateTime]::UtcNow.ToString('o')
+    CollectedAtUtc = (Get-RecoveryUtcNow).ToString('o')
+    Time = Get-RecoveryTimeStatus
     Discovery = $discovery
     CommandOutputs = $commandOutputs.ToArray()
     Evidence = [pscustomobject][ordered]@{

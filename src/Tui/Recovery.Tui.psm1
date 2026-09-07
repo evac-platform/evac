@@ -12,6 +12,7 @@ foreach ($privateFile in @(
         'CommandDispatch.ps1'
         'Navigation.ps1'
         'Rendering.ps1'
+        'Foundation.ps1'
         'Host.ps1'
     )) {
     . (Join-Path $PSScriptRoot $privateFile)
@@ -25,4 +26,5 @@ Export-ModuleMember -Function @(
     'New-RecoveryTuiState'
     'Set-RecoveryTuiPage'
     'Start-RecoveryTui'
+    'Test-RecoveryTuiFoundation'
 )
