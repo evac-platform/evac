@@ -46,7 +46,10 @@ function Write-RecoveryTuiFrame {
     param (
         [Parameter(Mandatory)][object]$State,
         [Parameter(Mandatory)][object]$RawUI,
-        [Parameter(Mandatory)][string[]]$Lines,
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [AllowEmptyString()]
+        [string[]]$Lines,
         [Parameter(Mandatory)][int]$Width
     )
 

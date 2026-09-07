@@ -260,6 +260,25 @@ Describe 'Recovery.Tui' {
         $screen -join "`n" | Should -Match 'Option: 13_'
     }
 
+    It 'writes fixed-frame padding rows without rejecting empty strings' {
+        InModuleScope Recovery.Tui {
+            Mock Clear-Host {}
+            Mock Write-Host {}
+            $state = [pscustomobject]@{
+                RenderInitialized = $false
+                RenderedLineCount = 0
+            }
+            $rawUi = [pscustomobject]@{}
+
+            Write-RecoveryTuiFrame -State $state -RawUI $rawUi `
+                -Lines @('first', '', 'third') -Width 40
+
+            $state.RenderInitialized | Should -BeTrue
+            $state.RenderedLineCount | Should -Be 3
+            Should -Invoke Write-Host -Times 3
+        }
+    }
+
     It 'qualifies the production state and renderer without reading console input' {
         $result = Test-RecoveryTuiFoundation `
             -PlatformContext (New-TestTuiContext) `
