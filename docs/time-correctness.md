@@ -74,10 +74,15 @@ Offline Windows timezone data remains visible as expected display context. A
 mismatch with the WinPE runtime is reported and never silently compensated.
 Malformed or ambiguous offline data is also reported without mutation.
 
-`Set-RecoveryRuntimeTimeZone` exists only for an explicit technician-directed
-display-context change. It prefers `tzutil.exe` and falls back to PowerShell
-5.1 `Set-TimeZone` when the executable is absent. It contains no clock setter,
-and automatic initialization never calls it. The long-term invariant is:
+When exactly one offline Windows installation is detected and network time is
+unavailable, its timezone/DST/RTC configuration is locally authoritative for
+WinPE display context. The runtime applies that timezone with `tzutil.exe`, or
+PowerShell 5.1 `Set-TimeZone` when the executable is absent. It performs no
+offset compensation, does not set UTC, and does not count the context change as
+a clock correction. Evidence records `OfflineWindows / LocallyAuthoritative`
+while timestamps remain explicitly untrusted until a clock source is confirmed.
+
+`Set-RecoveryRuntimeTimeZone` contains no clock setter. The long-term invariant is:
 
 > Timezone context alone can never authorize an absolute clock correction.
 

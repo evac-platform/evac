@@ -38,7 +38,7 @@ Describe 'Recovery.Time' {
         }
     }
 
-    It 'discovers offline Windows timezone context without applying it' {
+    It 'uses matching offline Windows timezone context as local authority without reapplying it' {
         InModuleScope Recovery.Time {
             Mock Get-RecoverySystemClockSnapshot {
                 [pscustomobject]@{
@@ -72,7 +72,7 @@ Describe 'Recovery.Time' {
 
             $result = Initialize-RecoveryTime
 
-            $result.OfflineWindowsTimeZoneState | Should -Be 'DetectedMatch'
+            $result.OfflineWindowsTimeZoneState | Should -Be 'LocallyAuthoritative'
             $result.OfflineWindowsTimeZoneId | Should -Be 'Eastern Standard Time'
             $result.OfflineWindowsExpectedUtcOffsetMinutes | Should -Be -240
             $result.OfflineWindowsDstState | Should -Be 'Active'
@@ -153,7 +153,7 @@ Describe 'Recovery.Time' {
         }
     }
 
-    It 'preserves the absolute clock when no network or authoritative source exists' {
+    It 'uses one offline Windows timezone as local authority without correcting UTC' {
         InModuleScope Recovery.Time {
             $script:snapshot = 0
             Mock Get-RecoverySystemClockSnapshot {
@@ -178,20 +178,24 @@ Describe 'Recovery.Time' {
                     WindowsRoot='C:\Windows'; ExpectedUtcOffsetMinutes=-420
                     DstState='Active'; Detail='read only'
                 } }
-            Mock Set-RecoveryRuntimeTimeZone {}
+            Mock Set-RecoveryRuntimeTimeZone { [pscustomobject]@{
+                    Applied=$true; Mechanism='Set-TimeZone'
+                } }
             Mock Set-RecoverySystemClockUtc {}
 
             $result = Initialize-RecoveryTime
 
-            $result.TimeSource | Should -Be 'FirmwareOrRuntimeClock'
-            $result.TimeSourceConfidence | Should -Be 'Unvalidated'
+            $result.TimeSource | Should -Be 'OfflineWindows'
+            $result.TimeSourceConfidence | Should -Be 'LocallyAuthoritative'
             $result.TimestampsTrusted | Should -BeFalse
+            $result.TimeZoneContextApplied | Should -BeTrue
             $result.ClockCorrectionAttempted | Should -BeFalse
             $result.ClockCorrectionApplied | Should -BeFalse
             $result.ClockCorrectionDelta | Should -BeNullOrEmpty
             $result.PostCorrectionUtcTime | Should -Be `
                 ([DateTime]'2026-03-08T07:00:01Z')
-            Should -Invoke Set-RecoveryRuntimeTimeZone -Times 0
+            Should -Invoke Set-RecoveryRuntimeTimeZone -Times 1 `
+                -ParameterFilter { $TimeZoneId -eq 'Pacific Standard Time' }
             Should -Invoke Set-RecoverySystemClockUtc -Times 0
         }
     }
@@ -270,7 +274,7 @@ Describe 'Recovery.Time' {
         }
     }
 
-    It 'reports offline timezone mismatch instead of compensating for it' {
+    It 'reports and applies one offline timezone mismatch without compensating UTC' {
         InModuleScope Recovery.Time {
             Mock Get-RecoverySystemClockSnapshot { [pscustomobject]@{
                     RuntimeLocalTime=[DateTime]'2026-01-01T12:00:00'
@@ -292,14 +296,18 @@ Describe 'Recovery.Time' {
                     WindowsRoot='C:\Windows'; ExpectedUtcOffsetMinutes=-480
                     DstState='Inactive'; Detail='read only'
                 } }
-            Mock Set-RecoveryRuntimeTimeZone {}
+            Mock Set-RecoveryRuntimeTimeZone { [pscustomobject]@{
+                    Applied=$true; Mechanism='Set-TimeZone'
+                } }
 
             $result = Initialize-RecoveryTime
 
-            $result.OfflineWindowsTimeZoneState | Should -Be 'DetectedMismatch'
-            $result.Warnings -join ' ' | Should -Match 'differs from runtime timezone'
-            $result.Warnings -join ' ' | Should -Match 'no automatic timezone or clock change'
-            Should -Invoke Set-RecoveryRuntimeTimeZone -Times 0
+            $result.OfflineWindowsTimeZoneState | Should -Be 'LocallyAuthoritative'
+            $result.OfflineWindowsTimeZoneMismatch | Should -BeTrue
+            $result.Warnings -join ' ' | Should -Match 'differed from runtime timezone'
+            $result.Warnings -join ' ' | Should -Match 'no absolute clock correction'
+            $result.ClockCorrectionApplied | Should -BeFalse
+            Should -Invoke Set-RecoveryRuntimeTimeZone -Times 1
         }
     }
 
@@ -368,6 +376,28 @@ Describe 'Recovery.Time' {
             $result.ClockCorrectionApplied | Should -BeTrue
             $result.ClockCorrectionSource | Should -Be 'NetworkTime'
             $result.ClockCorrectionDelta.TotalMinutes | Should -Be 2
+            $result.PreviousTimeSource | Should -Be 'FirmwareOrRuntimeClock'
+        }
+    }
+
+    It 'promotes a previous offline authority when network synchronization later succeeds' {
+        InModuleScope Recovery.Time {
+            Mock Test-RecoveryTimeNetworkAvailable { $false }
+            Mock Resolve-RecoveryOfflineWindowsTimeZoneContext { [pscustomobject]@{
+                    State='Detected'; TimeZoneId='Eastern Standard Time'
+                    WindowsRoot='C:\Windows'; Detail='one installation'
+                } }
+            $first = Initialize-RecoveryTime
+            $first.TimeSourceConfidence | Should -Be 'LocallyAuthoritative'
+
+            Mock Test-RecoveryTimeNetworkAvailable { $true }
+            Mock Invoke-RecoveryTimeSynchronization { [pscustomobject]@{
+                    Attempted=$true; Succeeded=$true; Mechanism='Ntp'; Detail='ok'
+                } }
+            $second = Initialize-RecoveryTime -Force
+            $second.TimeSource | Should -Be 'NetworkTime'
+            $second.TimeSourceConfidence | Should -Be 'Trusted'
+            $second.PreviousTimeSource | Should -Be 'OfflineWindows'
         }
     }
 

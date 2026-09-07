@@ -338,6 +338,10 @@ function Initialize-RecoveryTime {
     if ($null -ne $script:RecoveryTimeState -and -not $Force) {
         return $script:RecoveryTimeState
     }
+    $previousSource = if ($null -ne $script:RecoveryTimeState) {
+        [string]$script:RecoveryTimeState.TimeSource
+    }
+    else { 'FirmwareOrRuntimeClock' }
     $pre = Get-RecoverySystemClockSnapshot
     $rtc = Get-RecoveryRuntimeRtcContext
     $warnings = New-Object System.Collections.Generic.List[string]
@@ -381,6 +385,7 @@ function Initialize-RecoveryTime {
         }
     }
     $offlineState = [string]$offlineContext.State
+    $zoneApplication = $null
     if ($offlineState -eq 'AssessmentFailed') {
         $warnings.Add("Offline Windows time context could not be assessed: $($offlineContext.Detail)")
     }
@@ -393,17 +398,42 @@ function Initialize-RecoveryTime {
         }
         else {
             $offlineState = 'DetectedMismatch'
-            $warnings.Add("Offline Windows timezone '$($offlineContext.TimeZoneId)' differs from runtime timezone '$($pre.TimeZoneId)'; no automatic timezone or clock change was made.")
         }
+    }
+
+    $timeZoneMismatch = $offlineState -eq 'DetectedMismatch'
+    # One unambiguous offline Windows installation may establish local display
+    # context only when network time is unavailable. This never authorizes an
+    # absolute clock correction or offset compensation.
+    if (-not $sync.Succeeded -and [string]$offlineContext.State -eq 'Detected' -and
+            -not [string]::IsNullOrWhiteSpace(
+                [string]$offlineContext.TimeZoneId)) {
+        try {
+            if ($offlineState -eq 'DetectedMismatch') {
+                $zoneApplication = Set-RecoveryRuntimeTimeZone `
+                    -TimeZoneId ([string]$offlineContext.TimeZoneId)
+                $warnings.Add("Offline Windows timezone '$($offlineContext.TimeZoneId)' differed from runtime timezone '$($pre.TimeZoneId)' and was applied as locally authoritative display context; no absolute clock correction was made.")
+            }
+            $offlineState = 'LocallyAuthoritative'
+        }
+        catch {
+            $warnings.Add("Offline Windows timezone '$($offlineContext.TimeZoneId)' could not be applied: $($_.Exception.Message)")
+        }
+    }
+    elseif ($offlineState -eq 'DetectedMismatch') {
+        $warnings.Add("Offline Windows timezone '$($offlineContext.TimeZoneId)' differs from runtime timezone '$($pre.TimeZoneId)'; network time authority took precedence and no timezone-derived clock correction was made.")
     }
 
     $post = Get-RecoverySystemClockSnapshot
     $plausible = $post.RuntimeUtcTime.Year -ge 2020 -and
         $post.RuntimeUtcTime.Year -le 2100
-    $source = $(if ($sync.Succeeded) { 'NetworkTime' } else {
-            'FirmwareOrRuntimeClock'
-        })
-    $confidence = $(if ($sync.Succeeded) { 'Trusted' } else { 'Unvalidated' })
+    $offlineAuthoritative = $offlineState -eq 'LocallyAuthoritative'
+    $source = $(if ($sync.Succeeded) { 'NetworkTime' }
+        elseif ($offlineAuthoritative) { 'OfflineWindows' }
+        else { 'FirmwareOrRuntimeClock' })
+    $confidence = $(if ($sync.Succeeded) { 'Trusted' }
+        elseif ($offlineAuthoritative) { 'LocallyAuthoritative' }
+        else { 'Unvalidated' })
     if (-not $sync.Succeeded) {
         $warnings.Add('System time could not be validated. Evidence timestamps may be inaccurate.')
     }
@@ -436,6 +466,7 @@ function Initialize-RecoveryTime {
         RtcDetail = $rtc.Detail
         TimeSource = $source
         TimeSourceConfidence = $confidence
+        PreviousTimeSource = $(if ($sync.Succeeded) { $previousSource } else { $null })
         TimestampsTrusted = [bool]$sync.Succeeded
         SynchronizationAttempted = [bool]$sync.Attempted
         SynchronizationSucceeded = [bool]$sync.Succeeded
@@ -443,6 +474,7 @@ function Initialize-RecoveryTime {
         SynchronizationDetail = $sync.Detail
         NetworkAvailable = $networkAvailable
         OfflineWindowsTimeZoneState = $offlineState
+        OfflineWindowsTimeZoneMismatch = $timeZoneMismatch
         OfflineWindowsTimeZoneId = $offlineContext.TimeZoneId
         OfflineWindowsRoot = $offlineContext.WindowsRoot
         OfflineWindowsExpectedUtcOffsetMinutes = Get-RecoveryObjectPropertyValue `
@@ -463,8 +495,10 @@ function Initialize-RecoveryTime {
         OfflineWindowsRtcInterpretation = Get-RecoveryObjectPropertyValue `
             $offlineContext 'RtcInterpretation' 'Unknown'
         OfflineWindowsTimeZoneDetail = $offlineContext.Detail
-        TimeZoneContextApplied = $false
-        TimeZoneApplicationMechanism = $null
+        TimeZoneContextApplied = $null -ne $zoneApplication
+        TimeZoneApplicationMechanism = $(if ($null -ne $zoneApplication) {
+                $zoneApplication.Mechanism
+            } else { $null })
         PreCorrectionLocalTime = $pre.RuntimeLocalTime
         PreCorrectionUtcTime = $pre.RuntimeUtcTime
         PostCorrectionLocalTime = $post.RuntimeLocalTime
