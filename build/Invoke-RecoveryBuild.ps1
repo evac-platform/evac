@@ -10,7 +10,7 @@ param (
     [ValidateRange(1, [int]::MaxValue)]
     [int]$ImageIndex,
 
-    [string]$PlatformRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$PlatformRoot,
 
     [string]$WorkRoot,
 
@@ -23,10 +23,7 @@ param (
 
     [string]$OptionalComponentRoot,
 
-    [ValidateNotNullOrEmpty()]
-    [string]$BuildProfilePath = (Join-Path `
-        $PSScriptRoot `
-        'profiles/WinPE-Recovery.amd64.psd1'),
+    [string]$BuildProfilePath,
 
     [string[]]$OptionalComponentPath = @(),
 
@@ -37,6 +34,13 @@ param (
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($PlatformRoot)) {
+    $PlatformRoot = $repositoryRoot
+}
+if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
+    $BuildProfilePath = Join-Path $PSScriptRoot `
+        'profiles/WinPE-Recovery.amd64.psd1'
+}
 $buildPlanningPath = Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1'
 $imageBuildPath = Join-Path $PSScriptRoot 'Recovery.ImageBuild.psm1'
 $validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
