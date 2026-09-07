@@ -195,6 +195,13 @@ function Format-RecoveryTuiStatusLines {
         $lines.Add(('Time: Local={0}  UTC={1}' -f $runtimeLocal, $runtimeUtc))
         $lines.Add(('Time source: {0}  Confidence={1}  TimestampsTrusted={2}' -f
                 $source, $confidence, $trusted))
+        $lines.Add(('Network sync: Attempted={0}  Succeeded={1}  Mechanism={2}' -f
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'SynchronizationAttempted' $false),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'SynchronizationSucceeded' $false),
+                (Get-RecoveryTuiPropertyValue $Status.Time `
+                    'SynchronizationMechanism' 'Unavailable')))
         $lines.Add(('Runtime zone: {0}  OffsetMinutes={1}  DST={2}' -f
                 $timeZoneId,
                 (Get-RecoveryTuiPropertyValue $Status.Time `
@@ -215,6 +222,10 @@ function Format-RecoveryTuiStatusLines {
                     'OfflineWindowsExpectedUtcOffsetMinutes' 'Unknown'),
                 (Get-RecoveryTuiPropertyValue $Status.Time `
                     'OfflineWindowsDstState' 'Unknown')))
+        if (Get-RecoveryTuiPropertyValue $Status.Time `
+                'OfflineWindowsTimeZoneMismatch' $false) {
+            $lines.Add('WARNING: Offline Windows timezone differs from the initial runtime timezone; review timezone context and trust separately from clock correctness.')
+        }
         $lines.Add(('Clock correction: Attempted={0}  Applied={1}  Source={2}  Delta={3}' -f
                 (Get-RecoveryTuiPropertyValue $Status.Time `
                     'ClockCorrectionAttempted' $false),

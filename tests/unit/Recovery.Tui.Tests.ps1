@@ -233,10 +233,14 @@ Describe 'Recovery.Tui' {
                     TimeSource = 'FirmwareOrRuntimeClock'
                     TimeSourceConfidence = 'Unvalidated'
                     TimestampsTrusted = $false
+                    SynchronizationAttempted = $false
+                    SynchronizationSucceeded = $false
+                    SynchronizationMechanism = $null
                     RtcInterpretation = 'LocalTimeDefault'
                     RtcInterpretationState = 'RegistryDefault'
                     OfflineWindowsTimeZoneId = 'Pacific Standard Time'
                     OfflineWindowsTimeZoneState = 'DetectedMismatch'
+                    OfflineWindowsTimeZoneMismatch = $true
                     OfflineWindowsExpectedUtcOffsetMinutes = -420
                     OfflineWindowsDstState = 'Active'
                     ClockCorrectionAttempted = $false
@@ -262,7 +266,9 @@ Describe 'Recovery.Tui' {
         $text | Should -Match 'UTC=2026-09-07T17:00:00Z'
         $text | Should -Match 'Time source: FirmwareOrRuntimeClock'
         $text | Should -Match 'TimestampsTrusted=False'
+        $text | Should -Match 'Network sync: Attempted=False\s+Succeeded=False'
         $text | Should -Match 'Offline Windows zone: Pacific Standard Time'
+        $text | Should -Match 'Offline Windows timezone differs'
         $text | Should -Match 'Clock correction: Attempted=False\s+Applied=False'
         $text | Should -Match 'WARNING: Network time synchronization was unavailable'
         $text | Should -Match 'Module DriverLoading: Degraded / InventoryClassUnavailable'
