@@ -387,7 +387,7 @@ Describe 'Recovery.Time' {
                     State='Detected'; TimeZoneId='Eastern Standard Time'
                     WindowsRoot='C:\Windows'; Detail='one installation'
                 } }
-            $first = Initialize-RecoveryTime
+            $first = Initialize-RecoveryTime -Force
             $first.TimeSourceConfidence | Should -Be 'LocallyAuthoritative'
 
             Mock Test-RecoveryTimeNetworkAvailable { $true }
