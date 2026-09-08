@@ -26,6 +26,16 @@ Describe 'Recovery.Time' {
         }
     }
 
+    It 'decodes signed registry biases without changing missing or already signed values' {
+        InModuleScope Recovery.Time {
+            ConvertFrom-RecoveryTimeBias ([uint32]4294967236) | Should -Be -60
+            ConvertFrom-RecoveryTimeBias -60 | Should -Be -60
+            ConvertFrom-RecoveryTimeBias 300 | Should -Be 300
+            ConvertFrom-RecoveryTimeBias 0 | Should -Be 0
+            ConvertFrom-RecoveryTimeBias $null | Should -BeNullOrEmpty
+        }
+    }
+
     It 'records Get-Date UTC DateTimeOffset timezone and DST independently' {
         InModuleScope Recovery.Time {
             $result = Get-RecoverySystemClockSnapshot
@@ -470,6 +480,7 @@ Describe 'Recovery.Time' {
                     PostCorrectionUtcTime=$null; ClockCorrectionAttempted=$false
                     ClockCorrectionApplied=$false; ClockCorrectionDelta=$null
                     ClockCorrectionSource=$null
+                    Warnings=@('System time could not be validated. Evidence timestamps may be inaccurate.', 'Keep unrelated diagnostic')
                 } }
             $plan = New-RecoveryManualTimeCorrectionPlan `
                 -CorrectTime ([DateTimeOffset]'2026-09-07T12:00:00-04:00')
@@ -482,6 +493,8 @@ Describe 'Recovery.Time' {
             $result.TimestampsTrusted | Should -BeTrue
             $result.ClockCorrectionApplied | Should -BeTrue
             $result.ClockCorrectionSource | Should -Be 'TechnicianSupplied'
+            $result.Warnings | Should -HaveCount 1
+            $result.Warnings[0] | Should -Be 'Keep unrelated diagnostic'
             Should -Invoke Set-RecoverySystemClockUtc -Times 1
         }
     }

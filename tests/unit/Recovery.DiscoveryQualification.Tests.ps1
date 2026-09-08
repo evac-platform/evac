@@ -123,8 +123,11 @@ Describe 'Read-only recovery discovery qualification' {
         $result.Evidence | Should -Not -BeNullOrEmpty
         Test-Path -LiteralPath $result.Evidence.JsonPath | Should -BeTrue
         Test-Path -LiteralPath $result.Evidence.TextPath | Should -BeTrue
-        (Get-Content -LiteralPath $result.Evidence.JsonPath -Raw |
-                ConvertFrom-Json).Evidence.JsonPath | Should -Be $result.Evidence.JsonPath
+        $rawEvidence = Get-Content -LiteralPath $result.Evidence.JsonPath -Raw
+        ($rawEvidence | ConvertFrom-Json).Evidence.JsonPath |
+            Should -Be $result.Evidence.JsonPath
+        $rawEvidence | Should -Not -Match '/Date\('
+        $rawEvidence | Should -Match '"CollectedAtUtc"\s*:\s*"[^"]+Z"'
     }
 
     It 'refuses evidence persistence on a disk not identified as external' {

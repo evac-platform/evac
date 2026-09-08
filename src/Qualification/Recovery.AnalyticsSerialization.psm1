@@ -1,11 +1,39 @@
 #Requires -Version 5.1
 
+function ConvertTo-RecoveryEvidenceValue {
+    [CmdletBinding()]
+    param ([AllowNull()][object]$InputObject)
+
+    # Do not round-trip through ConvertFrom-Json: PS 5.1 reparses ISO dates
+    # and subsequently emits legacy /Date(...)/ values, losing the offset.
+    if ($null -eq $InputObject) { return $null }
+    if ($InputObject -is [DateTime] -or $InputObject -is [DateTimeOffset]) {
+        return $InputObject.ToString('o', [Globalization.CultureInfo]::InvariantCulture)
+    }
+    if ($InputObject -is [string] -or $InputObject -is [ValueType]) { return $InputObject }
+    if ($InputObject -is [Collections.IDictionary]) {
+        $record = [ordered]@{}
+        foreach ($key in $InputObject.Keys) {
+            $record[[string]$key] = ConvertTo-RecoveryEvidenceValue $InputObject[$key]
+        }
+        return [pscustomobject]$record
+    }
+    if ($InputObject -is [Collections.IEnumerable]) {
+        return ,@(foreach ($item in $InputObject) { ConvertTo-RecoveryEvidenceValue $item })
+    }
+    $record = [ordered]@{}
+    foreach ($property in $InputObject.PSObject.Properties) {
+        $record[$property.Name] = ConvertTo-RecoveryEvidenceValue $property.Value
+    }
+    return [pscustomobject]$record
+}
+
 function Compress-RecoveryAnalyticsEvidence {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$Evidence)
 
     # Normalize to the JSON data model before comparing serialized objects.
-    $tree = $Evidence | ConvertTo-Json -Depth 80 -Compress | ConvertFrom-Json
+    $tree = ConvertTo-RecoveryEvidenceValue $Evidence
     $counts = @{}
     function Measure-Node($node) {
         if ($null -eq $node -or $node -is [string] -or $node -is [ValueType]) { return }
@@ -76,4 +104,4 @@ function Expand-RecoveryAnalyticsEvidence {
     return Expand-Node $Evidence.Document
 }
 
-Export-ModuleMember -Function Compress-RecoveryAnalyticsEvidence,Expand-RecoveryAnalyticsEvidence
+Export-ModuleMember -Function Compress-RecoveryAnalyticsEvidence,Expand-RecoveryAnalyticsEvidence,ConvertTo-RecoveryEvidenceValue

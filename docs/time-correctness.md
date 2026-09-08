@@ -108,7 +108,14 @@ non-exact confirmation before invoking `Set-Date`.
 A successful manual correction records `TechnicianSupplied`,
 `TechnicianConfirmed`, trusted timestamps, pre/post values, delta and source.
 It is stronger than timezone inference but remains distinguishable from trusted
-network time in evidence.
+network time in evidence. Once confirmed, the state removes the earlier generic
+unvalidated-time warning while preserving unrelated diagnostics.
+
+Evidence emits date/time values as round-trip ISO 8601 strings. UTC values keep
+their `Z` suffix and `DateTimeOffset` values keep their explicit offset; Windows
+PowerShell's legacy `/Date(...)` representation is not used. Signed registry
+timezone biases are normalized before reporting (for example, the DWORD encoding
+of `-60` is reported as `-60`, not `4294967236`).
 
 ## Required physical requalification
 

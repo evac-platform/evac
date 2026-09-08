@@ -17,6 +17,16 @@ function Get-RecoveryObjectPropertyValue {
     return $property.Value
 }
 
+function ConvertFrom-RecoveryTimeBias {
+    param ([AllowNull()][object]$Value)
+    if ($null -eq $Value) { return $null }
+    $signed = [int64]$Value
+    if ($signed -ge 2147483648 -and $signed -le 4294967295) {
+        $signed -= 4294967296
+    }
+    return [int]$signed
+}
+
 function Get-RecoverySystemClockSnapshot {
     [CmdletBinding()]
     param()
@@ -245,10 +255,10 @@ function Read-RecoveryOfflineWindowsTimeContext {
             TimeZoneId = $id
             ExpectedUtcOffsetMinutes = $expectedOffset
             DstState = $dstState
-            Bias = Get-RecoveryObjectPropertyValue $zone 'Bias' $null
-            StandardBias = Get-RecoveryObjectPropertyValue $zone 'StandardBias' $null
-            DaylightBias = Get-RecoveryObjectPropertyValue $zone 'DaylightBias' $null
-            ActiveTimeBias = Get-RecoveryObjectPropertyValue $zone 'ActiveTimeBias' $null
+            Bias = ConvertFrom-RecoveryTimeBias (Get-RecoveryObjectPropertyValue $zone 'Bias' $null)
+            StandardBias = ConvertFrom-RecoveryTimeBias (Get-RecoveryObjectPropertyValue $zone 'StandardBias' $null)
+            DaylightBias = ConvertFrom-RecoveryTimeBias (Get-RecoveryObjectPropertyValue $zone 'DaylightBias' $null)
+            ActiveTimeBias = ConvertFrom-RecoveryTimeBias (Get-RecoveryObjectPropertyValue $zone 'ActiveTimeBias' $null)
             DynamicDaylightTimeDisabled = $dynamicDisabled
             RealTimeIsUniversal = $realTimeValue
             RtcInterpretation = $(if ($null -eq $realTimeValue) {
@@ -594,6 +604,9 @@ function Set-RecoveryManualTime {
     $state.TimeSource = 'TechnicianSupplied'
     $state.TimeSourceConfidence = 'TechnicianConfirmed'
     $state.TimestampsTrusted = $true
+    $state.Warnings = @($state.Warnings | Where-Object {
+        $_ -ne 'System time could not be validated. Evidence timestamps may be inaccurate.'
+    })
     $state.PreCorrectionLocalTime = $pre.RuntimeLocalTime
     $state.PreCorrectionUtcTime = $pre.RuntimeUtcTime
     $state.PostCorrectionLocalTime = $post.RuntimeLocalTime

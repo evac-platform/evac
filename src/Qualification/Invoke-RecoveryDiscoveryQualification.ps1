@@ -441,7 +441,8 @@ if (-not [string]::IsNullOrWhiteSpace($EvidenceDirectory)) {
             JsonPath = $jsonPath
             TextPath = $textPath
         }
-        $json = $result | ConvertTo-Json -Depth 30
+        Import-Module (Join-Path $PSScriptRoot 'Recovery.AnalyticsSerialization.psm1') -ErrorAction Stop
+        $json = ConvertTo-RecoveryEvidenceValue $result | ConvertTo-Json -Depth 30
         [IO.File]::WriteAllText(
             $jsonPath,
             $json,
