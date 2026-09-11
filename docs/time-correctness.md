@@ -117,6 +117,11 @@ PowerShell's legacy `/Date(...)` representation is not used. Signed registry
 timezone biases are normalized before reporting (for example, the DWORD encoding
 of `-60` is reported as `-60`, not `4294967236`).
 
+Timezone transitions preserve the initial runtime timezone ID, UTC offset, DST
+state, and `DateTimeOffset`, plus the post-transition context and elapsed UTC.
+This prevents a later timezone change from relabeling an earlier wall-clock value
+with the new offset and makes display-context changes independently auditable.
+
 ## Required physical requalification
 
 Boot the next WIM with the NIC still unavailable. Capture Home and analytics

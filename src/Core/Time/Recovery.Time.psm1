@@ -457,6 +457,11 @@ function Initialize-RecoveryTime {
 
     $script:RecoveryTimeState = [pscustomobject][ordered]@{
         Initialized = $true
+        InitialRuntimeLocalTime = $pre.RuntimeDateTimeOffset
+        InitialRuntimeUtcTime = $pre.RuntimeUtcTime
+        InitialRuntimeTimeZoneId = $pre.TimeZoneId
+        InitialRuntimeUtcOffsetMinutes = $pre.UtcOffsetMinutes
+        InitialRuntimeDstState = $pre.DstState
         RuntimeLocalTime = $post.RuntimeLocalTime
         RuntimeUtcTime = $post.RuntimeUtcTime
         RuntimeDateTimeOffset = $post.RuntimeDateTimeOffset
@@ -509,9 +514,20 @@ function Initialize-RecoveryTime {
         TimeZoneApplicationMechanism = $(if ($null -ne $zoneApplication) {
                 $zoneApplication.Mechanism
             } else { $null })
-        PreCorrectionLocalTime = $pre.RuntimeLocalTime
+        RuntimeTimeZoneMatchesOfflineWindows = $(if ([string]::IsNullOrWhiteSpace(
+                    [string]$offlineContext.TimeZoneId)) { $null } else {
+                [string]::Equals([string]$post.TimeZoneId,
+                    [string]$offlineContext.TimeZoneId,
+                    [StringComparison]::OrdinalIgnoreCase)
+            })
+        TimeZoneContextUtcElapsed = $(if ($null -ne $zoneApplication) {
+                $post.RuntimeUtcTime - $pre.RuntimeUtcTime
+            } else { $null })
+        PreCorrectionLocalTime = $pre.RuntimeDateTimeOffset
+        PreCorrectionDateTimeOffset = $pre.RuntimeDateTimeOffset
         PreCorrectionUtcTime = $pre.RuntimeUtcTime
-        PostCorrectionLocalTime = $post.RuntimeLocalTime
+        PostCorrectionLocalTime = $post.RuntimeDateTimeOffset
+        PostCorrectionDateTimeOffset = $post.RuntimeDateTimeOffset
         PostCorrectionUtcTime = $post.RuntimeUtcTime
         ClockCorrectionAttempted = [bool]$sync.Attempted
         ClockCorrectionApplied = [bool]$sync.Succeeded
@@ -607,9 +623,16 @@ function Set-RecoveryManualTime {
     $state.Warnings = @($state.Warnings | Where-Object {
         $_ -ne 'System time could not be validated. Evidence timestamps may be inaccurate.'
     })
-    $state.PreCorrectionLocalTime = $pre.RuntimeLocalTime
+    $state.InitialRuntimeLocalTime = $pre.RuntimeDateTimeOffset
+    $state.InitialRuntimeUtcTime = $pre.RuntimeUtcTime
+    $state.InitialRuntimeTimeZoneId = $pre.TimeZoneId
+    $state.InitialRuntimeUtcOffsetMinutes = $pre.UtcOffsetMinutes
+    $state.InitialRuntimeDstState = $pre.DstState
+    $state.PreCorrectionLocalTime = $pre.RuntimeDateTimeOffset
+    $state.PreCorrectionDateTimeOffset = $pre.RuntimeDateTimeOffset
     $state.PreCorrectionUtcTime = $pre.RuntimeUtcTime
-    $state.PostCorrectionLocalTime = $post.RuntimeLocalTime
+    $state.PostCorrectionLocalTime = $post.RuntimeDateTimeOffset
+    $state.PostCorrectionDateTimeOffset = $post.RuntimeDateTimeOffset
     $state.PostCorrectionUtcTime = $post.RuntimeUtcTime
     $state.ClockCorrectionAttempted = $true
     $state.ClockCorrectionApplied = $true

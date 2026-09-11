@@ -321,6 +321,63 @@ Describe 'Recovery.Time' {
         }
     }
 
+    It 'preserves the original offset and records both timezone contexts' {
+        InModuleScope Recovery.Time {
+            $script:snapshot = 0
+            Mock Get-RecoverySystemClockSnapshot {
+                $script:snapshot++
+                if ($script:snapshot -eq 1) {
+                    return [pscustomobject]@{
+                        RuntimeLocalTime=[DateTime]'2026-09-11T19:38:26'
+                        RuntimeUtcTime=[DateTime]'2026-09-12T03:38:26Z'
+                        RuntimeDateTimeOffset=[DateTimeOffset]'2026-09-11T19:38:26-08:00'
+                        GetDateValue=[DateTime]'2026-09-11T19:38:26'
+                        DateTimeUtcNow=[DateTime]'2026-09-12T03:38:26Z'
+                        TimeZoneId='Pacific Standard Time'; UtcOffsetMinutes=-480
+                        DstState='Inactive'; DaylightSavingActive=$false
+                    }
+                }
+                return [pscustomobject]@{
+                    RuntimeLocalTime=[DateTime]'2026-09-11T23:38:27'
+                    RuntimeUtcTime=[DateTime]'2026-09-12T03:38:27Z'
+                    RuntimeDateTimeOffset=[DateTimeOffset]'2026-09-11T23:38:27-04:00'
+                    GetDateValue=[DateTime]'2026-09-11T23:38:27'
+                    DateTimeUtcNow=[DateTime]'2026-09-12T03:38:27Z'
+                    TimeZoneId='Eastern Standard Time'; UtcOffsetMinutes=-240
+                    DstState='Active'; DaylightSavingActive=$true
+                }
+            }
+            Mock Get-RecoveryRuntimeRtcContext { [pscustomobject]@{
+                    RtcInterpretation='LocalTimeDefault'; RtcInterpretationState='RegistryDefault'
+                    RealTimeIsUniversal=$false; FirmwareClockValue=$null
+                    FirmwareClockState='Unavailable'; Detail='default'
+                } }
+            Mock Test-RecoveryTimeNetworkAvailable { $false }
+            Mock Resolve-RecoveryOfflineWindowsTimeZoneContext { [pscustomobject]@{
+                    State='Detected'; TimeZoneId='Eastern Standard Time'
+                    WindowsRoot='C:\Windows'; ExpectedUtcOffsetMinutes=-240
+                    DstState='Active'; Detail='read only'
+                } }
+            Mock Set-RecoveryRuntimeTimeZone { [pscustomobject]@{
+                    Applied=$true; Mechanism='Set-TimeZone'
+                } }
+
+            $result = Initialize-RecoveryTime
+
+            $result.InitialRuntimeTimeZoneId | Should -Be 'Pacific Standard Time'
+            $result.InitialRuntimeUtcOffsetMinutes | Should -Be -480
+            $result.InitialRuntimeDstState | Should -Be 'Inactive'
+            $result.PreCorrectionLocalTime | Should -BeOfType DateTimeOffset
+            $result.PreCorrectionLocalTime.Offset.TotalHours | Should -Be -8
+            $result.PostCorrectionLocalTime.Offset.TotalHours | Should -Be -4
+            $result.RuntimeTimeZoneMatchesOfflineWindows | Should -BeTrue
+            $result.TimeZoneContextUtcElapsed.TotalSeconds | Should -Be 1
+            $result.ClockCorrectionAttempted | Should -BeFalse
+            $result.ClockCorrectionApplied | Should -BeFalse
+            $result.ClockCorrectionDelta | Should -BeNullOrEmpty
+        }
+    }
+
     It 'reports malformed offline time data without changing the clock' {
         InModuleScope Recovery.Time {
             Mock Test-RecoveryTimeNetworkAvailable { $false }
@@ -480,6 +537,10 @@ Describe 'Recovery.Time' {
                     PostCorrectionUtcTime=$null; ClockCorrectionAttempted=$false
                     ClockCorrectionApplied=$false; ClockCorrectionDelta=$null
                     ClockCorrectionSource=$null
+                    InitialRuntimeLocalTime=$null; InitialRuntimeUtcTime=$null
+                    InitialRuntimeTimeZoneId=$null; InitialRuntimeUtcOffsetMinutes=$null
+                    InitialRuntimeDstState=$null; PreCorrectionDateTimeOffset=$null
+                    PostCorrectionDateTimeOffset=$null
                     Warnings=@('System time could not be validated. Evidence timestamps may be inaccurate.', 'Keep unrelated diagnostic')
                 } }
             $plan = New-RecoveryManualTimeCorrectionPlan `
