@@ -42,6 +42,8 @@ function Get-RecoverySystemClockSnapshot {
         RuntimeLocalTime = $dateTimeOffsetNow.LocalDateTime
         RuntimeUtcTime = $dateTimeOffsetNow.UtcDateTime
         RuntimeDateTimeOffset = $dateTimeOffsetNow
+        RuntimeDateTimeOffsetText = $dateTimeOffsetNow.ToString(
+            'o', [Globalization.CultureInfo]::InvariantCulture)
         GetDateValue = $getDateValue
         DateTimeUtcNow = $dateTimeUtcNow
         TimeZoneId = $zone.Id
@@ -49,6 +51,17 @@ function Get-RecoverySystemClockSnapshot {
         DstState = $(if ($dst) { 'Active' } else { 'Inactive' })
         DaylightSavingActive = $dst
     }
+}
+
+function Get-RecoverySnapshotOffsetText {
+    param ([Parameter(Mandatory)][object]$Snapshot)
+    $text = Get-RecoveryObjectPropertyValue `
+        $Snapshot 'RuntimeDateTimeOffsetText' $null
+    if (-not [string]::IsNullOrWhiteSpace([string]$text)) {
+        return [string]$text
+    }
+    return ([DateTimeOffset]$Snapshot.RuntimeDateTimeOffset).ToString(
+        'o', [Globalization.CultureInfo]::InvariantCulture)
 }
 
 function Get-RecoveryRuntimeRtcContext {
@@ -457,7 +470,7 @@ function Initialize-RecoveryTime {
 
     $script:RecoveryTimeState = [pscustomobject][ordered]@{
         Initialized = $true
-        InitialRuntimeLocalTime = $pre.RuntimeDateTimeOffset
+        InitialRuntimeLocalTime = Get-RecoverySnapshotOffsetText $pre
         InitialRuntimeUtcTime = $pre.RuntimeUtcTime
         InitialRuntimeTimeZoneId = $pre.TimeZoneId
         InitialRuntimeUtcOffsetMinutes = $pre.UtcOffsetMinutes
@@ -523,11 +536,11 @@ function Initialize-RecoveryTime {
         TimeZoneContextUtcElapsed = $(if ($null -ne $zoneApplication) {
                 $post.RuntimeUtcTime - $pre.RuntimeUtcTime
             } else { $null })
-        PreCorrectionLocalTime = $pre.RuntimeDateTimeOffset
-        PreCorrectionDateTimeOffset = $pre.RuntimeDateTimeOffset
+        PreCorrectionLocalTime = Get-RecoverySnapshotOffsetText $pre
+        PreCorrectionDateTimeOffset = Get-RecoverySnapshotOffsetText $pre
         PreCorrectionUtcTime = $pre.RuntimeUtcTime
-        PostCorrectionLocalTime = $post.RuntimeDateTimeOffset
-        PostCorrectionDateTimeOffset = $post.RuntimeDateTimeOffset
+        PostCorrectionLocalTime = Get-RecoverySnapshotOffsetText $post
+        PostCorrectionDateTimeOffset = Get-RecoverySnapshotOffsetText $post
         PostCorrectionUtcTime = $post.RuntimeUtcTime
         ClockCorrectionAttempted = [bool]$sync.Attempted
         ClockCorrectionApplied = [bool]$sync.Succeeded
@@ -623,16 +636,16 @@ function Set-RecoveryManualTime {
     $state.Warnings = @($state.Warnings | Where-Object {
         $_ -ne 'System time could not be validated. Evidence timestamps may be inaccurate.'
     })
-    $state.InitialRuntimeLocalTime = $pre.RuntimeDateTimeOffset
+    $state.InitialRuntimeLocalTime = Get-RecoverySnapshotOffsetText $pre
     $state.InitialRuntimeUtcTime = $pre.RuntimeUtcTime
     $state.InitialRuntimeTimeZoneId = $pre.TimeZoneId
     $state.InitialRuntimeUtcOffsetMinutes = $pre.UtcOffsetMinutes
     $state.InitialRuntimeDstState = $pre.DstState
-    $state.PreCorrectionLocalTime = $pre.RuntimeDateTimeOffset
-    $state.PreCorrectionDateTimeOffset = $pre.RuntimeDateTimeOffset
+    $state.PreCorrectionLocalTime = Get-RecoverySnapshotOffsetText $pre
+    $state.PreCorrectionDateTimeOffset = Get-RecoverySnapshotOffsetText $pre
     $state.PreCorrectionUtcTime = $pre.RuntimeUtcTime
-    $state.PostCorrectionLocalTime = $post.RuntimeDateTimeOffset
-    $state.PostCorrectionDateTimeOffset = $post.RuntimeDateTimeOffset
+    $state.PostCorrectionLocalTime = Get-RecoverySnapshotOffsetText $post
+    $state.PostCorrectionDateTimeOffset = Get-RecoverySnapshotOffsetText $post
     $state.PostCorrectionUtcTime = $post.RuntimeUtcTime
     $state.ClockCorrectionAttempted = $true
     $state.ClockCorrectionApplied = $true

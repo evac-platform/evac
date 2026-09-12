@@ -150,10 +150,35 @@ function Invoke-RecoveryTuiDriverLoad {
     $State.RenderInitialized = $false
     $driverPath = Read-Host 'INF file or directory containing INF files (blank cancels)'
     if ([string]::IsNullOrWhiteSpace($driverPath)) { return $State }
+    $networkingProperty = $State.PlatformContext.PSObject.Properties['Networking']
+    $networking = if ($null -eq $networkingProperty) { $null } else {
+        $networkingProperty.Value
+    }
+    $candidateProperty = if ($null -eq $networking) { $null } else {
+        $networking.PSObject.Properties['HardwareCandidates']
+    }
+    $hardwareCandidates = if ($null -eq $candidateProperty) { @() } else {
+        @($candidateProperty.Value)
+    }
+    $hardwareIds = @(
+        $hardwareCandidates |
+            Where-Object {
+                [string]$_.Likelihood -eq 'LikelyNetworkAdapter' -and
+                [string]$_.ProblemCode -eq '28'
+            } |
+            ForEach-Object { @($_.HardwareIds) } |
+            Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } |
+            Select-Object -Unique
+    )
+    $simulationParameters = @{ Path = $driverPath }
+    if ($hardwareIds.Count -gt 0) {
+        $simulationParameters.HardwareId = $hardwareIds
+        Write-Host "Matching against $($hardwareIds.Count) likely missing-NIC hardware ID(s)."
+    }
     $simulation = Recovery.Commands\Invoke-RecoveryCommand `
         -Name 'drivers.load.simulate' `
         -Context $State.PlatformContext `
-        -Parameters @{ Path = $driverPath }
+        -Parameters $simulationParameters
     if ($simulation.Status -ne 'Succeeded') {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
             PageId = 'drivers'; Title = 'Load / Inventory Drivers'; Status = 'Failed'
@@ -191,27 +216,68 @@ function Invoke-RecoveryTuiDriverLoad {
             ConfirmedPlanId = $simulation.Data.OperationId
             ConfirmationText = $confirmation
         }
+    $resultLines = if ($result.Status -in @('Succeeded', 'SucceededWithWarnings')) {
+        @(
+            "Attempted: $($result.Data.AttemptedCount)"
+            "Loaded: $($result.Data.SucceededCount)"
+            "Failed: $($result.Data.FailedCount)"
+            @($result.Data.Results | ForEach-Object {
+                    '{0}: {1} (exit {2})' -f $_.Path,
+                    $(if ($_.Succeeded) { 'Loaded' } else { 'Failed' }),
+                    $_.ExitCode
+                })
+        )
+    }
+    else {
+        @($result.Errors | ForEach-Object {
+                '{0}: {1} {2}' -f $_.Code, $_.Message, $_.TechnicalDetails
+            })
+    }
     $State.CurrentViewModel = [pscustomobject][ordered]@{
         PageId = 'drivers'
         Title = 'Load / Inventory Drivers'
         Status = [string]$result.Status
-        Lines = if ($result.Status -in @('Succeeded', 'SucceededWithWarnings')) {
-            @(
-                "Attempted: $($result.Data.AttemptedCount)"
-                "Loaded: $($result.Data.SucceededCount)"
-                "Failed: $($result.Data.FailedCount)"
-                @($result.Data.Results | ForEach-Object {
-                        '{0}: {1} (exit {2})' -f $_.Path,
-                        $(if ($_.Succeeded) { 'Loaded' } else { 'Failed' }),
-                        $_.ExitCode
-                    })
-            )
+        Lines = $resultLines
+    }
+    if ($result.Status -notin @('Succeeded', 'SucceededWithWarnings') -or
+            [int]$result.Data.SucceededCount -lt 1) { return $State }
+
+    $recover = Read-Host 'Run NIC rediscovery, DHCP, connectivity, and trusted time sync now? (y/N)'
+    if ($recover -notmatch '^(?i)y(?:es)?$') { return $State }
+    $connectivityTarget = Read-Host 'Connectivity target (blank uses 1.1.1.1)'
+    if ([string]::IsNullOrWhiteSpace($connectivityTarget)) {
+        $connectivityTarget = '1.1.1.1'
+    }
+    $dnsName = Read-Host 'DNS/time target (blank uses time.windows.com)'
+    if ([string]::IsNullOrWhiteSpace($dnsName)) { $dnsName = 'time.windows.com' }
+    $recovery = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'network.recover' `
+        -Context $State.PlatformContext `
+        -Parameters @{
+            DriverLoadResult = $result.Data
+            ConnectivityTarget = $connectivityTarget
+            DnsName = $dnsName
         }
-        else {
-            @($result.Errors | ForEach-Object {
-                    '{0}: {1} {2}' -f $_.Code, $_.Message, $_.TechnicalDetails
-                })
-        }
+    if ($recovery.Status -eq 'Succeeded') {
+        $after = $recovery.Data.AfterInventory
+        $time = $recovery.Data.Time
+        $State.PlatformContext.Networking = $after
+        if ($null -ne $time) { $State.PlatformContext.Time = $time }
+        $State.CurrentViewModel.Status = 'Succeeded'
+        $State.CurrentViewModel.Lines = @($resultLines) + @(
+            'NIC recovery sequence completed.'
+            "Usable adapters after recovery: $(@($after.Adapters | Where-Object IsUsable).Count)"
+            "DNS $dnsName`: $($recovery.Data.DnsTest.Succeeded)"
+            "Connectivity $connectivityTarget`: $($recovery.Data.ConnectivityTest.Reachable)"
+            "Timestamp confidence upgraded: $($recovery.Data.TimestampConfidenceUpgraded)"
+        )
+    }
+    else {
+        $State.CurrentViewModel.Status = 'Failed'
+        $State.CurrentViewModel.Lines = @($resultLines) + @(
+            $recovery.Errors | ForEach-Object {
+                '{0}: {1} {2}' -f $_.Code, $_.Message, $_.TechnicalDetails
+            })
     }
     return $State
 }

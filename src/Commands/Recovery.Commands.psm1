@@ -90,10 +90,27 @@ function Copy-RecoveryCommandData {
     [CmdletBinding()]
     param ([AllowNull()][object]$InputObject)
 
-    if ($null -eq $InputObject) {
-        return $null
+    if ($null -eq $InputObject) { return $null }
+    if ($InputObject -is [string] -or $InputObject -is [ValueType]) {
+        return $InputObject
     }
-    return $InputObject | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+    if ($InputObject -is [Collections.IDictionary]) {
+        $copy = [ordered]@{}
+        foreach ($key in $InputObject.Keys) {
+            $copy[[string]$key] = Copy-RecoveryCommandData $InputObject[$key]
+        }
+        return [pscustomobject]$copy
+    }
+    if ($InputObject -is [Collections.IEnumerable]) {
+        return ,@(foreach ($item in $InputObject) {
+                Copy-RecoveryCommandData $item
+            })
+    }
+    $copy = [ordered]@{}
+    foreach ($property in $InputObject.PSObject.Properties) {
+        $copy[$property.Name] = Copy-RecoveryCommandData $property.Value
+    }
+    return [pscustomobject]$copy
 }
 
 function Get-RecoveryFreshStorageInventory {

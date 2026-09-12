@@ -118,7 +118,12 @@ timezone biases are normalized before reporting (for example, the DWORD encoding
 of `-60` is reported as `-60`, not `4294967236`).
 
 Timezone transitions preserve the initial runtime timezone ID, UTC offset, DST
-state, and `DateTimeOffset`, plus the post-transition context and elapsed UTC.
+state, and an ISO 8601 offset string captured at observation time, plus the
+post-transition context and elapsed UTC. Historical offset strings are frozen
+before applying a new timezone so neither runtime timezone caching nor later
+serialization can relabel the earlier wall clock. Command-result detachment
+also preserves typed `DateTimeOffset` values instead of round-tripping through
+Windows PowerShell 5.1 JSON conversion.
 This prevents a later timezone change from relabeling an earlier wall-clock value
 with the new offset and makes display-context changes independently auditable.
 

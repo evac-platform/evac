@@ -38,6 +38,14 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `drivers.load.simulate` | Simulation | Hashes one explicit INF or top-level INF files from one technician-selected directory; optional hardware IDs produce diagnostic match/no-match evidence and never auto-select. |
 | `drivers.load.execute` | Execution | Revalidates the exact INF paths and hashes, validates the content-bound exact confirmation, then invokes `drvload` for the active WinPE session. |
 | `network.recover` | Execution | Accepts only a successful confirmed driver-load result, rescans PnP, initializes WinPE networking, renews DHCP, refreshes inventory, tests explicit DNS/connectivity targets, then permits Time to attempt trusted synchronization. |
+
+After at least one explicitly confirmed INF loads successfully, the technician
+TUI offers this NIC recovery sequence. Likely missing-driver NIC hardware IDs
+from the current inventory are supplied to driver-plan matching as diagnostics;
+they never select an INF or bypass the existing content-bound confirmation.
+The technician must opt into recovery and may override the displayed
+connectivity and DNS/time targets. A successful trusted synchronization updates
+the retained platform time state immediately.
 | `diagnostics.inventory` | Inventory | Reports successful invocation, profile/module state, and cached diagnostics separately. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |

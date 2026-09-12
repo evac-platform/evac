@@ -127,6 +127,22 @@ Describe 'Recovery.Commands' {
         Should -Invoke -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory -Times 1
     }
 
+    It 'detaches command data without losing DateTimeOffset context' {
+        InModuleScope Recovery.Commands {
+            $source = [pscustomobject]@{
+                Before = [DateTimeOffset]'2026-09-11T19:38:26-08:00'
+                Nested = [pscustomobject]@{ Value = 'original' }
+            }
+
+            $copy = Copy-RecoveryCommandData $source
+            $copy.Nested.Value = 'changed'
+
+            $copy.Before | Should -BeOfType DateTimeOffset
+            $copy.Before.Offset.TotalHours | Should -Be -8
+            $source.Nested.Value | Should -Be 'original'
+        }
+    }
+
     It 'discovers analytics destinations only through external stable storage identities' {
         Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory {
             [pscustomobject]@{

@@ -367,9 +367,12 @@ Describe 'Recovery.Time' {
             $result.InitialRuntimeTimeZoneId | Should -Be 'Pacific Standard Time'
             $result.InitialRuntimeUtcOffsetMinutes | Should -Be -480
             $result.InitialRuntimeDstState | Should -Be 'Inactive'
-            $result.PreCorrectionLocalTime | Should -BeOfType DateTimeOffset
-            $result.PreCorrectionLocalTime.Offset.TotalHours | Should -Be -8
-            $result.PostCorrectionLocalTime.Offset.TotalHours | Should -Be -4
+            $result.PreCorrectionLocalTime |
+                Should -Be '2026-09-11T19:38:26.0000000-08:00'
+            $result.PreCorrectionDateTimeOffset |
+                Should -Be '2026-09-11T19:38:26.0000000-08:00'
+            $result.PostCorrectionLocalTime |
+                Should -Be '2026-09-11T23:38:27.0000000-04:00'
             $result.RuntimeTimeZoneMatchesOfflineWindows | Should -BeTrue
             $result.TimeZoneContextUtcElapsed.TotalSeconds | Should -Be 1
             $result.ClockCorrectionAttempted | Should -BeFalse

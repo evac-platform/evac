@@ -170,6 +170,84 @@ Describe 'Recovery.Tui' {
         }
     }
 
+    It 'offers post-load NIC recovery and promotes returned time state' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @(
+                'E:\NIC', 'LOAD DRIVERS NIC', 'y', '', '')
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Write-Host {}
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'drivers.load.simulate') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            OperationId=[Guid]::NewGuid()
+                            PlannedMutations=@([pscustomobject]@{Target='E:\NIC\nic.inf'})
+                        }
+                    }
+                }
+                if ($Name -eq 'operation.confirmation') {
+                    return [pscustomobject]@{Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{RequiredPhrase='LOAD DRIVERS NIC'}}
+                }
+                if ($Name -eq 'drivers.load.execute') {
+                    return [pscustomobject]@{Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            Status='Succeeded'; AttemptedCount=1
+                            SucceededCount=1; FailedCount=0
+                            Results=@([pscustomobject]@{
+                                    Path='E:\NIC\nic.inf';Succeeded=$true;ExitCode=0})
+                        }}
+                }
+                return [pscustomobject]@{Status='Succeeded'; Errors=@()
+                    Data=[pscustomobject]@{
+                        AfterInventory=[pscustomobject]@{
+                            Adapters=@([pscustomobject]@{IsUsable=$true})
+                            HardwareCandidates=@()
+                        }
+                        DnsTest=[pscustomobject]@{Succeeded=$true}
+                        ConnectivityTest=[pscustomobject]@{Reachable=$true}
+                        Time=[pscustomobject]@{
+                            TimeSource='NetworkTime';TimestampsTrusted=$true}
+                        TimestampConfidenceUpgraded=$true
+                    }}
+            }
+            $context = [pscustomobject]@{
+                ContextVersion='1.0';SessionId=[Guid]::NewGuid()
+                PlatformRoot='X:\RecoveryPlatform';Configuration=@{}
+                Environment=[pscustomobject]@{IsWinPE=$true}
+                Storage=@();Diagnostics=@();Providers=@();Modules=[pscustomobject]@{}
+                Time=[pscustomobject]@{TimeSource='OfflineWindows'}
+                Networking=[pscustomobject]@{
+                HardwareCandidates=@([pscustomobject]@{
+                        Likelihood='LikelyNetworkAdapter';ProblemCode=28
+                        HardwareIds=@('PCI\VEN_8086&DEV_2725')
+                    })
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext $context
+
+            [void](Invoke-RecoveryTuiDriverLoad -State $state)
+
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'Timestamp confidence upgraded: True'
+            $state.PlatformContext.Time.TimeSource | Should -Be 'NetworkTime'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'drivers.load.simulate' -and
+                $Parameters.HardwareId -contains 'PCI\VEN_8086&DEV_2725'
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'network.recover' -and
+                $Parameters.ConnectivityTarget -eq '1.1.1.1' -and
+                $Parameters.DnsName -eq 'time.windows.com'
+            }
+        }
+    }
+
     It 'dispatches a functional page only through the command layer' {
         Mock -ModuleName Recovery.Tui Invoke-RecoveryCommand {
             [pscustomobject]@{
