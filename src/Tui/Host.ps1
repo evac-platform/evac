@@ -314,7 +314,15 @@ function Invoke-RecoveryTuiDriverLoad {
     else { $null }
     $isWireless = $null -ne $wirelessProperty -and
         [bool]$wirelessProperty.Value
-    if ($isWireless) {
+    $availableProperty = if ($wifiDiscovery.Status -eq 'Succeeded' -and
+            $null -ne $wifiDiscovery.Data) {
+        $wifiDiscovery.Data.PSObject.Properties['Available']
+    }
+    else { $null }
+    $wifiAvailable = $null -ne $availableProperty -and
+        [bool]$availableProperty.Value
+    $networkNotes = @()
+    if ($isWireless -and $wifiAvailable) {
         Write-Host ''
         Write-Host 'Visible Wi-Fi networks (a hidden SSID may be typed directly):'
         for ($index = 0; $index -lt $wifiNetworks.Count; $index++) {
@@ -333,6 +341,12 @@ function Invoke-RecoveryTuiDriverLoad {
             $wifiPassphrase = Read-Host `
                 'Wi-Fi passphrase (blank for open network)' -AsSecureString
         }
+    }
+    elseif ($isWireless) {
+        $networkNotes = @(
+            'Wireless NIC detected, but this WinPE runtime has no supported WLAN association capability; use wired Ethernet.'
+        )
+        Write-Host $networkNotes[0]
     }
     $connectivityTarget = Read-Host 'Connectivity target (blank uses 1.1.1.1)'
     if ([string]::IsNullOrWhiteSpace($connectivityTarget)) {
@@ -362,7 +376,7 @@ function Invoke-RecoveryTuiDriverLoad {
         $usableProperty = $after.PSObject.Properties['IsUsable']
         $usableAdapterCount = if ($null -ne $usableProperty -and
                 [bool]$usableProperty.Value) { @($after.Adapters).Count } else { 0 }
-        $State.CurrentViewModel.Lines = @($resultLines) + @(
+        $State.CurrentViewModel.Lines = @($resultLines) + @($networkNotes) + @(
             'NIC recovery sequence completed.'
             "Usable adapters after recovery: $usableAdapterCount"
             "DNS $dnsName`: $($recovery.Data.DnsTest.Succeeded)"

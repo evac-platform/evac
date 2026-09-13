@@ -97,6 +97,13 @@ state. No OEM package is bundled or downloaded. Exact hardware-ID, multiple
 match/installation, malformed or inaccessible INF, no-match/external fallback,
 wired, and wireless paths are covered under both supported PowerShell hosts.
 
+The stock ADK WinPE platform does not support general wireless networking. A
+loaded wireless NIC is therefore reported separately from WLAN association
+capability. The technician workflow attempts SSID discovery and credential
+entry only when the runtime actually exposes a working WLAN command surface;
+otherwise it preserves wired recovery and records the limitation instead of
+collecting credentials or pretending DHCP can follow an association.
+
 Structured physical results can be compared with
 `Compare-RecoveryQualificationEvidence` from
 `src/Qualification/Recovery.QualificationComparison.psd1`. The report separates

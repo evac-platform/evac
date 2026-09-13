@@ -358,8 +358,31 @@ Describe 'Recovery.Networking' {
 
             $result.IsWireless | Should -BeTrue
             $result.Networks | Should -Contain 'Lab WiFi'
+            $result.CapabilityReason | Should -Be 'WlanCommandsAvailable'
             $script:sequence.ToArray() | Should -Be `
                 @('pnp','initialize','adapters','scan')
+        }
+    }
+
+    It 'reports an unavailable WLAN stack without attempting association' {
+        InModuleScope Recovery.Networking {
+            Mock Invoke-RecoveryPnpRediscovery { [pscustomobject]@{Succeeded=$true} }
+            Mock Invoke-RecoveryNetworkInitialization { [pscustomobject]@{Succeeded=$true} }
+            Mock Get-RecoveryNetworkAdapter {
+                [pscustomobject]@{
+                    Name='Wi-Fi';InterfaceAlias='Wi-Fi';Description='Wireless AX210'}
+            }
+            Mock Get-RecoveryWifiNetwork {
+                [pscustomobject]@{
+                    Available=$false;Networks=@();Error='wlan context unavailable'}
+            }
+
+            $result = Invoke-RecoveryWifiDiscovery
+
+            $result.IsWireless | Should -BeTrue
+            $result.Available | Should -BeFalse
+            $result.CapabilityReason | Should -Be 'WlanCommandsUnavailable'
+            $result.Error | Should -Be 'wlan context unavailable'
         }
     }
 

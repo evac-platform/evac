@@ -700,6 +700,11 @@ function Invoke-RecoveryWifiDiscovery {
         WirelessAdapters = $wireless
         IsWireless = $wireless.Count -gt 0
         Available = [bool]$scan.Available
+        CapabilityReason = $(if ([bool]$scan.Available) {
+                'WlanCommandsAvailable'
+            }
+            elseif ($wireless.Count -eq 0) { 'NoWirelessAdapterDetected' }
+            else { 'WlanCommandsUnavailable' })
         Networks = @($scan.Networks)
         Error = $scan.Error
     }

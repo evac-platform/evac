@@ -34,10 +34,19 @@ locked, inaccessible, or malformed stores/INFs produce bounded warnings and
 lead to the existing external INF/folder fallback.
 
 After loading, recovery performs PnP rediscovery and WinPE network
-initialization. Visible wireless networks can be selected before DHCP. The
-credential is accepted as a secure string, exists in plaintext only while a
-temporary WLAN profile is created, is never returned in results, and the
-temporary file is removed in a `finally` block. Wired recovery skips association.
+initialization. If the recovery environment exposes working WLAN commands,
+visible wireless networks can be selected before DHCP. The credential is
+accepted as a secure string, exists in plaintext only while a temporary WLAN
+profile is created, is never returned in results, and the temporary file is
+removed in a `finally` block. Wired recovery skips association.
+
+The ADK WinPE base used for this project contains `netsh.exe` and
+`wlanutil.dll`, but not `wlanapi.dll` or `wlansvc.dll`; the installed ADK has no
+general WinPE WLAN optional component. Microsoft documents general wireless
+networking as unsupported in WinPE and limits `WinPE-WiFi-Package` to built-in
+Windows RE functions. This candidate must therefore report
+`WlanCommandsUnavailable` and require Ethernet on the supported platform. It
+must not prompt for a Wi-Fi credential when the WLAN stack is unavailable.
 
 ## Qualification status
 

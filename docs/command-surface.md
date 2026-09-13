@@ -38,7 +38,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `drivers.offline.discover` | Inventory | Discovers offline Windows installations, reads their `DriverStore\\FileRepository` INF metadata, and ranks only compatible `Class=Net` packages with exact hardware-ID matches first. |
 | `drivers.load.simulate` | Simulation | Hashes one explicit INF or top-level INF files from one technician-selected directory; optional hardware IDs produce diagnostic match/no-match evidence and never auto-select. |
 | `drivers.load.execute` | Execution | Revalidates the exact INF paths and hashes, validates the content-bound exact confirmation, then invokes `drvload` for the active WinPE session. |
-| `network.wifi.discover` | Execution | After driver load, rescans PnP, initializes WinPE networking, identifies wireless adapters, and lists visible SSIDs without associating. |
+| `network.wifi.discover` | Execution | After driver load, rescans PnP, initializes WinPE networking, identifies wireless adapters, and reports whether the current recovery environment exposes WLAN commands. When available it lists visible SSIDs without associating. |
 | `network.recover` | Execution | Accepts only a successful confirmed driver-load result, rescans PnP, initializes WinPE networking, optionally associates a technician-selected wireless network, renews DHCP, refreshes inventory, tests explicit DNS/connectivity targets, then permits Time to attempt trusted synchronization. |
 
 The technician TUI first searches discovered, accessible offline Windows Driver
