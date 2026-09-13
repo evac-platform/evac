@@ -35,12 +35,19 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `storage.inventory` | Inventory | Takes and returns a fresh detached disk, partition, and volume inventory. |
 | `network.inventory` | Inventory | Reports successful invocation separately from adapter/IP capability state and returns cached discovery. |
 | `drivers.inventory` | Inventory | Reports installed driver packages from PowerShell DISM/`dism.exe`, detected devices from PnP/CIM, and technician `drvload` capability as separate provider states. |
+| `drivers.offline.discover` | Inventory | Discovers offline Windows installations, reads their `DriverStore\\FileRepository` INF metadata, and ranks only compatible `Class=Net` packages with exact hardware-ID matches first. |
 | `drivers.load.simulate` | Simulation | Hashes one explicit INF or top-level INF files from one technician-selected directory; optional hardware IDs produce diagnostic match/no-match evidence and never auto-select. |
 | `drivers.load.execute` | Execution | Revalidates the exact INF paths and hashes, validates the content-bound exact confirmation, then invokes `drvload` for the active WinPE session. |
-| `network.recover` | Execution | Accepts only a successful confirmed driver-load result, rescans PnP, initializes WinPE networking, renews DHCP, refreshes inventory, tests explicit DNS/connectivity targets, then permits Time to attempt trusted synchronization. |
+| `network.wifi.discover` | Execution | After driver load, rescans PnP, initializes WinPE networking, identifies wireless adapters, and lists visible SSIDs without associating. |
+| `network.recover` | Execution | Accepts only a successful confirmed driver-load result, rescans PnP, initializes WinPE networking, optionally associates a technician-selected wireless network, renews DHCP, refreshes inventory, tests explicit DNS/connectivity targets, then permits Time to attempt trusted synchronization. |
 
-After at least one explicitly confirmed INF loads successfully, the technician
-TUI offers this NIC recovery sequence. Likely missing-driver NIC hardware IDs
+The technician TUI first searches discovered, accessible offline Windows Driver
+Stores for likely missing-NIC hardware IDs. It displays ranked matching INFs,
+recommends the deterministic first exact match, and still requires explicit
+selection and the existing content-bound confirmation. It never loads all INFs
+from a Driver Store. When no usable match exists, the technician can select an
+external INF or folder. After at least one explicitly confirmed INF loads
+successfully, the TUI offers NIC recovery. Likely missing-driver hardware IDs
 from the current inventory are supplied to driver-plan matching as diagnostics;
 they never select an INF or bypass the existing content-bound confirmation.
 The technician must opt into recovery and may override the displayed
@@ -112,9 +119,11 @@ plans until the required GPT attribute mutation is supported.
 
 Driver loading is enabled in the default WinPE profile because missing NIC or
 storage support can otherwise strand a technician. It remains operator-driven:
-the TUI asks for one directory, displays each planned INF, requires the exact
-content-bound phrase, and re-hashes the set immediately before loading. Driver
-subdirectories and arbitrary removable media are never scanned automatically.
+the TUI displays the recommended matching offline INF or asks for an external
+path, displays every planned INF, requires the exact content-bound phrase, and
+re-hashes the set immediately before loading. External driver subdirectories
+and arbitrary removable media are never scanned automatically. Offline Driver
+Store recursion is read-only and produces ranked candidates, not load actions.
 
 Physical capture simulation requires explicit source disk/partition and
 destination disk/partition stable identities. Planning and execution map both

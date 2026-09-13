@@ -148,8 +148,6 @@ function Invoke-RecoveryTuiDriverLoad {
     param ([Parameter(Mandatory)][object]$State)
 
     $State.RenderInitialized = $false
-    $driverPath = Read-Host 'INF file or directory containing INF files (blank cancels)'
-    if ([string]::IsNullOrWhiteSpace($driverPath)) { return $State }
     $networkingProperty = $State.PlatformContext.PSObject.Properties['Networking']
     $networking = if ($null -eq $networkingProperty) { $null } else {
         $networkingProperty.Value
@@ -157,9 +155,9 @@ function Invoke-RecoveryTuiDriverLoad {
     $candidateProperty = if ($null -eq $networking) { $null } else {
         $networking.PSObject.Properties['HardwareCandidates']
     }
-    $hardwareCandidates = if ($null -eq $candidateProperty) { @() } else {
-        @($candidateProperty.Value)
-    }
+    $hardwareCandidates = @(if ($null -ne $candidateProperty) {
+            @($candidateProperty.Value)
+        })
     $hardwareIds = @(
         $hardwareCandidates |
             Where-Object {
@@ -170,6 +168,59 @@ function Invoke-RecoveryTuiDriverLoad {
             Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } |
             Select-Object -Unique
     )
+    $driverPath = $null
+    if ($hardwareCandidates.Count -gt 0) {
+        Write-Host 'Searching offline Windows Driver Stores for compatible NIC drivers...'
+        $offline = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'drivers.offline.discover' `
+            -Context $State.PlatformContext `
+            -Parameters @{ HardwareCandidate = $hardwareCandidates }
+        $matchProperty = if ($offline.Status -eq 'Succeeded' -and
+                $null -ne $offline.Data) {
+            $offline.Data.PSObject.Properties['Matches']
+        }
+        else { $null }
+        $matches = @(if ($null -ne $matchProperty) {
+                @($matchProperty.Value)
+            })
+        if ($matches.Count -gt 0) {
+            Write-Host ''
+            Write-Host 'Compatible offline NIC drivers (recommended first):'
+            for ($index = 0; $index -lt $matches.Count; $index++) {
+                Write-Host ('{0}. [{1}] {2}' -f ($index + 1),
+                    $matches[$index].MatchKind, $matches[$index].Path)
+            }
+            Write-Host 'E. External INF/folder   Q. Cancel'
+            $selection = Read-Host 'Driver (Enter accepts recommendation)'
+            if ([string]::IsNullOrWhiteSpace($selection)) {
+                $driverPath = [string]$matches[0].Path
+            }
+            elseif ($selection -match '^(?i)q$') { return $State }
+            elseif ($selection -match '^(?i)e$') {
+                $driverPath = Read-Host `
+                    'External INF file or directory (blank cancels)'
+            }
+            else {
+                $number = 0
+                if ([int]::TryParse($selection, [ref]$number) -and
+                        $number -ge 1 -and $number -le $matches.Count) {
+                    $driverPath = [string]$matches[$number - 1].Path
+                }
+                else {
+                    # A directly entered path remains supported for field recovery.
+                    $driverPath = $selection
+                }
+            }
+        }
+        else {
+            Write-Host 'No compatible offline NIC driver was found; external media is available as fallback.'
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($driverPath)) {
+        $driverPath = Read-Host `
+            'External INF file or directory containing INF files (blank cancels)'
+    }
+    if ([string]::IsNullOrWhiteSpace($driverPath)) { return $State }
     $simulationParameters = @{ Path = $driverPath }
     if ($hardwareIds.Count -gt 0) {
         $simulationParameters.HardwareId = $hardwareIds
@@ -244,29 +295,76 @@ function Invoke-RecoveryTuiDriverLoad {
 
     $recover = Read-Host 'Run NIC rediscovery, DHCP, connectivity, and trusted time sync now? (y/N)'
     if ($recover -notmatch '^(?i)y(?:es)?$') { return $State }
+    $wifiSsid = $null
+    $wifiPassphrase = $null
+    $wifiDiscovery = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'network.wifi.discover' -Context $State.PlatformContext
+    $networkProperty = if ($wifiDiscovery.Status -eq 'Succeeded' -and
+            $null -ne $wifiDiscovery.Data) {
+        $wifiDiscovery.Data.PSObject.Properties['Networks']
+    }
+    else { $null }
+    $wifiNetworks = @(if ($null -ne $networkProperty) {
+            @($networkProperty.Value)
+        })
+    $wirelessProperty = if ($wifiDiscovery.Status -eq 'Succeeded' -and
+            $null -ne $wifiDiscovery.Data) {
+        $wifiDiscovery.Data.PSObject.Properties['IsWireless']
+    }
+    else { $null }
+    $isWireless = $null -ne $wirelessProperty -and
+        [bool]$wirelessProperty.Value
+    if ($isWireless) {
+        Write-Host ''
+        Write-Host 'Visible Wi-Fi networks (a hidden SSID may be typed directly):'
+        for ($index = 0; $index -lt $wifiNetworks.Count; $index++) {
+            Write-Host ('{0}. {1}' -f ($index + 1), $wifiNetworks[$index])
+        }
+        $wifiSelection = Read-Host `
+            'Wi-Fi number or SSID (blank skips association)'
+        if (-not [string]::IsNullOrWhiteSpace($wifiSelection)) {
+            $wifiNumber = 0
+            $wifiSsid = if ([int]::TryParse($wifiSelection,
+                    [ref]$wifiNumber) -and $wifiNumber -ge 1 -and
+                    $wifiNumber -le $wifiNetworks.Count) {
+                [string]$wifiNetworks[$wifiNumber - 1]
+            }
+            else { $wifiSelection }
+            $wifiPassphrase = Read-Host `
+                'Wi-Fi passphrase (blank for open network)' -AsSecureString
+        }
+    }
     $connectivityTarget = Read-Host 'Connectivity target (blank uses 1.1.1.1)'
     if ([string]::IsNullOrWhiteSpace($connectivityTarget)) {
         $connectivityTarget = '1.1.1.1'
     }
     $dnsName = Read-Host 'DNS/time target (blank uses time.windows.com)'
     if ([string]::IsNullOrWhiteSpace($dnsName)) { $dnsName = 'time.windows.com' }
+    $recoveryParameters = @{
+        DriverLoadResult = $result.Data
+        ConnectivityTarget = $connectivityTarget
+        DnsName = $dnsName
+    }
+    if (-not [string]::IsNullOrWhiteSpace($wifiSsid)) {
+        $recoveryParameters.WifiSsid = $wifiSsid
+        $recoveryParameters.WifiPassphrase = $wifiPassphrase
+    }
     $recovery = Recovery.Commands\Invoke-RecoveryCommand `
         -Name 'network.recover' `
         -Context $State.PlatformContext `
-        -Parameters @{
-            DriverLoadResult = $result.Data
-            ConnectivityTarget = $connectivityTarget
-            DnsName = $dnsName
-        }
+        -Parameters $recoveryParameters
     if ($recovery.Status -eq 'Succeeded') {
         $after = $recovery.Data.AfterInventory
         $time = $recovery.Data.Time
         $State.PlatformContext.Networking = $after
         if ($null -ne $time) { $State.PlatformContext.Time = $time }
         $State.CurrentViewModel.Status = 'Succeeded'
+        $usableProperty = $after.PSObject.Properties['IsUsable']
+        $usableAdapterCount = if ($null -ne $usableProperty -and
+                [bool]$usableProperty.Value) { @($after.Adapters).Count } else { 0 }
         $State.CurrentViewModel.Lines = @($resultLines) + @(
             'NIC recovery sequence completed.'
-            "Usable adapters after recovery: $(@($after.Adapters | Where-Object IsUsable).Count)"
+            "Usable adapters after recovery: $usableAdapterCount"
             "DNS $dnsName`: $($recovery.Data.DnsTest.Succeeded)"
             "Connectivity $connectivityTarget`: $($recovery.Data.ConnectivityTest.Reachable)"
             "Timestamp confidence upgraded: $($recovery.Data.TimestampConfidenceUpgraded)"

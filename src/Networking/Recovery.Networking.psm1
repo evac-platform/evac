@@ -576,6 +576,135 @@ function Invoke-RecoveryDhcpRenewal {
     }
 }
 
+function Get-RecoveryWirelessAdapter {
+    [CmdletBinding()]
+    param ([object[]]$Adapter = @((Get-RecoveryNetworkAdapter)))
+
+    return @($Adapter | Where-Object {
+            $text = @(
+                Get-RecoveryNetworkProperty $_ 'Name'
+                Get-RecoveryNetworkProperty $_ 'InterfaceAlias'
+                Get-RecoveryNetworkProperty $_ 'Description'
+            ) -join ' '
+            $text -match '(?i)wireless|wi-?fi|802\.11|wlan'
+        })
+}
+
+function Get-RecoveryWifiNetwork {
+    <# .SYNOPSIS Discovers visible Wi-Fi SSIDs without associating. #>
+    [CmdletBinding()]
+    param()
+
+    $netsh = Get-Command -Name 'netsh.exe' -ErrorAction SilentlyContinue
+    if ($null -eq $netsh) {
+        return [pscustomobject][ordered]@{
+            Available=$false; Networks=@(); Error='netsh.exe is unavailable.'
+        }
+    }
+    $output = @(& $netsh.Source 'wlan' 'show' 'networks' 'mode=bssid' 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        return [pscustomobject][ordered]@{
+            Available=$false; Networks=@(); Error=(@($output) -join ' ').Trim()
+        }
+    }
+    $networks = @($output | ForEach-Object { [string]$_ } | ForEach-Object {
+            if ($_ -match '^\s*SSID\s+\d+\s*:\s*(.+?)\s*$') {
+                $Matches[1]
+            }
+        } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -Unique)
+    return [pscustomobject][ordered]@{
+        Available=$true; Networks=$networks; Error=$null
+    }
+}
+
+function Invoke-RecoveryWifiAssociation {
+    <#
+    .SYNOPSIS Associates to one technician-selected WPA2-Personal or open SSID.
+    .DESCRIPTION The passphrase is written only to a temporary WinPE profile,
+    never returned or logged, and the temporary file is removed in a finally block.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Ssid,
+        [Security.SecureString]$Passphrase
+    )
+
+    $netsh = Get-Command -Name 'netsh.exe' -ErrorAction SilentlyContinue
+    if ($null -eq $netsh) { throw 'netsh.exe is unavailable for Wi-Fi association.' }
+    $pointer = [IntPtr]::Zero
+    $plain = $null
+    $profilePath = Join-Path ([IO.Path]::GetTempPath()) `
+        ('recovery-wifi-{0}.xml' -f [Guid]::NewGuid().ToString('N'))
+    try {
+        if ($null -ne $Passphrase) {
+            $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Passphrase)
+            $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+        }
+        $escapedSsid = [Security.SecurityElement]::Escape($Ssid)
+        $ssidHex = -join ([Text.Encoding]::UTF8.GetBytes($Ssid) |
+            ForEach-Object { $_.ToString('X2') })
+        if ([string]::IsNullOrEmpty($plain)) {
+            $security = '<authEncryption><authentication>open</authentication><encryption>none</encryption><useOneX>false</useOneX></authEncryption>'
+        }
+        else {
+            $escapedKey = [Security.SecurityElement]::Escape($plain)
+            $security = '<authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption><sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>' + $escapedKey + '</keyMaterial></sharedKey>'
+        }
+        $xml = '<?xml version="1.0"?><WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"><name>' + $escapedSsid + '</name><SSIDConfig><SSID><hex>' + $ssidHex + '</hex><name>' + $escapedSsid + '</name></SSID><nonBroadcast>false</nonBroadcast></SSIDConfig><connectionType>ESS</connectionType><connectionMode>manual</connectionMode><MSM><security>' + $security + '</security></MSM></WLANProfile>'
+        [IO.File]::WriteAllText($profilePath, $xml, [Text.Encoding]::UTF8)
+        $addOutput = @(& $netsh.Source 'wlan' 'add' `
+                "filename=$profilePath" 'user=current' 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            throw "Wi-Fi profile creation failed: $(@($addOutput) -join ' ')"
+        }
+        $connectOutput = @(& $netsh.Source 'wlan' 'connect' `
+                "name=$Ssid" "ssid=$Ssid" 2>&1)
+        return [pscustomobject][ordered]@{
+            Attempted=$true; Succeeded=$LASTEXITCODE -eq 0; Ssid=$Ssid
+            Mechanism='NetshWlan'; Detail=(@($connectOutput) -join ' ').Trim()
+        }
+    }
+    finally {
+        $plain = $null
+        $escapedKey = $null
+        $security = $null
+        $xml = $null
+        if ($pointer -ne [IntPtr]::Zero) {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+        }
+        if ([IO.File]::Exists($profilePath)) { [IO.File]::Delete($profilePath) }
+    }
+}
+
+function Invoke-RecoveryWifiDiscovery {
+    <#
+    .SYNOPSIS Prepares a newly loaded NIC and discovers wireless networks.
+    #>
+    [CmdletBinding()]
+    param()
+
+    $pnp = Invoke-RecoveryPnpRediscovery
+    $initialization = Invoke-RecoveryNetworkInitialization
+    $adapters = @(Get-RecoveryNetworkAdapter)
+    $wireless = @(Get-RecoveryWirelessAdapter -Adapter $adapters)
+    $scan = if ($wireless.Count -gt 0) { Get-RecoveryWifiNetwork } else {
+        [pscustomobject][ordered]@{
+            Available=$false; Networks=@(); Error=$null
+        }
+    }
+    return [pscustomobject][ordered]@{
+        PnpRediscovery = $pnp
+        NetworkInitialization = $initialization
+        Adapters = $adapters
+        WirelessAdapters = $wireless
+        IsWireless = $wireless.Count -gt 0
+        Available = [bool]$scan.Available
+        Networks = @($scan.Networks)
+        Error = $scan.Error
+    }
+}
+
 function Test-RecoveryDnsResolution {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Name)
@@ -607,7 +736,9 @@ function Invoke-RecoveryNicRecovery {
     param (
         [Parameter(Mandatory)][object]$DriverLoadResult,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ConnectivityTarget,
-        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DnsName
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DnsName,
+        [string]$WifiSsid,
+        [Security.SecureString]$WifiPassphrase
     )
 
     if ([string]$DriverLoadResult.Status -notin @(
@@ -618,6 +749,15 @@ function Invoke-RecoveryNicRecovery {
     $hardware = @(Get-RecoveryNetworkHardwareCandidate)
     $pnp = Invoke-RecoveryPnpRediscovery
     $initialization = Invoke-RecoveryNetworkInitialization
+    $postInitializationAdapters = @(Get-RecoveryNetworkAdapter)
+    $wirelessAdapters = @(Get-RecoveryWirelessAdapter `
+        -Adapter $postInitializationAdapters)
+    $wifi = $null
+    if ($wirelessAdapters.Count -gt 0 -and
+            -not [string]::IsNullOrWhiteSpace($WifiSsid)) {
+        $wifi = Invoke-RecoveryWifiAssociation -Ssid $WifiSsid `
+            -Passphrase $WifiPassphrase
+    }
     $dhcp = Invoke-RecoveryDhcpRenewal
     $after = Get-RecoveryNetworkInventory
     $dns = Test-RecoveryDnsResolution -Name $DnsName
@@ -636,6 +776,8 @@ function Invoke-RecoveryNicRecovery {
         HardwareCandidates = $hardware
         PnpRediscovery = $pnp
         NetworkInitialization = $initialization
+        WirelessAdapters = $wirelessAdapters
+        WifiAssociation = $wifi
         DhcpRenewal = $dhcp
         AfterInventory = $after
         DnsTest = $dns
@@ -660,11 +802,15 @@ function Initialize-RecoveryNetworking {
 
 
 Export-ModuleMember -Function @(
+    'Get-RecoveryWifiNetwork'
+    'Get-RecoveryWirelessAdapter'
     'Get-RecoveryNetworkHardwareCandidate'
     'Get-RecoveryIPConfiguration'
     'Get-RecoveryNetworkAdapter'
     'Get-RecoveryNetworkInventory'
     'Initialize-RecoveryNetworking'
     'Invoke-RecoveryNicRecovery'
+    'Invoke-RecoveryWifiAssociation'
+    'Invoke-RecoveryWifiDiscovery'
     'Test-RecoveryNetworkConnectivity'
 )

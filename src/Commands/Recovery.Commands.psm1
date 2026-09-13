@@ -128,12 +128,21 @@ function Invoke-RecoveryCommandNicRecovery {
     param (
         [Parameter(Mandatory)][object]$DriverLoadResult,
         [Parameter(Mandatory)][string]$ConnectivityTarget,
-        [Parameter(Mandatory)][string]$DnsName
+        [Parameter(Mandatory)][string]$DnsName,
+        [string]$WifiSsid,
+        [Security.SecureString]$WifiPassphrase
     )
+    $networkParameters = @{
+        DriverLoadResult = $DriverLoadResult
+        ConnectivityTarget = $ConnectivityTarget
+        DnsName = $DnsName
+    }
+    if (-not [string]::IsNullOrWhiteSpace($WifiSsid)) {
+        $networkParameters.WifiSsid = $WifiSsid
+        $networkParameters.WifiPassphrase = $WifiPassphrase
+    }
     return Recovery.Networking\Invoke-RecoveryNicRecovery `
-        -DriverLoadResult $DriverLoadResult `
-        -ConnectivityTarget $ConnectivityTarget `
-        -DnsName $DnsName
+        @networkParameters
 }
 
 function Get-RecoveryCommandAccessRoot {
@@ -183,10 +192,12 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Take a fresh read-only disk, partition, and volume inventory; optionally include deeper Windows-installation and BitLocker protection assessment.'; IsMutating = $false; Parameters = @('IncludeProtectionAssessment'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'network.inventory'; Phase = 'Inventory'; Category = 'Network'; Description = 'Show the cached read-only network inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'network.wifi.discover'; Phase = 'Execution'; Category = 'Network'; Description = 'After driver load, rescan PnP, initialize WinPE networking, identify wireless adapters, and discover visible SSIDs without associating.'; IsMutating = $true; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.inventory'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Show driver inventory and explicit driver-loading capability state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'drivers.offline.discover'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Discover offline Windows installations and rank only compatible NIC INFs from their Driver Stores.'; IsMutating = $false; Parameters = @('HardwareCandidate','WindowsInstallation'); RequiredParameters = @('HardwareCandidate') }
         [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan an explicit INF file or the top-level INF files in a technician-selected directory, with optional hardware-ID matching.'; IsMutating = $false; Parameters = @('Path','HardwareId'); RequiredParameters = @('Path') }
         [pscustomobject][ordered]@{ Name = 'drivers.load.execute'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Load an exactly confirmed and content-revalidated INF set into the active WinPE session.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
-        [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a confirmed driver load, rescan PnP, initialize WinPE networking, renew DHCP, validate DNS/connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
+        [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a confirmed driver load, rescan PnP, optionally associate Wi-Fi, renew DHCP, validate DNS/connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName','WifiSsid','WifiPassphrase'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
         [pscustomobject][ordered]@{ Name = 'diagnostics.inventory'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Show cached diagnostics when the module was enabled.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
@@ -337,12 +348,52 @@ function Invoke-RecoveryCommand {
                         -TechnicalDetails $_.Exception.Message))
         }
     }
+    if ($Name -eq 'drivers.offline.discover') {
+        try {
+            $installations = if ($Parameters.ContainsKey('WindowsInstallation')) {
+                @($Parameters.WindowsInstallation)
+            }
+            else {
+                $storage = Get-RecoveryFreshStorageInventory `
+                    -IncludeProtectionAssessment
+                @(Recovery.Storage\Get-RecoveryWindowsInstallation `
+                    -Inventory $storage)
+            }
+            $result = Recovery.DriverLoading\Find-RecoveryOfflineNetworkDriver `
+                -WindowsInstallation $installations `
+                -HardwareCandidate @($Parameters.HardwareCandidate)
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $result)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Drivers.OfflineDiscoveryFailed' `
+                        -Category Provider `
+                        -Stage $Name `
+                        -Message 'Offline NIC driver discovery did not complete.' `
+                        -TechnicalDetails $_.Exception.Message `
+                        -SuggestedAction 'Review offline Windows accessibility or use explicit external media fallback.'))
+        }
+    }
     if ($Name -eq 'network.recover') {
         try {
-            $result = Invoke-RecoveryCommandNicRecovery `
-                -DriverLoadResult $Parameters.DriverLoadResult `
-                -ConnectivityTarget $Parameters.ConnectivityTarget `
-                -DnsName $Parameters.DnsName
+            $recoveryParameters = @{
+                DriverLoadResult = $Parameters.DriverLoadResult
+                ConnectivityTarget = $Parameters.ConnectivityTarget
+                DnsName = $Parameters.DnsName
+            }
+            if ($Parameters.ContainsKey('WifiSsid')) {
+                $recoveryParameters.WifiSsid = $Parameters.WifiSsid
+                $recoveryParameters.WifiPassphrase = $Parameters.WifiPassphrase
+            }
+            $result = Invoke-RecoveryCommandNicRecovery @recoveryParameters
             return New-RecoveryOperationResult `
                 -OperationId $operationId `
                 -OperationType $Name `
@@ -361,6 +412,28 @@ function Invoke-RecoveryCommand {
                         -Message 'NIC recovery did not complete.' `
                         -TechnicalDetails $_.Exception.Message `
                         -SuggestedAction 'Review the exact driver result and retry with explicit DNS and connectivity targets.'))
+        }
+    }
+    if ($Name -eq 'network.wifi.discover') {
+        try {
+            $result = Recovery.Networking\Invoke-RecoveryWifiDiscovery
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $result)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Network.WifiDiscoveryFailed' `
+                        -Category Provider `
+                        -Stage $Name `
+                        -Message 'Wi-Fi discovery did not complete.' `
+                        -TechnicalDetails $_.Exception.Message))
         }
     }
     if ($Name -eq 'analytics.dump') {

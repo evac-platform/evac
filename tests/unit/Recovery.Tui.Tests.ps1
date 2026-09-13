@@ -206,7 +206,13 @@ Describe 'Recovery.Tui' {
                 return [pscustomobject]@{Status='Succeeded'; Errors=@()
                     Data=[pscustomobject]@{
                         AfterInventory=[pscustomobject]@{
-                            Adapters=@([pscustomobject]@{IsUsable=$true})
+                            # Physical WinPE adapter records do not own IsUsable;
+                            # that property belongs to the inventory envelope.
+                            IsUsable=$true
+                            Adapters=@([pscustomobject]@{
+                                    Name='Intel(R) Wi-Fi 6E AX210 160MHz'
+                                    Status='Up'
+                                })
                             HardwareCandidates=@()
                         }
                         DnsTest=[pscustomobject]@{Succeeded=$true}
@@ -235,6 +241,8 @@ Describe 'Recovery.Tui' {
 
             $state.CurrentViewModel.Lines -join ' ' |
                 Should -Match 'Timestamp confidence upgraded: True'
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'Usable adapters after recovery: 1'
             $state.PlatformContext.Time.TimeSource | Should -Be 'NetworkTime'
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'drivers.load.simulate' -and

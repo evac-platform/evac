@@ -360,6 +360,174 @@ function Get-RecoveryDriverInfSnapshot {
     }
 }
 
+function ConvertTo-RecoveryDriverId {
+    [CmdletBinding()]
+    param ([AllowNull()][object]$Value)
+
+    if ($null -eq $Value) { return $null }
+    return ([string]$Value).Trim().Trim('"').ToUpperInvariant()
+}
+
+function Get-RecoveryOfflineDriverInfMetadata {
+    <#
+    .SYNOPSIS Reads bounded matching metadata from one offline Driver Store INF.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Path)
+
+    $content = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+    if ($content -notmatch '(?im)^\s*\[Version\]\s*$') {
+        throw 'The file does not contain a [Version] section.'
+    }
+    $class = if ($content -match '(?im)^\s*Class\s*=\s*([^;\r\n]+)') {
+        $Matches[1].Trim().Trim('"')
+    }
+    else { $null }
+    $provider = if ($content -match '(?im)^\s*Provider\s*=\s*([^;\r\n]+)') {
+        $Matches[1].Trim()
+    }
+    else { $null }
+    $driverVersion = if ($content -match '(?im)^\s*DriverVer\s*=\s*([^;\r\n]+)') {
+        $Matches[1].Trim()
+    }
+    else { $null }
+    $ids = @([regex]::Matches($content,
+            '(?im)(?:^|[=,\s])(?<Id>(?:PCI|USB|PCMCIA|SD|ACPI)\\[A-Z0-9_&\\.\-]+)') |
+        ForEach-Object {
+            ConvertTo-RecoveryDriverId $_.Groups['Id'].Value
+        } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -Unique)
+    return [pscustomobject][ordered]@{
+        Path = $Path
+        Class = $class
+        Provider = $provider
+        DriverVersion = $driverVersion
+        HardwareIds = $ids
+    }
+}
+
+function Find-RecoveryOfflineNetworkDriver {
+    <#
+    .SYNOPSIS Finds and ranks compatible NIC INFs in explicit offline Windows installations.
+
+    .DESCRIPTION
+    Searches only FileRepository directories belonging to discovered, accessible
+    offline Windows installations. It reads INF metadata and returns candidates;
+    it never loads a driver and never treats a directory as an instruction to
+    load every INF.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object[]]$WindowsInstallation,
+        [Parameter(Mandatory)][object[]]$HardwareCandidate
+    )
+
+    $hardwareIds = @($HardwareCandidate | ForEach-Object {
+            @((Get-RecoveryDriverProperty $_ 'HardwareIds'))
+        } | ForEach-Object { ConvertTo-RecoveryDriverId $_ } |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -Unique)
+    $compatibleIds = @($HardwareCandidate | ForEach-Object {
+            @((Get-RecoveryDriverProperty $_ 'CompatibleIds'))
+        } | ForEach-Object { ConvertTo-RecoveryDriverId $_ } |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -Unique)
+    $candidateResults = New-Object System.Collections.Generic.List[object]
+    $warnings = New-Object System.Collections.Generic.List[string]
+    $installations = New-Object System.Collections.Generic.List[object]
+
+    foreach ($installation in @($WindowsInstallation)) {
+        $windowsPath = [string](Get-RecoveryDriverProperty $installation 'WindowsPath')
+        $isAccessible = Get-RecoveryDriverProperty $installation 'IsAccessible'
+        if ([string]::IsNullOrWhiteSpace($windowsPath) -or $isAccessible -eq $false) {
+            $warnings.Add('An offline Windows installation was inaccessible and was skipped.')
+            continue
+        }
+        $store = Join-Path $windowsPath 'System32\DriverStore\FileRepository'
+        $record = [pscustomobject][ordered]@{
+            WindowsPath = $windowsPath
+            DriverStorePath = $store
+            IsAccessible = $false
+            InfCount = 0
+        }
+        $installations.Add($record)
+        try {
+            if (-not (Test-Path -LiteralPath $store -PathType Container)) {
+                $warnings.Add("Offline Driver Store was not found: $store")
+                continue
+            }
+            $files = @(Get-ChildItem -LiteralPath $store -Filter '*.inf' -File `
+                    -Recurse -ErrorAction Stop | Sort-Object FullName)
+            $record.IsAccessible = $true
+            $record.InfCount = $files.Count
+        }
+        catch {
+            $warnings.Add("Offline Driver Store could not be enumerated: $store ($($_.Exception.Message))")
+            continue
+        }
+        foreach ($file in $files) {
+            try {
+                $metadata = Get-RecoveryOfflineDriverInfMetadata -Path $file.FullName
+                if ([string]$metadata.Class -notmatch '^(?i)net$') { continue }
+                $bestScore = 0
+                $kind = $null
+                $matchedDeviceId = $null
+                $matchedInfId = $null
+                foreach ($infId in @($metadata.HardwareIds)) {
+                    foreach ($id in $hardwareIds) {
+                        if ($infId -eq $id -and $bestScore -lt 300) {
+                            $bestScore=300; $kind='ExactHardwareId'
+                            $matchedDeviceId=$id; $matchedInfId=$infId
+                        }
+                        elseif (($id.StartsWith($infId + '&') -or
+                                $infId.StartsWith($id + '&')) -and $bestScore -lt 100) {
+                            $bestScore=100; $kind='CompatibleHardwarePrefix'
+                            $matchedDeviceId=$id; $matchedInfId=$infId
+                        }
+                    }
+                    foreach ($id in $compatibleIds) {
+                        if ($infId -eq $id -and $bestScore -lt 200) {
+                            $bestScore=200; $kind='ExactCompatibleId'
+                            $matchedDeviceId=$id; $matchedInfId=$infId
+                        }
+                    }
+                }
+                if ($bestScore -eq 0) { continue }
+                $candidateResults.Add([pscustomobject][ordered]@{
+                        Path = $metadata.Path
+                        WindowsPath = $windowsPath
+                        Score = $bestScore
+                        MatchKind = $kind
+                        MatchedDeviceId = $matchedDeviceId
+                        MatchedInfId = $matchedInfId
+                        Provider = $metadata.Provider
+                        DriverVersion = $metadata.DriverVersion
+                        Sha256 = (Get-FileHash -LiteralPath $metadata.Path `
+                                -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+                    })
+            }
+            catch {
+                $warnings.Add("INF could not be inspected and was skipped: $($file.FullName) ($($_.Exception.Message))")
+            }
+        }
+    }
+    $ranked = @($candidateResults.ToArray() | Sort-Object `
+            @{Expression='Score';Descending=$true}, `
+            @{Expression='WindowsPath';Descending=$false}, `
+            @{Expression='Path';Descending=$false})
+    return [pscustomobject][ordered]@{
+        SearchedAtUtc = Get-RecoveryUtcNow
+        HardwareIds = $hardwareIds
+        CompatibleIds = $compatibleIds
+        WindowsInstallations = $installations.ToArray()
+        Matches = $ranked
+        Recommended = $(if ($ranked.Count -gt 0) { $ranked[0] } else { $null })
+        MatchCount = $ranked.Count
+        FallbackRecommended = $ranked.Count -eq 0
+        Warnings = $warnings.ToArray()
+    }
+}
+
 function New-RecoveryDriverLoadPlan {
     <#
     .SYNOPSIS
@@ -529,6 +697,7 @@ function Initialize-RecoveryDriverLoading {
 
 
 Export-ModuleMember -Function @(
+    'Find-RecoveryOfflineNetworkDriver'
     'Get-RecoveryDetectedDevice'
     'Get-RecoveryDriver'
     'Get-RecoveryDriverInventory'

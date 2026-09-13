@@ -34,8 +34,8 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 31
-        @($catalog | Where-Object IsMutating).Count | Should -Be 8
+        $catalog.Count | Should -Be 33
+        @($catalog | Where-Object IsMutating).Count | Should -Be 9
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'
@@ -43,15 +43,17 @@ Describe 'Recovery.Commands' {
         $catalog.Name | Should -Contain 'analytics.destinations'
         $catalog.Name | Should -Contain 'analytics.dump'
         $catalog.Name | Should -Contain 'drivers.inventory'
+        $catalog.Name | Should -Contain 'drivers.offline.discover'
         $catalog.Name | Should -Contain 'drivers.load.simulate'
         $catalog.Name | Should -Contain 'drivers.load.execute'
         $catalog.Name | Should -Contain 'network.recover'
+        $catalog.Name | Should -Contain 'network.wifi.discover'
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
         $catalog.Name | Should -Contain 'operation.confirmation'
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 7
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 4
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 8
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 9
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0

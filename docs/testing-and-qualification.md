@@ -89,9 +89,13 @@ packages from PowerShell DISM or `dism.exe /Online /Get-Drivers`, detected or
 loaded devices from PnP/CIM, and runtime INF loading through `drvload.exe`.
 Absence of `Win32_PnPSignedDriver` is not a provider failure. For NIC recovery,
 record likely PCI/PnP hardware IDs, the selected INF hashes and advisory match
-result, the confirmed load, PnP rediscovery, WinPE network initialization, DHCP,
-fresh adapter/IP inventory, explicit DNS/connectivity tests, and the subsequent
-Time confidence state. No OEM package is bundled or downloaded.
+result, every inspected offline Windows installation, ranked Driver Store
+matches, the confirmed load, PnP rediscovery, WinPE network initialization,
+optional wireless association (never the credential), DHCP, fresh adapter/IP
+inventory, explicit DNS/connectivity tests, and the subsequent Time confidence
+state. No OEM package is bundled or downloaded. Exact hardware-ID, multiple
+match/installation, malformed or inaccessible INF, no-match/external fallback,
+wired, and wireless paths are covered under both supported PowerShell hosts.
 
 Structured physical results can be compared with
 `Compare-RecoveryQualificationEvidence` from

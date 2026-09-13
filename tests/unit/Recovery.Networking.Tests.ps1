@@ -273,6 +273,96 @@ Describe 'Recovery.Networking' {
         }
     }
 
+    It 'keeps wired recovery free of Wi-Fi association' {
+        InModuleScope Recovery.Networking {
+            Mock Get-RecoveryNetworkInventory {
+                [pscustomobject]@{IsUsable=$true;Adapters=@();IPConfigurations=@()}
+            }
+            Mock Get-RecoveryNetworkHardwareCandidate { @() }
+            Mock Invoke-RecoveryPnpRediscovery { [pscustomobject]@{Succeeded=$true} }
+            Mock Invoke-RecoveryNetworkInitialization { [pscustomobject]@{Succeeded=$true} }
+            Mock Get-RecoveryNetworkAdapter {
+                [pscustomobject]@{Name='Ethernet';Description='Intel Ethernet'}
+            }
+            Mock Invoke-RecoveryWifiAssociation { throw 'must not associate' }
+            Mock Invoke-RecoveryDhcpRenewal { [pscustomobject]@{Succeeded=$true} }
+            Mock Test-RecoveryDnsResolution { [pscustomobject]@{Succeeded=$false} }
+            Mock Test-RecoveryNetworkConnectivity { [pscustomobject]@{Reachable=$false} }
+
+            $result = Invoke-RecoveryNicRecovery `
+                -DriverLoadResult ([pscustomobject]@{Status='Succeeded'}) `
+                -ConnectivityTarget '192.0.2.1' -DnsName 'time.example'
+
+            $result.WirelessAdapters.Count | Should -Be 0
+            $result.WifiAssociation | Should -BeNullOrEmpty
+            Should -Invoke Invoke-RecoveryWifiAssociation -Times 0
+            Should -Invoke Invoke-RecoveryDhcpRenewal -Times 1
+        }
+    }
+
+    It 'associates a recovered wireless adapter before DHCP' {
+        InModuleScope Recovery.Networking {
+            $script:sequence = New-Object System.Collections.Generic.List[string]
+            Mock Get-RecoveryNetworkInventory {
+                [pscustomobject]@{IsUsable=$true;Adapters=@();IPConfigurations=@()}
+            }
+            Mock Get-RecoveryNetworkHardwareCandidate { @() }
+            Mock Invoke-RecoveryPnpRediscovery { [pscustomobject]@{Succeeded=$true} }
+            Mock Invoke-RecoveryNetworkInitialization { [pscustomobject]@{Succeeded=$true} }
+            Mock Get-RecoveryNetworkAdapter {
+                [pscustomobject]@{Name='Wi-Fi';Description='Intel Wireless AX210'}
+            }
+            Mock Invoke-RecoveryWifiAssociation {
+                $script:sequence.Add('wifi')
+                [pscustomobject]@{Succeeded=$true;Ssid=$Ssid}
+            }
+            Mock Invoke-RecoveryDhcpRenewal {
+                $script:sequence.Add('dhcp')
+                [pscustomobject]@{Succeeded=$true}
+            }
+            Mock Test-RecoveryDnsResolution { [pscustomobject]@{Succeeded=$false} }
+            Mock Test-RecoveryNetworkConnectivity { [pscustomobject]@{Reachable=$false} }
+            $secret = ConvertTo-SecureString 'fixture-only' -AsPlainText -Force
+
+            $result = Invoke-RecoveryNicRecovery `
+                -DriverLoadResult ([pscustomobject]@{Status='Succeeded'}) `
+                -ConnectivityTarget '192.0.2.1' -DnsName 'time.example' `
+                -WifiSsid 'Lab WiFi' -WifiPassphrase $secret
+
+            $result.WifiAssociation.Succeeded | Should -BeTrue
+            $script:sequence.ToArray() | Should -Be @('wifi','dhcp')
+            ($result | ConvertTo-Json -Depth 8) | Should -Not -Match 'fixture-only'
+        }
+    }
+
+    It 'rescans and initializes before discovering wireless SSIDs' {
+        InModuleScope Recovery.Networking {
+            $script:sequence = New-Object System.Collections.Generic.List[string]
+            Mock Invoke-RecoveryPnpRediscovery {
+                $script:sequence.Add('pnp'); [pscustomobject]@{Succeeded=$true}
+            }
+            Mock Invoke-RecoveryNetworkInitialization {
+                $script:sequence.Add('initialize'); [pscustomobject]@{Succeeded=$true}
+            }
+            Mock Get-RecoveryNetworkAdapter {
+                $script:sequence.Add('adapters')
+                [pscustomobject]@{
+                    Name='Wi-Fi';InterfaceAlias='Wi-Fi';Description='Wireless AX210'}
+            }
+            Mock Get-RecoveryWifiNetwork {
+                $script:sequence.Add('scan')
+                [pscustomobject]@{Available=$true;Networks=@('Lab WiFi');Error=$null}
+            }
+
+            $result = Invoke-RecoveryWifiDiscovery
+
+            $result.IsWireless | Should -BeTrue
+            $result.Networks | Should -Contain 'Lab WiFi'
+            $script:sequence.ToArray() | Should -Be `
+                @('pnp','initialize','adapters','scan')
+        }
+    }
+
     It 'contains no network mutation commands' {
         $tokens = $null
         $parseErrors = $null

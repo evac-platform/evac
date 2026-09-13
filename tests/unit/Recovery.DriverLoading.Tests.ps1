@@ -210,6 +210,84 @@ Describe 'Recovery.DriverLoading' {
         $plan.Warnings -join ' ' | Should -Match 'No selected INF text matched'
     }
 
+    It 'ranks exact hardware-ID matches ahead of compatible and prefix matches' {
+        $windows = Join-Path $TestDrive 'offline-exact\Windows'
+        $store = Join-Path $windows 'System32\DriverStore\FileRepository'
+        [void](New-Item -Path (Join-Path $store 'exact') -ItemType Directory -Force)
+        [void](New-Item -Path (Join-Path $store 'compatible') -ItemType Directory -Force)
+        Set-Content -LiteralPath (Join-Path $store 'exact\exact.inf') -Value @'
+[Version]
+Class=Net
+[Models]
+%NIC%=Install, PCI\VEN_8086&DEV_2725&SUBSYS_00248086
+'@
+        Set-Content -LiteralPath (Join-Path $store 'compatible\compatible.inf') -Value @'
+[Version]
+Class=Net
+[Models]
+%NIC%=Install, PCI\VEN_8086&DEV_2725
+'@
+        $result = Find-RecoveryOfflineNetworkDriver `
+            -WindowsInstallation ([pscustomobject]@{
+                WindowsPath=$windows; IsAccessible=$true }) `
+            -HardwareCandidate ([pscustomobject]@{
+                HardwareIds=@('PCI\VEN_8086&DEV_2725&SUBSYS_00248086')
+                CompatibleIds=@('PCI\VEN_8086&DEV_2725') })
+
+        $result.MatchCount | Should -Be 2
+        $result.Matches[0].MatchKind | Should -Be 'ExactHardwareId'
+        $result.Matches[0].Path | Should -Match 'exact\.inf$'
+        $result.Matches[1].MatchKind | Should -Be 'ExactCompatibleId'
+        $result.Recommended.Path | Should -Be $result.Matches[0].Path
+    }
+
+    It 'keeps deterministic multiple matches from multiple offline installations' {
+        $installations = @()
+        foreach ($name in @('windows-b','windows-a')) {
+            $windows = Join-Path $TestDrive "$name\Windows"
+            $folder = Join-Path $windows 'System32\DriverStore\FileRepository\nic'
+            [void](New-Item -Path $folder -ItemType Directory -Force)
+            Set-Content -LiteralPath (Join-Path $folder "$name.inf") -Value @'
+[Version]
+Class=Net
+DriverVer=09/01/2026,1.0.0.0
+[Models]
+%NIC%=Install, PCI\VEN_1234&DEV_5678
+'@
+            $installations += [pscustomobject]@{
+                WindowsPath=$windows; IsAccessible=$true }
+        }
+        $result = Find-RecoveryOfflineNetworkDriver `
+            -WindowsInstallation $installations `
+            -HardwareCandidate ([pscustomobject]@{
+                HardwareIds=@('PCI\VEN_1234&DEV_5678'); CompatibleIds=@() })
+
+        $result.WindowsInstallations.Count | Should -Be 2
+        $result.MatchCount | Should -Be 2
+        $result.Matches[0].WindowsPath | Should -Match 'windows-a'
+        @($result.Matches | Select-Object -ExpandProperty Sha256 -Unique).Count |
+            Should -Be 1
+    }
+
+    It 'skips inaccessible installations and malformed INFs and recommends fallback on no match' {
+        $windows = Join-Path $TestDrive 'offline-malformed\Windows'
+        $folder = Join-Path $windows 'System32\DriverStore\FileRepository\bad'
+        [void](New-Item -Path $folder -ItemType Directory -Force)
+        Set-Content -LiteralPath (Join-Path $folder 'bad.inf') `
+            -Value 'Class=Net; no version section'
+        $result = Find-RecoveryOfflineNetworkDriver `
+            -WindowsInstallation @(
+                [pscustomobject]@{WindowsPath=$windows;IsAccessible=$true},
+                [pscustomobject]@{WindowsPath='Z:\Windows';IsAccessible=$false}) `
+            -HardwareCandidate ([pscustomobject]@{
+                HardwareIds=@('PCI\VEN_8086&DEV_2725');CompatibleIds=@()})
+
+        $result.MatchCount | Should -Be 0
+        $result.FallbackRecommended | Should -BeTrue
+        $result.Warnings -join ' ' | Should -Match 'inaccessible'
+        $result.Warnings -join ' ' | Should -Match 'could not be inspected'
+    }
+
     It 'fails closed when INF content changes after confirmation' {
         $directory = Join-Path $TestDrive 'changed-drivers'
         [void](New-Item -Path $directory -ItemType Directory -Force)
