@@ -54,6 +54,20 @@ Describe 'Recovery.Tui' {
         $state.ExitAction | Should -BeExactly 'Shutdown'
     }
 
+    It 'executes selected driver recovery on the first Enter action' {
+        InModuleScope Recovery.Tui {
+            Mock Invoke-RecoveryTuiDriverLoad { param($State); $State }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0';SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 3
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            Should -Invoke Invoke-RecoveryTuiDriverLoad -Times 1
+        }
+    }
+
     It 'opens the diagnostic shell only through its command-layer page' {
         Mock -ModuleName Recovery.Tui Invoke-RecoveryCommand {
             [pscustomobject]@{ Status='Succeeded'; Data=[pscustomobject]@{ ProcessId=4242; ContextInherited=$false } }
@@ -78,9 +92,9 @@ Describe 'Recovery.Tui' {
             -ParameterFilter { $Name -eq 'platform.command-shell' }
     }
 
-    It 'dumps analytics through command-layer destination discovery and an explicit selection' {
+    It 'auto-selects the only analytics destination without an acknowledgement input' {
         InModuleScope Recovery.Tui {
-            Mock Read-Host { '1' }
+            Mock Read-Host { throw 'The only destination must not prompt.' }
             Mock Invoke-RecoveryCommand {
                 if ($Name -eq 'analytics.destinations') {
                     return [pscustomobject]@{
@@ -106,7 +120,9 @@ Describe 'Recovery.Tui' {
             [void](Invoke-RecoveryTuiAnalyticsDump -State $state)
 
             $state.CurrentViewModel.Status | Should -Be 'Succeeded'
-            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'dump\.json'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match '\[OK\] AnalyticsSaved'
+            $state.LastOperationResult.Status | Should -Be 'OK'
+            Should -Invoke Read-Host -Times 0
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'analytics.dump' -and
                 $Parameters.EvidenceDirectory -eq 'E:\RecoveryAnalytics'
@@ -114,14 +130,9 @@ Describe 'Recovery.Tui' {
         }
     }
 
-    It 'loads a technician-selected INF directory only after exact confirmation' {
+    It 'starts selected driver recovery directly with no destructive confirmation' {
         InModuleScope Recovery.Tui {
-            $script:readCount = 0
-            Mock Read-Host {
-                $script:readCount++
-                if ($script:readCount -eq 1) { return 'E:\NIC' }
-                return 'LOAD DRIVERS NIC'
-            }
+            Mock Read-Host { 'E:\NIC' }
             Mock Write-Host {}
             Mock Invoke-RecoveryCommand {
                 if ($Name -eq 'drivers.load.simulate') {
@@ -135,21 +146,28 @@ Describe 'Recovery.Tui' {
                         }
                     }
                 }
-                if ($Name -eq 'operation.confirmation') {
-                    return [pscustomobject]@{
-                        Status = 'Succeeded'; Errors = @()
-                        Data = [pscustomobject]@{ RequiredPhrase = 'LOAD DRIVERS NIC' }
-                    }
-                }
-                return [pscustomobject]@{
+                if ($Name -eq 'drivers.load.execute') { return [pscustomobject]@{
                     Status = 'Succeeded'; Errors = @()
                     Data = [pscustomobject]@{
                         AttemptedCount=1; SucceededCount=1; FailedCount=0
                         Results=@([pscustomobject]@{
                                 Path='E:\NIC\nic.inf'; Succeeded=$true; ExitCode=0
                             })
-                    }
-                }
+                        }
+                } }
+                return [pscustomobject]@{ Status='Succeeded'; Errors=@()
+                    Data=[pscustomobject]@{
+                        DeviceFunctional=$true; Device='Intel Wi-Fi 6E AX210'
+                        PnPCode=0; AfterInventory=[pscustomobject]@{
+                            Adapters=@([pscustomobject]@{DriverVersion='23.1.0'})
+                        }
+                        Connectivity=[pscustomobject]@{
+                            State='INTERNET';Transport='WIFI';PrimaryIPv4='10.0.0.17'
+                            DefaultGateway='10.0.0.1';ExternalConnectivity=$true
+                            DnsResolution=$true
+                        }
+                        Time=[pscustomobject]@{TimeSource='NetworkTime';TimestampsTrusted=$true}
+                    }}
             }
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
@@ -158,41 +176,44 @@ Describe 'Recovery.Tui' {
             [void](Invoke-RecoveryTuiDriverLoad -State $state)
 
             $state.CurrentViewModel.Status | Should -Be 'Succeeded'
-            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'Loaded: 1'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'NETWORK_ADAPTER_RECOVERED'
+            Should -Invoke Read-Host -Times 1
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'operation.confirmation'
+            }
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'drivers.load.simulate' -and
                 $Parameters.Path -eq 'E:\NIC'
             }
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'drivers.load.execute' -and
-                $Parameters.ConfirmationText -eq 'LOAD DRIVERS NIC'
+                $Parameters.ContainsKey('Plan') -and
+                -not $Parameters.ContainsKey('ConfirmationText')
             }
         }
     }
 
-    It 'offers post-load NIC recovery and promotes returned time state' {
+    It 'tries the next compatible candidate when drvload succeeds but the device fails' {
         InModuleScope Recovery.Tui {
-            $script:readValues = @(
-                'E:\NIC', 'LOAD DRIVERS NIC', 'y', '', '')
-            Mock Read-Host {
-                $value = $script:readValues[0]
-                $script:readValues = @($script:readValues | Select-Object -Skip 1)
-                return $value
-            }
+            Mock Read-Host { 'E:\NIC' }
             Mock Write-Host {}
+            $script:recoverCount = 0
             Mock Invoke-RecoveryCommand {
                 if ($Name -eq 'drivers.load.simulate') {
+                    $infFiles = if ($Parameters.Path -eq 'E:\NIC') {
+                        @(
+                            [pscustomobject]@{Path='E:\NIC\bad.inf';MatchedHardwareIds=@('PCI\VEN_8086&DEV_2725')}
+                            [pscustomobject]@{Path='E:\NIC\good.inf';MatchedHardwareIds=@('PCI\VEN_8086&DEV_2725')}
+                        )
+                    } else { @([pscustomobject]@{Path=$Parameters.Path;MatchedHardwareIds=@('PCI\VEN_8086&DEV_2725')}) }
                     return [pscustomobject]@{
                         Status='Succeeded'; Errors=@()
                         Data=[pscustomobject]@{
                             OperationId=[Guid]::NewGuid()
-                            PlannedMutations=@([pscustomobject]@{Target='E:\NIC\nic.inf'})
+                            Parameters=[pscustomobject]@{InfFiles=$infFiles}
+                            PlannedMutations=@($infFiles | ForEach-Object {[pscustomobject]@{Target=$_.Path}})
                         }
                     }
-                }
-                if ($Name -eq 'operation.confirmation') {
-                    return [pscustomobject]@{Status='Succeeded'; Errors=@()
-                        Data=[pscustomobject]@{RequiredPhrase='LOAD DRIVERS NIC'}}
                 }
                 if ($Name -eq 'drivers.load.execute') {
                     return [pscustomobject]@{Status='Succeeded'; Errors=@()
@@ -200,20 +221,27 @@ Describe 'Recovery.Tui' {
                             Status='Succeeded'; AttemptedCount=1
                             SucceededCount=1; FailedCount=0
                             Results=@([pscustomobject]@{
-                                    Path='E:\NIC\nic.inf';Succeeded=$true;ExitCode=0})
+                                    Path='candidate.inf';Succeeded=$true;ExitCode=0})
                         }}
                 }
+                $script:recoverCount++
+                $functional = $script:recoverCount -gt 1
                 return [pscustomobject]@{Status='Succeeded'; Errors=@()
                     Data=[pscustomobject]@{
+                        DeviceFunctional=$functional
+                        Device='Intel Wi-Fi 6E AX210';PnPCode=$(if($functional){0}else{37})
                         AfterInventory=[pscustomobject]@{
-                            Adapters=@([pscustomobject]@{IsUsable=$true})
+                            Adapters=@([pscustomobject]@{DriverVersion='23.1.0'})
                             HardwareCandidates=@()
                         }
-                        DnsTest=[pscustomobject]@{Succeeded=$true}
-                        ConnectivityTest=[pscustomobject]@{Reachable=$true}
+                        Connectivity=[pscustomobject]@{
+                            State=$(if($functional){'INTERNET'}else{'LINK_ONLY'})
+                            Transport='WIFI';PrimaryIPv4=$(if($functional){'10.0.0.17'}else{$null})
+                            DefaultGateway=$(if($functional){'10.0.0.1'}else{$null})
+                            ExternalConnectivity=$functional;DnsResolution=$functional
+                        }
                         Time=[pscustomobject]@{
                             TimeSource='NetworkTime';TimestampsTrusted=$true}
-                        TimestampConfidenceUpgraded=$true
                     }}
             }
             $context = [pscustomobject]@{
@@ -234,8 +262,13 @@ Describe 'Recovery.Tui' {
             [void](Invoke-RecoveryTuiDriverLoad -State $state)
 
             $state.CurrentViewModel.Lines -join ' ' |
-                Should -Match 'Timestamp confidence upgraded: True'
+                Should -Match 'DRIVER_LOADED_DEVICE_FAILED.*TryNextCompatibleCandidate.*NETWORK_ADAPTER_RECOVERED'
             $state.PlatformContext.Time.TimeSource | Should -Be 'NetworkTime'
+            $state.NetworkConnectivity.State | Should -Be 'INTERNET'
+            Should -Invoke Read-Host -Times 1
+            Should -Invoke Invoke-RecoveryCommand -Times 2 -ParameterFilter {
+                $Name -eq 'drivers.load.execute'
+            }
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'drivers.load.simulate' -and
                 $Parameters.HardwareId -contains 'PCI\VEN_8086&DEV_2725'
@@ -243,7 +276,7 @@ Describe 'Recovery.Tui' {
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'network.recover' -and
                 $Parameters.ConnectivityTarget -eq '1.1.1.1' -and
-                $Parameters.DnsName -eq 'time.windows.com'
+                $Parameters.DnsName -eq 'www.microsoft.com'
             }
         }
     }
@@ -288,6 +321,49 @@ Describe 'Recovery.Tui' {
         $screen -join "`n" | Should -Match '>\s+1\. Home / Platform Status'
         $screen -join "`n" | Should -Match 'Session is ready\.'
         $screen -join "`n" | Should -Not -Match '[^\x00-\x7F]'
+    }
+
+    It 'keeps actual network state clock trust and latest operation in every frame' {
+        $context = New-TestTuiContext
+        $context | Add-Member -NotePropertyName Time -NotePropertyValue `
+            ([pscustomobject]@{TimestampsTrusted=$false}) -Force
+        $context | Add-Member -NotePropertyName NetworkConnectivity -NotePropertyValue `
+            ([pscustomobject]@{State='INTERNET';Transport='WIRED';PrimaryIPv4='10.0.0.17'}) -Force
+        $state = New-RecoveryTuiState -PlatformContext $context
+        $state.LastOperationResult = [pscustomobject]@{
+            Name='LastRecovery';Status='FAIL';Detail='PnPCode=37'
+        }
+
+        $text = (Format-RecoveryTuiScreen -State $state -Width 100) -join "`n"
+
+        $text | Should -Match 'NET: INTERNET \| WIRED \| 10\.0\.0\.17'
+        $text | Should -Match '\d{1,2}:\d{2}:\d{2} [AP]M .+ \[UNVERIFIED\]'
+        $text | Should -Match 'LAST: LastRecovery \[FAIL\] PnPCode=37'
+    }
+
+    It 'derives the live clock on each render without a manual refresh' {
+        InModuleScope Recovery.Tui {
+            $context = [pscustomobject]@{
+                ContextVersion='1.0';SessionId=[Guid]::NewGuid()
+                Time=[pscustomobject]@{TimestampsTrusted=$true}
+            }
+            $state = New-RecoveryTuiState -PlatformContext $context
+            $first = Get-RecoveryTuiClockText -State $state
+            Start-Sleep -Milliseconds 1100
+            $second = Get-RecoveryTuiClockText -State $state
+
+            $second | Should -Not -Be $first
+            $second | Should -Not -Match 'UNVERIFIED'
+        }
+    }
+
+    It 'keeps full connectivity probes out of redraw and refreshes them asynchronously' {
+        $renderSource = Get-Content (Join-Path $root 'src/Tui/Rendering.ps1') -Raw
+        $hostSource = Get-Content (Join-Path $root 'src/Tui/Host.ps1') -Raw
+
+        $renderSource | Should -Not -Match 'Get-RecoveryNetworkConnectivitySnapshot'
+        $hostSource | Should -Match '\.BeginInvoke\('
+        $hostSource | Should -Match 'ConnectivityRefreshIntervalSeconds'
     }
 
     It 'keeps time warnings and module failures visible on Home' {

@@ -12,7 +12,8 @@ A challenge binds all of the following:
 - one exact, case-sensitive confirmation phrase.
 
 Plans declaring `DestroysAllExistingData` are classified `DiskDestructive`;
-other mutating plans are `HighImpact`. A workflow-specific phrase such as
+other plans submitted to the confirmation service are `HighImpact`. A
+workflow-specific phrase such as
 `ERASE <TargetDiskStableId>` or `REPAIR BOOT <DiskStableId>` is retained. When
 a workflow has no stronger phrase, the challenge uses
 `CONFIRM <OperationId>`.
@@ -27,3 +28,10 @@ Confirmation is necessary but insufficient for execution. The executor still
 must revalidate provider, source, target, and environmental state immediately
 before the first mutation. The persisted challenge shape is defined by
 [`schemas/confirmation-challenge.schema.json`](../schemas/confirmation-challenge.schema.json).
+
+The technician TUI requests this challenge only for destructive or materially
+high-risk operations. Session-only driver loading is modeled as a runtime
+mutation for auditing, but is low risk: the technician selects the INF path and
+execution proceeds without a destructive-style phrase. Its executor still
+re-reads and hashes the exact INF set immediately before `drvload`. Legacy API
+callers may supply a challenge and receive the same strict validation.

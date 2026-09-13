@@ -143,6 +143,28 @@ Describe 'Recovery.Commands' {
         }
     }
 
+    It 'cannot report network recovery success when device initialization failed' {
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryCommandNicRecovery {
+            [pscustomobject]@{
+                DriverLoadStatus='Succeeded';DriverPackageLoaded=$true
+                DeviceFunctional=$false;NetworkConnected=$false
+                RecoveryState='DRIVER_LOADED_DEVICE_FAILED'
+                Device='Intel Wi-Fi 6E AX210';PnPCode=37
+            }
+        }
+
+        $result = Invoke-RecoveryCommand -Name 'network.recover' `
+            -Context (New-TestPlatformContext) -Parameters @{
+                DriverLoadResult=[pscustomobject]@{Status='Succeeded'}
+                ConnectivityTarget='1.1.1.1';DnsName='www.microsoft.com'
+            }
+
+        $result.Status | Should -Be 'Failed'
+        $result.Data.DeviceFunctional | Should -BeFalse
+        $result.Errors[0].Code | Should -Be 'DRIVER_LOADED_DEVICE_FAILED'
+        $result.Errors[0].TechnicalDetails | Should -Match 'PnPCode=37'
+    }
+
     It 'discovers analytics destinations only through external stable storage identities' {
         Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory {
             [pscustomobject]@{

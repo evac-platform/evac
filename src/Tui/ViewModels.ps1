@@ -24,6 +24,22 @@ function New-RecoveryTuiState {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$PlatformContext)
 
+    $cachedConnectivity = $null
+    $networkProperty = $PlatformContext.PSObject.Properties['NetworkConnectivity']
+    if ($null -ne $networkProperty) { $cachedConnectivity = $networkProperty.Value }
+    if ($null -eq $cachedConnectivity) {
+        $inventoryProperty = $PlatformContext.PSObject.Properties['Networking']
+        $inventory = if ($null -eq $inventoryProperty) {
+            [pscustomobject]@{ Adapters=@(); IPConfigurations=@() }
+        }
+        else { $inventoryProperty.Value }
+        if ($null -eq $inventory -or
+                $null -eq $inventory.PSObject.Properties['Adapters']) {
+            $inventory = [pscustomobject]@{ Adapters=@(); IPConfigurations=@() }
+        }
+        $cachedConnectivity = Recovery.Networking\Resolve-RecoveryNetworkConnectivityState `
+            -Inventory $inventory
+    }
     return [pscustomobject][ordered]@{
         PlatformContext = $PlatformContext
         Pages = @(Get-RecoveryTuiPageDefinitions)
@@ -33,6 +49,12 @@ function New-RecoveryTuiState {
         NumberBuffer = ''
         LastManualAnalyticsPath = ''
         LastMessage = $null
+        LastOperationResult = $null
+        NetworkConnectivity = $cachedConnectivity
+        ConnectivityRefresh = $null
+        ConnectivityRefreshIntervalSeconds = 30
+        NextConnectivityRefreshAtUtc = [DateTime]::UtcNow
+        LastClockText = $null
         RenderedLineCount = 0
         RenderInitialized = $false
         ExitAction = $null
@@ -283,7 +305,7 @@ function Get-RecoveryTuiViewModel {
     }
     elseif ($Page.Id -eq 'analytics' -and $null -ne $data) {
         $candidateLines = New-Object System.Collections.Generic.List[string]
-        $candidateLines.Add('Press Enter again to select a discovered destination or type a path.')
+        $candidateLines.Add('Selecting this action saves immediately when one writable destination exists.')
         $index = 1
         foreach ($candidate in @($data.Candidates)) {
             $candidateLines.Add(('{0}. {1}  {2}  Free={3}' -f
@@ -301,7 +323,7 @@ function Get-RecoveryTuiViewModel {
     }
     elseif ($Page.Id -eq 'drivers' -and $null -ne $data) {
         $driverLines = New-Object System.Collections.Generic.List[string]
-        $driverLines.Add('Press Enter again to choose a directory containing INF files.')
+        $driverLines.Add('Select this action to provide an INF file or directory and start recovery.')
         $driverLines.Add('Only top-level INF files are planned; subdirectories are never scanned.')
         $driverLines.Add("Module: $($data.ModuleState.State) / $($data.ModuleState.Reason)")
         if ($null -ne $data.Inventory) {
