@@ -171,6 +171,26 @@ Describe 'Recovery.DriverLoading' {
             Invoke-RecoveryNativeDriverLoad -Times 2
     }
 
+    It 'allows low-risk runtime driver loading without a technician confirmation challenge' {
+        $directory = Join-Path $TestDrive 'direct-driver'
+        [void](New-Item -Path $directory -ItemType Directory -Force)
+        Set-Content -LiteralPath (Join-Path $directory 'nic.inf') -Value 'nic'
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {
+            [pscustomobject]@{ Source = 'drvload.exe' }
+        }
+        Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad {
+            [pscustomobject]@{ ExitCode = 0; Output = @('loaded') }
+        }
+
+        $plan = New-RecoveryDriverLoadPlan -Path $directory
+        $result = Invoke-RecoveryDriverLoad -Plan $plan
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.SucceededCount | Should -Be 1
+        Should -Invoke -ModuleName Recovery.DriverLoading `
+            Invoke-RecoveryNativeDriverLoad -Times 1
+    }
+
     It 'plans one explicit INF and reports hardware-ID matches without inferring authority' {
         $directory = Join-Path $TestDrive 'matched-driver'
         [void](New-Item -Path $directory -ItemType Directory -Force)

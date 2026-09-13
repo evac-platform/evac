@@ -6,6 +6,9 @@ $ErrorActionPreference = 'Stop'
 $commandsModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Commands/Recovery.Commands.psd1'
 Import-Module $commandsModule -ErrorAction Stop
+$networkingModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Networking/Recovery.Networking.psd1'
+Import-Module $networkingModule -ErrorAction Stop
 
 foreach ($privateFile in @(
         'ViewModels.ps1'

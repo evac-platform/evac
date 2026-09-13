@@ -39,6 +39,7 @@ function Invoke-RecoveryTuiAction {
             $page = @($State.Pages)[$State.SelectedIndex]
             if ($page.Id -eq 'time') { return Invoke-RecoveryTuiTimeMenu -State $State }
             if ($page.Id -eq 'analytics') { return Invoke-RecoveryTuiAnalyticsDump -State $State }
+            if ($page.Id -eq 'drivers') { return Invoke-RecoveryTuiDriverLoad -State $State }
             return Set-RecoveryTuiPage -State $State -PageId $page.Id
         }
         'Home' { return Set-RecoveryTuiPage -State $State -PageId 'home' }
