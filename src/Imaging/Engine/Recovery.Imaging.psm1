@@ -119,6 +119,14 @@ function Invoke-RecoveryImagingOperation {
                 -Data $data
         }
         catch {
+            $commandName = $null
+            if ($null -ne $_.InvocationInfo -and
+                    $null -ne $_.InvocationInfo.MyCommand) {
+                $nameProperty = $_.InvocationInfo.MyCommand.PSObject.Properties['Name']
+                if ($null -ne $nameProperty) {
+                    $commandName = [string]$nameProperty.Value
+                }
+            }
             $errors.Add((New-RecoveryOperationError `
                         -Code 'Imaging.ProviderFailure' `
                         -Category Provider `
@@ -126,7 +134,7 @@ function Invoke-RecoveryImagingOperation {
                         -Message "Imaging provider '$($provider.ProviderId)' failed." `
                         -TechnicalDetails ("{0}: {1}; Command: {2}; ErrorId: {3}; Stack: {4}" -f `
                             $_.Exception.GetType().FullName, $_.Exception.Message,
-                            $_.InvocationInfo.MyCommand.Name, $_.FullyQualifiedErrorId,
+                            $commandName, $_.FullyQualifiedErrorId,
                             $_.ScriptStackTrace) `
                         -ProviderId $provider.ProviderId))
             if ($IsMutating -or -not [string]::IsNullOrWhiteSpace($ProviderId)) {
