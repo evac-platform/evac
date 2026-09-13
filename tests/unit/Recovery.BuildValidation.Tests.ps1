@@ -216,6 +216,22 @@ Describe 'Recovery.BuildValidation' {
             Should -Be $technicalDetail
     }
 
+    It 'normalizes operation failures to bounded serializable evidence' {
+        InModuleScope Recovery.BuildValidation {
+            $record = $null
+            try { throw [InvalidOperationException]::new('synthetic failure') }
+            catch { $record = $_ }
+
+            $evidence = ConvertTo-RecoveryBuildValidationErrorEvidence $record
+            $json = $evidence | ConvertTo-Json -Depth 4
+
+            $evidence.ExceptionType | Should -Be 'System.InvalidOperationException'
+            $evidence.Message | Should -Be 'synthetic failure'
+            $evidence.PSObject.Properties.Name | Should -Not -Contain 'TargetObject'
+            $json.Length | Should -BeLessThan 4096
+        }
+    }
+
     It 'reports failed preflight checks without creating a missing source' {
         $missingWim = Join-Path $TestDrive 'missing.wim'
 

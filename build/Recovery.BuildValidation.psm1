@@ -163,6 +163,26 @@ function Get-RecoveryBuildValidationContext {
 }
 
 
+function ConvertTo-RecoveryBuildValidationErrorEvidence {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][System.Management.Automation.ErrorRecord]$ErrorRecord)
+
+    $commandName = $null
+    if ($null -ne $ErrorRecord.InvocationInfo -and
+            $null -ne $ErrorRecord.InvocationInfo.MyCommand) {
+        $nameProperty = $ErrorRecord.InvocationInfo.MyCommand.PSObject.Properties['Name']
+        if ($null -ne $nameProperty) { $commandName = [string]$nameProperty.Value }
+    }
+    return [pscustomobject][ordered]@{
+        ExceptionType = $ErrorRecord.Exception.GetType().FullName
+        Message = $ErrorRecord.Exception.Message
+        FullyQualifiedErrorId = [string]$ErrorRecord.FullyQualifiedErrorId
+        Command = $commandName
+        ScriptStackTrace = [string]$ErrorRecord.ScriptStackTrace
+    }
+}
+
+
 function Test-RecoveryBuildValidationCommand {
     [CmdletBinding()]
     param (
@@ -597,7 +617,7 @@ function Test-RecoveryBuildPrerequisite {
                         -Detail "SHA-256: $($sourceMetadata.Sha256)"))
         }
         catch {
-            $operationErrors.Add($_)
+            $operationErrors.Add((ConvertTo-RecoveryBuildValidationErrorEvidence $_))
             $checks.Add((New-RecoveryBuildValidationCheck `
                         -Name 'SourceWimReadable' `
                         -Passed $false `
@@ -873,7 +893,7 @@ function Test-RecoveryBuildPrerequisite {
                 }
             }
             catch {
-                $operationErrors.Add($_)
+                $operationErrors.Add((ConvertTo-RecoveryBuildValidationErrorEvidence $_))
                 $baseWimDetail = $_.Exception.Message
             }
         }
@@ -917,7 +937,7 @@ function Test-RecoveryBuildPrerequisite {
                 $packageMetadataDetail = 'Every required CAB identity, architecture, language, and version matches the selected profile.'
             }
             catch {
-                $operationErrors.Add($_)
+                $operationErrors.Add((ConvertTo-RecoveryBuildValidationErrorEvidence $_))
                 $packageMetadataDetail = $_.Exception.Message
             }
         }
