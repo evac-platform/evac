@@ -544,7 +544,7 @@ Describe 'Recovery.Time' {
                     InitialRuntimeTimeZoneId=$null; InitialRuntimeUtcOffsetMinutes=$null
                     InitialRuntimeDstState=$null; PreCorrectionDateTimeOffset=$null
                     PostCorrectionDateTimeOffset=$null
-                    Warnings=@('System time could not be validated. Evidence timestamps may be inaccurate.', 'Keep unrelated diagnostic')
+                    Warnings=@('Time not validated; evidence timestamps may be inaccurate.', 'Keep unrelated diagnostic')
                 } }
             $plan = New-RecoveryManualTimeCorrectionPlan `
                 -CorrectTime ([DateTimeOffset]'2026-09-07T12:00:00-04:00')
@@ -586,6 +586,91 @@ Describe 'Recovery.Time' {
             $second = Initialize-RecoveryTime
             $second | Should -Be $first
             Should -Invoke Test-RecoveryTimeNetworkAvailable -Times 1
+        }
+    }
+
+    It 'validates matching runtime UTC through SNTP without setting the clock' {
+        InModuleScope Recovery.Time {
+            Mock Get-RecoverySystemClockSnapshot { [pscustomobject]@{
+                RuntimeLocalTime=[DateTime]'2026-09-13T12:00:00'; RuntimeUtcTime=[DateTime]'2026-09-13T16:00:00Z'
+                RuntimeDateTimeOffset=[DateTimeOffset]'2026-09-13T12:00:00-04:00'; TimeZoneId='Eastern Standard Time'
+            } }
+            Mock Get-RecoveryNetworkTimeReference { [pscustomobject]@{
+                ReferenceUtcTime=[DateTime]'2026-09-13T16:00:02Z'; Delta=[TimeSpan]::FromSeconds(2)
+                SelectedServer='time.example'; Samples=@([pscustomobject]@{Stratum=2})
+            } }
+            Mock Set-RecoverySystemClockUtc {}
+            $result=Invoke-RecoveryTimeSynchronization
+            $result.Succeeded | Should -BeTrue
+            $result.CorrectionAttempted | Should -BeFalse
+            $result.ReferenceUtcTime | Should -Be ([DateTime]'2026-09-13T16:00:02Z')
+            Should -Invoke Set-RecoverySystemClockUtc -Times 0
+        }
+    }
+
+    It 'corrects a runtime clock ahead by approximately one day' {
+        InModuleScope Recovery.Time {
+            $script:clockReads=0
+            Mock Get-RecoverySystemClockSnapshot {
+                $script:clockReads++
+                $utc=if ($script:clockReads -eq 1) {[DateTime]'2026-09-14T16:00:00Z'} else {[DateTime]'2026-09-13T16:00:00Z'}
+                [pscustomobject]@{RuntimeLocalTime=$utc;RuntimeUtcTime=$utc;RuntimeDateTimeOffset=[DateTimeOffset]$utc;TimeZoneId='UTC'}
+            }
+            Mock Get-RecoveryNetworkTimeReference { [pscustomobject]@{
+                ReferenceUtcTime=[DateTime]'2026-09-13T16:00:00Z';Delta=[TimeSpan]::FromDays(-1)
+                SelectedServer='time.example';Samples=@()
+            } }
+            Mock Set-RecoverySystemClockUtc {}
+            $result=Invoke-RecoveryTimeSynchronization
+            $result.Succeeded | Should -BeTrue
+            $result.CorrectionAttempted | Should -BeTrue
+            $result.CorrectionSucceeded | Should -BeTrue
+            $result.Delta.TotalDays | Should -Be -1
+            Should -Invoke Set-RecoverySystemClockUtc -Times 1 -ParameterFilter {
+                $UtcTime -eq [DateTime]'2026-09-13T16:00:00Z'
+            }
+        }
+    }
+
+    It 'corrects a runtime clock behind trusted network UTC' {
+        InModuleScope Recovery.Time {
+            Mock Get-RecoverySystemClockSnapshot { [pscustomobject]@{
+                RuntimeLocalTime=[DateTime]'2026-09-12T16:00:00';RuntimeUtcTime=[DateTime]'2026-09-12T16:00:00Z'
+                RuntimeDateTimeOffset=[DateTimeOffset]'2026-09-12T16:00:00Z';TimeZoneId='UTC'} }
+            Mock Get-RecoveryNetworkTimeReference { [pscustomobject]@{
+                ReferenceUtcTime=[DateTime]'2026-09-13T16:00:00Z';Delta=[TimeSpan]::FromDays(1)
+                SelectedServer='time.example';Samples=@()
+            } }
+            Mock Set-RecoverySystemClockUtc {}
+            (Invoke-RecoveryTimeSynchronization).CorrectionSucceeded | Should -BeTrue
+            Should -Invoke Set-RecoverySystemClockUtc -Times 1
+        }
+    }
+
+    It 'continues untrusted when SNTP lookup fails even if w32tm is absent' {
+        InModuleScope Recovery.Time {
+            Mock Get-RecoveryNetworkTimeReference { throw 'UDP 123 unavailable' }
+            Mock Get-Command { $null } -ParameterFilter { $Name -eq 'w32tm.exe' }
+            $result=Invoke-RecoveryTimeSynchronization
+            $result.Attempted | Should -BeTrue
+            $result.Succeeded | Should -BeFalse
+            $result.Mechanism | Should -Be 'SntpUdp'
+            $result.Detail | Should -Match 'UDP 123 unavailable'
+        }
+    }
+
+    It 'records failed automatic correction without trusting timestamps' {
+        InModuleScope Recovery.Time {
+            Mock Get-RecoveryNetworkTimeReference { [pscustomobject]@{
+                ReferenceUtcTime=[DateTime]'2026-09-13T16:00:00Z';Delta=[TimeSpan]::FromHours(-12)
+                SelectedServer='time.example';Samples=@()
+            } }
+            Mock Set-RecoverySystemClockUtc { throw 'access denied' }
+            $result=Invoke-RecoveryTimeSynchronization
+            $result.Succeeded | Should -BeFalse
+            $result.CorrectionAttempted | Should -BeTrue
+            $result.CorrectionSucceeded | Should -BeFalse
+            $result.Detail | Should -Match 'access denied'
         }
     }
 }

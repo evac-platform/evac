@@ -17,6 +17,22 @@
     "Logging": {
       "type": "object"
     },
+    "Time": {
+      "type": "object",
+      "properties": {
+        "NetworkSynchronizationEnabled": { "type": "boolean" },
+        "NetworkTimeServers": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "NetworkTimeTimeoutMilliseconds": { "type": "integer", "minimum": 250, "maximum": 10000 },
+        "ValidationToleranceSeconds": { "type": "number", "minimum": 0, "maximum": 300 },
+        "MaximumAutomaticCorrectionDays": { "type": "number", "minimum": 1, "maximum": 365 }
+      },
+      "additionalProperties": false
+    },
     "Modules": {
       "type": "object"
     },

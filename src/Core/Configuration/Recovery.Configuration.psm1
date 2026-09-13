@@ -21,6 +21,14 @@ function Get-RecoveryBuiltInConfiguration {
         }
         Time = [ordered]@{
             NetworkSynchronizationEnabled = $true
+            NetworkTimeServers = @(
+                'time.cloudflare.com'
+                'time.google.com'
+                'time.windows.com'
+            )
+            NetworkTimeTimeoutMilliseconds = 1500
+            ValidationToleranceSeconds = 5
+            MaximumAutomaticCorrectionDays = 7
         }
         Modules = [ordered]@{
             Environment = @{ Enabled = $true }

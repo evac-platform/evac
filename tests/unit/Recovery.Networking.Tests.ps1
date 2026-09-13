@@ -268,7 +268,7 @@ Describe 'Recovery.Networking' {
             { Invoke-RecoveryNicRecovery `
                     -DriverLoadResult ([pscustomobject]@{ Status='Failed' }) `
                     -ConnectivityTarget '192.0.2.1' -DnsName 'time.example' } |
-                Should -Throw '*successful explicitly confirmed driver-load*'
+                Should -Throw '*successful verified driver-load*'
             Should -Invoke Invoke-RecoveryPnpRediscovery -Times 0
         }
     }

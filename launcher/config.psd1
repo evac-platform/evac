@@ -18,9 +18,17 @@
     }
 
     Time = @{
-        # Uses a supported runtime synchronization mechanism only when a usable
-        # network interface is detected. Failure warns and does not block work.
+        # Dependency-free SNTP is attempted only with a usable network. A
+        # validated delta of at most seven days may correct the runtime clock.
         NetworkSynchronizationEnabled = $true
+        NetworkTimeServers = @(
+            'time.cloudflare.com'
+            'time.google.com'
+            'time.windows.com'
+        )
+        NetworkTimeTimeoutMilliseconds = 1500
+        ValidationToleranceSeconds = 5
+        MaximumAutomaticCorrectionDays = 7
     }
 
     Modules = @{
@@ -36,8 +44,8 @@
             Enabled = $true
         }
 
-        # Driver loading is enabled so a technician can explicitly load a
-        # reviewed INF directory when WinPE lacks NIC or storage support.
+        # Driver loading is enabled for ranked, hash-checked offline Driver
+        # Store recovery and explicit external-INF fallback.
         DriverLoading = @{
             Enabled = $true
         }

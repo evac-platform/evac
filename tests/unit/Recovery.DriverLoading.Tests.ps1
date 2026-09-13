@@ -312,4 +312,58 @@ DriverVer=09/01/2026,1.0.0.0
         Should -Invoke -ModuleName Recovery.DriverLoading `
             Invoke-RecoveryNativeDriverLoad -Times 0
     }
+
+    It 'prioritizes missing network storage and USB devices and skips working adapters' {
+        $targets=@(Get-RecoveryDriverRecoveryTarget -Device @(
+            [pscustomobject]@{FriendlyName='Realtek USB GbE';InstanceId='USB\GOOD';Class='Net';Status='OK';ProblemCode=0;HardwareIds=@('USB\VID_0BDA&PID_8153');CompatibleIds=@()},
+            [pscustomobject]@{FriendlyName='Network Controller';InstanceId='PCI\NET';Class=$null;Status='Error';ProblemCode=28;HardwareIds=@('PCI\VEN_8086&DEV_2725','PCI\CC_0280');CompatibleIds=@()},
+            [pscustomobject]@{FriendlyName='NVMe RAID Controller';InstanceId='PCI\STORAGE';Class=$null;Status='Error';ProblemCode=28;HardwareIds=@('PCI\CC_0108');CompatibleIds=@()},
+            [pscustomobject]@{FriendlyName='USB4 Host Controller';InstanceId='PCI\USB';Class='USB';Status='Error';ProblemCode=28;HardwareIds=@('PCI\VEN_8086&DEV_1234');CompatibleIds=@()},
+            [pscustomobject]@{FriendlyName='Fingerprint Sensor';InstanceId='USB\BIO';Class='Biometric';Status='Error';ProblemCode=28;HardwareIds=@('USB\VID_1234');CompatibleIds=@()}
+        ))
+        $targets.Category | Should -Be @('Network','Storage','UsbController')
+        $targets.InstanceId | Should -Not -Contain 'USB\GOOD'
+        $targets.InstanceId | Should -Not -Contain 'USB\BIO'
+    }
+
+    It 'rejects wrong-architecture packages and ranks newer exact class matches first' {
+        $windows=Join-Path $TestDrive 'offline-ranked\Windows'
+        $store=Join-Path $windows 'System32\DriverStore\FileRepository'
+        foreach ($name in @('old','new','arm')) {[void](New-Item (Join-Path $store $name) -ItemType Directory -Force)}
+        Set-Content (Join-Path $store 'old\old.inf') "[Version]`nClass=Net`nDriverVer=01/01/2024,1.0.0.0`n[M.NTamd64]`nX=I, PCI\VEN_8086&DEV_2725"
+        Set-Content (Join-Path $store 'new\new.inf') "[Version]`nClass=Net`nDriverVer=01/01/2026,2.0.0.0`n[M.NTamd64]`nX=I, PCI\VEN_8086&DEV_2725"
+        Set-Content (Join-Path $store 'arm\arm.inf') "[Version]`nClass=Net`nDriverVer=01/01/2027,3.0.0.0`n[M.NTarm64]`nX=I, PCI\VEN_8086&DEV_2725"
+        $result=Find-RecoveryOfflineDriver -WindowsInstallation ([pscustomobject]@{WindowsPath=$windows;IsAccessible=$true}) -DeviceTarget ([pscustomobject]@{
+            InstanceId='PCI\NET';FriendlyName='Network Controller';Category='Network';Priority=1
+            ExpectedInfClass='Net';HardwareIds=@('PCI\VEN_8086&DEV_2725');CompatibleIds=@()
+        }) -Architecture amd64
+        $result.MatchCount | Should -Be 2
+        $result.Matches[0].Path | Should -Match 'new\.inf$'
+        $result.Matches.Path -join ' ' | Should -Not -Match 'arm\.inf'
+        $result.Matches[0].RankingReason | Should -Match 'ExactHardwareId'
+    }
+
+    It 'cycles compatible candidates until PnP state proves the target started' {
+        $first=Join-Path $TestDrive 'candidate1.inf'; $second=Join-Path $TestDrive 'candidate2.inf'
+        Set-Content $first '[Version]'; Set-Content $second '[Version]'
+        $candidate1=[pscustomobject]@{TargetInstanceId='PCI\TARGET';Path=$first;Score=1100;Sha256=(Get-FileHash $first -Algorithm SHA256).Hash.ToLowerInvariant()}
+        $candidate2=[pscustomobject]@{TargetInstanceId='PCI\TARGET';Path=$second;Score=1090;Sha256=(Get-FileHash $second -Algorithm SHA256).Hash.ToLowerInvariant()}
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {[pscustomobject]@{Source='drvload.exe'}}
+        Mock -ModuleName Recovery.DriverLoading Find-RecoveryOfflineDriver {[pscustomobject]@{Matches=@($candidate1,$candidate2)}}
+        Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad {[pscustomobject]@{ExitCode=0;Output=@('accepted')}}
+        Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryDriverPnpRediscovery {[pscustomobject]@{Attempted=$true;Succeeded=$true;Detail='rescanned'}}
+        InModuleScope Recovery.DriverLoading { $script:autoStateCalls=0 }
+        Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverTargetState {
+            $script:autoStateCalls++
+            [pscustomobject]@{State=$(if ($script:autoStateCalls -ge 3) {'DeviceStarted'} else {'MissingDriver'});Functional=$script:autoStateCalls -ge 3;ProblemCode=$(if ($script:autoStateCalls -ge 3) {0} else {28});Status=$(if ($script:autoStateCalls -ge 3) {'OK'} else {'Error'})}
+        }
+        $target=[pscustomobject]@{InstanceId='PCI\TARGET';FriendlyName='Network Controller';Category='Network';Priority=1;ExpectedInfClass='Net';HardwareIds=@('PCI\VEN_1');CompatibleIds=@()}
+        $result=Invoke-RecoveryAutomaticDriverRecovery -WindowsInstallation ([pscustomobject]@{WindowsPath='C:\Windows';IsAccessible=$true}) -DeviceTarget $target
+        $result.Status | Should -Be 'Succeeded'
+        $result.Devices[0].Attempts.Count | Should -Be 2
+        $result.Devices[0].Attempts[0].VerificationSucceeded | Should -BeFalse
+        $result.Devices[0].Attempts[1].VerificationSucceeded | Should -BeTrue
+        $result.Devices[0].SuccessfulDriver.Path | Should -Be $second
+        Should -Invoke -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad -Times 2
+    }
 }

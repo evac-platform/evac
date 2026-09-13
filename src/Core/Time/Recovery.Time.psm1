@@ -121,23 +121,189 @@ function Test-RecoveryTimeNetworkAvailable {
     return $false
 }
 
-function Invoke-RecoveryTimeSynchronization {
+function Get-RecoverySntpSample {
+    <#
+    .SYNOPSIS Obtains one validated UTC sample using the dependency-free SNTP wire format.
+    #>
     [CmdletBinding()]
-    param()
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Server,
+        [ValidateRange(250, 10000)][int]$TimeoutMilliseconds = 1500
+    )
 
-    $command = Get-Command w32tm.exe -ErrorAction SilentlyContinue
-    if ($null -eq $command) {
+    $client = New-Object Net.Sockets.UdpClient
+    try {
+        $client.Client.ReceiveTimeout = $TimeoutMilliseconds
+        $client.Client.SendTimeout = $TimeoutMilliseconds
+        $client.Connect($Server, 123)
+        $request = New-Object byte[] 48
+        # LI=0, version=4, client mode=3.
+        $request[0] = 0x23
+        $sentAt = [DateTime]::UtcNow
+        $ntpSeconds = [uint32][Math]::Floor(
+            ($sentAt - [DateTime]'1900-01-01T00:00:00Z').TotalSeconds)
+        $ntpFraction = [uint32][Math]::Floor(
+            (($sentAt.Ticks % [TimeSpan]::TicksPerSecond) /
+                [double][TimeSpan]::TicksPerSecond) * 4294967296.0)
+        $sentSeconds = [BitConverter]::GetBytes($ntpSeconds)
+        $sentFraction = [BitConverter]::GetBytes($ntpFraction)
+        if ([BitConverter]::IsLittleEndian) {
+            [Array]::Reverse($sentSeconds); [Array]::Reverse($sentFraction)
+        }
+        [Array]::Copy($sentSeconds, 0, $request, 40, 4)
+        [Array]::Copy($sentFraction, 0, $request, 44, 4)
+        [void]$client.Send($request, $request.Length)
+        $remote = New-Object Net.IPEndPoint ([Net.IPAddress]::Any), 0
+        $response = $client.Receive([ref]$remote)
+        $receivedAt = [DateTime]::UtcNow
+        if ($response.Length -lt 48) { throw 'SNTP response was shorter than 48 bytes.' }
+        for ($originIndex=0; $originIndex -lt 8; $originIndex++) {
+            if ($response[24 + $originIndex] -ne $request[40 + $originIndex]) {
+                throw 'SNTP response did not echo the request transmit timestamp.'
+            }
+        }
+        $mode = [int]($response[0] -band 0x07)
+        $leap = [int](($response[0] -shr 6) -band 0x03)
+        $stratum = [int]$response[1]
+        if ($mode -notin @(4, 5) -or $leap -eq 3 -or
+                $stratum -lt 1 -or $stratum -gt 15) {
+            throw "SNTP response was not a synchronized server reply (mode=$mode, leap=$leap, stratum=$stratum)."
+        }
+        $secondsBytes = New-Object byte[] 4
+        $fractionBytes = New-Object byte[] 4
+        [Array]::Copy($response, 40, $secondsBytes, 0, 4)
+        [Array]::Copy($response, 44, $fractionBytes, 0, 4)
+        if ([BitConverter]::IsLittleEndian) {
+            [Array]::Reverse($secondsBytes)
+            [Array]::Reverse($fractionBytes)
+        }
+        $seconds = [BitConverter]::ToUInt32($secondsBytes, 0)
+        $fraction = [BitConverter]::ToUInt32($fractionBytes, 0)
+        if ($seconds -eq 0) { throw 'SNTP response contained no transmit timestamp.' }
+        $reference = ([DateTime]'1900-01-01T00:00:00Z').AddSeconds(
+            [double]$seconds + ([double]$fraction / 4294967296.0))
+        $midpoint = $sentAt.AddTicks([int64](($receivedAt - $sentAt).Ticks / 2))
         return [pscustomobject][ordered]@{
-            Attempted = $false; Succeeded = $false; Mechanism = $null
-            Detail = 'w32tm.exe is unavailable in this runtime.'
+            Server = $Server
+            ReferenceUtcTime = [DateTime]::SpecifyKind($reference, [DateTimeKind]::Utc)
+            RuntimeMidpointUtcTime = $midpoint
+            Delta = $reference - $midpoint
+            RoundTripMilliseconds = [Math]::Round(
+                ($receivedAt - $sentAt).TotalMilliseconds, 3)
+            Stratum = $stratum
+            RemoteEndpoint = [string]$remote
         }
     }
-    $output = @(& $command.Source '/resync' '/force' 2>&1)
-    $exitCode = $LASTEXITCODE
+    finally { $client.Dispose() }
+}
+
+function Get-RecoveryNetworkTimeReference {
+    [CmdletBinding()]
+    param (
+        [string[]]$Server = @(
+            'time.cloudflare.com', 'time.google.com', 'time.windows.com'),
+        [ValidateRange(250, 10000)][int]$TimeoutMilliseconds = 1500
+    )
+
+    $samples = New-Object System.Collections.Generic.List[object]
+    $failures = New-Object System.Collections.Generic.List[string]
+    foreach ($name in @($Server | Select-Object -Unique)) {
+        try {
+            $samples.Add((Get-RecoverySntpSample -Server $name `
+                        -TimeoutMilliseconds $TimeoutMilliseconds))
+        }
+        catch { $failures.Add("$name`: $($_.Exception.Message)") }
+    }
+    if ($samples.Count -eq 0) {
+        throw "No SNTP provider returned a valid response. $($failures -join ' | ')"
+    }
+    $ordered = @($samples.ToArray() | Sort-Object {
+            [double]$_.Delta.TotalMilliseconds
+        })
+    $selected = $ordered[[int][Math]::Floor(($ordered.Count - 1) / 2)]
+    $selectedAt = [DateTime]::UtcNow
+    $elapsedSinceSample = $selectedAt - $selected.RuntimeMidpointUtcTime
+    $adjustedReference = $selected.ReferenceUtcTime.Add($elapsedSinceSample)
     return [pscustomobject][ordered]@{
-        Attempted = $true; Succeeded = $exitCode -eq 0
-        Mechanism = 'WindowsTimeService'
-        Detail = (($output | ForEach-Object { [string]$_ }) -join ' ').Trim()
+        ReferenceUtcTime = $adjustedReference
+        RuntimeMidpointUtcTime = $selectedAt
+        Delta = $selected.Delta
+        SelectedServer = $selected.Server
+        Samples = $ordered
+        Failures = $failures.ToArray()
+        ProviderCount = $ordered.Count
+    }
+}
+
+function Invoke-RecoveryTimeSynchronization {
+    [CmdletBinding()]
+    param (
+        [ValidateRange(0, 300)][double]$ValidationToleranceSeconds = 5,
+        [ValidateRange(1, 365)][double]$MaximumCorrectionDays = 7,
+        [AllowNull()][object]$Reference = $null,
+        [string[]]$Server = @(
+            'time.cloudflare.com', 'time.google.com', 'time.windows.com'),
+        [ValidateRange(250, 10000)][int]$TimeoutMilliseconds = 1500
+    )
+
+    $original = Get-RecoverySystemClockSnapshot
+    try {
+        $reference = if ($null -ne $Reference) { $Reference } else {
+            Get-RecoveryNetworkTimeReference -Server $Server `
+                -TimeoutMilliseconds $TimeoutMilliseconds
+        }
+    }
+    catch {
+        return [pscustomobject][ordered]@{
+            Attempted = $true; Succeeded = $false; Mechanism = 'SntpUdp'
+            Detail = $_.Exception.Message
+            OriginalLocalTime = Get-RecoverySnapshotOffsetText $original
+            OriginalUtcTime = $original.RuntimeUtcTime
+            ReferenceUtcTime = $null; Delta = $null
+            CorrectionAttempted = $false; CorrectionSucceeded = $false
+            CorrectedLocalTime = $null; CorrectedUtcTime = $null
+            Provider = $null; Samples = @()
+        }
+    }
+    $delta = [TimeSpan]$reference.Delta
+    $withinTolerance = [Math]::Abs($delta.TotalSeconds) -le
+        $ValidationToleranceSeconds
+    $withinPolicy = [Math]::Abs($delta.TotalDays) -le $MaximumCorrectionDays
+    $correctionAttempted = -not $withinTolerance -and $withinPolicy
+    $correctionSucceeded = $false
+    $detail = $null
+    if ($correctionAttempted) {
+        try {
+            Set-RecoverySystemClockUtc -UtcTime ([DateTime]$reference.ReferenceUtcTime)
+            $correctionSucceeded = $true
+            $detail = 'Network UTC was validated and the runtime clock was corrected.'
+        }
+        catch { $detail = "Network UTC was validated, but clock correction failed: $($_.Exception.Message)" }
+    }
+    elseif (-not $withinPolicy) {
+        $detail = ('Network UTC delta {0} exceeded the automatic correction policy of {1} day(s).' -f
+            $delta, $MaximumCorrectionDays)
+    }
+    else { $detail = 'Runtime UTC matched validated network time within tolerance.' }
+    $post = Get-RecoverySystemClockSnapshot
+    $succeeded = $withinTolerance -or $correctionSucceeded
+    return [pscustomobject][ordered]@{
+        Attempted = $true; Succeeded = $succeeded; Mechanism = 'SntpUdp'
+        Detail = $detail
+        OriginalLocalTime = Get-RecoverySnapshotOffsetText $original
+        OriginalUtcTime = $original.RuntimeUtcTime
+        ReferenceUtcTime = $reference.ReferenceUtcTime
+        Delta = $delta
+        CorrectionAttempted = $correctionAttempted
+        CorrectionSucceeded = $correctionSucceeded
+        CorrectedLocalTime = $(if ($correctionSucceeded) {
+                Get-RecoverySnapshotOffsetText $post
+            } else { $null })
+        CorrectedUtcTime = $(if ($correctionSucceeded) {
+                $post.RuntimeUtcTime
+            } else { $null })
+        Provider = $reference.SelectedServer
+        Samples = @($reference.Samples)
     }
 }
 
@@ -381,9 +547,30 @@ function Initialize-RecoveryTime {
                 'No usable network interface was detected.'
             }
             else { 'No supported synchronization mechanism was attempted.' })
+        OriginalLocalTime = $null; OriginalUtcTime = $null
+        ReferenceUtcTime = $null; Delta = $null
+        CorrectionAttempted = $false; CorrectionSucceeded = $false
+        CorrectedLocalTime = $null; CorrectedUtcTime = $null
+        Provider = $null; Samples = @()
     }
     if ($syncEnabled -and $networkAvailable) {
-        try { $sync = Invoke-RecoveryTimeSynchronization }
+        try {
+            $syncParameters = @{
+                ValidationToleranceSeconds = [double](Get-RecoveryTimeConfigurationValue `
+                    -Configuration $Configuration -Name ValidationToleranceSeconds -Default 5)
+                MaximumCorrectionDays = [double](Get-RecoveryTimeConfigurationValue `
+                    -Configuration $Configuration -Name MaximumAutomaticCorrectionDays -Default 7)
+            }
+            $servers = @(Get-RecoveryTimeConfigurationValue `
+                -Configuration $Configuration -Name NetworkTimeServers -Default @())
+            $timeout = [int](Get-RecoveryTimeConfigurationValue `
+                -Configuration $Configuration -Name NetworkTimeTimeoutMilliseconds -Default 1500)
+            $syncParameters.Server = $(if ($servers.Count) { $servers } else {
+                @('time.cloudflare.com','time.google.com','time.windows.com')
+            })
+            $syncParameters.TimeoutMilliseconds = $timeout
+            $sync = Invoke-RecoveryTimeSynchronization @syncParameters
+        }
         catch {
             $sync = [pscustomobject][ordered]@{
                 Attempted = $true; Succeeded = $false; Mechanism = $null
@@ -458,15 +645,22 @@ function Initialize-RecoveryTime {
         elseif ($offlineAuthoritative) { 'LocallyAuthoritative' }
         else { 'Unvalidated' })
     if (-not $sync.Succeeded) {
-        $warnings.Add('System time could not be validated. Evidence timestamps may be inaccurate.')
+        $warnings.Add('Time not validated; evidence timestamps may be inaccurate.')
     }
     if (-not $plausible) {
         $warnings.Add("The runtime clock is implausible: $($post.RuntimeUtcTime.ToString('o')).")
     }
-    $correctionDelta = $(if ($sync.Succeeded) {
-            $post.RuntimeUtcTime - $pre.RuntimeUtcTime
-        }
-        else { $null })
+    $networkReferenceUtc = Get-RecoveryObjectPropertyValue `
+        $sync 'ReferenceUtcTime' $null
+    $networkDelta = Get-RecoveryObjectPropertyValue $sync 'Delta' $null
+    if ($null -eq $networkDelta -and [bool]$sync.Succeeded) {
+        # Backward-compatible result for legacy providers and test doubles.
+        $networkDelta = $post.RuntimeUtcTime - $pre.RuntimeUtcTime
+    }
+    $clockCorrectionAttempted = [bool](Get-RecoveryObjectPropertyValue `
+        $sync 'CorrectionAttempted' ([bool]$sync.Succeeded))
+    $clockCorrectionApplied = [bool](Get-RecoveryObjectPropertyValue `
+        $sync 'CorrectionSucceeded' ([bool]$sync.Succeeded))
 
     $script:RecoveryTimeState = [pscustomobject][ordered]@{
         Initialized = $true
@@ -500,6 +694,18 @@ function Initialize-RecoveryTime {
         SynchronizationSucceeded = [bool]$sync.Succeeded
         SynchronizationMechanism = $sync.Mechanism
         SynchronizationDetail = $sync.Detail
+        NetworkTimeProvider = Get-RecoveryObjectPropertyValue $sync 'Provider' $null
+        NetworkOriginalLocalTime = Get-RecoveryObjectPropertyValue `
+            $sync 'OriginalLocalTime' (Get-RecoverySnapshotOffsetText $pre)
+        NetworkOriginalUtcTime = Get-RecoveryObjectPropertyValue `
+            $sync 'OriginalUtcTime' $pre.RuntimeUtcTime
+        NetworkReferenceUtcTime = $networkReferenceUtc
+        NetworkTimeDelta = $networkDelta
+        NetworkTimeSamples = @(Get-RecoveryObjectPropertyValue $sync 'Samples' @())
+        NetworkCorrectedLocalTime = Get-RecoveryObjectPropertyValue `
+            $sync 'CorrectedLocalTime' $null
+        NetworkCorrectedUtcTime = Get-RecoveryObjectPropertyValue `
+            $sync 'CorrectedUtcTime' $null
         NetworkAvailable = $networkAvailable
         OfflineWindowsTimeZoneState = $offlineState
         OfflineWindowsTimeZoneMismatch = $timeZoneMismatch
@@ -542,10 +748,10 @@ function Initialize-RecoveryTime {
         PostCorrectionLocalTime = Get-RecoverySnapshotOffsetText $post
         PostCorrectionDateTimeOffset = Get-RecoverySnapshotOffsetText $post
         PostCorrectionUtcTime = $post.RuntimeUtcTime
-        ClockCorrectionAttempted = [bool]$sync.Attempted
-        ClockCorrectionApplied = [bool]$sync.Succeeded
-        ClockCorrectionDelta = $correctionDelta
-        ClockCorrectionSource = $(if ($sync.Succeeded) { 'NetworkTime' } else { $null })
+        ClockCorrectionAttempted = $clockCorrectionAttempted
+        ClockCorrectionApplied = $clockCorrectionApplied
+        ClockCorrectionDelta = $networkDelta
+        ClockCorrectionSource = $(if ($clockCorrectionApplied) { 'NetworkTime' } else { $null })
         ClockPlausible = $plausible
         Warnings = $warnings.ToArray()
     }
@@ -634,7 +840,7 @@ function Set-RecoveryManualTime {
     $state.TimeSourceConfidence = 'TechnicianConfirmed'
     $state.TimestampsTrusted = $true
     $state.Warnings = @($state.Warnings | Where-Object {
-        $_ -ne 'System time could not be validated. Evidence timestamps may be inaccurate.'
+        $_ -ne 'Time not validated; evidence timestamps may be inaccurate.'
     })
     $state.InitialRuntimeLocalTime = Get-RecoverySnapshotOffsetText $pre
     $state.InitialRuntimeUtcTime = $pre.RuntimeUtcTime

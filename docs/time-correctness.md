@@ -46,9 +46,22 @@ removed.
 
 ## Automatic behavior
 
-Startup may attempt `w32tm /resync /force` only when synchronization is enabled
-and a usable network interface is detected. Only a successful synchronization
-can automatically mark a correction applied and produce:
+When synchronization is enabled and a usable network interface is detected,
+startup sends a small RFC-compatible SNTP request directly over UDP 123. It
+queries a configurable provider-neutral list (`time.cloudflare.com`,
+`time.google.com`, and `time.windows.com` by default), validates server mode,
+leap state, stratum, transmit timestamp, and the echoed request timestamp, then
+uses the median valid response. This requires only .NET APIs present in Windows
+PowerShell 5.1 and does not depend on `w32tm.exe` or the Windows Time service.
+
+The provider records the original local/UTC values, every valid sample and
+failure, selected provider/reference UTC, round-trip time, calculated delta,
+mechanism, correction attempt/result, and corrected local/UTC values. A delta
+within five seconds validates the existing clock without setting it. A larger
+delta of at most seven days is corrected with `Set-Date`; the one-day-ahead
+physical failure is therefore within policy. A delta beyond policy is recorded
+but not automatically applied. Only a validated clock, or a successful
+in-policy correction, produces:
 
 ```text
 TimeSource = NetworkTime
@@ -56,8 +69,9 @@ TimeSourceConfidence = Trusted
 TimestampsTrusted = true
 ```
 
-It records pre/post local and UTC values, delta, mechanism and success/failure.
-Failure does not block recovery work and does not authorize another correction.
+Lookup or correction failure leaves timestamps untrusted, emits one concise
+warning, and never blocks recovery work. Evidence collected after successful
+correction uses the corrected runtime clock for both fields and filenames.
 
 Without an authoritative source, including a machine with no NIC, startup makes
 no timezone or clock mutation and reports:
@@ -129,11 +143,9 @@ with the new offset and makes display-context changes independently auditable.
 
 ## Required physical requalification
 
-Boot the next WIM with the NIC still unavailable. Capture Home and analytics
-before any manual action. Confirm runtime UTC advances monotonically, offline
-timezone/DST discovery causes no UTC correction, a timezone mismatch only
-warns, the source is `FirmwareOrRuntimeClock`, and timestamps are explicitly
-untrusted. If practical, repeat near or with fixtures representing a DST
-boundary. Separately exercise the guarded technician correction, record its
-confirmation and delta, and test trusted network synchronization only after a
-NIC is made usable.
+Boot the next WIM once without networking and once with wired DHCP. The offline
+run must continue with untrusted timestamps. The connected run must record an
+SNTP reference and delta, correct an intentionally wrong in-policy clock, mark
+timestamps trusted, and name subsequently dumped evidence using corrected UTC.
+Also confirm timezone/DST fields remain correct independently of the absolute
+clock and that manual correction remains available.

@@ -60,7 +60,8 @@ try {
     $mutatingCommandCount = @($global:CommandCatalog | Where-Object {
             $_.IsMutating
         }).Count
-    Write-Host "$($global:CommandCatalog.Count) commands are available; $mutatingCommandCount require exact confirmation."
+    Write-Host "$($global:CommandCatalog.Count) commands are available; $mutatingCommandCount can change runtime or persistent state."
+    Write-Host 'Destructive and persistent operations require exact confirmation; bounded runtime recovery uses its declared approval policy.'
     Write-Host 'Use $PlatformContext, Get-RecoveryCommandCatalog, and Invoke-RecoveryCommand from this PowerShell process.'
     Write-Host 'Run the repo-owned read-only discovery command:'
     Write-Host "& (Join-Path `$PlatformContext.PlatformRoot 'src\Qualification\Invoke-RecoveryDiscoveryQualification.ps1') -PlatformContext `$PlatformContext"

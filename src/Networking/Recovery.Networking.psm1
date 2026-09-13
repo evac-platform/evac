@@ -734,8 +734,9 @@ function Invoke-RecoveryNicRecovery {
     <#
     .SYNOPSIS Completes post-drvload NIC rediscovery and validation.
     .DESCRIPTION
-    The supplied driver result must come from the separately confirmed drvload
-    workflow. This function does not select, download, or load an INF.
+    The supplied driver result must come from verified automatic recovery or
+    the separately confirmed explicit drvload workflow. This function does not
+    select, download, or load an INF.
     #>
     [CmdletBinding()]
     param (
@@ -748,7 +749,7 @@ function Invoke-RecoveryNicRecovery {
 
     if ([string]$DriverLoadResult.Status -notin @(
             'Succeeded', 'SucceededWithWarnings')) {
-        throw 'NIC recovery requires a successful explicitly confirmed driver-load result.'
+        throw 'NIC recovery requires a successful verified driver-load result.'
     }
     $before = Get-RecoveryNetworkInventory
     $hardware = @(Get-RecoveryNetworkHardwareCandidate)

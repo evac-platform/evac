@@ -195,9 +195,10 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'network.wifi.discover'; Phase = 'Execution'; Category = 'Network'; Description = 'After driver load, rescan PnP, initialize WinPE networking, identify wireless adapters, and discover visible SSIDs without associating.'; IsMutating = $true; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.inventory'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Show driver inventory and explicit driver-loading capability state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.offline.discover'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Discover offline Windows installations and rank only compatible NIC INFs from their Driver Stores.'; IsMutating = $false; Parameters = @('HardwareCandidate','WindowsInstallation'); RequiredParameters = @('HardwareCandidate') }
+        [pscustomobject][ordered]@{ Name = 'drivers.auto.recover'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Find prioritized devices missing drivers, rank compatible offline Driver Store packages, try each candidate once, and verify resulting PnP state.'; IsMutating = $true; Parameters = @('DeviceTarget','WindowsInstallation','IncludeOther','MaximumCandidatesPerDevice'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan an explicit INF file or the top-level INF files in a technician-selected directory, with optional hardware-ID matching.'; IsMutating = $false; Parameters = @('Path','HardwareId'); RequiredParameters = @('Path') }
         [pscustomobject][ordered]@{ Name = 'drivers.load.execute'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Load an exactly confirmed and content-revalidated INF set into the active WinPE session.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
-        [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a confirmed driver load, rescan PnP, optionally associate Wi-Fi, renew DHCP, validate DNS/connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName','WifiSsid','WifiPassphrase'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
+        [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a verified automatic or confirmed explicit driver load, rescan PnP, optionally associate Wi-Fi, renew DHCP, validate DNS/connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName','WifiSsid','WifiPassphrase'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
         [pscustomobject][ordered]@{ Name = 'diagnostics.inventory'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Show cached diagnostics when the module was enabled.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
@@ -380,6 +381,104 @@ function Invoke-RecoveryCommand {
                         -Message 'Offline NIC driver discovery did not complete.' `
                         -TechnicalDetails $_.Exception.Message `
                         -SuggestedAction 'Review offline Windows accessibility or use explicit external media fallback.'))
+        }
+    }
+    if ($Name -eq 'drivers.auto.recover') {
+        try {
+            $moduleState = Get-RecoveryCommandModuleState `
+                -Context $Context -Name 'DriverLoading'
+            if ([string]$moduleState.State -ne 'Available') {
+                throw "Driver loading is not available: $($moduleState.State) / $($moduleState.Reason)."
+            }
+            $installations = if ($Parameters.ContainsKey('WindowsInstallation')) {
+                @($Parameters.WindowsInstallation)
+            }
+            else {
+                $storage = Get-RecoveryFreshStorageInventory `
+                    -IncludeProtectionAssessment
+                @(Recovery.Storage\Get-RecoveryWindowsInstallation `
+                    -Inventory $storage)
+            }
+            $runtimeIdentity = Get-RecoveryCommandContextProperty $Context 'RuntimeIdentity'
+            $architecture = if ($null -eq $runtimeIdentity) { $null } else {
+                [string](Get-RecoveryCommandContextProperty `
+                    $runtimeIdentity 'ProcessArchitecture')
+            }
+            if ([string]::IsNullOrWhiteSpace($architecture)) { $architecture='amd64' }
+            if ($architecture -eq 'x64') { $architecture='amd64' }
+            $recoveryParameters = @{
+                WindowsInstallation=$installations; Architecture=$architecture
+                IncludeOther=$Parameters.ContainsKey('IncludeOther') -and
+                    [bool]$Parameters.IncludeOther
+            }
+            if ($Parameters.ContainsKey('DeviceTarget')) {
+                $recoveryParameters.DeviceTarget=@($Parameters.DeviceTarget)
+            }
+            else {
+                $targets = @(Recovery.DriverLoading\Get-RecoveryDriverRecoveryTarget `
+                    -IncludeOther:($Parameters.ContainsKey('IncludeOther') -and
+                        [bool]$Parameters.IncludeOther))
+                $network = Get-RecoveryCommandContextProperty $Context 'Networking'
+                $adapters = @(if ($null -ne $network -and
+                        $null -ne $network.PSObject.Properties['Adapters']) {
+                        @($network.Adapters)
+                    })
+                $ipConfigurations = @(if ($null -ne $network -and
+                        $null -ne $network.PSObject.Properties['IPConfigurations']) {
+                        @($network.IPConfigurations)
+                    })
+                $excluded = New-Object System.Collections.Generic.List[object]
+                $selected = New-Object System.Collections.Generic.List[object]
+                foreach ($target in $targets) {
+                    $adapter = @($adapters | Where-Object {
+                            [string]::Equals([string]$_.PnPDeviceId,
+                                [string]$target.InstanceId,
+                                [StringComparison]::OrdinalIgnoreCase) -and
+                            [bool]$_.DriverPresent
+                        } | Select-Object -First 1)
+                    if ($adapter.Count -eq 0) { $selected.Add($target); continue }
+                    $ip = @($ipConfigurations | Where-Object {
+                            $_.InterfaceIndex -eq $adapter[0].InterfaceIndex
+                        } | Select-Object -First 1)
+                    $hasIp = $ip.Count -gt 0 -and
+                        @($ip[0].IPv4Addresses | Where-Object {
+                            -not [string]::IsNullOrWhiteSpace([string]$_)
+                        }).Count -gt 0
+                    $adapterUp = [string]$adapter[0].Status -in @('Up','2')
+                    $excluded.Add([pscustomobject][ordered]@{
+                            Target=$target; Adapter=$adapter[0]
+                            Reason=$(if ($hasIp) {'InterfaceHasIpConfiguration'}
+                                elseif ($adapterUp) {'DriverLoadedActiveWithoutIp'}
+                                else {'DriverLoadedInterfaceInactive'})
+                        })
+                }
+                $recoveryParameters.DeviceTarget=$selected.ToArray()
+            }
+            if ($Parameters.ContainsKey('MaximumCandidatesPerDevice')) {
+                $recoveryParameters.MaximumCandidatesPerDevice=
+                    [int]$Parameters.MaximumCandidatesPerDevice
+            }
+            $result = Recovery.DriverLoading\Invoke-RecoveryAutomaticDriverRecovery `
+                @recoveryParameters
+            if ($null -ne (Get-Variable excluded -ErrorAction SilentlyContinue)) {
+                $result | Add-Member -NotePropertyName ExcludedTargets `
+                    -NotePropertyValue $excluded.ToArray()
+            }
+            return New-RecoveryOperationResult `
+                -OperationId $operationId -OperationType $Name `
+                -Status $(if ($result.Status -eq 'Failed') {'Failed'}
+                    elseif ($result.Status -eq 'SucceededWithWarnings') {'SucceededWithWarnings'}
+                    else {'Succeeded'}) `
+                -Data (Copy-RecoveryCommandData $result)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                    -Code 'Drivers.AutomaticRecoveryFailed' -Category Provider `
+                    -Stage $Name -Message 'Automatic driver recovery did not complete.' `
+                    -TechnicalDetails $_.Exception.Message `
+                    -SuggestedAction 'Review detailed analytics or use one explicit external INF.'))
         }
     }
     if ($Name -eq 'network.recover') {

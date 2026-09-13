@@ -132,7 +132,7 @@ function Start-RecoveryTui {
         }
         elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'drivers' -and
                 $state.Pages[$state.SelectedIndex].Id -eq 'drivers') {
-            [void](Invoke-RecoveryTuiDriverLoad -State $state)
+            [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)
         }
         elseif ($null -ne $action) {
             $state.NumberBuffer = ''
@@ -141,6 +141,87 @@ function Start-RecoveryTui {
         }
     }
     return $state
+}
+
+function Invoke-RecoveryTuiAutomaticDriverRecovery {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $State.RenderInitialized = $false
+    $start = Read-Host 'Automatically find and load recovery-relevant drivers? (y/N)'
+    if ($start -notmatch '^(?i)y(?:es)?$') { return $State }
+    Write-Host 'Searching offline Windows for compatible drivers...'
+    $result = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'drivers.auto.recover' -Context $State.PlatformContext
+    if ($result.Status -eq 'Failed' -and $null -eq $result.Data) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId='drivers'; Title='Automatic Driver Recovery'; Status='Failed'
+            Lines=@($result.Errors | ForEach-Object { $_.Message })
+        }
+        return $State
+    }
+    $historyProperty = $State.PlatformContext.PSObject.Properties[
+        'DriverRecoveryHistory']
+    $history = @(if ($null -ne $historyProperty) {
+            @($historyProperty.Value)
+        }) + @($result.Data)
+    $history = @($history | Select-Object -Last 10)
+    if ($null -eq $historyProperty) {
+        $State.PlatformContext | Add-Member -NotePropertyName `
+            DriverRecoveryHistory -NotePropertyValue $history
+    }
+    else { $State.PlatformContext.DriverRecoveryHistory=$history }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("Targets: $($result.Data.TargetCount)  Recovered: $($result.Data.RecoveredCount)  Unresolved: $($result.Data.FailedCount)")
+    foreach ($device in @($result.Data.Devices)) {
+        $name = [string]$device.Target.FriendlyName
+        if ([string]::IsNullOrWhiteSpace($name)) { $name=[string]$device.Target.InstanceId }
+        $lines.Add("$($device.Target.Category): $name - $($device.State)")
+        foreach ($attempt in @($device.Attempts)) {
+            $lines.Add(('  Candidate {0}/{1}: {2}' -f $attempt.AttemptNumber,
+                @($device.Candidates).Count,
+                $(if ($attempt.VerificationSucceeded) {'device started'}
+                    elseif ($attempt.DrvloadSucceeded) {'loaded but did not start device'}
+                    else {'load failed'})))
+        }
+    }
+    if ([string]$result.Data.Status -eq 'NothingToDo') {
+        $lines.Add('No recovery-relevant device currently has missing-driver ProblemCode 28.')
+    }
+    if ([int]$result.Data.FailedCount -gt 0) {
+        $fallback = Read-Host `
+            'Some targets remain unresolved. Use an explicit external INF fallback? (y/N)'
+        if ($fallback -match '^(?i)y(?:es)?$') {
+            return Invoke-RecoveryTuiDriverLoad -State $State
+        }
+    }
+    $networkRecovered = @($result.Data.Devices | Where-Object {
+            $_.State -eq 'Recovered' -and $_.Target.Category -eq 'Network'
+        }).Count -gt 0
+    if ($networkRecovered) {
+        Write-Host 'Network device started; continuing network and trusted-time initialization...'
+        $network = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'network.recover' -Context $State.PlatformContext `
+            -Parameters @{
+                DriverLoadResult=$result.Data
+                ConnectivityTarget='1.1.1.1'
+                DnsName='time.windows.com'
+            }
+        if ($network.Status -eq 'Succeeded') {
+            $State.PlatformContext.Networking=$network.Data.AfterInventory
+            if ($null -ne $network.Data.Time) {
+                $State.PlatformContext.Time=$network.Data.Time
+            }
+            $lines.Add("Network usable: $($network.Data.AfterInventory.IsUsable)")
+            $lines.Add("Timestamps trusted: $($network.Data.Time.TimestampsTrusted)")
+        }
+        else { $lines.Add('Driver started, but network initialization needs review.') }
+    }
+    $State.CurrentViewModel = [pscustomobject][ordered]@{
+        PageId='drivers'; Title='Automatic Driver Recovery'
+        Status=[string]$result.Status; Lines=$lines.ToArray()
+    }
+    return $State
 }
 
 function Invoke-RecoveryTuiDriverLoad {

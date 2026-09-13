@@ -4,8 +4,8 @@
 TUI, plugins, and automation are clients of the same catalog and dispatcher.
 The launcher boots the runtime, retains an explicit `PlatformContext`, and
 hands it to the presentation-only `Recovery.Tui` module. The initial TUI wires
-status/inventory pages, the analytics dump, diagnostic shells, and an explicitly
-confirmed runtime-driver loader; its remaining destinations do not invent
+status/inventory pages, the analytics dump, diagnostic shells, and automatic
+runtime-driver recovery; its remaining destinations do not invent
 workflow state or bypass this command boundary. `-NoTui`, or a TUI
 initialization failure, retains the basic PowerShell command fallback.
 The generated WinPE startup keeps its initialized PowerShell process alive, and
@@ -36,23 +36,31 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `network.inventory` | Inventory | Reports successful invocation separately from adapter/IP capability state and returns cached discovery. |
 | `drivers.inventory` | Inventory | Reports installed driver packages from PowerShell DISM/`dism.exe`, detected devices from PnP/CIM, and technician `drvload` capability as separate provider states. |
 | `drivers.offline.discover` | Inventory | Discovers offline Windows installations, reads their `DriverStore\\FileRepository` INF metadata, and ranks only compatible `Class=Net` packages with exact hardware-ID matches first. |
+| `drivers.auto.recover` | Execution | Targets recovery-relevant ProblemCode 28 devices, searches discovered offline Windows Driver Stores, tries each ranked compatible INF once, rescans PnP, and stops only when actual device state becomes functional or candidates are exhausted. |
 | `drivers.load.simulate` | Simulation | Hashes one explicit INF or top-level INF files from one technician-selected directory; optional hardware IDs produce diagnostic match/no-match evidence and never auto-select. |
 | `drivers.load.execute` | Execution | Revalidates the exact INF paths and hashes, validates the content-bound exact confirmation, then invokes `drvload` for the active WinPE session. |
 | `network.wifi.discover` | Execution | After driver load, rescans PnP, initializes WinPE networking, identifies wireless adapters, and reports whether the current recovery environment exposes WLAN commands. When available it lists visible SSIDs without associating. |
-| `network.recover` | Execution | Accepts only a successful confirmed driver-load result, rescans PnP, initializes WinPE networking, optionally associates a technician-selected wireless network, renews DHCP, refreshes inventory, tests explicit DNS/connectivity targets, then permits Time to attempt trusted synchronization. |
+| `network.recover` | Execution | Accepts a successful verified automatic or confirmed explicit driver-load result, rescans PnP, initializes WinPE networking, optionally associates a technician-selected wireless network, renews DHCP, refreshes inventory, tests explicit DNS/connectivity targets, then permits Time to attempt trusted synchronization. |
 
-The technician TUI first searches discovered, accessible offline Windows Driver
-Stores for likely missing-NIC hardware IDs. It displays ranked matching INFs,
-recommends the deterministic first exact match, and still requires explicit
-selection and the existing content-bound confirmation. It never loads all INFs
-from a Driver Store. When no usable match exists, the technician can select an
-external INF or folder. After at least one explicitly confirmed INF loads
-successfully, the TUI offers NIC recovery. Likely missing-driver hardware IDs
-from the current inventory are supplied to driver-plan matching as diagnostics;
-they never select an INF or bypass the existing content-bound confirmation.
-The technician must opt into recovery and may override the displayed
-connectivity and DNS/time targets. A successful trusted synchronization updates
-the retained platform time state immediately.
+The technician starts automatic recovery with one yes/no action. The service
+freshly selects only ProblemCode 28 devices, ordered network, storage, USB
+controller, then optional other devices. Already-working adapters such as a
+Realtek USB GbE interface are excluded. A loaded-but-inactive or unassociated
+Wi-Fi interface is not treated as a missing driver. For every target, exact
+hardware-ID matches rank above compatible IDs and prefixes; matching class,
+native architecture, driver date/version, installation and path break ties.
+Each INF is hash-checked immediately before `drvload`, attempted once, followed
+by PnP rediscovery and a fresh device query. Exit code zero alone is not success.
+The service proceeds to the next candidate until ProblemCode clears and the
+device starts, or the ranked list is exhausted. Full ranking and attempts are
+retained in analytics while the TUI shows compact progress/results.
+
+This runtime-only action cannot write disks or persist into offline Windows, so
+it does not use destructive-operation wording, plan challenges, typed phrases,
+or per-INF prompts. Strong confirmation remains unchanged for formatting,
+repartitioning, image application, and other data-loss operations. The older
+explicit external-INF path remains available as fallback and retains content
+hash revalidation.
 | `diagnostics.inventory` | Inventory | Reports successful invocation, profile/module state, and cached diagnostics separately. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
@@ -101,8 +109,8 @@ providers already retained in `PlatformContext`, and returns a content-bound
 report plus proposed evidence documents. It never writes `checksums.json`,
 changes `manifest.json`, or publishes staging.
 
-The driver-load, capture, deployment, boot-repair, and layout execution commands use
-service-only dispatch. Each requires
+Capture, deployment, boot-repair, layout, and explicit external driver-plan
+execution commands use service-only dispatch. Each requires
 the exact immutable plan, content-bound confirmation challenge, matching plan
 UUID, and case-sensitive phrase in the same request. Capture, evidence
 persistence, and publication are separate commands; success at one stage never
@@ -118,12 +126,11 @@ execution returns an in-memory reinspection-required journal and rejects WinRE
 plans until the required GPT attribute mutation is supported.
 
 Driver loading is enabled in the default WinPE profile because missing NIC or
-storage support can otherwise strand a technician. It remains operator-driven:
-the TUI displays the recommended matching offline INF or asks for an external
-path, displays every planned INF, requires the exact content-bound phrase, and
-re-hashes the set immediately before loading. External driver subdirectories
-and arbitrary removable media are never scanned automatically. Offline Driver
-Store recursion is read-only and produces ranked candidates, not load actions.
+storage support can otherwise strand a technician. Automatic recovery is
+operator-initiated once, bounded to ranked compatible packages, runtime-only,
+and verified against fresh device state. External driver subdirectories and
+arbitrary removable media are never scanned automatically. Strong destructive
+confirmation remains isolated from this low-risk runtime operation.
 
 Physical capture simulation requires explicit source disk/partition and
 destination disk/partition stable identities. Planning and execution map both

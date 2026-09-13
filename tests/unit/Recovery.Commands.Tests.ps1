@@ -34,8 +34,8 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 33
-        @($catalog | Where-Object IsMutating).Count | Should -Be 9
+        $catalog.Count | Should -Be 34
+        @($catalog | Where-Object IsMutating).Count | Should -Be 10
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'
@@ -44,6 +44,7 @@ Describe 'Recovery.Commands' {
         $catalog.Name | Should -Contain 'analytics.dump'
         $catalog.Name | Should -Contain 'drivers.inventory'
         $catalog.Name | Should -Contain 'drivers.offline.discover'
+        $catalog.Name | Should -Contain 'drivers.auto.recover'
         $catalog.Name | Should -Contain 'drivers.load.simulate'
         $catalog.Name | Should -Contain 'drivers.load.execute'
         $catalog.Name | Should -Contain 'network.recover'
@@ -53,7 +54,7 @@ Describe 'Recovery.Commands' {
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 7
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 4
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 9
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 10
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0
@@ -116,6 +117,46 @@ Describe 'Recovery.Commands' {
                 $ConnectivityTarget -eq '192.0.2.1' -and
                 $DnsName -eq 'time.example'
             }
+    }
+
+    It 'runs automatic driver recovery without a confirmation challenge' {
+        $context=New-TestPlatformContext
+        $context.ModuleStates.DriverLoading=[pscustomobject]@{State='Available';Reason='Initialized'}
+        $context.RuntimeIdentity | Add-Member -NotePropertyName ProcessArchitecture `
+            -NotePropertyValue x64
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery {
+            [pscustomobject]@{Status='Succeeded';TargetCount=1;RecoveredCount=1;FailedCount=0;Devices=@()}
+        }
+        $windows=[pscustomobject]@{WindowsPath='C:\Windows';IsAccessible=$true}
+        $result=Invoke-RecoveryCommand -Name drivers.auto.recover -Context $context `
+            -Parameters @{WindowsInstallation=$windows}
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.RecoveredCount | Should -Be 1
+        Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery -Times 1 -ParameterFilter {
+            $Architecture -eq 'amd64' -and $WindowsInstallation[0] -eq $windows
+        }
+    }
+
+    It 'does not misclassify a driver-present inactive Wi-Fi interface as missing-driver recovery' {
+        $context=New-TestPlatformContext
+        $context.ModuleStates.DriverLoading=[pscustomobject]@{State='Available';Reason='Initialized'}
+        $context.Networking=[pscustomobject]@{Adapters=@([pscustomobject]@{
+            Name='Intel Wi-Fi';PnPDeviceId='PCI\VEN_8086&DEV_2725\1';DriverPresent=$true
+            Status=4;InterfaceIndex=4});IPConfigurations=@()}
+        Mock -ModuleName Recovery.Commands Get-RecoveryDriverRecoveryTarget {
+            [pscustomobject]@{InstanceId='PCI\VEN_8086&DEV_2725\1';FriendlyName='Network Controller'
+                Category='Network';Priority=1;ProblemCode=28;HardwareIds=@('PCI\VEN_8086&DEV_2725');CompatibleIds=@()}
+        }
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery {
+            [pscustomobject]@{Status='NothingToDo';TargetCount=0;RecoveredCount=0;FailedCount=0;Devices=@()}
+        }
+        $result=Invoke-RecoveryCommand -Name drivers.auto.recover -Context $context `
+            -Parameters @{WindowsInstallation=[pscustomobject]@{WindowsPath='C:\Windows';IsAccessible=$true}}
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.ExcludedTargets[0].Reason | Should -Be 'DriverLoadedInterfaceInactive'
+        Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery -Times 1 -ParameterFilter {
+            @($DeviceTarget).Count -eq 0
+        }
     }
 
     It 'returns a detached fresh inventory instead of the bootstrap snapshot' {

@@ -170,6 +170,34 @@ Describe 'Recovery.Tui' {
         }
     }
 
+    It 'uses one simple initiation for automatic driver recovery without confirmation tokens' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { 'y' }
+            Mock Write-Host {}
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'drivers.auto.recover') {
+                    return [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{
+                        Status='Succeeded';TargetCount=1;RecoveredCount=1;FailedCount=0
+                        Devices=@([pscustomobject]@{State='Recovered';Target=[pscustomobject]@{
+                            FriendlyName='Storage Controller';InstanceId='PCI\TARGET';Category='Storage'}
+                            Candidates=@([pscustomobject]@{Path='C:\driver.inf'})
+                            Attempts=@([pscustomobject]@{AttemptNumber=1;VerificationSucceeded=$true;DrvloadSucceeded=$true})})
+                    }}
+                }
+                throw "Unexpected command $Name"
+            }
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                ContextVersion='1.0';SessionId=[Guid]::NewGuid()
+            })
+            [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'device started'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {$Name -eq 'drivers.auto.recover'}
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {$Name -eq 'operation.confirmation'}
+            Should -Invoke Read-Host -Times 1
+        }
+    }
+
     It 'offers post-load NIC recovery and promotes returned time state' {
         InModuleScope Recovery.Tui {
             $script:readValues = @(

@@ -111,6 +111,10 @@ $result = [pscustomobject][ordered]@{
     CollectedAtUtc = (Get-RecoveryUtcNow).ToString('o')
     Time = Get-RecoveryTimeStatus
     Discovery = $discovery
+    DriverRecoveryHistory = @(if ($null -ne $PlatformContext.PSObject.Properties[
+                'DriverRecoveryHistory']) {
+            @($PlatformContext.DriverRecoveryHistory)
+        })
     CommandOutputs = $commandOutputs.ToArray()
     Evidence = [pscustomobject][ordered]@{
         Directory = $discovery.Evidence.Directory

@@ -6,7 +6,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'home'; Title = 'Home / Platform Status'; Command = 'platform.status'; Wired = $true }
         [pscustomobject]@{ Id = 'storage'; Title = 'Storage Inventory'; Command = 'storage.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'network'; Title = 'Network Inventory'; Command = 'network.inventory'; Wired = $true }
-        [pscustomobject]@{ Id = 'drivers'; Title = 'Load / Inventory Drivers'; Command = 'drivers.inventory'; Wired = $true }
+        [pscustomobject]@{ Id = 'drivers'; Title = 'Automatic Driver Recovery / Inventory'; Command = 'drivers.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'diagnostics'; Title = 'Diagnostics Inventory'; Command = 'diagnostics.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true }
         [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = $null; Wired = $false }
@@ -204,6 +204,16 @@ function Format-RecoveryTuiStatusLines {
                     'SynchronizationSucceeded' $false),
                 (Get-RecoveryTuiPropertyValue $Status.Time `
                     'SynchronizationMechanism' 'Unavailable')))
+        $referenceUtc = Get-RecoveryTuiPropertyValue $Status.Time `
+            'NetworkReferenceUtcTime' $null
+        if ($null -ne $referenceUtc) {
+            $lines.Add(('Network reference: UTC={0}  Delta={1}  Provider={2}' -f
+                    $referenceUtc,
+                    (Get-RecoveryTuiPropertyValue $Status.Time `
+                        'NetworkTimeDelta' 'Unknown'),
+                    (Get-RecoveryTuiPropertyValue $Status.Time `
+                        'NetworkTimeProvider' 'Unknown')))
+        }
         $lines.Add(('Runtime zone: {0}  OffsetMinutes={1}  DST={2}' -f
                 $timeZoneId,
                 (Get-RecoveryTuiPropertyValue $Status.Time `
