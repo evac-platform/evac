@@ -124,7 +124,10 @@ function Invoke-RecoveryImagingOperation {
                         -Category Provider `
                         -Stage $OperationType `
                         -Message "Imaging provider '$($provider.ProviderId)' failed." `
-                        -TechnicalDetails $_.Exception.Message `
+                        -TechnicalDetails ("{0}: {1}; Command: {2}; ErrorId: {3}; Stack: {4}" -f `
+                            $_.Exception.GetType().FullName, $_.Exception.Message,
+                            $_.InvocationInfo.MyCommand.Name, $_.FullyQualifiedErrorId,
+                            $_.ScriptStackTrace) `
                         -ProviderId $provider.ProviderId))
             if ($IsMutating -or -not [string]::IsNullOrWhiteSpace($ProviderId)) {
                 break
