@@ -230,6 +230,13 @@ Describe 'Recovery.DriverLoading' {
         $plan.Warnings -join ' ' | Should -Match 'No selected INF text matched'
     }
 
+    It 'exports offline DriverStore discovery through the packaged module manifest' {
+        Remove-Module Recovery.DriverLoading -ErrorAction SilentlyContinue
+        Import-Module (Join-Path $root 'src/Drivers/Recovery.DriverLoading.psd1') -Force
+        Get-Command Find-RecoveryOfflineNetworkDriver -Module Recovery.DriverLoading |
+            Should -Not -BeNullOrEmpty
+    }
+
     It 'finds a generic offline Driver Store NIC INF for a more-specific device ID' {
         $windows = Join-Path $TestDrive 'offline-prefix\Windows'
         $folder = Join-Path $windows 'System32\DriverStore\FileRepository\netwtw6e'
