@@ -230,6 +230,49 @@ Describe 'Recovery.DriverLoading' {
         $plan.Warnings -join ' ' | Should -Match 'No selected INF text matched'
     }
 
+    It 'finds a generic offline Driver Store NIC INF for a more-specific device ID' {
+        $windows = Join-Path $TestDrive 'offline-prefix\Windows'
+        $folder = Join-Path $windows 'System32\DriverStore\FileRepository\netwtw6e'
+        [void](New-Item -Path $folder -ItemType Directory -Force)
+        Set-Content -LiteralPath (Join-Path $folder 'netwtw6e.inf') -Value @'
+[Version]
+Class=Net
+Provider=%Intel%
+DriverVer=03/06/2026,23.1.0.0
+[Models]
+%AX210%=Install, PCI\VEN_8086&DEV_2725
+'@
+        $result = Find-RecoveryOfflineNetworkDriver `
+            -WindowsInstallation ([pscustomobject]@{
+                WindowsPath=$windows; IsAccessible=$true }) `
+            -HardwareCandidate ([pscustomobject]@{
+                HardwareIds=@('PCI\VEN_8086&DEV_2725&SUBSYS_00248086&REV_1A')
+                CompatibleIds=@('PCI\VEN_8086&DEV_2725') })
+
+        $result.MatchCount | Should -Be 1
+        $result.Recommended.MatchKind | Should -Be 'ExactCompatibleId'
+        $result.Recommended.MatchedInfId | Should -Be 'PCI\VEN_8086&DEV_2725'
+        $result.WindowsInstallations[0].InfCount | Should -Be 1
+    }
+
+    It 'ranks an exact offline Driver Store match ahead of a compatible match' {
+        $windows = Join-Path $TestDrive 'offline-ranked\Windows'
+        $store = Join-Path $windows 'System32\DriverStore\FileRepository'
+        [void](New-Item -Path (Join-Path $store 'exact') -ItemType Directory -Force)
+        [void](New-Item -Path (Join-Path $store 'compatible') -ItemType Directory -Force)
+        Set-Content -LiteralPath (Join-Path $store 'exact\exact.inf') -Value "[Version]`nClass=Net`n[Models]`n%NIC%=Install, PCI\VEN_8086&DEV_2725&SUBSYS_00248086"
+        Set-Content -LiteralPath (Join-Path $store 'compatible\compatible.inf') -Value "[Version]`nClass=Net`n[Models]`n%NIC%=Install, PCI\VEN_8086&DEV_2725"
+        $result = Find-RecoveryOfflineNetworkDriver `
+            -WindowsInstallation ([pscustomobject]@{WindowsPath=$windows;IsAccessible=$true}) `
+            -HardwareCandidate ([pscustomobject]@{
+                HardwareIds=@('PCI\VEN_8086&DEV_2725&SUBSYS_00248086')
+                CompatibleIds=@('PCI\VEN_8086&DEV_2725')})
+
+        $result.MatchCount | Should -Be 2
+        $result.Matches[0].MatchKind | Should -Be 'ExactHardwareId'
+        $result.Matches[1].MatchKind | Should -Be 'ExactCompatibleId'
+    }
+
     It 'fails closed when INF content changes after confirmation' {
         $directory = Join-Path $TestDrive 'changed-drivers'
         [void](New-Item -Path $directory -ItemType Directory -Force)

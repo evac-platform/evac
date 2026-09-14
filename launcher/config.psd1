@@ -18,9 +18,13 @@
     }
 
     Time = @{
-        # Uses a supported runtime synchronization mechanism only when a usable
-        # network interface is detected. Failure warns and does not block work.
+        # Dependency-free SNTP validates and corrects runtime UTC after a usable
+        # network interface is recovered. Failure warns and does not block work.
         NetworkSynchronizationEnabled = $true
+        NetworkTimeServers = @('time.cloudflare.com','time.google.com','time.windows.com')
+        NetworkTimeTimeoutMilliseconds = 1500
+        ValidationToleranceSeconds = 5
+        MaximumAutomaticCorrectionDays = 7
     }
 
     Modules = @{
