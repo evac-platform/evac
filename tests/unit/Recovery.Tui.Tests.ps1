@@ -135,6 +135,9 @@ Describe 'Recovery.Tui' {
             Mock Read-Host { 'E:\NIC' }
             Mock Write-Host {}
             Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'drivers.offline.discover') {
+                    return [pscustomobject]@{ Status='Succeeded'; Errors=@(); Data=[pscustomobject]@{ Matches=@() } }
+                }
                 if ($Name -eq 'drivers.load.simulate') {
                     return [pscustomobject]@{
                         Status = 'Succeeded'; Errors = @()
@@ -199,6 +202,9 @@ Describe 'Recovery.Tui' {
             Mock Write-Host {}
             $script:recoverCount = 0
             Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'drivers.offline.discover') {
+                    return [pscustomobject]@{ Status='Succeeded'; Errors=@(); Data=[pscustomobject]@{ Matches=@() } }
+                }
                 if ($Name -eq 'drivers.load.simulate') {
                     $infFiles = if ($Parameters.Path -eq 'E:\NIC') {
                         @(

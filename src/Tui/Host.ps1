@@ -239,8 +239,6 @@ function Invoke-RecoveryTuiDriverLoad {
     param ([Parameter(Mandatory)][object]$State)
 
     $State.RenderInitialized = $false
-    $driverPath = Read-Host 'INF file or directory containing INF files (blank cancels)'
-    if ([string]::IsNullOrWhiteSpace($driverPath)) { return $State }
     $State.CurrentPageId = 'drivers'
     $networkingProperty = $State.PlatformContext.PSObject.Properties['Networking']
     $networking = if ($null -eq $networkingProperty) { $null } else {
@@ -249,19 +247,70 @@ function Invoke-RecoveryTuiDriverLoad {
     $candidateProperty = if ($null -eq $networking) { $null } else {
         $networking.PSObject.Properties['HardwareCandidates']
     }
-    $hardwareCandidates = if ($null -eq $candidateProperty) { @() } else {
+    [object[]]$hardwareCandidates = if ($null -eq $candidateProperty) { @() } else {
         @($candidateProperty.Value)
     }
     $hardwareIds = @(
         $hardwareCandidates |
             Where-Object {
-                [string]$_.Likelihood -eq 'LikelyNetworkAdapter' -and
-                [string]$_.ProblemCode -eq '28'
+                [string]($_ | Select-Object -ExpandProperty Likelihood -ErrorAction SilentlyContinue) -eq 'LikelyNetworkAdapter' -and
+                [string]($_ | Select-Object -ExpandProperty ProblemCode -ErrorAction SilentlyContinue) -eq '28'
             } |
             ForEach-Object { @($_.HardwareIds) } |
             Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } |
             Select-Object -Unique
     )
+    $driverPath = $null
+    if (@($hardwareCandidates).Count -gt 0) {
+        Write-Host '[WORKING] Search offline Windows Driver Stores'
+        $offline = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'drivers.offline.discover' `
+            -Context $State.PlatformContext `
+            -Parameters @{ HardwareCandidate = $hardwareCandidates }
+        $matchProperty = if ($offline.Status -eq 'Succeeded' -and
+                $null -ne $offline.Data) {
+            $offline.Data.PSObject.Properties['Matches']
+        }
+        else { $null }
+        $matches = @()
+        if ($null -ne $matchProperty) {
+            $matches = @($matchProperty.Value)
+        }
+        if ($matches.Count -gt 0) {
+            Write-Host ''
+            Write-Host 'Compatible Windows-system NIC drivers (recommended first):'
+            for ($index = 0; $index -lt $matches.Count; $index++) {
+                Write-Host ('{0}. [{1}] {2}' -f ($index + 1),
+                    $matches[$index].MatchKind, $matches[$index].Path)
+            }
+            Write-Host 'E. External INF/folder   Q. Cancel'
+            $selection = Read-Host 'Driver (Enter accepts recommendation)'
+            if ([string]::IsNullOrWhiteSpace($selection)) {
+                $driverPath = [string]$matches[0].Path
+            }
+            elseif ($selection -match '^(?i)q$') { return $State }
+            elseif ($selection -match '^(?i)e$') {
+                $driverPath = Read-Host `
+                    'External INF file or directory (blank cancels)'
+            }
+            else {
+                $number = 0
+                if ([int]::TryParse($selection, [ref]$number) -and
+                        $number -ge 1 -and $number -le $matches.Count) {
+                    $driverPath = [string]$matches[$number - 1].Path
+                }
+                else { $driverPath = $selection }
+            }
+        }
+        else {
+            Write-Host '[WARN] No compatible Windows-system NIC driver found; use external media fallback.'
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($driverPath)) {
+        $driverPath = Read-Host `
+            'External INF file or directory containing INF files (blank cancels)'
+    }
+    if ([string]::IsNullOrWhiteSpace($driverPath)) { return $State }
     $simulationParameters = @{ Path = $driverPath }
     if ($hardwareIds.Count -gt 0) {
         $simulationParameters.HardwareId = $hardwareIds

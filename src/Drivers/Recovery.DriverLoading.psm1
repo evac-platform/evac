@@ -360,6 +360,56 @@ function Get-RecoveryDriverInfSnapshot {
     }
 }
 
+function Find-RecoveryOfflineNetworkDriver {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object[]]$WindowsInstallation,
+        [Parameter(Mandatory)][object[]]$HardwareCandidate
+    )
+    $ids = @($HardwareCandidate | ForEach-Object { @($_.HardwareIds) } |
+        Where-Object { $_ } | ForEach-Object { ([string]$_).Trim().ToUpperInvariant() } |
+        Select-Object -Unique)
+    $matches = New-Object System.Collections.Generic.List[object]
+    $warnings = New-Object System.Collections.Generic.List[string]
+    foreach ($installation in $WindowsInstallation) {
+        $windowsPath = [string](Get-RecoveryDriverProperty $installation 'WindowsPath')
+        if (-not [bool](Get-RecoveryDriverProperty $installation 'IsAccessible')) {
+            $warnings.Add("Offline Windows installation is inaccessible: $windowsPath")
+            continue
+        }
+        $store = Join-Path $windowsPath 'System32\DriverStore\FileRepository'
+        if (-not (Test-Path -LiteralPath $store -PathType Container)) {
+            $warnings.Add("Offline Driver Store was not found: $store")
+            continue
+        }
+        foreach ($inf in @(Get-ChildItem -LiteralPath $store -Filter '*.inf' -File -Recurse -ErrorAction SilentlyContinue)) {
+            try {
+                $text = Get-Content -LiteralPath $inf.FullName -Raw -ErrorAction Stop
+                if ($text -notmatch '(?im)^\s*Class\s*=\s*Net\s*$' -or
+                    $text -notmatch '(?im)^\s*\[Version\]\s*$') { continue }
+                $infIds = @([regex]::Matches($text, '(?i)(?:PCI|USB|ACPI|PCMCIA|SD)\\[A-Z0-9_&.\-]+') |
+                    ForEach-Object { $_.Value.ToUpperInvariant() } | Select-Object -Unique)
+                $hit = @($infIds | Where-Object { $_ -in $ids } | Select-Object -First 1)
+                if ($hit.Count -eq 1) {
+                    $matches.Add([pscustomobject][ordered]@{
+                        Path=$inf.FullName; WindowsPath=$windowsPath; MatchKind='ExactHardwareId'
+                        MatchedDeviceId=$hit[0]; Score=300
+                        Sha256=(Get-FileHash -LiteralPath $inf.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                    })
+                }
+            } catch { $warnings.Add("INF could not be inspected and was skipped: $($inf.FullName)") }
+        }
+    }
+    $ranked = @($matches.ToArray() | Sort-Object WindowsPath,Path)
+    return [pscustomobject][ordered]@{
+        SearchedAtUtc=Get-RecoveryUtcNow; HardwareIds=$ids
+        WindowsInstallations=@($WindowsInstallation); Matches=$ranked
+        Recommended=$(if($ranked.Count){$ranked[0]}else{$null})
+        MatchCount=$ranked.Count; FallbackRecommended=($ranked.Count -eq 0)
+        Warnings=$warnings.ToArray()
+    }
+}
+
 function New-RecoveryDriverLoadPlan {
     <#
     .SYNOPSIS
@@ -536,6 +586,7 @@ function Initialize-RecoveryDriverLoading {
 
 
 Export-ModuleMember -Function @(
+    'Find-RecoveryOfflineNetworkDriver'
     'Get-RecoveryDetectedDevice'
     'Get-RecoveryDriver'
     'Get-RecoveryDriverInventory'

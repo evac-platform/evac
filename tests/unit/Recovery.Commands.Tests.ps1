@@ -34,7 +34,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 31
+        $catalog.Count | Should -Be 32
         @($catalog | Where-Object IsMutating).Count | Should -Be 8
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -43,6 +43,7 @@ Describe 'Recovery.Commands' {
         $catalog.Name | Should -Contain 'analytics.destinations'
         $catalog.Name | Should -Contain 'analytics.dump'
         $catalog.Name | Should -Contain 'drivers.inventory'
+        $catalog.Name | Should -Contain 'drivers.offline.discover'
         $catalog.Name | Should -Contain 'drivers.load.simulate'
         $catalog.Name | Should -Contain 'drivers.load.execute'
         $catalog.Name | Should -Contain 'network.recover'

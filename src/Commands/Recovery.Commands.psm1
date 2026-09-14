@@ -184,6 +184,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Take a fresh read-only disk, partition, and volume inventory; optionally include deeper Windows-installation and BitLocker protection assessment.'; IsMutating = $false; Parameters = @('IncludeProtectionAssessment'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'network.inventory'; Phase = 'Inventory'; Category = 'Network'; Description = 'Show the cached read-only network inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.inventory'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Show driver inventory and explicit driver-loading capability state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'drivers.offline.discover'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Discover offline Windows installations and rank only compatible NIC INFs from their Driver Stores.'; IsMutating = $false; Parameters = @('HardwareCandidate','WindowsInstallation'); RequiredParameters = @('HardwareCandidate') }
         [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan an explicit INF file or the top-level INF files in a technician-selected directory, with optional hardware-ID matching.'; IsMutating = $false; Parameters = @('Path','HardwareId'); RequiredParameters = @('Path') }
         [pscustomobject][ordered]@{ Name = 'drivers.load.execute'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Load a technician-selected, content-revalidated INF set into the active WinPE session without a destructive-operation confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a driver package loads, rescan PnP, verify the device, initialize WinPE networking, renew DHCP, classify actual connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
@@ -335,6 +336,40 @@ function Invoke-RecoveryCommand {
                         -Stage $Name `
                         -Message 'The requested diagnostic console could not be opened.' `
                         -TechnicalDetails $_.Exception.Message))
+        }
+    }
+    if ($Name -eq 'drivers.offline.discover') {
+        try {
+            $installations = if ($Parameters.ContainsKey('WindowsInstallation')) {
+                @($Parameters.WindowsInstallation)
+            }
+            else {
+                $storage = Get-RecoveryFreshStorageInventory `
+                    -IncludeProtectionAssessment
+                @(Recovery.Storage\Get-RecoveryWindowsInstallation `
+                    -Inventory $storage)
+            }
+            $result = Recovery.DriverLoading\Find-RecoveryOfflineNetworkDriver `
+                -WindowsInstallation $installations `
+                -HardwareCandidate @($Parameters.HardwareCandidate)
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $result)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Drivers.OfflineDiscoveryFailed' `
+                        -Category Provider `
+                        -Stage $Name `
+                        -Message 'Offline NIC driver discovery did not complete.' `
+                        -TechnicalDetails $_.Exception.Message `
+                        -SuggestedAction 'Review offline Windows accessibility or use explicit external media fallback.'))
         }
     }
     if ($Name -eq 'network.recover') {
