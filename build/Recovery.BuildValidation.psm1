@@ -8,6 +8,8 @@ Import-Module (Join-Path $repositoryRoot `
         'src/ImageManagement/Recovery.ImageManagement.psd1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1') `
     -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildElevationBroker.psm1') `
+    -Force -ErrorAction Stop
 
 
 function New-RecoveryBuildValidationCheck {
@@ -120,12 +122,7 @@ function Get-RecoveryBuildValidationSourceMetadata {
         [string]$ImagePath
     )
 
-    $command = Get-Command -Name Get-RecoveryWimMetadata -ErrorAction SilentlyContinue
-    if ($null -eq $command) {
-        throw 'The ImageManagement WIM inspection contract is unavailable.'
-    }
-
-    return & $command -ImagePath $ImagePath
+    return Get-RecoveryBrokerWimMetadata -ImagePath $ImagePath
 }
 
 
@@ -327,7 +324,7 @@ function Format-RecoveryBuildQualificationReport {
                         'FAIL'
                     })))
         $categories = [ordered]@{
-            'Host' = @('WindowsPowerShell51', 'WindowsHost', 'ElevatedAdministrator')
+            'Host' = @('WindowsPowerShell51', 'WindowsHost', 'ElevationBroker')
             'ADK' = @('AdkRoot', 'AdkVersionMatchesProfile')
             'WinPE runtime' = @(
                 'WinPEAddon',
@@ -397,10 +394,11 @@ function Get-RecoveryBuildValidationPackageMetadata {
         [string]$PackagePath
     )
 
-    return Get-WindowsPackage `
-        -Online `
-        -PackagePath $PackagePath `
-        -ErrorAction Stop
+    $result = Invoke-RecoveryElevationBrokerOperation `
+        -Operation 'Get-PackageInfo' `
+        -PackagePath @($PackagePath) `
+        -TimeoutSeconds 300
+    return ConvertFrom-RecoveryDismPackageInfo -DismOutput @($result.Output)
 }
 
 
@@ -466,7 +464,8 @@ function Test-RecoveryBuildPrerequisite {
     .DESCRIPTION
     Accepts any explicit local WIM path. It hashes and inspects the source,
     validates the requested image index, and checks Windows PowerShell 5.1,
-    Windows, elevation, and DISM prerequisites used by the guarded executor.
+    Windows, the WinPE elevation broker, and DISM prerequisites used by the
+    guarded executor.
     When supplied, a resolved build profile adds WIM compatibility and
     required-CAB checks. An ADK environment adds canonical ADK, WinPE add-on,
     base-WIM, and tool checks without relying on PATH. The function never
@@ -551,10 +550,10 @@ function Test-RecoveryBuildPrerequisite {
                 -Passed $metadataAvailable `
                 -Required $true `
                 -Detail $(if ($metadataAvailable) {
-                        'Get-WindowsImage returned source image metadata.'
+                        'The WinPE elevation broker returned source image metadata.'
                     }
                     else {
-                        'Get-WindowsImage metadata is required before execution.'
+                        'Source image metadata is required before execution.'
                     })))
     $checks.Add((New-RecoveryBuildValidationCheck `
                 -Name 'ImageIndexExists' `
@@ -602,6 +601,7 @@ function Test-RecoveryBuildPrerequisite {
     $isWindows = Test-RecoveryBuildValidationWindows
     $isAdministrator = $isWindows -and
         (Test-RecoveryBuildValidationAdministrator)
+    $brokerAvailable = Test-RecoveryElevationBrokerAvailable
     $isPowerShell51 = Test-RecoveryBuildValidationPowerShell51
     $checks.Add((New-RecoveryBuildValidationCheck `
                 -Name 'WindowsPowerShell51' `
@@ -619,10 +619,15 @@ function Test-RecoveryBuildPrerequisite {
                 -Required $true `
                 -Detail 'Image execution requires Windows.'))
     $checks.Add((New-RecoveryBuildValidationCheck `
-                -Name 'ElevatedAdministrator' `
-                -Passed $isAdministrator `
+                -Name 'ElevationBroker' `
+                -Passed $brokerAvailable `
                 -Required $true `
-                -Detail 'Image execution requires an elevated administrator session.'))
+                -Detail $(if ($brokerAvailable) {
+                        'The WinPE elevation broker client is installed; no elevated session is required.'
+                    }
+                    else {
+                        "Image execution requires the WinPE elevation broker client (see broker/README.md); install it once with broker/Install-CodexWinPEElevationBroker.ps1.$(if ($isAdministrator) { ' This session is elevated, but DISM cmdlets are no longer called directly.' })"
+                    })))
 
     $repositoryPrerequisites = @(
         (Join-Path $repositoryRoot 'launcher/Start-Recovery.ps1')
@@ -643,35 +648,13 @@ function Test-RecoveryBuildPrerequisite {
                         'Launcher, runtime source, or pinned build profile is missing.'
                     })))
 
-    $requiredCommands = @(
-        'dism.exe'
-        'Get-WindowsImage'
-        'Mount-WindowsImage'
-        'Dismount-WindowsImage'
-    )
-    if ($null -ne $BuildProfile -or
-            @($OptionalComponentPath).Count -gt 0) {
-        $requiredCommands += 'Add-WindowsPackage'
-    }
-    if ($null -ne $BuildProfile) {
-        $requiredCommands += 'Get-WindowsPackage'
-    }
-    foreach ($commandName in $requiredCommands) {
-        $available = Test-RecoveryBuildValidationCommand -Name $commandName
-        $checks.Add((New-RecoveryBuildValidationCheck `
-                    -Name "Command:$commandName" `
-                    -Passed $available `
-                    -Required $true `
-                    -Detail $(if ($available) {
-                            "$commandName is available."
-                        }
-                        else {
-                            "$commandName is unavailable."
-                        })))
-    }
+    $checks.Add((New-RecoveryBuildValidationCheck `
+                -Name 'Command:dism.exe' `
+                -Passed (Test-RecoveryBuildValidationCommand -Name 'dism.exe') `
+                -Required $true `
+                -Detail 'dism.exe backs every WinPE elevation broker operation.'))
 
-    $dismFunctional = $metadataAvailable -and
-        (Test-RecoveryBuildValidationCommand -Name 'Get-WindowsImage')
+    $dismFunctional = $metadataAvailable
     $checks.Add((New-RecoveryBuildValidationCheck `
                 -Name 'DismFunctional' `
                 -Passed $dismFunctional `
@@ -680,7 +663,7 @@ function Test-RecoveryBuildPrerequisite {
                         'DISM inspected the explicitly selected source WIM.'
                     }
                     else {
-                        'DISM must be available and able to inspect the source WIM.'
+                        'DISM must be available (via the elevation broker or an elevated session) and able to inspect the source WIM.'
                     })))
 
     if ($null -ne $AdkEnvironment) {
@@ -783,10 +766,10 @@ function Test-RecoveryBuildPrerequisite {
                     [bool]$baseMetadata.MetadataAvailable -and
                     @($baseMetadata.Images).Count -gt 0
                 $baseWimDetail = if ($baseWimReadable) {
-                    'Get-WindowsImage successfully inspected the base WinPE WIM.'
+                    'The WinPE elevation broker successfully inspected the base WinPE WIM.'
                 }
                 else {
-                    'Get-WindowsImage returned no readable image metadata for the base WinPE WIM.'
+                    'No readable image metadata was returned for the base WinPE WIM.'
                 }
             }
             catch {
@@ -824,9 +807,8 @@ function Test-RecoveryBuildPrerequisite {
 
     if ($null -ne $BuildProfile) {
         $packageMetadataValid = $false
-        $packageMetadataDetail = 'Package metadata inspection requires Windows and Get-WindowsPackage.'
-        if ($isWindows -and
-                (Test-RecoveryBuildValidationCommand -Name 'Get-WindowsPackage')) {
+        $packageMetadataDetail = 'Package metadata inspection requires Windows.'
+        if ($isWindows) {
             try {
                 Test-RecoveryBuildProfilePackages -BuildProfile $BuildProfile
                 $packageMetadataValid = $true
@@ -974,11 +956,10 @@ function Get-RecoveryMountedWindowsImage {
     [CmdletBinding()]
     param()
 
-    $command = Get-Command -Name Get-WindowsImage -ErrorAction SilentlyContinue
-    if ($null -eq $command) {
-        return
-    }
-    & $command -Mounted -ErrorAction Stop
+    $result = Invoke-RecoveryElevationBrokerOperation `
+        -Operation 'Get-MountedWim' `
+        -TimeoutSeconds 300
+    return ConvertFrom-RecoveryDismMountedImageList -DismOutput @($result.Output)
 }
 
 
@@ -995,9 +976,7 @@ function Test-RecoveryBuildMountState {
     )
 
     $resolvedMount = [System.IO.Path]::GetFullPath($MountPath)
-    $providerAvailable = $null -ne (
-        Get-Command -Name Get-WindowsImage -ErrorAction SilentlyContinue
-    )
+    $providerAvailable = Test-RecoveryElevationBrokerAvailable
     $inspectionAvailable = $providerAvailable
     $matching = @()
     if ($providerAvailable) {
@@ -1025,7 +1004,7 @@ function Test-RecoveryBuildMountState {
         HasAbandonedMount = $matching.Count -gt 0
         Passed = $matching.Count -eq 0
         Guidance = if ($matching.Count -gt 0) {
-            "Inspect the mounted image and, only if safe, run Dismount-WindowsImage -Path '$resolvedMount' -Discard from an elevated Windows session."
+            "Inspect the mounted image and, only if safe, discard it via the WinPE elevation broker: & 'C:\ProgramData\CodexWinPEElevation\Client\Invoke-ElevatedWinPE.ps1' -Operation Dismount-Wim-Discard -MountPath '$resolvedMount'."
         }
         else {
             $null

@@ -101,6 +101,8 @@ Describe 'Recovery.BuildValidation' {
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
         Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryElevationBrokerAvailable { $true }
+        Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationPowerShell51 { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationCommand { $true }
@@ -156,6 +158,8 @@ Describe 'Recovery.BuildValidation' {
             Test-RecoveryBuildValidationWindows { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationPowerShell51 { $true }
         Mock -ModuleName Recovery.BuildValidation `
@@ -239,6 +243,8 @@ Describe 'Recovery.BuildValidation' {
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
         Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryElevationBrokerAvailable { $true }
+        Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationPowerShell51 { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationCommand { $true }
@@ -292,6 +298,8 @@ Describe 'Recovery.BuildValidation' {
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
         Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryElevationBrokerAvailable { $true }
+        Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationPowerShell51 { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationCommand { $true }
@@ -338,6 +346,8 @@ Describe 'Recovery.BuildValidation' {
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
         Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryElevationBrokerAvailable { $true }
+        Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationPowerShell51 { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationCommand { $true }
@@ -383,6 +393,8 @@ Describe 'Recovery.BuildValidation' {
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
         Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryElevationBrokerAvailable { $true }
+        Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationPowerShell51 { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationCommand { $true }
@@ -425,6 +437,8 @@ Describe 'Recovery.BuildValidation' {
             Test-RecoveryBuildValidationWindows { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationPowerShell51 { $true }
         Mock -ModuleName Recovery.BuildValidation `
@@ -475,9 +489,7 @@ Describe 'Recovery.BuildValidation' {
 
     It 'reports an abandoned planned mount without cleaning it' {
         $mountPath = Join-Path $TestDrive 'mount'
-        Mock -ModuleName Recovery.BuildValidation Get-Command {
-            [pscustomobject]@{ Name = 'Get-WindowsImage' }
-        } -ParameterFilter { $Name -eq 'Get-WindowsImage' }
+        Mock -ModuleName Recovery.BuildValidation Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.BuildValidation Get-RecoveryMountedWindowsImage {
             [pscustomobject]@{ Path = $mountPath; MountStatus = 'NeedsRemount' }
         }
@@ -486,14 +498,12 @@ Describe 'Recovery.BuildValidation' {
 
         $result.HasAbandonedMount | Should -BeTrue
         $result.Passed | Should -BeFalse
-        $result.Guidance | Should -Match 'Dismount-WindowsImage'
+        $result.Guidance | Should -Match 'Dismount-Wim-Discard'
         $result.IsReadOnly | Should -BeTrue
     }
 
     It 'reports mount inspection unavailable when DISM cannot query mounts' {
-        Mock -ModuleName Recovery.BuildValidation Get-Command {
-            [pscustomobject]@{ Name = 'Get-WindowsImage' }
-        } -ParameterFilter { $Name -eq 'Get-WindowsImage' }
+        Mock -ModuleName Recovery.BuildValidation Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.BuildValidation Get-RecoveryMountedWindowsImage {
             throw 'The requested operation requires elevation.'
         }
@@ -504,42 +514,6 @@ Describe 'Recovery.BuildValidation' {
         $result.InspectionAvailable | Should -BeFalse
         $result.HasAbandonedMount | Should -BeFalse
         $result.Passed | Should -BeTrue
-    }
-
-    It 'requires the optional-component servicing command only when needed' {
-        $userWim = Join-Path $TestDrive 'custom.wim'
-        $component = Join-Path $TestDrive 'WinPE-WMI.cab'
-        [System.IO.File]::WriteAllText($userWim, 'image')
-        [System.IO.File]::WriteAllText($component, 'component')
-
-        Mock -ModuleName Recovery.BuildValidation `
-            Test-RecoveryBuildValidationWindows { $true }
-        Mock -ModuleName Recovery.BuildValidation `
-            Test-RecoveryBuildValidationAdministrator { $true }
-        Mock -ModuleName Recovery.BuildValidation `
-            Get-RecoveryBuildValidationSourceMetadata {
-                [pscustomobject]@{
-                    Path = $userWim
-                    Sha256 = 'source-hash'
-                    MetadataAvailable = $true
-                    Images = @([pscustomobject]@{ ImageIndex = 1 })
-                }
-            }
-        Mock -ModuleName Recovery.BuildValidation `
-            Test-RecoveryBuildValidationCommand {
-                return $Name -ne 'Add-WindowsPackage'
-            }
-
-        $result = Test-RecoveryBuildPrerequisite `
-            -SourceWim $userWim `
-            -ImageIndex 1 `
-            -OptionalComponentPath $component
-
-        $result.Ready | Should -BeFalse
-        $result.OptionalComponents[0].Valid | Should -BeTrue
-        ($result.Checks |
-                Where-Object { $_.Name -eq 'Command:Add-WindowsPackage' }).Passed |
-            Should -BeFalse
     }
 
     It 'requires package metadata inspection for a profile build' {
@@ -562,6 +536,8 @@ Describe 'Recovery.BuildValidation' {
         Mock -ModuleName Recovery.BuildValidation `
             Test-RecoveryBuildValidationAdministrator { $true }
         Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryElevationBrokerAvailable { $true }
+        Mock -ModuleName Recovery.BuildValidation `
             Get-RecoveryBuildValidationSourceMetadata {
                 [pscustomobject]@{
                     Path = $userWim
@@ -576,8 +552,8 @@ Describe 'Recovery.BuildValidation' {
                 }
             }
         Mock -ModuleName Recovery.BuildValidation `
-            Test-RecoveryBuildValidationCommand {
-                return $Name -ne 'Get-WindowsPackage'
+            Get-RecoveryBuildValidationPackageMetadata {
+                throw 'The WinPE elevation broker client was not found.'
             }
 
         $result = Test-RecoveryBuildPrerequisite `
@@ -590,7 +566,7 @@ Describe 'Recovery.BuildValidation' {
                 $_.Name -eq 'BuildProfileImageCompatibility'
             }).Passed | Should -BeTrue
         ($result.Checks | Where-Object {
-                $_.Name -eq 'Command:Get-WindowsPackage'
+                $_.Name -eq 'RequiredPackageCompatibility'
             }).Passed | Should -BeFalse
     }
 

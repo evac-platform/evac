@@ -183,9 +183,11 @@ Describe 'Recovery.ImageBuild' {
 
     It 'inspects staged package metadata without opening the mounted WinPE image' {
         InModuleScope Recovery.ImageBuild {
-            Mock Get-WindowsPackage {
+            Mock Invoke-RecoveryElevationBrokerOperation {
                 [pscustomobject]@{
-                    PackageName = 'Microsoft-Windows-WinPE-WMI-Package~31bf3856ad364e35~amd64~~10.0.26100.1'
+                    Output = @(
+                        'Package Identity : Microsoft-Windows-WinPE-WMI-Package~31bf3856ad364e35~amd64~~10.0.26100.1'
+                    )
                 }
             }
 
@@ -193,8 +195,10 @@ Describe 'Recovery.ImageBuild' {
                 -PackagePath 'staged-component.cab'
 
             $metadata.PackageName | Should -Match 'WinPE-WMI-Package'
-            Should -Invoke Get-WindowsPackage -Times 1 -ParameterFilter {
-                $Online -and $PackagePath -eq 'staged-component.cab'
+            Should -Invoke Invoke-RecoveryElevationBrokerOperation -Times 1 -ParameterFilter {
+                $Operation -eq 'Get-PackageInfo' -and
+                    $PackagePath.Count -eq 1 -and
+                    $PackagePath[0] -eq 'staged-component.cab'
             }
         }
     }
@@ -202,13 +206,13 @@ Describe 'Recovery.ImageBuild' {
     It 'waits until a newly mounted image accepts DISM servicing queries' {
         InModuleScope Recovery.ImageBuild {
             $script:servicingReadinessAttempt = 0
-            Mock Get-WindowsPackage {
+            Mock Invoke-RecoveryElevationBrokerOperation {
                 $script:servicingReadinessAttempt++
                 if ($script:servicingReadinessAttempt -lt 3) {
                     throw 'The parameter is incorrect.'
                 }
-                @()
-            }
+                [pscustomobject]@{ Output = @() }
+            } -ParameterFilter { $Operation -eq 'Get-Packages' }
             Mock Start-Sleep {}
             $mountPath = Join-Path $TestDrive 'mounted-image'
             New-Item -ItemType Directory -Force -Path (Join-Path $mountPath 'Windows\System32') | Out-Null
@@ -220,8 +224,8 @@ Describe 'Recovery.ImageBuild' {
                     -RetryDelaySeconds 2
             } | Should -Not -Throw
 
-            Should -Invoke Get-WindowsPackage -Times 3 -ParameterFilter {
-                $Path -eq $mountPath
+            Should -Invoke Invoke-RecoveryElevationBrokerOperation -Times 3 -ParameterFilter {
+                $Operation -eq 'Get-Packages' -and $MountPath -eq $mountPath
             }
             Should -Invoke Start-Sleep -Times 2 -ParameterFilter {
                 $Seconds -eq 2
@@ -231,8 +235,12 @@ Describe 'Recovery.ImageBuild' {
 
     It 'preserves the original package-add error when fallback inspection fails' {
         InModuleScope Recovery.ImageBuild {
-            Mock Add-WindowsPackage { throw 'original package add failure' }
-            Mock Get-WindowsPackage { throw 'secondary inspection failure' }
+            Mock Invoke-RecoveryElevationBrokerOperation {
+                if ($Operation -eq 'Add-Package') {
+                    throw 'original package add failure'
+                }
+                throw 'secondary inspection failure'
+            }
 
             {
                 Invoke-RecoveryAddOptionalComponent `
@@ -395,10 +403,7 @@ Describe 'Recovery.ImageBuild' {
             -CommandName Test-RecoveryImageBuildWindows `
             -MockWith { $true }
         Mock -ModuleName Recovery.ImageBuild `
-            -CommandName Test-RecoveryImageBuildAdministrator `
-            -MockWith { $true }
-        Mock -ModuleName Recovery.ImageBuild `
-            -CommandName Test-RecoveryImageBuildCommand `
+            -CommandName Test-RecoveryElevationBrokerAvailable `
             -MockWith { $true }
         Mock -ModuleName Recovery.ImageBuild `
             -CommandName Get-RecoveryBuildSourceMetadata `
@@ -421,6 +426,7 @@ Describe 'Recovery.ImageBuild' {
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
+        Mock -ModuleName Recovery.ImageBuild Set-RecoveryMountedStartnet {}
         Mock -ModuleName Recovery.ImageBuild Assert-RecoveryMountedImageContent {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildProvenance {}
@@ -474,8 +480,7 @@ Describe 'Recovery.ImageBuild' {
 
         Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
             [pscustomobject]@{
                 Sha256 = $componentPlan.SourceWim.Sha256
@@ -499,6 +504,7 @@ Describe 'Recovery.ImageBuild' {
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryAddOptionalComponent {}
         Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
+        Mock -ModuleName Recovery.ImageBuild Set-RecoveryMountedStartnet {}
         Mock -ModuleName Recovery.ImageBuild Assert-RecoveryMountedImageContent {}
         Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {}
         Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildProvenance {}
@@ -527,17 +533,12 @@ Describe 'Recovery.ImageBuild' {
             -CommandName Wait-RecoveryMountedImageServicingReady `
             -ParameterFilter { $MountPath -eq $componentPlan.MountPath } `
             -Times 1
-        Should -Invoke -ModuleName Recovery.ImageBuild `
-            -CommandName Test-RecoveryImageBuildCommand `
-            -ParameterFilter { $Name -eq 'Add-WindowsPackage' } `
-            -Times 1
     }
 
     It 'discards a mounted image and cleans its marked workspace on failure' {
         Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
             [pscustomobject]@{
                 Sha256 = $plan.SourceWim.Sha256
@@ -576,8 +577,7 @@ Describe 'Recovery.ImageBuild' {
     It 'preserves the workspace if discard cleanup fails' {
         Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
             [pscustomobject]@{
                 Sha256 = $plan.SourceWim.Sha256
@@ -614,8 +614,7 @@ Describe 'Recovery.ImageBuild' {
     It 'rejects source changes before creating a workspace' {
         Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
             [pscustomobject]@{
                 Sha256 = 'changed'
@@ -645,8 +644,7 @@ Describe 'Recovery.ImageBuild' {
         [System.IO.File]::WriteAllText($plan.OutputWim, 'existing')
         Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
         Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildAdministrator { $true }
-        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildCommand { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryElevationBrokerAvailable { $true }
         Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
             [pscustomobject]@{
                 Sha256 = $plan.SourceWim.Sha256

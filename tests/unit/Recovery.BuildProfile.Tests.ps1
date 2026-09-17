@@ -254,7 +254,7 @@ Describe 'WinPE recovery build profile' {
         )
         $sourceWim = Join-Path $platformRoot 'source.wim'
         [System.IO.File]::WriteAllText($sourceWim, 'source')
-        Mock -ModuleName Recovery.BuildPlanning Get-RecoveryWimMetadata {
+        Mock -ModuleName Recovery.BuildPlanning Get-RecoveryBrokerWimMetadata {
             [pscustomobject]@{
                 Path = $sourceWim
                 Sha256 = 'source-hash'
@@ -290,7 +290,7 @@ Describe 'WinPE recovery build profile' {
         )
         $sourceWim = Join-Path $platformRoot 'source.wim'
         [System.IO.File]::WriteAllText($sourceWim, 'source')
-        Mock -ModuleName Recovery.BuildPlanning Get-RecoveryWimMetadata {
+        Mock -ModuleName Recovery.BuildPlanning Get-RecoveryBrokerWimMetadata {
             [pscustomobject]@{
                 Path = $sourceWim
                 Sha256 = 'source-hash'

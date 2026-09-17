@@ -92,8 +92,10 @@ $sourceWim = Read-Host 'Path to your source WIM'
     -ImageIndex 1
 ```
 
-The prerequisite command supports a normal elevated Windows PowerShell 5.1
-session and resolves the canonical ADK/WinPE tree itself; `copype.cmd` and
+The prerequisite command runs from an ordinary, unelevated Windows PowerShell
+5.1 session once the [WinPE elevation broker](broker/README.md) is installed
+(one-time, elevated: `broker/Install-CodexWinPEElevationBroker.ps1`), and
+resolves the canonical ADK/WinPE tree itself; `copype.cmd` and
 `MakeWinPEMedia.cmd` do not need to be on `PATH`. Supply `-AdkRoot` only for a
 nonstandard ADK installation.
 

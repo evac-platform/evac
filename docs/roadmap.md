@@ -77,6 +77,11 @@
   Checksum, provenance, image-index, required-package, startup-script, and all
   77 embedded runtime-payload hash checks passed against an isolated mounted
   copy. Physical boot qualification of this exact candidate remains pending.
+- The elevation broker's source is now tracked under `broker/` with an
+  idempotent installer, and every `build/*.psm1` DISM interaction (mount,
+  dismount, packages, and WIM inspection) is routed through it via
+  `Recovery.BuildElevationBroker`, so confirmed builds no longer require an
+  elevated session once it is installed.
 
 ## 3. Image catalog and offline capture
 

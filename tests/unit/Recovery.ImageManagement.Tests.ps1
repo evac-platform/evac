@@ -243,7 +243,7 @@ Describe 'Recovery.ImageManagement' {
 
     It 'validates the explicit image index when metadata is available' {
         Mock -ModuleName Recovery.BuildPlanning `
-            -CommandName Get-RecoveryWimMetadata `
+            -CommandName Get-RecoveryBrokerWimMetadata `
             -MockWith {
                 [pscustomobject]@{
                     Path = $sourceWim

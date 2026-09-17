@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $imageManagementModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'src/ImageManagement/Recovery.ImageManagement.psd1'
 Import-Module $imageManagementModule -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildElevationBroker.psm1') -Force -ErrorAction Stop
 
 
 function Get-RecoveryBuildProperty {
@@ -58,34 +59,6 @@ function Test-RecoveryImageBuildWindows {
 }
 
 
-function Test-RecoveryImageBuildAdministrator {
-    [CmdletBinding()]
-    param()
-
-    try {
-        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
-        return $principal.IsInRole(
-            [Security.Principal.WindowsBuiltInRole]::Administrator
-        )
-    }
-    catch {
-        return $false
-    }
-}
-
-
-function Test-RecoveryImageBuildCommand {
-    [CmdletBinding()]
-    param (
-        [Parameter(Mandatory)]
-        [string]$Name
-    )
-
-    return $null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue)
-}
-
-
 function Get-RecoveryBuildFileHash {
     [CmdletBinding()]
     param (
@@ -113,20 +86,21 @@ function Get-RecoveryBuildFileHash {
 
 
 function Get-RecoveryBuildSourceMetadata {
+    <#
+    .SYNOPSIS
+    Reads WIM index metadata through the WinPE elevation broker.
+
+    .DESCRIPTION
+    Plain Get-WindowsImage requires an elevated session on Windows, which is
+    exactly what the broker exists to avoid. See broker/README.md.
+    #>
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)]
         [string]$ImagePath
     )
 
-    $command = Get-Command `
-        -Name 'Get-RecoveryWimMetadata' `
-        -ErrorAction SilentlyContinue
-    if ($null -eq $command) {
-        throw 'The ImageManagement WIM inspection contract is unavailable.'
-    }
-
-    return & $command -ImagePath $ImagePath
+    return Get-RecoveryBrokerWimMetadata -ImagePath $ImagePath
 }
 
 
@@ -148,6 +122,44 @@ function New-RecoveryStartnetContent {
         '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoExit -NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $launcher
         ''
     ) -join "`r`n"
+}
+
+
+function Set-RecoveryMountedStartnet {
+    <#
+    .SYNOPSIS
+    Writes the mounted image's startnet.cmd through the WinPE elevation broker.
+
+    .DESCRIPTION
+    The mounted startnet.cmd is a pre-existing WIM-projected file, so writing
+    it (unlike the brand-new payload directories copied earlier) needs the
+    broker's dedicated Set-RecoveryStartnet operation and its ACL repair
+    fallback; see broker/README.md. Its content is fixed to the
+    'RecoveryPlatform' payload path, so this refuses any other planned path
+    rather than silently writing mismatched content.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan,
+
+        [Parameter(Mandatory)]
+        [string]$ExpectedContent
+    )
+
+    if ($Plan.PayloadRelativePath -ne 'RecoveryPlatform') {
+        throw "The WinPE elevation broker can only write the fixed startnet.cmd for PayloadRelativePath 'RecoveryPlatform'; the plan specifies '$($Plan.PayloadRelativePath)'."
+    }
+
+    [void] (Invoke-RecoveryElevationBrokerOperation `
+            -Operation 'Set-RecoveryStartnet' `
+            -MountPath $Plan.MountPath `
+            -TimeoutSeconds 300)
+
+    $actualContent = [System.IO.File]::ReadAllText($Plan.StartnetPath, [Text.Encoding]::ASCII)
+    if ($actualContent -cne $ExpectedContent) {
+        throw "Mounted image startup script does not match the planned content after the broker write: $($Plan.StartnetPath)"
+    }
 }
 
 
@@ -347,44 +359,17 @@ function Invoke-RecoveryMountStagedImage {
         [object]$Plan
     )
 
-    Write-Host 'Pre-mount diagnostics' -ForegroundColor DarkGray
-    $stagedFile = Get-Item -LiteralPath $Plan.StagedWim -Force -ErrorAction Stop
-    Write-Host "StagedWim = [$($stagedFile.FullName)]" -ForegroundColor DarkGray
-    Write-Host "SHA256 = $((Get-FileHash -LiteralPath $stagedFile.FullName -Algorithm SHA256).Hash)" -ForegroundColor DarkGray
-    Write-Host "Length = $($stagedFile.Length); Attributes = $($stagedFile.Attributes); LastWriteTimeUtc = $($stagedFile.LastWriteTimeUtc.ToString('o'))" -ForegroundColor DarkGray
-    Write-Host "MountPath = [$($Plan.MountPath)]" -ForegroundColor DarkGray
-    $mountEntries = @(Get-ChildItem -LiteralPath $Plan.MountPath -Force -ErrorAction Stop)
-    Write-Host "Mount directory empty = $($mountEntries.Count -eq 0)" -ForegroundColor DarkGray
-    Write-Host 'Current mounted-image state:' -ForegroundColor DarkGray
-    try { @(Get-WindowsImage -Mounted) | Format-List * | Out-Host }
-    catch { Write-Host "Mounted image enumeration failed: $($_.Exception.Message)" -ForegroundColor DarkGray }
+    Write-Host "[INFO] Mounting via WinPE elevation broker: $($Plan.StagedWim) (index $($Plan.ImageIndex)) -> $($Plan.MountPath)" -ForegroundColor DarkGray
 
     $mountTimer = [Diagnostics.Stopwatch]::StartNew()
-    $mountResult = Mount-WindowsImage `
+    $mountResult = Invoke-RecoveryElevationBrokerOperation `
+        -Operation 'Mount-Wim' `
         -ImagePath $Plan.StagedWim `
+        -MountPath $Plan.MountPath `
         -Index $Plan.ImageIndex `
-        -Path $Plan.MountPath `
-        -CheckIntegrity `
-        -ErrorAction Stop
+        -TimeoutSeconds 3600
     $mountTimer.Stop()
-    Write-Host "Mount elapsed = $($mountTimer.Elapsed)" -ForegroundColor DarkGray
-    try {
-        $mountedAfter = @(Get-WindowsImage -Mounted)
-        $mountedAfter | Format-List * | Out-Host
-        Write-Host "Exact matching mount record for [$($Plan.MountPath)]:" -ForegroundColor DarkGray
-        @($mountedAfter | Where-Object {
-                [string]$_.Path -eq [string]$Plan.MountPath -or
-                [string]$_.MountPath -eq [string]$Plan.MountPath
-            }) | Select-Object MountStatus, MountMode, ImagePath, ImageIndex, Path, MountPath |
-            Format-List | Out-Host
-    }
-    catch { Write-Host "Mounted image enumeration failed: $($_.Exception.Message)" -ForegroundColor DarkGray }
-    Write-Host "Windows exists = $(Test-Path -LiteralPath (Join-Path $Plan.MountPath 'Windows') -PathType Container)" -ForegroundColor DarkGray
-    Write-Host "Windows\System32 exists = $(Test-Path -LiteralPath (Join-Path $Plan.MountPath 'Windows\System32') -PathType Container)" -ForegroundColor DarkGray
-    Write-Host "Staged WIM SHA256 after mount = $((Get-FileHash -LiteralPath $stagedFile.FullName -Algorithm SHA256).Hash)" -ForegroundColor DarkGray
-
-    Write-Host 'Mount-WindowsImage returned:' -ForegroundColor DarkGray
-    $mountResult | Format-List * | Out-Host
+    Write-Host "[OK] Mount completed in $($mountTimer.Elapsed)." -ForegroundColor DarkGray
     return $mountResult
 }
 
@@ -398,19 +383,11 @@ function Invoke-RecoveryDismountStagedImage {
         [switch]$Save
     )
 
-    if ($Save) {
-        Dismount-WindowsImage `
-            -Path $MountPath `
-            -Save `
-            -CheckIntegrity `
-            -ErrorAction Stop | Out-Null
-    }
-    else {
-        Dismount-WindowsImage `
-            -Path $MountPath `
-            -Discard `
-            -ErrorAction Stop | Out-Null
-    }
+    $operation = if ($Save) { 'Dismount-Wim-Save' } else { 'Dismount-Wim-Discard' }
+    [void] (Invoke-RecoveryElevationBrokerOperation `
+            -Operation $operation `
+            -MountPath $MountPath `
+            -TimeoutSeconds 3600)
 }
 
 
@@ -429,97 +406,29 @@ function Wait-RecoveryMountedImageServicingReady {
         [int]$RetryDelaySeconds = 2
     )
 
-    function Write-MountedImageState {
-        param([string]$Context)
-
-        Write-Host "[$Context] Get-WindowsImage -Mounted:" -ForegroundColor DarkGray
-        try {
-            $mounted = @(Get-WindowsImage -Mounted)
-            if ($mounted.Count -eq 0) {
-                Write-Host '  [no mounted-image records]' -ForegroundColor DarkGray
-            }
-            else {
-                $mounted | Format-List * | Out-Host
-                $matching = @($mounted | Where-Object {
-                        [string]$_.Path -eq $MountPath -or
-                        [string]$_.MountPath -eq $MountPath
-                    })
-                Write-Host "[$Context] Matching mount record for [$MountPath]:" -ForegroundColor DarkGray
-                if ($matching.Count -eq 0) {
-                    Write-Host '  [no matching record]' -ForegroundColor DarkGray
-                }
-                else {
-                    $matching | Select-Object MountStatus, MountMode, ImagePath, ImageIndex, Path, MountPath |
-                        Format-List | Out-Host
-                }
-            }
-        }
-        catch {
-            Write-Host "  enumeration failed: $($_.Exception.Message)" -ForegroundColor DarkGray
-        }
-    }
-
-    function Write-WimState {
-        param([string]$Context)
-
-        Write-Host "[$Context] Staged WIM: [$StagedWim]" -ForegroundColor DarkGray
-        if ([string]::IsNullOrWhiteSpace($StagedWim)) { return }
-        try {
-            $file = Get-Item -LiteralPath $StagedWim -Force -ErrorAction Stop
-            Write-Host "  Length=$($file.Length); Attributes=$($file.Attributes); LastWriteTimeUtc=$($file.LastWriteTimeUtc.ToString('o'))" -ForegroundColor DarkGray
-            Write-Host "  SHA256=$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash)" -ForegroundColor DarkGray
-        }
-        catch {
-            Write-Host "  file diagnostics failed: $($_.Exception.Message)" -ForegroundColor DarkGray
-        }
-    }
-
-    $lastError = $null
-    Write-Host 'DISM servicing diagnostics' -ForegroundColor DarkGray
-    Write-Host "Path = [$MountPath]" -ForegroundColor DarkGray
-    Write-Host "Type = $($MountPath.GetType().FullName)" -ForegroundColor DarkGray
-    Write-Host "Exists = $(Test-Path -LiteralPath $MountPath)" -ForegroundColor DarkGray
-    Write-Host "WindowsExists = $(Test-Path -LiteralPath (Join-Path $MountPath 'Windows'))" -ForegroundColor DarkGray
-    Write-Host "System32Exists = $(Test-Path -LiteralPath (Join-Path $MountPath 'Windows\System32'))" -ForegroundColor DarkGray
     if (-not (Test-Path -LiteralPath (Join-Path $MountPath 'Windows') -PathType Container) -or
         -not (Test-Path -LiteralPath (Join-Path $MountPath 'Windows\System32') -PathType Container)) {
         throw "Mounted image path is invalid for DISM servicing: [$MountPath]. Expected Windows and Windows\System32 directories."
     }
-    try {
-        $normalizedPath = [System.IO.Path]::GetFullPath([string]$MountPath)
-        Write-Host "NormalizedPath = [$normalizedPath]" -ForegroundColor DarkGray
-    }
-    catch {
-        Write-Host "NormalizedPath = [unavailable: $($_.Exception.Message)]" -ForegroundColor DarkGray
-    }
-    Write-MountedImageState -Context 'Initial'
+
+    $lastError = $null
     for ($attempt = 1; $attempt -le $MaximumAttempts; $attempt++) {
-        Write-Host "DISM readiness attempt $attempt of $MaximumAttempts" -ForegroundColor DarkGray
-        Write-MountedImageState -Context "Attempt $attempt"
+        Write-Host "[INFO] DISM servicing readiness attempt $attempt of $MaximumAttempts" -ForegroundColor DarkGray
         try {
-            [void]@(Get-WindowsPackage -Path $MountPath -ErrorAction Stop)
+            [void] (Invoke-RecoveryElevationBrokerOperation `
+                    -Operation 'Get-Packages' `
+                    -MountPath $MountPath `
+                    -TimeoutSeconds 300)
             return
         }
         catch {
             $lastError = $_
-            Write-Host "Readiness attempt $attempt failed:" -ForegroundColor DarkGray
-            Write-Host "  ExceptionType=$($_.Exception.GetType().FullName)" -ForegroundColor DarkGray
-            Write-Host "  Message=$($_.Exception.Message)" -ForegroundColor DarkGray
-            Write-Host "  HRESULT=$($_.Exception.HResult)" -ForegroundColor DarkGray
-            Write-Host "  FullyQualifiedErrorId=$($_.FullyQualifiedErrorId)" -ForegroundColor DarkGray
-            Write-Host "  CategoryInfo=$($_.CategoryInfo)" -ForegroundColor DarkGray
-            Write-Host "  TargetObject=$($_.TargetObject)" -ForegroundColor DarkGray
-            Write-Host "  ErrorDetails=$($_.ErrorDetails)" -ForegroundColor DarkGray
-            Write-Host "  InvocationInfo=$($_.InvocationInfo.PositionMessage)" -ForegroundColor DarkGray
-            Write-Host "  ScriptStackTrace=$($_.ScriptStackTrace)" -ForegroundColor DarkGray
-            Write-WimState -Context "Attempt $attempt failure"
             if ($attempt -lt $MaximumAttempts -and $RetryDelaySeconds -gt 0) {
                 Start-Sleep -Seconds $RetryDelaySeconds
             }
         }
     }
 
-    Write-MountedImageState -Context 'Final failure before cleanup'
     throw "The mounted image did not become ready for DISM servicing after $MaximumAttempts attempts. $($lastError.Exception.Message)"
 }
 
@@ -537,20 +446,19 @@ function Invoke-RecoveryAddOptionalComponent {
     )
 
     try {
-        Add-WindowsPackage `
-            -Path $MountPath `
-            -PackagePath $PackagePath `
-            -NoRestart `
-            -ErrorAction Stop | Out-Null
+        [void] (Invoke-RecoveryElevationBrokerOperation `
+                -Operation 'Add-Package' `
+                -MountPath $MountPath `
+                -PackagePath @($PackagePath) `
+                -TimeoutSeconds 1800)
     }
     catch {
         $addError = $_
-        if ([string]::IsNullOrWhiteSpace($ExpectedPackageIdentity) -or
-                -not (Get-Command Get-WindowsPackage -ErrorAction SilentlyContinue)) {
+        if ([string]::IsNullOrWhiteSpace($ExpectedPackageIdentity)) {
             throw $addError
         }
         try {
-            $installed = @(Get-WindowsPackage -Path $MountPath -ErrorAction Stop |
+            $installed = @(Get-RecoveryInstalledOptionalComponents -MountPath $MountPath |
                 Where-Object { [string]$_.PackageName -eq $ExpectedPackageIdentity })
         }
         catch {
@@ -762,10 +670,11 @@ function Get-RecoveryOptionalComponentMetadata {
         [string]$PackagePath
     )
 
-    return Get-WindowsPackage `
-        -Online `
-        -PackagePath $PackagePath `
-        -ErrorAction Stop
+    $result = Invoke-RecoveryElevationBrokerOperation `
+        -Operation 'Get-PackageInfo' `
+        -PackagePath @($PackagePath) `
+        -TimeoutSeconds 300
+    return ConvertFrom-RecoveryDismPackageInfo -DismOutput @($result.Output)
 }
 
 
@@ -857,7 +766,11 @@ function Get-RecoveryInstalledOptionalComponents {
         [string]$MountPath
     )
 
-    return Get-WindowsPackage -Path $MountPath -ErrorAction Stop
+    $result = Invoke-RecoveryElevationBrokerOperation `
+        -Operation 'Get-Packages' `
+        -MountPath $MountPath `
+        -TimeoutSeconds 300
+    return ConvertFrom-RecoveryDismPackageTable -DismOutput @($result.Output)
 }
 
 
@@ -1292,26 +1205,11 @@ function Invoke-RecoveryImageBuild {
     if (-not (Test-RecoveryImageBuildWindows)) {
         throw 'Recovery image execution requires Windows and a local DISM provider.'
     }
-    if (-not (Test-RecoveryImageBuildAdministrator)) {
-        throw 'Recovery image execution requires an elevated administrator session.'
-    }
-    $requiredCommands = @(
-        'Dismount-WindowsImage'
-        'Mount-WindowsImage'
-    )
-    if (@($Plan.OptionalComponents).Count -gt 0) {
-        $requiredCommands += 'Add-WindowsPackage'
-    }
-    if ($null -ne $Plan.BuildProfile) {
-        $requiredCommands += 'Get-WindowsPackage'
-    }
-    foreach ($commandName in $requiredCommands) {
-        if (-not (Test-RecoveryImageBuildCommand -Name $commandName)) {
-            throw "Required DISM command is unavailable: $commandName"
-        }
+    if (-not (Test-RecoveryElevationBrokerAvailable)) {
+        throw 'Recovery image execution requires the WinPE elevation broker client. Install it once with broker/Install-CodexWinPEElevationBroker.ps1 (see broker/README.md).'
     }
     if (-not $Plan.ImageIndexValidated) {
-        throw 'The image index must be validated by Get-WindowsImage before execution.'
+        throw 'The image index must be validated before execution.'
     }
 
     $currentSource = Get-RecoveryBuildSourceMetadata `
@@ -1444,10 +1342,9 @@ function Invoke-RecoveryImageBuild {
 
         $startnet = New-RecoveryStartnetContent `
             -PayloadRelativePath $Plan.PayloadRelativePath
-        Write-RecoveryBuildTextFile `
-            -LiteralPath $Plan.StartnetPath `
-            -Content $startnet `
-            -Encoding ([Text.Encoding]::ASCII)
+        Set-RecoveryMountedStartnet `
+            -Plan $Plan `
+            -ExpectedContent $startnet
         Write-RecoveryRuntimeBuildIdentity `
             -Plan $Plan `
             -BuildTimestampUtc $buildTimestampUtc

@@ -1,14 +1,33 @@
 # Build design
 
+## The WinPE elevation broker
+
+Every DISM operation the build layer needs — mounting, servicing, and even
+read-only image inspection — requires an elevated Windows session, which
+normally means a UAC prompt for every test build. `build/*.psm1` avoids that
+by routing all of it through the Codex WinPE elevation broker: a small,
+allowlisted service that runs as SYSTEM via an on-demand scheduled task and
+performs a fixed set of operations on behalf of an unelevated caller. See
+[`broker/README.md`](../broker/README.md) for what it does, its security
+model, and the one-time install step
+(`broker/Install-CodexWinPEElevationBroker.ps1`, run elevated once per build
+host). `build/Recovery.BuildElevationBroker.psm1` is the build layer's only
+dependency on it, translating its raw `dism.exe` output back into the same
+shape the rest of `build/*.psm1` already expected from native
+`Get-WindowsImage`/`Get-WindowsPackage` cmdlets.
+
+Once installed, every command below runs from an ordinary, unelevated
+Windows PowerShell 5.1 session — no further UAC prompts.
+
 ## Current state
 
 `build/Test-RecoveryBuildPrerequisite.ps1` is the canonical read-only preflight.
 It accepts an explicit operator-supplied WIM, verifies its hash and selected
-image index, and checks Windows PowerShell 5.1, Windows, elevation, native DISM
-commands, the pinned ADK version, the matching WinPE add-on, the AMD64 base
-image, ADK tools, and optional-component CABs. It prints a concise PASS/FAIL
-report by default and supports JSON evidence with `-AsJson`. `build/Build.ps1`
-remains a validation-only compatibility entry.
+image index, and checks Windows PowerShell 5.1, Windows, the elevation broker
+(or an elevated session), the pinned ADK version, the matching WinPE add-on,
+the AMD64 base image, ADK tools, and optional-component CABs. It prints a
+concise PASS/FAIL report by default and supports JSON evidence with
+`-AsJson`. `build/Build.ps1` remains a validation-only compatibility entry.
 
 JSON output uses the versioned
 [`build-environment-qualification` schema](../schemas/build-environment-qualification.schema.json).
@@ -31,10 +50,11 @@ The default ADK root is
 `-AdkRoot` for a nonstandard installation. The project resolves
 `Windows Preinstallation Environment\copype.cmd`, `MakeWinPEMedia.cmd`,
 `amd64\en-us\winpe.wim`, and `amd64\WinPE_OCs` beneath that root directly.
-Neither command must be on `PATH`. A normal elevated Windows PowerShell 5.1
-session is supported; the Deployment and Imaging Tools Environment shortcut is
-not required. `-OptionalComponentRoot` remains an explicit override, but it
-does not relax the pinned profile or ADK-version checks.
+Neither command must be on `PATH`. An unelevated Windows PowerShell 5.1
+session is supported once the elevation broker is installed (see above); the
+Deployment and Imaging Tools Environment shortcut is not required.
+`-OptionalComponentRoot` remains an explicit override, but it does not relax
+the pinned profile or ADK-version checks.
 
 There is intentionally no default `boot.wim`. A user may keep the input inside
 or outside the repository, but must select it explicitly. Planning, preflight,
@@ -71,10 +91,10 @@ packages.
 
 `build/Invoke-RecoveryBuild.ps1` is the guarded Windows-only executor. It has
 mocked unit coverage but has not yet passed Windows/ADK integration or boot
-qualification. Normal execution requires elevation, a validated image index,
-an unchanged source hash, native DISM PowerShell commands, and the explicit
-`-ConfirmBuild` switch. Existing output replacement additionally requires
-`-AllowOutputReplacement`.
+qualification. Normal execution requires the WinPE elevation broker client
+(or an elevated session), a validated image index, an unchanged source hash,
+and the explicit `-ConfirmBuild` switch. Existing output replacement
+additionally requires `-AllowOutputReplacement`.
 
 ```powershell
 # Review every mutation without changing anything.

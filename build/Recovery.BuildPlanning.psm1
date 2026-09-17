@@ -19,6 +19,8 @@ $script:RecoveryMandatoryWinPEComponents = @(
 $imageManagementModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'src/ImageManagement/Recovery.ImageManagement.psd1'
 Import-Module $imageManagementModule -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildElevationBroker.psm1') `
+    -Force -ErrorAction Stop
 
 
 function Resolve-RecoveryImagePath {
@@ -538,12 +540,22 @@ function Assert-RecoveryBuildProfileImage {
         throw "Selected WIM architecture '$actualArchitecture' does not match build profile '$($BuildProfile.Architecture)'."
     }
 
+    # The elevation broker's dism.exe /Get-WimInfo reports a bare three-part
+    # build number (e.g. '10.0.26100') with no revision/UBR component, unlike
+    # the four-part version Get-WindowsImage returns. Accept either an exact
+    # build-number match or a full version starting with the profile prefix.
     $actualVersion = [string]$Image.Version
-    if (-not $actualVersion.StartsWith(
-            $BuildProfile.ImageVersionPrefix,
+    $expectedPrefix = [string]$BuildProfile.ImageVersionPrefix
+    $versionMatches = $actualVersion.StartsWith(
+            $expectedPrefix,
             [StringComparison]::OrdinalIgnoreCase
-        )) {
-        throw "Selected WIM version '$actualVersion' does not match profile prefix '$($BuildProfile.ImageVersionPrefix)'."
+        ) -or
+        $actualVersion.Equals(
+            $expectedPrefix.TrimEnd('.'),
+            [StringComparison]::OrdinalIgnoreCase
+        )
+    if (-not $versionMatches) {
+        throw "Selected WIM version '$actualVersion' does not match profile prefix '$expectedPrefix'."
     }
 
     $imageLanguages = @($Image.Languages | Where-Object { $_ })
@@ -650,7 +662,7 @@ function New-RecoveryImageBuildPlan {
         throw "Runtime source payload was not found: $modulesPath"
     }
 
-    $sourceMetadata = Get-RecoveryWimMetadata -ImagePath $SourceWim
+    $sourceMetadata = Get-RecoveryBrokerWimMetadata -ImagePath $SourceWim
     $sourcePath = $sourceMetadata.Path
 
     if ($null -ne $BuildProfile) {

@@ -85,12 +85,16 @@ snapshot remains startup evidence. See [shared command surface](command-surface.
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext`, including trusted embedded runtime identity when present |
 | `launcher/` | Thin shell-safe bootstrap, best-effort console sizing, TUI handoff, and retained PowerShell/CLI fallback; no workflow behavior |
 | `build/` | Windows/ADK preflight and confirmed staged-WIM assembly |
+| `broker/` | Source for the Codex WinPE elevation broker: an installable SYSTEM-run service `build/*.psm1` uses for every DISM mount/service/inspect operation, so builds need no elevated session |
 | `plugins/` | Official plugin source and public-contract consumers; currently a reserved boundary |
 
 `build/Recovery.BuildPlanning.psd1` owns build profiles and read-only build-plan
-construction. It consumes ImageManagement's public WIM inspection contract;
-runtime modules do not depend on build code. Runtime WIM inspection remains
-routed through Imaging, so provider details do not leak upward.
+construction; runtime modules do not depend on build code. `build/*.psm1`
+inspects and mounts WIMs through `Recovery.BuildElevationBroker` (the
+[`broker/`](../broker/README.md) client), not the elevated `Get-WindowsImage`
+cmdlets ImageManagement's own contract wraps for runtime callers. Runtime WIM
+inspection remains routed through Imaging, so provider details do not leak
+upward there either.
 
 ## Core contracts
 
