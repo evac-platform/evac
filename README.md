@@ -70,6 +70,7 @@ See the canonical [project context](docs/project-context.md),
 [bare-metal layout planning](docs/layout-planning.md),
 [operation journals](docs/operation-journals.md),
 [safety](docs/safety.md),
+[technician TUI interaction model](docs/tui-interaction-model.md),
 [testing and qualification](docs/testing-and-qualification.md),
 and the [roadmap](docs/roadmap.md).
 

@@ -645,7 +645,7 @@ function Initialize-RecoveryTime {
         elseif ($offlineAuthoritative) { 'LocallyAuthoritative' }
         else { 'Unvalidated' })
     if (-not $sync.Succeeded) {
-        $warnings.Add('Time not validated; evidence timestamps may be inaccurate.')
+        $warnings.Add('System time could not be validated. Evidence timestamps may be inaccurate.')
     }
     if (-not $plausible) {
         $warnings.Add("The runtime clock is implausible: $($post.RuntimeUtcTime.ToString('o')).")
@@ -840,7 +840,7 @@ function Set-RecoveryManualTime {
     $state.TimeSourceConfidence = 'TechnicianConfirmed'
     $state.TimestampsTrusted = $true
     $state.Warnings = @($state.Warnings | Where-Object {
-        $_ -ne 'Time not validated; evidence timestamps may be inaccurate.'
+        $_ -ne 'System time could not be validated. Evidence timestamps may be inaccurate.'
     })
     $state.InitialRuntimeLocalTime = Get-RecoverySnapshotOffsetText $pre
     $state.InitialRuntimeUtcTime = $pre.RuntimeUtcTime

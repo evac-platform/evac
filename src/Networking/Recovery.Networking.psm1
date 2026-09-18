@@ -169,29 +169,23 @@ function Invoke-RecoveryConnectivityTest {
         [string]$Target,
 
         [Parameter(Mandatory)]
-        [int]$Count
+        [int]$Count,
+
+        [ValidateRange(100, 10000)]
+        [int]$TimeoutMilliseconds = 750
     )
 
-    $testConnection = Get-Command `
-        -Name 'Test-Connection' `
-        -ErrorAction SilentlyContinue
-    if ($null -eq $testConnection) {
-        throw 'Test-Connection is not available in this runtime.'
+    $ping = New-Object System.Net.NetworkInformation.Ping
+    try {
+        for ($attempt = 0; $attempt -lt $Count; $attempt++) {
+            $reply = $ping.Send($Target, $TimeoutMilliseconds)
+            if ($reply.Status -eq [Net.NetworkInformation.IPStatus]::Success) {
+                return $true
+            }
+        }
+        return $false
     }
-
-    if ($testConnection.Parameters.ContainsKey('ComputerName')) {
-        return [bool] (& $testConnection `
-                -ComputerName $Target `
-                -Count $Count `
-                -Quiet `
-                -ErrorAction Stop)
-    }
-
-    return [bool] (& $testConnection `
-            -TargetName $Target `
-            -Count $Count `
-            -Quiet `
-            -ErrorAction Stop)
+    finally { $ping.Dispose() }
 }
 
 
@@ -362,13 +356,17 @@ function Test-RecoveryNetworkConnectivity {
         [string]$Target,
 
         [ValidateRange(1, 10)]
-        [int]$Count = 1
+        [int]$Count = 1,
+
+        [ValidateRange(100, 10000)]
+        [int]$TimeoutMilliseconds = 750
     )
 
     try {
         $reachable = Invoke-RecoveryConnectivityTest `
             -Target $Target `
-            -Count $Count
+            -Count $Count `
+            -TimeoutMilliseconds $TimeoutMilliseconds
 
         return [pscustomobject]@{
             Target      = $Target
@@ -384,6 +382,139 @@ function Test-RecoveryNetworkConnectivity {
             TestedAtUtc = Get-RecoveryUtcNow
             Error       = $_.Exception.Message
         }
+    }
+}
+
+function Test-RecoveryUsableIPv4Address {
+    [CmdletBinding()]
+    param ([AllowNull()][object]$Address)
+
+    $parsed = [Net.IPAddress]::None
+    if (-not [Net.IPAddress]::TryParse([string]$Address, [ref]$parsed)) {
+        return $false
+    }
+    return $parsed.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork -and
+        -not $parsed.Equals([Net.IPAddress]::Any) -and
+        -not $parsed.Equals([Net.IPAddress]::Loopback) -and
+        -not ([string]$parsed).StartsWith('169.254.')
+}
+
+function Resolve-RecoveryNetworkConnectivityState {
+    <# .SYNOPSIS Classifies independently collected network evidence. #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$Inventory,
+        [object[]]$GatewayTests = @(),
+        [object[]]$ExternalTests = @(),
+        [AllowNull()][object]$DnsTest = $null
+    )
+
+    $adapters = @($Inventory.Adapters)
+    $configurations = @($Inventory.IPConfigurations)
+    $configuration = @($configurations | Where-Object {
+            @(Get-RecoveryNetworkProperty $_ 'IPv4Addresses' | Where-Object {
+                    Test-RecoveryUsableIPv4Address $_
+                }).Count -gt 0
+        } | Select-Object -First 1)
+    $primaryIpv4 = $null
+    $gateway = $null
+    if ($configuration.Count -eq 1) {
+        $primaryIpv4 = @(Get-RecoveryNetworkProperty `
+                $configuration[0] 'IPv4Addresses' | Where-Object {
+                Test-RecoveryUsableIPv4Address $_
+            } | Select-Object -First 1)[0]
+        $gateway = @(Get-RecoveryNetworkProperty `
+                $configuration[0] 'IPv4Gateways' | Where-Object {
+                Test-RecoveryUsableIPv4Address $_
+            } | Select-Object -First 1)[0]
+    }
+    $adapter = @($adapters | Where-Object {
+            $configuration.Count -eq 1 -and
+            ((Get-RecoveryNetworkProperty $_ 'InterfaceIndex') -eq
+                (Get-RecoveryNetworkProperty $configuration[0] 'InterfaceIndex') -or
+                [string](Get-RecoveryNetworkProperty $_ 'InterfaceAlias') -eq
+                [string](Get-RecoveryNetworkProperty $configuration[0] 'InterfaceAlias'))
+        } | Select-Object -First 1)
+    if ($adapter.Count -eq 0) {
+        $adapter = @($adapters | Where-Object {
+                [string](Get-RecoveryNetworkProperty $_ 'Status') -match
+                    '^(?i)up|connected|2$'
+            } | Select-Object -First 1)
+    }
+    if ($adapter.Count -eq 0) { $adapter = @($adapters | Select-Object -First 1) }
+
+    $transport = $null
+    if ($adapter.Count -eq 1) {
+        $adapterText = '{0} {1} {2}' -f
+            (Get-RecoveryNetworkProperty $adapter[0] 'Name'),
+            (Get-RecoveryNetworkProperty $adapter[0] 'InterfaceAlias'),
+            (Get-RecoveryNetworkProperty $adapter[0] 'Description')
+        $transport = if ($adapterText -match '(?i)wi-?fi|wireless|802\.11') {
+            'WIFI'
+        }
+        else { 'WIRED' }
+    }
+    $gatewayReachable = @($GatewayTests | Where-Object Reachable).Count -gt 0
+    $externalReachable = @($ExternalTests | Where-Object Reachable).Count -gt 0
+    $dnsSucceeded = $null -ne $DnsTest -and [bool]$DnsTest.Succeeded
+    $state = if ($adapters.Count -eq 0) { 'OFFLINE' }
+    elseif ([string]::IsNullOrWhiteSpace([string]$primaryIpv4) -or
+            [string]::IsNullOrWhiteSpace([string]$gateway)) { 'LINK_ONLY' }
+    elseif ($externalReachable -and $dnsSucceeded) { 'INTERNET' }
+    elseif ($externalReachable -or -not $gatewayReachable) { 'LIMITED' }
+    else { 'LOCAL' }
+
+    return [pscustomobject][ordered]@{
+        State = $state
+        Transport = $transport
+        PrimaryIPv4 = $primaryIpv4
+        DefaultGateway = $gateway
+        AdapterUsable = $adapter.Count -eq 1
+        IpConfigured = -not [string]::IsNullOrWhiteSpace([string]$primaryIpv4)
+        DefaultRoutePresent = -not [string]::IsNullOrWhiteSpace([string]$gateway)
+        GatewayReachable = $gatewayReachable
+        ExternalConnectivity = $externalReachable
+        DnsResolution = $dnsSucceeded
+        TestedAtUtc = Get-RecoveryUtcNow
+        ExternalTargetsTested = @($ExternalTests | ForEach-Object { $_.Target })
+        DnsName = if ($null -eq $DnsTest) { $null } else { $DnsTest.Name }
+    }
+}
+
+function Get-RecoveryNetworkConnectivitySnapshot {
+    <# .SYNOPSIS Collects a bounded connectivity snapshot for caching by the TUI. #>
+    [CmdletBinding()]
+    param (
+        [string[]]$ExternalTarget = @('1.1.1.1', '8.8.8.8'),
+        [string]$DnsName = 'www.microsoft.com',
+        [ValidateRange(100, 10000)][int]$TimeoutMilliseconds = 750
+    )
+
+    $inventory = Get-RecoveryNetworkInventory
+    $gateways = @($inventory.IPConfigurations | ForEach-Object {
+            @($_.IPv4Gateways)
+        } | Where-Object { Test-RecoveryUsableIPv4Address $_ } |
+        Select-Object -Unique)
+    $gatewayTests = @($gateways | ForEach-Object {
+            Test-RecoveryNetworkConnectivity -Target $_ -Count 1 `
+                -TimeoutMilliseconds $TimeoutMilliseconds
+        })
+    $externalTests = @($ExternalTarget | Select-Object -Unique | ForEach-Object {
+            Test-RecoveryNetworkConnectivity -Target $_ -Count 1 `
+                -TimeoutMilliseconds $TimeoutMilliseconds
+        })
+    $dns = Test-RecoveryDnsResolution -Name $DnsName
+    $connectivity = Resolve-RecoveryNetworkConnectivityState `
+        -Inventory $inventory `
+        -GatewayTests $gatewayTests `
+        -ExternalTests $externalTests `
+        -DnsTest $dns
+    return [pscustomobject][ordered]@{
+        Inventory = $inventory
+        Connectivity = $connectivity
+        GatewayTests = $gatewayTests
+        ExternalTests = $externalTests
+        DnsTest = $dns
     }
 }
 
@@ -712,9 +843,19 @@ function Invoke-RecoveryWifiDiscovery {
 
 function Test-RecoveryDnsResolution {
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Name)
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Name,
+        [ValidateRange(100, 10000)][int]$TimeoutMilliseconds = 1000
+    )
     try {
-        $addresses = @([Net.Dns]::GetHostAddresses($Name) | ForEach-Object {
+        $pending = [Net.Dns]::BeginGetHostAddresses($Name, $null, $null)
+        if (-not $pending.AsyncWaitHandle.WaitOne($TimeoutMilliseconds)) {
+            return [pscustomobject][ordered]@{
+                Name=$Name; Succeeded=$false; Addresses=@()
+                Error="DNS resolution exceeded ${TimeoutMilliseconds}ms."
+            }
+        }
+        $addresses = @([Net.Dns]::EndGetHostAddresses($pending) | ForEach-Object {
                 $_.IPAddressToString
             })
         return [pscustomobject][ordered]@{
@@ -752,12 +893,12 @@ function Invoke-RecoveryNicRecovery {
         throw 'NIC recovery requires a successful verified driver-load result.'
     }
     $before = Get-RecoveryNetworkInventory
-    $hardware = @(Get-RecoveryNetworkHardwareCandidate)
+    $hardwareBefore = @(Get-RecoveryNetworkHardwareCandidate)
     $pnp = Invoke-RecoveryPnpRediscovery
     $initialization = Invoke-RecoveryNetworkInitialization
     $postInitializationAdapters = @(Get-RecoveryNetworkAdapter)
     $wirelessAdapters = @(Get-RecoveryWirelessAdapter `
-        -Adapter $postInitializationAdapters)
+            -Adapter $postInitializationAdapters)
     $wifi = $null
     if ($wirelessAdapters.Count -gt 0 -and
             -not [string]::IsNullOrWhiteSpace($WifiSsid)) {
@@ -766,20 +907,114 @@ function Invoke-RecoveryNicRecovery {
     }
     $dhcp = Invoke-RecoveryDhcpRenewal
     $after = Get-RecoveryNetworkInventory
-    $dns = Test-RecoveryDnsResolution -Name $DnsName
-    $connectivity = Test-RecoveryNetworkConnectivity `
-        -Target $ConnectivityTarget -Count 1
+    $hardwareAfter = @(Get-RecoveryNetworkHardwareCandidate)
+    $dns = Test-RecoveryDnsResolution -Name $DnsName -TimeoutMilliseconds 1000
+    $externalTargets = @($ConnectivityTarget, '8.8.8.8' | Select-Object -Unique)
+    $connectivityTests = @($externalTargets | ForEach-Object {
+            Test-RecoveryNetworkConnectivity -Target $_ -Count 1 `
+                -TimeoutMilliseconds 750
+        })
+    $connectivity = @($connectivityTests | Select-Object -First 1)[0]
+    $gatewayTests = @($after.IPConfigurations | ForEach-Object {
+            @($_.IPv4Gateways)
+        } | Where-Object { Test-RecoveryUsableIPv4Address $_ } |
+        Select-Object -Unique | ForEach-Object {
+            Test-RecoveryNetworkConnectivity -Target $_ -Count 1 `
+                -TimeoutMilliseconds 750
+        })
+    $connectivityState = Resolve-RecoveryNetworkConnectivityState `
+        -Inventory $after `
+        -GatewayTests $gatewayTests `
+        -ExternalTests $connectivityTests `
+        -DnsTest $dns
+    $targetHardwareIds = @(Get-RecoveryNetworkProperty `
+            $DriverLoadResult 'HardwareIds' | Where-Object {
+            -not [string]::IsNullOrWhiteSpace([string]$_)
+        })
+    $targetDevices = @($hardwareAfter | Where-Object {
+            $deviceIds = @(
+                @(Get-RecoveryNetworkProperty $_ 'HardwareIds')
+                @(Get-RecoveryNetworkProperty $_ 'CompatibleIds')
+                [string](Get-RecoveryNetworkProperty $_ 'InstanceId')
+            )
+            @($targetHardwareIds | Where-Object {
+                    $targetId = [string]$_
+                    @($deviceIds | Where-Object {
+                            -not [string]::IsNullOrWhiteSpace([string]$_) -and
+                            ([string]$_).StartsWith($targetId,
+                                [StringComparison]::OrdinalIgnoreCase)
+                        }).Count -gt 0
+                }).Count -gt 0
+        })
+    $evaluatedDevices = if ($targetHardwareIds.Count -gt 0) {
+        $targetDevices
+    }
+    else { $hardwareAfter }
+    $targetAdapters = @($after.Adapters | Where-Object {
+            $pnpId = [string](Get-RecoveryNetworkProperty $_ 'PnPDeviceId')
+            @($targetHardwareIds | Where-Object {
+                    $pnpId.StartsWith([string]$_,
+                        [StringComparison]::OrdinalIgnoreCase)
+                }).Count -gt 0
+        })
+    $problemDevices = @($evaluatedDevices | Where-Object {
+            $code = [string](Get-RecoveryNetworkProperty $_ 'ProblemCode')
+            -not [string]::IsNullOrWhiteSpace($code) -and $code -ne '0'
+        })
+    $functionalDevices = @($evaluatedDevices | Where-Object {
+            $code = [string](Get-RecoveryNetworkProperty $_ 'ProblemCode')
+            $deviceStatus = [string](Get-RecoveryNetworkProperty $_ 'Status')
+            ([string]::IsNullOrWhiteSpace($code) -or $code -eq '0') -and
+            $deviceStatus -notmatch '^(?i)error|degraded|unknown$'
+        })
+    $deviceFunctional = if ($targetHardwareIds.Count -gt 0) {
+        $functionalDevices.Count -gt 0 -or $targetAdapters.Count -gt 0
+    }
+    else {
+        $functionalDevices.Count -gt 0 -or
+            (@($after.Adapters).Count -gt 0 -and $problemDevices.Count -eq 0)
+    }
+    $device = @($functionalDevices + $problemDevices | Select-Object -First 1)
+    $deviceName = if ($device.Count -eq 1) {
+            [string](Get-RecoveryNetworkProperty $device[0] 'Name')
+        }
+        elseif (@($after.Adapters).Count -gt 0) {
+            [string](Get-RecoveryNetworkProperty $after.Adapters[0] 'Description')
+        }
+        elseif ($hardwareBefore.Count -gt 0) {
+            [string](Get-RecoveryNetworkProperty $hardwareBefore[0] 'Name')
+        }
+        else { 'Unknown network device' }
+    $pnpCode = if ($device.Count -eq 1) {
+        Get-RecoveryNetworkProperty $device[0] 'ProblemCode'
+    } else { $null }
     $time = $null
-    if ($after.IsUsable -and $dns.Succeeded -and $connectivity.Reachable) {
+    if ($deviceFunctional -and $connectivityState.State -eq 'INTERNET') {
         $time = Initialize-RecoveryTime -Configuration @{
             Time = @{ NetworkSynchronizationEnabled = $true }
         } -Force
     }
+    $recoveryState = if (-not $deviceFunctional) {
+        'DRIVER_LOADED_DEVICE_FAILED'
+    }
+    elseif ($connectivityState.State -eq 'INTERNET') {
+        'NETWORK_ADAPTER_RECOVERED'
+    }
+    else { 'DEVICE_FUNCTIONAL_NETWORK_NOT_CONNECTED' }
     return [pscustomobject][ordered]@{
         CompletedAtUtc = Get-RecoveryUtcNow
         DriverLoadStatus = [string]$DriverLoadResult.Status
+        DriverPackageLoaded = $true
+        DeviceFunctional = $deviceFunctional
+        NetworkConfigured = [bool]$connectivityState.IpConfigured -and
+            [bool]$connectivityState.DefaultRoutePresent
+        NetworkConnected = $connectivityState.State -eq 'INTERNET'
+        RecoveryState = $recoveryState
+        Device = $deviceName
+        PnPCode = $pnpCode
         BeforeInventory = $before
-        HardwareCandidates = $hardware
+        HardwareCandidates = $hardwareBefore
+        HardwareAfter = $hardwareAfter
         PnpRediscovery = $pnp
         NetworkInitialization = $initialization
         WirelessAdapters = $wirelessAdapters
@@ -788,6 +1023,9 @@ function Invoke-RecoveryNicRecovery {
         AfterInventory = $after
         DnsTest = $dns
         ConnectivityTest = $connectivity
+        ConnectivityTests = $connectivityTests
+        GatewayTests = $gatewayTests
+        Connectivity = $connectivityState
         Time = $time
         TimestampConfidenceUpgraded = $null -ne $time -and
             [bool]$time.TimestampsTrusted
@@ -808,15 +1046,17 @@ function Initialize-RecoveryNetworking {
 
 
 Export-ModuleMember -Function @(
-    'Get-RecoveryWifiNetwork'
-    'Get-RecoveryWirelessAdapter'
-    'Get-RecoveryNetworkHardwareCandidate'
     'Get-RecoveryIPConfiguration'
     'Get-RecoveryNetworkAdapter'
+    'Get-RecoveryNetworkConnectivitySnapshot'
+    'Get-RecoveryNetworkHardwareCandidate'
     'Get-RecoveryNetworkInventory'
+    'Get-RecoveryWifiNetwork'
+    'Get-RecoveryWirelessAdapter'
     'Initialize-RecoveryNetworking'
     'Invoke-RecoveryNicRecovery'
     'Invoke-RecoveryWifiAssociation'
     'Invoke-RecoveryWifiDiscovery'
+    'Resolve-RecoveryNetworkConnectivityState'
     'Test-RecoveryNetworkConnectivity'
 )

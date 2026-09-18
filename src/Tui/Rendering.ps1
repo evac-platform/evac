@@ -6,6 +6,73 @@ function Limit-RecoveryTuiText {
     return $Text.Substring(0, $Width - 3) + '...'
 }
 
+function Get-RecoveryTuiTimeZoneAbbreviation {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][DateTime]$LocalTime)
+
+    $zone = [TimeZoneInfo]::Local
+    $name = if ($zone.IsDaylightSavingTime($LocalTime)) {
+        $zone.DaylightName
+    }
+    else { $zone.StandardName }
+    $words = @([regex]::Matches([string]$name, '[A-Za-z]+') |
+        ForEach-Object { $_.Value })
+    if ($words.Count -gt 1) {
+        return -join @($words | ForEach-Object {
+                [char]::ToUpperInvariant($_[0])
+            })
+    }
+    $offset = $zone.GetUtcOffset($LocalTime)
+    return 'UTC{0}{1:00}:{2:00}' -f $(if ($offset.Ticks -lt 0) { '-' } else { '+' }),
+        [Math]::Abs($offset.Hours), [Math]::Abs($offset.Minutes)
+}
+
+function Get-RecoveryTuiClockText {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $now = [DateTime]::Now
+    $trusted = $false
+    $timeProperty = $State.PlatformContext.PSObject.Properties['Time']
+    if ($null -ne $timeProperty -and $null -ne $timeProperty.Value) {
+        $trustedProperty = $timeProperty.Value.PSObject.Properties['TimestampsTrusted']
+        if ($null -ne $trustedProperty) { $trusted = [bool]$trustedProperty.Value }
+    }
+    $text = '{0} {1}' -f $now.ToString('h:mm:ss tt'),
+        (Get-RecoveryTuiTimeZoneAbbreviation -LocalTime $now)
+    if (-not $trusted) { $text += ' [UNVERIFIED]' }
+    return $text
+}
+
+function Get-RecoveryTuiNetworkText {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $connectivity = $State.NetworkConnectivity
+    if ($null -eq $connectivity) { return 'NET: OFFLINE' }
+    $parts = New-Object System.Collections.Generic.List[string]
+    $parts.Add('NET: ' + [string]$connectivity.State)
+    if (-not [string]::IsNullOrWhiteSpace([string]$connectivity.Transport)) {
+        $parts.Add([string]$connectivity.Transport)
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$connectivity.PrimaryIPv4)) {
+        $parts.Add([string]$connectivity.PrimaryIPv4)
+    }
+    return $parts -join ' | '
+}
+
+function Format-RecoveryTuiStatusHeader {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State, [int]$Width)
+
+    $network = Get-RecoveryTuiNetworkText -State $State
+    $clock = Get-RecoveryTuiClockText -State $State
+    if (($network.Length + $clock.Length + 2) -le $Width) {
+        return $network + (' ' * ($Width - $network.Length - $clock.Length)) + $clock
+    }
+    return Limit-RecoveryTuiText -Text ("$network | $clock") -Width $Width
+}
+
 function Format-RecoveryTuiScreen {
     [CmdletBinding()]
     param (
@@ -18,6 +85,8 @@ function Format-RecoveryTuiScreen {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')
     $lines.Add('| ' + ('WinPE Recovery Platform'.PadRight($innerWidth)) + ' |')
+    $lines.Add('| ' + ((Format-RecoveryTuiStatusHeader `
+                    -State $State -Width $innerWidth).PadRight($innerWidth)) + ' |')
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')
     $lines.Add('')
     $pageCount = @($State.Pages).Count
@@ -47,7 +116,7 @@ function Format-RecoveryTuiScreen {
                 -Text ('Status: ' + $viewModel.Status) -Width $Width))
         $lines.Add('-' * $Width)
         $contentLines = @($viewModel.Lines)
-        $contentCapacity = [Math]::Max(0, $Height - $lines.Count - 2)
+        $contentCapacity = [Math]::Max(0, $Height - $lines.Count - 3)
         $visibleContentCount = [Math]::Min($contentLines.Count, $contentCapacity)
         if ($contentLines.Count -gt $contentCapacity -and $contentCapacity -gt 0) {
             $visibleContentCount = [Math]::Max(0, $contentCapacity - 1)
@@ -57,13 +126,22 @@ function Format-RecoveryTuiScreen {
                     -Text ([string]$contentLines[$contentIndex]) -Width $Width))
         }
         if ($contentLines.Count -gt $visibleContentCount -and
-                $lines.Count -lt ($Height - 2)) {
+                $lines.Count -lt ($Height - 3)) {
             $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
                     ('... ({0} more line(s))' -f
                         ($contentLines.Count - $visibleContentCount))))
         }
     }
-    while ($lines.Count -lt ($Height - 2)) { $lines.Add('') }
+    while ($lines.Count -lt ($Height - 3)) { $lines.Add('') }
+    $lastResult = if ($null -eq $State.LastOperationResult) { '' } else {
+        $result = $State.LastOperationResult
+        $lastText = 'LAST: {0} [{1}]' -f $result.Name, $result.Status
+        if (-not [string]::IsNullOrWhiteSpace([string]$result.Detail)) {
+            $lastText += ' ' + [string]$result.Detail
+        }
+        $lastText
+    }
+    $lines.Add((Limit-RecoveryTuiText -Text $lastResult -Width $Width))
     $message = if ([string]::IsNullOrWhiteSpace([string]$State.LastMessage)) {
         ''
     }
@@ -74,6 +152,6 @@ function Format-RecoveryTuiScreen {
     }
     else { "Option: $($State.NumberBuffer)_" }
     $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
-            "$numberHint | Up/Down | Enter open | Esc home | Q shutdown"))
+            "$numberHint | Up/Down | Enter select/execute | Esc back | Q shutdown"))
     return $lines.ToArray()
 }

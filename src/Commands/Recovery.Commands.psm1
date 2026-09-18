@@ -197,8 +197,8 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'drivers.offline.discover'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Discover offline Windows installations and rank only compatible NIC INFs from their Driver Stores.'; IsMutating = $false; Parameters = @('HardwareCandidate','WindowsInstallation'); RequiredParameters = @('HardwareCandidate') }
         [pscustomobject][ordered]@{ Name = 'drivers.auto.recover'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Find prioritized devices missing drivers, rank compatible offline Driver Store packages, try each candidate once, and verify resulting PnP state.'; IsMutating = $true; Parameters = @('DeviceTarget','WindowsInstallation','IncludeOther','MaximumCandidatesPerDevice'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan an explicit INF file or the top-level INF files in a technician-selected directory, with optional hardware-ID matching.'; IsMutating = $false; Parameters = @('Path','HardwareId'); RequiredParameters = @('Path') }
-        [pscustomobject][ordered]@{ Name = 'drivers.load.execute'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Load an exactly confirmed and content-revalidated INF set into the active WinPE session.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
-        [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a verified automatic or confirmed explicit driver load, rescan PnP, optionally associate Wi-Fi, renew DHCP, validate DNS/connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName','WifiSsid','WifiPassphrase'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
+        [pscustomobject][ordered]@{ Name = 'drivers.load.execute'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Load a technician-selected, content-revalidated INF set into the active WinPE session without a destructive-operation confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan') }
+        [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a verified automatic or confirmed explicit driver load, rescan PnP, verify the device, optionally associate Wi-Fi, renew DHCP, classify actual connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName','WifiSsid','WifiPassphrase'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
         [pscustomobject][ordered]@{ Name = 'diagnostics.inventory'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Show cached diagnostics when the module was enabled.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'imaging.providers'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Show imaging provider identities and capabilities.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
@@ -493,6 +493,23 @@ function Invoke-RecoveryCommand {
                 $recoveryParameters.WifiPassphrase = $Parameters.WifiPassphrase
             }
             $result = Invoke-RecoveryCommandNicRecovery @recoveryParameters
+            $deviceFunctionalProperty = $result.PSObject.Properties['DeviceFunctional']
+            if ($null -ne $deviceFunctionalProperty -and
+                    -not [bool]$deviceFunctionalProperty.Value) {
+                return New-RecoveryOperationResult `
+                    -OperationId $operationId `
+                    -OperationType $Name `
+                    -Status Failed `
+                    -Data (Copy-RecoveryCommandData $result) `
+                    -Errors @((New-RecoveryOperationError `
+                            -Code 'DRIVER_LOADED_DEVICE_FAILED' `
+                            -Category Provider `
+                            -Stage 'DeviceVerification' `
+                            -Message 'The driver package loaded, but the network device is not functional.' `
+                            -TechnicalDetails ("Device={0}; PnPCode={1}" -f
+                                $result.Device, $result.PnPCode) `
+                            -SuggestedAction 'Try the next compatible driver candidate.'))
+            }
             return New-RecoveryOperationResult `
                 -OperationId $operationId `
                 -OperationType $Name `
@@ -637,11 +654,15 @@ function Invoke-RecoveryCommand {
                 if ([string]$moduleState.State -ne 'Available') {
                     throw "Driver loading is not available: $($moduleState.State) / $($moduleState.Reason)."
                 }
+                $driverParameters = @{ Plan = $Parameters.Plan }
+                foreach ($optionalName in @(
+                        'Challenge', 'ConfirmedPlanId', 'ConfirmationText')) {
+                    if ($Parameters.ContainsKey($optionalName)) {
+                        $driverParameters[$optionalName] = $Parameters[$optionalName]
+                    }
+                }
                 $driverResult = Recovery.DriverLoading\Invoke-RecoveryDriverLoad `
-                    -Plan $Parameters.Plan `
-                    -Challenge $Parameters.Challenge `
-                    -ConfirmedPlanId $Parameters.ConfirmedPlanId `
-                    -ConfirmationText $Parameters.ConfirmationText
+                    @driverParameters
                 $driverErrors = @($driverResult.Results | Where-Object {
                         -not $_.Succeeded
                     } | ForEach-Object {

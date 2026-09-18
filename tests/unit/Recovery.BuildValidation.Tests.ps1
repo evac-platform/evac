@@ -124,8 +124,114 @@ Describe 'Recovery.BuildValidation' {
         $result.IsReadOnly | Should -BeTrue
         $result.SourceWim | Should -Be $userWim
         $result.SourceMetadata.Sha256 | Should -Be 'source-hash'
+        ($result.Checks |
+                Where-Object Name -eq 'ElevationBroker').Passed |
+            Should -BeTrue
+        $result.ExecutionContext.AdministratorRole | Should -BeTrue
+        ($result.Checks |
+                Where-Object Name -eq 'ImageMetadataAvailable').Passed |
+            Should -BeTrue
+        ($result.Checks |
+                Where-Object Name -eq 'ImageIndexExists').Passed |
+            Should -BeTrue
         (Get-Content -LiteralPath $userWim -Raw) |
             Should -Be 'user supplied image'
+    }
+
+    It 'treats missing optional image properties as distinct from unreadable metadata' {
+        $sourceWim = Join-Path $TestDrive 'minimal-metadata.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+        $profile = New-TestQualificationProfile -ComponentRoot $TestDrive
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    Sha256 = 'source-hash'
+                    MetadataAvailable = $true
+                    Images = @([pscustomobject]@{
+                            ImageIndex = 1
+                            ImageName = 'Microsoft Windows PE (amd64)'
+                            ImageDescription = 'Microsoft Windows PE (amd64)'
+                        })
+                }
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -BuildProfile $profile
+
+        ($result.Checks |
+                Where-Object Name -eq 'ImageMetadataAvailable').Passed |
+            Should -BeTrue
+        ($result.Checks |
+                Where-Object Name -eq 'ImageIndexExists').Passed |
+            Should -BeTrue
+        ($result.Checks |
+                Where-Object Name -eq 'BuildProfileImageCompatibility').Passed |
+            Should -BeFalse
+    }
+
+    It 'preserves the provider exception from failed WIM metadata inspection' {
+        $sourceWim = Join-Path $TestDrive 'inspection-failure.wim'
+        [System.IO.File]::WriteAllText($sourceWim, 'source')
+        $technicalDetail = 'System.InvalidOperationException: synthetic DISM failure'
+
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationWindows { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationAdministrator { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationPowerShell51 { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Test-RecoveryBuildValidationCommand { $true }
+        Mock -ModuleName Recovery.BuildValidation `
+            Get-RecoveryBuildValidationSourceMetadata {
+                [pscustomobject]@{
+                    Sha256 = 'source-hash'
+                    MetadataAvailable = $false
+                    Images = @()
+                    InspectionErrors = @([pscustomobject]@{
+                            Code = 'Imaging.ProviderFailure'
+                            TechnicalDetails = $technicalDetail
+                        })
+                }
+            }
+
+        $result = Test-RecoveryBuildPrerequisite `
+            -SourceWim $sourceWim `
+            -ImageIndex 1
+        $check = $result.Checks |
+            Where-Object Name -eq 'ImageMetadataAvailable'
+
+        $check.Passed | Should -BeFalse
+        $check.Detail | Should -Match 'synthetic DISM failure'
+        $result.SourceMetadata.InspectionErrors[0].TechnicalDetails |
+            Should -Be $technicalDetail
+    }
+
+    It 'normalizes operation failures to bounded serializable evidence' {
+        InModuleScope Recovery.BuildValidation {
+            $record = $null
+            try { throw [InvalidOperationException]::new('synthetic failure') }
+            catch { $record = $_ }
+
+            $evidence = ConvertTo-RecoveryBuildValidationErrorEvidence $record
+            $json = $evidence | ConvertTo-Json -Depth 4
+
+            $evidence.ExceptionType | Should -Be 'System.InvalidOperationException'
+            $evidence.Message | Should -Be 'synthetic failure'
+            $evidence.PSObject.Properties.Name | Should -Not -Contain 'TargetObject'
+            $json.Length | Should -BeLessThan 4096
+        }
     }
 
     It 'reports failed preflight checks without creating a missing source' {
@@ -189,6 +295,9 @@ Describe 'Recovery.BuildValidation' {
 
         $result.Ready | Should -BeTrue
         ($result.Checks | Where-Object Name -eq 'Tool:copype.cmd').Passed |
+            Should -BeTrue
+        ($result.Checks |
+                Where-Object Name -eq 'BaseWinPEWimReadable').Passed |
             Should -BeTrue
         ($result.Checks |
                 Where-Object Name -eq 'Tool:MakeWinPEMedia.cmd').Passed |

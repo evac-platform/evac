@@ -868,24 +868,32 @@ function Invoke-RecoveryAutomaticDriverRecovery {
 function Invoke-RecoveryDriverLoad {
     <#
     .SYNOPSIS
-    Loads the exact confirmed INF set after content revalidation.
+    Loads a content-revalidated INF set, optionally after exact confirmation.
+    .DESCRIPTION
+    Runtime driver loading is a low-risk, session-only action confined to the
+    current WinPE RAM disk and reset on reboot. Retain legacy confirmation
+    validation when a caller supplies one, but do not require a
+    destructive-style technician challenge. The fresh path/hash comparison
+    below remains authoritative before every load regardless.
     #>
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$Plan,
-        [Parameter(Mandatory)][object]$Challenge,
-        [Parameter(Mandatory)][Guid]$ConfirmedPlanId,
-        [Parameter(Mandatory)][AllowEmptyString()][string]$ConfirmationText
+        [AllowNull()][object]$Challenge = $null,
+        [Guid]$ConfirmedPlanId = [Guid]::Empty,
+        [AllowEmptyString()][string]$ConfirmationText = ''
     )
 
-    [void](Test-RecoveryOperationConfirmation `
-        -OperationPlan $Plan `
-        -Challenge $Challenge `
-        -ConfirmedPlanId $ConfirmedPlanId `
-        -ConfirmationText $ConfirmationText)
+    if ($null -ne $Challenge) {
+        [void](Test-RecoveryOperationConfirmation `
+            -OperationPlan $Plan `
+            -Challenge $Challenge `
+            -ConfirmedPlanId $ConfirmedPlanId `
+            -ConfirmationText $ConfirmationText)
+    }
     if ([string]$Plan.OperationType -ne 'RuntimeDriverLoad' -or
             [string]$Plan.ProviderId -ne 'microsoft.drvload') {
-        throw 'The confirmed plan is not a supported runtime driver-load plan.'
+        throw 'The supplied plan is not a supported runtime driver-load plan.'
     }
     $loader = Get-RecoveryDriverLoader
     if ($null -eq $loader) { throw 'drvload.exe became unavailable before execution.' }
@@ -934,6 +942,7 @@ function Invoke-RecoveryDriverLoad {
     return [pscustomobject][ordered]@{
         LoadedAtUtc = Get-RecoveryUtcNow
         DirectoryPath = $fresh.DirectoryPath
+        HardwareIds = @($fresh.HardwareIds)
         Recursive = $false
         Status = $(if ($failed.Count -eq 0) { 'Succeeded' }
             elseif ($failed.Count -eq $results.Count) { 'Failed' }

@@ -205,6 +205,130 @@ Describe 'Recovery.Networking' {
         $candidates[0].Likelihood | Should -Be 'LikelyNetworkAdapter'
     }
 
+    It 'classifies OFFLINE LINK_ONLY LOCAL LIMITED and INTERNET from explicit evidence' {
+        $offline = [pscustomobject]@{Adapters=@();IPConfigurations=@()}
+        $adapter = [pscustomobject]@{
+            InterfaceIndex=7;InterfaceAlias='Wi-Fi';Name='Wi-Fi'
+            Description='Intel Wireless';Status='Up'
+        }
+        $linkOnly = [pscustomobject]@{Adapters=@($adapter);IPConfigurations=@()}
+        $configured = [pscustomobject]@{
+            Adapters=@($adapter)
+            IPConfigurations=@([pscustomobject]@{
+                    InterfaceIndex=7;InterfaceAlias='Wi-Fi'
+                    IPv4Addresses=@('10.0.0.17');IPv4Gateways=@('10.0.0.1')
+                })
+        }
+        $gatewayOk = @([pscustomobject]@{Target='10.0.0.1';Reachable=$true})
+        $externalOk = @([pscustomobject]@{Target='1.1.1.1';Reachable=$true})
+        $externalFail = @([pscustomobject]@{Target='1.1.1.1';Reachable=$false})
+        $dnsOk = [pscustomobject]@{Name='www.microsoft.com';Succeeded=$true}
+        $dnsFail = [pscustomobject]@{Name='www.microsoft.com';Succeeded=$false}
+
+        (Resolve-RecoveryNetworkConnectivityState -Inventory $offline).State |
+            Should -Be 'OFFLINE'
+        (Resolve-RecoveryNetworkConnectivityState -Inventory $linkOnly).State |
+            Should -Be 'LINK_ONLY'
+        (Resolve-RecoveryNetworkConnectivityState -Inventory $configured `
+                -GatewayTests $gatewayOk -ExternalTests $externalFail `
+                -DnsTest $dnsFail).State | Should -Be 'LOCAL'
+        (Resolve-RecoveryNetworkConnectivityState -Inventory $configured `
+                -GatewayTests $gatewayOk -ExternalTests $externalOk `
+                -DnsTest $dnsFail).State | Should -Be 'LIMITED'
+        $internet = Resolve-RecoveryNetworkConnectivityState `
+            -Inventory $configured -GatewayTests $gatewayOk `
+            -ExternalTests $externalOk -DnsTest $dnsOk
+        $internet.State | Should -Be 'INTERNET'
+        $internet.Transport | Should -Be 'WIFI'
+        $internet.PrimaryIPv4 | Should -Be '10.0.0.17'
+    }
+
+    It 'never classifies INTERNET without both external IP connectivity and DNS' {
+        $inventory = [pscustomobject]@{
+            Adapters=@([pscustomobject]@{
+                    InterfaceIndex=1;InterfaceAlias='Ethernet';Name='Ethernet'
+                    Description='Intel Ethernet';Status='Up'
+                })
+            IPConfigurations=@([pscustomobject]@{
+                    InterfaceIndex=1;InterfaceAlias='Ethernet'
+                    IPv4Addresses=@('192.0.2.10');IPv4Gateways=@('192.0.2.1')
+                })
+        }
+        $gateway = @([pscustomobject]@{Target='192.0.2.1';Reachable=$true})
+        $external = @([pscustomobject]@{Target='1.1.1.1';Reachable=$true})
+        $result = Resolve-RecoveryNetworkConnectivityState `
+            -Inventory $inventory -GatewayTests $gateway `
+            -ExternalTests $external `
+            -DnsTest ([pscustomobject]@{Name='example.test';Succeeded=$false})
+
+        $result.State | Should -Be 'LIMITED'
+        $result.ExternalConnectivity | Should -BeTrue
+        $result.DnsResolution | Should -BeFalse
+    }
+
+    It 'reports driver-loaded device failure separately from package load success' {
+        InModuleScope Recovery.Networking {
+            Mock Get-RecoveryNetworkInventory {
+                [pscustomobject]@{IsUsable=$false;Adapters=@();IPConfigurations=@()}
+            }
+            Mock Get-RecoveryNetworkHardwareCandidate {
+                [pscustomobject]@{Name='Intel Wi-Fi 6E AX210';ProblemCode=37
+                    Status='Error';HardwareIds=@('PCI\VEN_8086&DEV_2725')}
+            }
+            Mock Invoke-RecoveryPnpRediscovery {[pscustomobject]@{Succeeded=$true}}
+            Mock Invoke-RecoveryNetworkInitialization {[pscustomobject]@{Succeeded=$true}}
+            Mock Invoke-RecoveryDhcpRenewal {[pscustomobject]@{Succeeded=$false}}
+            Mock Test-RecoveryDnsResolution {[pscustomobject]@{Name=$Name;Succeeded=$false}}
+            Mock Test-RecoveryNetworkConnectivity {[pscustomobject]@{Target=$Target;Reachable=$false}}
+
+            $result = Invoke-RecoveryNicRecovery `
+                -DriverLoadResult ([pscustomobject]@{Status='Succeeded'}) `
+                -ConnectivityTarget '1.1.1.1' -DnsName 'www.microsoft.com'
+
+            $result.DriverPackageLoaded | Should -BeTrue
+            $result.DeviceFunctional | Should -BeFalse
+            $result.NetworkConnected | Should -BeFalse
+            $result.RecoveryState | Should -Be 'DRIVER_LOADED_DEVICE_FAILED'
+            $result.PnPCode | Should -Be 37
+        }
+    }
+
+    It 'does not let an unrelated healthy adapter mask the selected device failure' {
+        InModuleScope Recovery.Networking {
+            Mock Get-RecoveryNetworkInventory {
+                [pscustomobject]@{
+                    IsUsable=$true;IPConfigurations=@()
+                    Adapters=@([pscustomobject]@{
+                            Description='Working Ethernet';PnPDeviceId='PCI\VEN_1234&DEV_0001'
+                        })
+                }
+            }
+            Mock Get-RecoveryNetworkHardwareCandidate {
+                @(
+                    [pscustomobject]@{Name='Working Ethernet';ProblemCode=0;Status='OK'
+                        InstanceId='PCI\VEN_1234&DEV_0001';HardwareIds=@('PCI\VEN_1234&DEV_0001')}
+                    [pscustomobject]@{Name='Intel Wi-Fi 6E AX210';ProblemCode=37;Status='Error'
+                        InstanceId='PCI\VEN_8086&DEV_2725&SUBSYS_00248086'
+                        HardwareIds=@('PCI\VEN_8086&DEV_2725')}
+                )
+            }
+            Mock Invoke-RecoveryPnpRediscovery {[pscustomobject]@{Succeeded=$true}}
+            Mock Invoke-RecoveryNetworkInitialization {[pscustomobject]@{Succeeded=$true}}
+            Mock Invoke-RecoveryDhcpRenewal {[pscustomobject]@{Succeeded=$false}}
+            Mock Test-RecoveryDnsResolution {[pscustomobject]@{Name=$Name;Succeeded=$false}}
+            Mock Test-RecoveryNetworkConnectivity {[pscustomobject]@{Target=$Target;Reachable=$false}}
+
+            $result = Invoke-RecoveryNicRecovery `
+                -DriverLoadResult ([pscustomobject]@{
+                    Status='Succeeded';HardwareIds=@('PCI\VEN_8086&DEV_2725')
+                }) -ConnectivityTarget '1.1.1.1' -DnsName 'www.microsoft.com'
+
+            $result.DeviceFunctional | Should -BeFalse
+            $result.Device | Should -Be 'Intel Wi-Fi 6E AX210'
+            $result.PnPCode | Should -Be 37
+        }
+    }
+
     It 'runs post-drvload rediscovery DHCP validation and trusted-time upgrade' {
         InModuleScope Recovery.Networking {
             $script:inventoryCall = 0
@@ -212,13 +336,28 @@ Describe 'Recovery.Networking' {
                 $script:inventoryCall++
                 [pscustomobject]@{
                     IsUsable = $script:inventoryCall -gt 1
-                    Adapters = @(); IPConfigurations = @()
+                    Adapters = if ($script:inventoryCall -gt 1) {
+                        @([pscustomobject]@{
+                                InterfaceIndex=7; InterfaceAlias='Wi-Fi'
+                                Name='Wi-Fi'; Description='Intel Wireless'
+                                Status='Up'; DriverVersion='23.1.0'
+                            })
+                    } else { @() }
+                    IPConfigurations = if ($script:inventoryCall -gt 1) {
+                        @([pscustomobject]@{
+                                InterfaceIndex=7; InterfaceAlias='Wi-Fi'
+                                IPv4Addresses=@('10.0.0.17')
+                                IPv4Gateways=@('10.0.0.1')
+                            })
+                    } else { @() }
                 }
             }
             Mock Get-RecoveryNetworkHardwareCandidate {
                 [pscustomobject]@{
                     InstanceId='PCI\VEN_8086&DEV_1234'
                     HardwareIds=@('PCI\VEN_8086&DEV_1234')
+                    Name='Intel Wireless'; Status='OK'
+                    ProblemCode=$(if ($script:inventoryCall -gt 1) { 0 } else { 28 })
                 }
             }
             Mock Invoke-RecoveryPnpRediscovery {
@@ -254,6 +393,10 @@ Describe 'Recovery.Networking' {
             $result.DhcpRenewal.Succeeded | Should -BeTrue
             $result.DnsTest.Succeeded | Should -BeTrue
             $result.ConnectivityTest.Reachable | Should -BeTrue
+            $result.DeviceFunctional | Should -BeTrue
+            $result.NetworkConfigured | Should -BeTrue
+            $result.NetworkConnected | Should -BeTrue
+            $result.Connectivity.State | Should -Be 'INTERNET'
             $result.Time.TimeSource | Should -Be 'NetworkTime'
             $result.TimestampConfidenceUpgraded | Should -BeTrue
             Should -Invoke Initialize-RecoveryTime -Times 1 `
@@ -286,8 +429,10 @@ Describe 'Recovery.Networking' {
             }
             Mock Invoke-RecoveryWifiAssociation { throw 'must not associate' }
             Mock Invoke-RecoveryDhcpRenewal { [pscustomobject]@{Succeeded=$true} }
-            Mock Test-RecoveryDnsResolution { [pscustomobject]@{Succeeded=$false} }
-            Mock Test-RecoveryNetworkConnectivity { [pscustomobject]@{Reachable=$false} }
+            Mock Test-RecoveryDnsResolution { [pscustomobject]@{Succeeded=$false;Name='time.example'} }
+            Mock Test-RecoveryNetworkConnectivity {
+                [pscustomobject]@{Target=$Target;Reachable=$false}
+            }
 
             $result = Invoke-RecoveryNicRecovery `
                 -DriverLoadResult ([pscustomobject]@{Status='Succeeded'}) `
@@ -320,8 +465,10 @@ Describe 'Recovery.Networking' {
                 $script:sequence.Add('dhcp')
                 [pscustomobject]@{Succeeded=$true}
             }
-            Mock Test-RecoveryDnsResolution { [pscustomobject]@{Succeeded=$false} }
-            Mock Test-RecoveryNetworkConnectivity { [pscustomobject]@{Reachable=$false} }
+            Mock Test-RecoveryDnsResolution { [pscustomobject]@{Succeeded=$false;Name='time.example'} }
+            Mock Test-RecoveryNetworkConnectivity {
+                [pscustomobject]@{Target=$Target;Reachable=$false}
+            }
             $secret = ConvertTo-SecureString 'fixture-only' -AsPlainText -Force
 
             $result = Invoke-RecoveryNicRecovery `

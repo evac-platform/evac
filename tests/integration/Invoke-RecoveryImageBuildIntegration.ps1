@@ -24,6 +24,8 @@ param (
 
     [switch]$AllowOutputReplacement,
 
+    [switch]$PrerequisiteOnly,
+
     [switch]$ConfirmIntegrationRun
 )
 
@@ -119,6 +121,10 @@ $preflight = Test-RecoveryBuildPrerequisite `
     -BuildProfile $buildProfile `
     -AdkEnvironment $adkEnvironment `
     -OptionalComponentPath $OptionalComponentPath
+Write-Verbose ($preflight | ConvertTo-Json -Depth 12)
+if ($PrerequisiteOnly) {
+    return $preflight
+}
 if (-not $preflight.Ready) {
     $failures = @(
         $preflight.Checks |

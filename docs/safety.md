@@ -12,8 +12,9 @@ partition role, or technician protection. The legacy
 `IsEligibleForGuardedMutation` summary remains for compatibility, is never
 authorization, and is not consumed by execution modules. Every mutation still
 requires role-compatible targets, stable parent/child identity,
-operation-specific validation, a bound exact-confirmation challenge, and
-immediate pre-mutation revalidation.
+operation-specific validation and immediate pre-mutation revalidation.
+Materially destructive mutations additionally require a bound exact-confirmation
+challenge immediately before execution.
 
 GPT partition GUIDs remain native stable identities. MBR partitions without a
 GUID receive a deterministic SHA-256-derived correlation identity bound to the
@@ -90,14 +91,17 @@ unlock a vault, probe the Internet, check for updates, or send telemetry.
 Plugins are manifest-driven and never executed merely because a script exists.
 Trusting a technician plugin binds the exact version and content hash.
 
-Runtime driver loading uses the same plan/challenge boundary. Only top-level
+Runtime driver loading uses a content-bound plan without destructive-style
+technician confirmation. Only top-level
 INF files in an explicit directory, or one explicit INF, are hashed into the
 plan. Optional hardware-ID matching is advisory and recorded. Exact confirmation
-and immediate path/hash revalidation are required before `drvload`; recursive
+is accepted from legacy API callers but is not required by the TUI; immediate
+path/hash revalidation is always required before `drvload`. Recursive
 media scanning, package downloads, and automatic loading are prohibited. The
 separate `network.recover` command can then perform runtime PnP/network/DHCP
-initialization and explicit DNS/connectivity tests. Time confidence is upgraded
-only if the refreshed network is usable and synchronization itself succeeds.
+initialization, functional device verification, and bounded DNS/connectivity
+tests. Time confidence is upgraded only if external connectivity and DNS are
+both established and synchronization itself succeeds.
 
 Repository browsing probes only `RecoveryImages/repository.json` beneath
 explicit roots and enumerates only immediate Image Set directories. It does not

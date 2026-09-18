@@ -91,6 +91,7 @@ function Test-RecoveryBuildValidationAdministrator {
     [CmdletBinding()]
     param()
 
+    $identity = $null
     try {
         $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
         $principal = New-Object Security.Principal.WindowsPrincipal($identity)
@@ -99,7 +100,87 @@ function Test-RecoveryBuildValidationAdministrator {
         )
     }
     catch {
+        Write-Verbose "Administrator detection failed: $($_.Exception.GetType().FullName): $($_.Exception.Message)"
         return $false
+    }
+    finally {
+        if ($null -ne $identity) {
+            $identity.Dispose()
+        }
+    }
+}
+
+
+function Get-RecoveryBuildValidationContext {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [bool]$AdministratorRole,
+
+        [Parameter(Mandatory)]
+        [string]$SourceWim,
+
+        [string]$BaseWim
+    )
+
+    $identityName = $null
+    $identityError = $null
+    $parentProcessId = $null
+    try {
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        try {
+            $identityName = $identity.Name
+        }
+        finally { $identity.Dispose() }
+    }
+    catch { $identityError = $_.Exception.Message }
+    if ($env:OS -eq 'Windows_NT') {
+        try {
+            $parentProcessId = (Get-CimInstance Win32_Process `
+                    -Filter "ProcessId = $PID" -ErrorAction Stop).ParentProcessId
+        }
+        catch { Write-Verbose "Parent process lookup failed: $($_.Exception.Message)" }
+    }
+    $imageCommand = Get-Command Get-WindowsImage -ErrorAction SilentlyContinue
+    $dismCommand = Get-Command dism.exe -ErrorAction SilentlyContinue
+    return [pscustomobject]@{
+        ProcessId = $PID
+        ParentProcessId = $parentProcessId
+        PowerShellEdition = [string]$PSVersionTable.PSEdition
+        PowerShellVersion = [string]$PSVersionTable.PSVersion
+        Is64BitProcess = [Environment]::Is64BitProcess
+        Is64BitOperatingSystem = [Environment]::Is64BitOperatingSystem
+        WindowsIdentity = $identityName
+        AdministratorRole = $AdministratorRole
+        IdentityError = $identityError
+        GetWindowsImage = @($imageCommand | Select-Object Name, CommandType, Source, Version)
+        ResolvedDismModule = @($imageCommand | ForEach-Object { $_.Module } |
+                Select-Object Name, Path, Version)
+        AvailableDismModules = @(Get-Module Dism -ListAvailable |
+                Select-Object Name, Path, Version)
+        DismExecutable = @($dismCommand | Select-Object Name, Path, Version)
+        SourceWim = $SourceWim
+        BaseWim = $BaseWim
+    }
+}
+
+
+function ConvertTo-RecoveryBuildValidationErrorEvidence {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][System.Management.Automation.ErrorRecord]$ErrorRecord)
+
+    $commandName = $null
+    if ($null -ne $ErrorRecord.InvocationInfo -and
+            $null -ne $ErrorRecord.InvocationInfo.MyCommand) {
+        $nameProperty = $ErrorRecord.InvocationInfo.MyCommand.PSObject.Properties['Name']
+        if ($null -ne $nameProperty) { $commandName = [string]$nameProperty.Value }
+    }
+    return [pscustomobject][ordered]@{
+        ExceptionType = $ErrorRecord.Exception.GetType().FullName
+        Message = $ErrorRecord.Exception.Message
+        FullyQualifiedErrorId = [string]$ErrorRecord.FullyQualifiedErrorId
+        Command = $commandName
+        ScriptStackTrace = [string]$ErrorRecord.ScriptStackTrace
     }
 }
 
@@ -489,8 +570,22 @@ function Test-RecoveryBuildPrerequisite {
     )
 
     $checks = New-Object System.Collections.Generic.List[object]
+    $operationErrors = New-Object System.Collections.Generic.List[object]
     $sourceMetadata = $null
     $resolvedSource = Resolve-RecoveryBuildValidationPath -Path $SourceWim
+    $isWindows = Test-RecoveryBuildValidationWindows
+    $isAdministrator = $isWindows -and
+        (Test-RecoveryBuildValidationAdministrator)
+    $baseWim = if ($null -ne $AdkEnvironment) {
+        [string]$AdkEnvironment.BaseWim
+    }
+    else {
+        $null
+    }
+    $executionContextEvidence = Get-RecoveryBuildValidationContext `
+        -AdministratorRole $isAdministrator `
+        -SourceWim $resolvedSource `
+        -BaseWim $baseWim
     $sourceExists = [System.IO.File]::Exists($resolvedSource)
     $sourceExtensionValid = [System.IO.Path]::GetExtension($resolvedSource) -ieq '.wim'
 
@@ -521,6 +616,7 @@ function Test-RecoveryBuildPrerequisite {
                         -Detail "SHA-256: $($sourceMetadata.Sha256)"))
         }
         catch {
+            $operationErrors.Add((ConvertTo-RecoveryBuildValidationErrorEvidence $_))
             $checks.Add((New-RecoveryBuildValidationCheck `
                         -Name 'SourceWimReadable' `
                         -Passed $false `
@@ -553,7 +649,12 @@ function Test-RecoveryBuildPrerequisite {
                         'The WinPE elevation broker returned source image metadata.'
                     }
                     else {
-                        'Source image metadata is required before execution.'
+                        $inspectionErrors = @(if ($null -ne $sourceMetadata) {
+                            Get-RecoveryBuildValidationProperty $sourceMetadata 'InspectionErrors'
+                        })
+                        'Source image metadata is required before execution. ' +
+                            (($inspectionErrors | Where-Object { $null -ne $_ } |
+                                ForEach-Object { $_.TechnicalDetails }) -join '; ')
                     })))
     $checks.Add((New-RecoveryBuildValidationCheck `
                 -Name 'ImageIndexExists' `
@@ -598,9 +699,6 @@ function Test-RecoveryBuildPrerequisite {
                     -Detail $profileImageDetail))
     }
 
-    $isWindows = Test-RecoveryBuildValidationWindows
-    $isAdministrator = $isWindows -and
-        (Test-RecoveryBuildValidationAdministrator)
     $brokerAvailable = Test-RecoveryElevationBrokerAvailable
     $isPowerShell51 = Test-RecoveryBuildValidationPowerShell51
     $checks.Add((New-RecoveryBuildValidationCheck `
@@ -769,10 +867,16 @@ function Test-RecoveryBuildPrerequisite {
                     'The WinPE elevation broker successfully inspected the base WinPE WIM.'
                 }
                 else {
-                    'No readable image metadata was returned for the base WinPE WIM.'
+                    $inspectionErrors = @(if ($null -ne $baseMetadata) {
+                        Get-RecoveryBuildValidationProperty $baseMetadata 'InspectionErrors'
+                    })
+                    'No readable image metadata was returned for the base WinPE WIM. ' +
+                        (($inspectionErrors | Where-Object { $null -ne $_ } |
+                            ForEach-Object { $_.TechnicalDetails }) -join '; ')
                 }
             }
             catch {
+                $operationErrors.Add((ConvertTo-RecoveryBuildValidationErrorEvidence $_))
                 $baseWimDetail = $_.Exception.Message
             }
         }
@@ -815,6 +919,7 @@ function Test-RecoveryBuildPrerequisite {
                 $packageMetadataDetail = 'Every required CAB identity, architecture, language, and version matches the selected profile.'
             }
             catch {
+                $operationErrors.Add((ConvertTo-RecoveryBuildValidationErrorEvidence $_))
                 $packageMetadataDetail = $_.Exception.Message
             }
         }
@@ -887,6 +992,8 @@ function Test-RecoveryBuildPrerequisite {
                 -Name 'dism.exe'
         }
         SourceWim = $resolvedSource
+        ExecutionContext = $executionContextEvidence
+        OperationErrors = $operationErrors.ToArray()
         SourceMetadata = $sourceMetadata
         ImageIndex = $ImageIndex
         BuildProfile = $BuildProfile

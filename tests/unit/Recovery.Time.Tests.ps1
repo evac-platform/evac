@@ -1,6 +1,31 @@
 #Requires -Version 5.1
 
 Describe 'Recovery.Time' {
+    It 'corrects a four-hour runtime clock offset from validated network UTC' {
+        InModuleScope Recovery.Time {
+            Mock Get-RecoverySystemClockSnapshot { [pscustomobject]@{
+                RuntimeLocalTime=[DateTime]'2026-09-14T14:33:00'
+                RuntimeUtcTime=[DateTime]'2026-09-14T18:33:00Z'
+                RuntimeDateTimeOffset=[DateTimeOffset]'2026-09-14T14:33:00-04:00'
+                TimeZoneId='Eastern Standard Time'
+            } }
+            Mock Get-RecoveryNetworkTimeReference { [pscustomobject]@{
+                ReferenceUtcTime=[DateTime]'2026-09-14T22:33:00Z'
+                Delta=[TimeSpan]::FromHours(4)
+                SelectedServer='time.example'; Samples=@()
+            } }
+            Mock Set-RecoverySystemClockUtc {}
+
+            $result=Invoke-RecoveryTimeSynchronization
+
+            $result.Succeeded | Should -BeTrue
+            $result.CorrectionAttempted | Should -BeTrue
+            $result.CorrectionSucceeded | Should -BeTrue
+            Should -Invoke Set-RecoverySystemClockUtc -Times 1 -ParameterFilter {
+                $UtcTime -eq [DateTime]'2026-09-14T22:33:00Z'
+            }
+        }
+    }
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path $root 'src/Core/Time/Recovery.Time.psm1'
@@ -544,7 +569,7 @@ Describe 'Recovery.Time' {
                     InitialRuntimeTimeZoneId=$null; InitialRuntimeUtcOffsetMinutes=$null
                     InitialRuntimeDstState=$null; PreCorrectionDateTimeOffset=$null
                     PostCorrectionDateTimeOffset=$null
-                    Warnings=@('Time not validated; evidence timestamps may be inaccurate.', 'Keep unrelated diagnostic')
+                    Warnings=@('System time could not be validated. Evidence timestamps may be inaccurate.', 'Keep unrelated diagnostic')
                 } }
             $plan = New-RecoveryManualTimeCorrectionPlan `
                 -CorrectTime ([DateTimeOffset]'2026-09-07T12:00:00-04:00')
