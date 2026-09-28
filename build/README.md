@@ -28,3 +28,9 @@ shortcut is not required.
 The required AMD64 profile always includes WMI, NetFX, Scripting, PowerShell,
 DismCmdlets, and StorageWMI plus matching language packages. This is an
 enforced platform invariant, not an optional-component preference.
+
+`Invoke-RecoveryBuild.ps1 -IncludeIso` optionally wraps the committed staged
+WIM in bootable ADK media and atomically publishes the requested ISO after the
+primary WIM, provenance, and checksum. ISO generation uses only the resolved
+local ADK and the candidate's own EFI boot files; it remains explicit and
+opt-in.

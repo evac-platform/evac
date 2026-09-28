@@ -56,6 +56,9 @@
 - Build-profile/build-plan ownership is isolated under `build/`; runtime
   payload hashing, embedded identity, adjacent atomic publication, checksum
   output, free-space checks, and abandoned-mount diagnostics are implemented.
+- Optional ISO output is implemented after the primary WIM path. It stages
+  boot media from the pinned local ADK, publishes atomically, and has passed one
+  direct-ISO boot to the recovery TUI in the disposable Generation 2 UEFI VM.
 - The modular-monorepo boundaries are explicit: runtime cannot depend on build
   tooling, and the reserved plugin tree may consume only future public runtime
   contracts.
@@ -152,7 +155,7 @@
 ## 5. Qualification and release
 
 - The first exact candidate has booted directly through Ventoy on physical
-  hardware; repeat qualification in disposable UEFI VMs and broader hardware.
+  hardware, and a later exact candidate has booted directly from generated ISO
+  in the disposable Generation 2 UEFI VM; continue broader hardware coverage.
 - Test offline/networked scenarios and supported hardware/storage layouts.
-- Add optional ISO output after the primary WIM pipeline is qualified.
 - Publish signed, reproducible releases only after legal and security review.

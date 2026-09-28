@@ -89,9 +89,10 @@ derive it from the ADK root when omitted. Additional `-OptionalComponentPath`
 values are explicit supplemental packages installed after the required profile
 packages.
 
-`build/Invoke-RecoveryBuild.ps1` is the guarded Windows-only executor. It has
-mocked unit coverage but has not yet passed Windows/ADK integration or boot
-qualification. Normal execution requires the WinPE elevation broker client
+`build/Invoke-RecoveryBuild.ps1` is the guarded Windows-only executor. Its WIM
+and opt-in ISO paths have mocked unit coverage and have passed Windows/ADK
+integration plus disposable UEFI VM boot qualification. Normal execution
+requires the WinPE elevation broker client
 (or an elevated session), a validated image index, an unchanged source hash,
 and the explicit `-ConfirmBuild` switch. Existing output replacement
 additionally requires `-AllowOutputReplacement`.
@@ -108,6 +109,14 @@ additionally requires `-AllowOutputReplacement`.
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -ConfirmBuild
+
+# Also publish bootable ADK media while keeping the WIM as the primary artifact.
+./build/Invoke-RecoveryBuild.ps1 `
+    -SourceWim $sourceWim `
+    -ImageIndex 1 `
+    -IncludeIso `
+    -OutputIso ./dist/WinPE-Recovery.iso `
+    -ConfirmBuild
 ```
 
 Confirmed execution repeats preflight before creating the workspace. Preflight
@@ -122,9 +131,13 @@ components, copies the project payload, and generates `startnet.cmd` using
 that every required package is actually in `Installed` state, and checks the
 offline `powershell.exe`, Storage module, DISM module, launcher, every planned
 module directory, and exact generated startup content. It then commits and verifies the
-staged WIM, writes the primary WIM plus provenance, and removes only a workspace
-whose marker matches the current plan. Failures discard a mounted image before
-cleanup; if discard fails, the workspace is preserved for manual recovery.
+staged WIM and writes the primary WIM plus provenance. When ISO output is
+explicitly requested, it stages the matching ADK media and boot files while the
+candidate is mounted, places the committed candidate at `sources\boot.wim`,
+runs the resolved `MakeWinPEMedia.cmd`, verifies the ISO hash, and publishes it
+atomically beside the WIM. The executor removes only a workspace whose marker
+matches the current plan. Failures discard a mounted image before cleanup; if
+discard fails, the workspace is preserved for manual recovery.
 
 After a build, verify the generated WIM and provenance independently:
 
@@ -152,17 +165,20 @@ The opt-in Windows integration harness is
 existing disposable directory carrying the exact documented marker, keeps the
 source WIM outside that directory, performs preflight, and requires
 `-ConfirmIntegrationRun`. See `tests/integration/README.md` for usage. It is not
-part of ordinary CI and has not been run against a real WIM yet.
+part of ordinary CI; exact completed runs are retained under
+`docs/qualification/`.
 
 The pinned Windows host environment has passed the read-only prerequisite
-check against the installed ADK AMD64 `en-US` base WIM. This is environment
-qualification only; no staged output or boot qualification is claimed.
+check against the installed ADK AMD64 `en-US` base WIM. The primary WIM path
+has passed staged assembly and artifact verification, and the opt-in ISO path
+has produced a candidate that booted to the recovery TUI in the disposable
+Generation 2 qualification VM. Claims remain limited to the retained exact
+candidate evidence.
 
 ## Intended Windows-only pipeline
 
 The operator will install a supported Windows ADK and Windows PE add-on locally.
-The guarded executor models these steps, but Windows integration remains to be
-completed:
+The guarded executor implements these steps:
 
 1. validate Windows, elevation, the selected WIM, profile, local ADK packages,
    and free space;
@@ -194,7 +210,7 @@ Expected local outputs are the WIM, its SHA-256, provenance JSON, and an optiona
 ISO under ignored `dist/`. Official source releases contain only redistributable
 project-owned material. They must not contain WinPE/ADK binaries, CABs, mounted
 images, recovery images, imported drivers, credentials, or build workspaces.
-WIM remains primary and ISO remains opt-in and currently unimplemented.
+WIM remains primary and ISO remains opt-in.
 
 Build execution performs a conservative free-space preflight and emits the WIM,
 provenance JSON, and a conventional `.sha256` sidecar. Each output is first
@@ -208,5 +224,6 @@ and plugin identity data for future About/System Information consumers.
 Preflight detects a registered image at the planned mount path but never cleans
 it automatically. It stops with exact-path discard guidance for technician
 review. The plan marker, staged-copy rule, source/output hashes, package
-validation, and cleanup preservation remain mandatory. These mechanics still
-require Level 2 Windows/ADK qualification.
+validation, and cleanup preservation remain mandatory. Retained Level 2
+Windows/ADK and disposable-VM evidence applies only to the exact candidates
+recorded under `docs/qualification/`.

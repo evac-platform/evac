@@ -254,6 +254,133 @@ function Copy-RecoveryBuildDirectory {
 }
 
 
+function New-RecoveryIsoStaging {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$Plan,
+
+        [Parameter(Mandatory)]
+        [object]$AdkEnvironment
+    )
+
+    foreach ($name in @(
+            'AdkRoot',
+            'Architecture',
+            'ArchitectureRoot',
+            'MakeWinPEMediaPath'
+        )) {
+        $value = [string](Get-RecoveryBuildProperty `
+                -InputObject $AdkEnvironment `
+                -Name $name)
+        if ([string]::IsNullOrWhiteSpace($value)) {
+            throw "ISO generation requires ADK environment property '$name'."
+        }
+    }
+
+    $mediaTemplate = Join-Path $AdkEnvironment.ArchitectureRoot 'Media'
+    $oscdImgRoot = Join-Path `
+        (Join-Path `
+            (Join-Path $AdkEnvironment.AdkRoot 'Deployment Tools') `
+            $AdkEnvironment.Architecture) `
+        'Oscdimg'
+    foreach ($requiredPath in @(
+            $mediaTemplate,
+            $oscdImgRoot,
+            $AdkEnvironment.MakeWinPEMediaPath
+        )) {
+        if (-not (Test-Path -LiteralPath $requiredPath)) {
+            throw "ISO generation prerequisite was not found: $requiredPath"
+        }
+    }
+
+    $isoRoot = Join-Path $Plan.WorkRoot 'iso'
+    $mediaRoot = Join-Path $isoRoot 'media'
+    $bootBinsRoot = Join-Path $isoRoot 'bootbins'
+    $candidateIso = Join-Path $isoRoot 'candidate.iso'
+    Copy-RecoveryBuildDirectory `
+        -Source $mediaTemplate `
+        -Destination $mediaRoot
+    [void][IO.Directory]::CreateDirectory((Join-Path $mediaRoot 'sources'))
+    [void][IO.Directory]::CreateDirectory($bootBinsRoot)
+
+    $bootFiles = @(
+        [pscustomobject]@{
+            Source = Join-Path $Plan.MountPath 'Windows\Boot\EFI\bootmgfw.efi'
+            Name = 'bootmgfw.efi'
+        }
+        [pscustomobject]@{
+            Source = Join-Path $Plan.MountPath 'Windows\Boot\EFI_EX\bootmgfw_EX.efi'
+            Name = 'bootmgfw_EX.efi'
+        }
+    )
+    foreach ($name in @(
+            'efisys.bin',
+            'efisys_noprompt.bin',
+            'efisys_EX.bin',
+            'efisys_noprompt_EX.bin',
+            'etfsboot.com'
+        )) {
+        $bootFiles += [pscustomobject]@{
+            Source = Join-Path $oscdImgRoot $name
+            Name = $name
+        }
+    }
+    foreach ($file in $bootFiles) {
+        if (-not (Test-Path -LiteralPath $file.Source -PathType Leaf)) {
+            throw "ISO boot prerequisite was not found: $($file.Source)"
+        }
+        Copy-RecoveryBuildFile `
+            -Source $file.Source `
+            -Destination (Join-Path $bootBinsRoot $file.Name)
+    }
+
+    return [pscustomobject]@{
+        Root = $isoRoot
+        MediaRoot = $mediaRoot
+        BootBinsRoot = $bootBinsRoot
+        CandidateIso = $candidateIso
+        MakeWinPEMediaPath = [string]$AdkEnvironment.MakeWinPEMediaPath
+        OscdImgRoot = $oscdImgRoot
+    }
+}
+
+
+function Invoke-RecoveryMakeWinPEMedia {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [object]$IsoStaging
+    )
+
+    $previousOscdImgRoot = $env:OSCDImgRoot
+    $previousPath = $env:Path
+    try {
+        $env:OSCDImgRoot = $IsoStaging.OscdImgRoot
+        $env:Path = $IsoStaging.OscdImgRoot + `
+            [IO.Path]::PathSeparator + $previousPath
+        & $IsoStaging.MakeWinPEMediaPath `
+            /ISO `
+            $IsoStaging.Root `
+            $IsoStaging.CandidateIso
+        if ($LASTEXITCODE -ne 0) {
+            throw "MakeWinPEMedia failed with exit code $LASTEXITCODE."
+        }
+    }
+    finally {
+        $env:OSCDImgRoot = $previousOscdImgRoot
+        $env:Path = $previousPath
+    }
+
+    if (-not (Test-Path -LiteralPath $IsoStaging.CandidateIso -PathType Leaf)) {
+        throw 'MakeWinPEMedia did not create the planned candidate ISO.'
+    }
+    if ((Get-Item -LiteralPath $IsoStaging.CandidateIso).Length -le 0) {
+        throw 'MakeWinPEMedia created an empty candidate ISO.'
+    }
+}
+
+
 function Write-RecoveryBuildTextFile {
     [CmdletBinding()]
     param (
@@ -974,10 +1101,6 @@ function Assert-RecoveryImageBuildPlan {
             -not $Plan.SourceMustRemainUnchanged) {
         throw 'Build plan does not contain the required source-safety contract.'
     }
-    if ($Plan.OutputIso) {
-        throw 'ISO execution is not implemented. Build the primary WIM first.'
-    }
-
     $sourcePath = [string](Get-RecoveryBuildProperty `
         -InputObject $Plan.SourceWim `
         -Name 'Path')
@@ -1155,14 +1278,15 @@ function Assert-RecoveryPowerShellBaselinePlan {
 function Invoke-RecoveryImageBuild {
     <#
     .SYNOPSIS
-    Executes a confirmed Windows-only recovery WIM build plan.
+    Executes a confirmed Windows-only recovery WIM build plan with optional ISO output.
 
     .DESCRIPTION
     Revalidates the source hash and image index, creates a marked isolated
     workspace, copies and mounts only the staged WIM, injects explicitly listed
     payload and optional components, configures startup without a fixed drive
     letter, commits the staged image, writes the output and provenance manifest,
-    and removes only its own marked workspace.
+    optionally wraps the committed WIM in ADK boot media, and removes only its
+    own marked workspace.
 
     .PARAMETER Plan
     Plan returned by New-RecoveryImageBuildPlan.
@@ -1180,6 +1304,8 @@ function Invoke-RecoveryImageBuild {
         [Parameter(Mandatory)]
         [object]$Plan,
 
+        [object]$AdkEnvironment,
+
         [Guid]$ConfirmedPlanId,
 
         [switch]$AllowOutputReplacement
@@ -1193,6 +1319,7 @@ function Invoke-RecoveryImageBuild {
             PlanId = $Plan.PlanId
             Status = 'WhatIf'
             OutputWim = $Plan.OutputWim
+            OutputIso = $Plan.OutputIso
             SourceUnchanged = $true
         }
     }
@@ -1263,13 +1390,23 @@ function Invoke-RecoveryImageBuild {
             -not $AllowOutputReplacement) {
         throw 'Checksum file exists. AllowOutputReplacement is required to replace it.'
     }
+    if ($Plan.OutputIso -and
+            (Test-Path -LiteralPath $Plan.OutputIso) -and
+            -not $AllowOutputReplacement) {
+        throw 'Output ISO exists. AllowOutputReplacement is required to replace it.'
+    }
+    if ($Plan.OutputIso -and $null -eq $AdkEnvironment) {
+        throw 'Optional ISO generation requires the resolved ADK environment.'
+    }
 
     $workspaceCreated = $false
     $imageMounted = $false
     $buildTimestampUtc = [DateTime]::UtcNow.ToString('o')
     $buildTimer = [Diagnostics.Stopwatch]::StartNew()
     $buildStep = 0
-    $buildStepCount = 8
+    $buildStepCount = if ($Plan.OutputIso) { 9 } else { 8 }
+    $isoStaging = $null
+    $isoHash = $null
     try {
         $buildStep++
         Write-Host "[STEP $buildStep/$buildStepCount] Creating marked build workspace."
@@ -1352,6 +1489,11 @@ function Invoke-RecoveryImageBuild {
         Assert-RecoveryMountedImageContent `
             -Plan $Plan `
             -ExpectedStartnetContent $startnet
+        if ($Plan.OutputIso) {
+            $isoStaging = New-RecoveryIsoStaging `
+                -Plan $Plan `
+                -AdkEnvironment $AdkEnvironment
+        }
 
         $buildStep++
         Write-Host "[STEP $buildStep/$buildStepCount] Committing and unmounting the WIM."
@@ -1368,8 +1510,20 @@ function Invoke-RecoveryImageBuild {
         $committedStagedHash = Get-RecoveryBuildFileHash `
             -LiteralPath $Plan.StagedWim
 
+        if ($Plan.OutputIso) {
+            $buildStep++
+            Write-Host "[STEP $buildStep/$buildStepCount] Building optional bootable ISO."
+            Copy-RecoveryBuildFile `
+                -Source $Plan.StagedWim `
+                -Destination (Join-Path $isoStaging.MediaRoot 'sources\boot.wim') `
+                -Overwrite
+            Invoke-RecoveryMakeWinPEMedia -IsoStaging $isoStaging
+            $isoHash = Get-RecoveryBuildFileHash `
+                -LiteralPath $isoStaging.CandidateIso
+        }
+
         $buildStep++
-        Write-Host "[STEP $buildStep/$buildStepCount] Publishing WIM, provenance, and checksum."
+        Write-Host "[STEP $buildStep/$buildStepCount] Publishing build artifacts."
         Publish-RecoveryBuildFile `
             -Source $Plan.StagedWim `
             -Destination $Plan.OutputWim `
@@ -1392,6 +1546,13 @@ function Invoke-RecoveryImageBuild {
                 [System.IO.Path]::GetFileName($Plan.OutputWim)) `
             -Encoding (New-Object System.Text.UTF8Encoding($false)) `
             -AllowReplacement:$AllowOutputReplacement
+        if ($Plan.OutputIso) {
+            Publish-RecoveryBuildFile `
+                -Source $isoStaging.CandidateIso `
+                -Destination $Plan.OutputIso `
+                -ExpectedSha256 $isoHash `
+                -AllowReplacement:$AllowOutputReplacement
+        }
 
         $buildStep++
         Write-Host "[STEP $buildStep/$buildStepCount] Removing the marked workspace."
@@ -1409,6 +1570,8 @@ function Invoke-RecoveryImageBuild {
             OutputSha256 = $outputHash
             ProvenancePath = $Plan.ProvenancePath
             ChecksumPath = $Plan.ChecksumPath
+            OutputIso = $Plan.OutputIso
+            OutputIsoSha256 = $isoHash
             SourceUnchanged = $true
             WorkDirectoryRemoved = $true
         }

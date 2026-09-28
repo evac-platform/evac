@@ -25,9 +25,6 @@ param (
 
 $ErrorActionPreference = 'Stop'
 
-if ($IncludeIso) {
-    throw 'Optional ISO generation is not implemented. The WIM remains the primary artifact.'
-}
 if (-not $ValidateOnly) {
     throw 'Build.ps1 is a validation-only compatibility entry. Use Invoke-RecoveryBuild.ps1 for a confirmed build.'
 }

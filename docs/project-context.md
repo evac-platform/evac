@@ -9,8 +9,9 @@ testing, and architecture-decision documents.
 
 WinPE Recovery Platform is an open-source, portable Windows PE environment for
 native WIM imaging, deployment, recovery, diagnostics, repair, networking,
-driver loading, and future technician tools. The primary planned release
-artifact is `dist/WinPE-Recovery.wim`. ISO generation is optional future work.
+driver loading, and future technician tools. The primary release artifact is
+`dist/WinPE-Recovery.wim`; bootable ISO generation is implemented as an
+explicit opt-in output.
 
 ## Status vocabulary
 
@@ -44,6 +45,8 @@ The repository currently includes:
 - a provider-neutral imaging engine with DISM inspection plus bounded
   provider-level single-WIM capture and empty-target apply primitives;
 - guarded build planning and staged WIM assembly;
+- opt-in bootable ISO assembly from the committed WIM and matching local ADK
+  media;
 - a pinned AMD64, `en-US` WinPE build profile for ADK `10.1.26100.2454`;
 - build provenance, checksums, payload hashing, and atomic artifact
   publication;
@@ -119,13 +122,12 @@ PowerShell/CLI fallback remains available.
 ## Current qualification status
 
 The first candidate has passed Level 2 assembly and a bounded physical Ventoy
-boot/runtime test. Remaining qualification work is:
+boot/runtime test. A later candidate also passed direct ISO boot qualification
+in the fixed disposable Generation 2 UEFI VM. Remaining qualification work is:
 
-1. repeat boot qualification in a disposable UEFI VM when suitable
-   infrastructure is available;
-2. exercise additional hardware, storage, and network configurations without
+1. exercise additional hardware, storage, and network configurations without
    enabling destructive workflows; and
-3. retain exact hashes and evidence for every candidate tested.
+2. retain exact hashes and evidence for every candidate tested.
 
 Only the recorded candidate may claim the observed Ventoy boot result.
 Representative hardware compatibility remains unqualified.
@@ -156,8 +158,9 @@ After the qualification evidence is accepted as the foundation gate:
 4. qualify boot-repair and bare-metal layout execution only on marked,
    disposable, isolated UEFI infrastructure.
 
-Optional ISO output follows a reliable primary WIM pipeline. Representative
-physical-hardware qualification still requires broader testing.
+Optional ISO output now follows the reliable primary WIM pipeline and has one
+retained disposable-VM boot result. Representative physical-hardware
+qualification still requires broader testing.
 
 ## Engineering principles
 

@@ -349,9 +349,15 @@ Describe 'WinPE recovery build profile' {
             -PlatformRoot $platformRoot `
             -WorkRoot (Join-Path $TestDrive 'entry-work') `
             -OutputWim (Join-Path $TestDrive 'entry-output.wim') `
+            -IncludeIso `
+            -OutputIso (Join-Path $TestDrive 'entry-output.iso') `
             -OptionalComponentRoot $componentRoot `
             -WhatIf
         $whatIfResult.Status | Should -Be 'WhatIf'
+        $whatIfResult.OutputWim | Should -Be `
+            (Join-Path $TestDrive 'entry-output.wim')
+        $whatIfResult.OutputIso | Should -Be `
+            (Join-Path $TestDrive 'entry-output.iso')
         Test-Path -LiteralPath (Join-Path $TestDrive 'entry-work') |
             Should -BeFalse
     }

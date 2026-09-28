@@ -16,6 +16,10 @@ param (
 
     [string]$OutputWim,
 
+    [switch]$IncludeIso,
+
+    [string]$OutputIso,
+
     [string]$AdkRoot,
 
     [ValidateNotNullOrEmpty()]
@@ -86,12 +90,16 @@ $planParameters = @{
     PayloadRelativePath = $PayloadRelativePath
     OptionalComponentPath = $OptionalComponentPath
     BuildProfile = $buildProfile
+    IncludeIso = $IncludeIso
 }
 if ($PSBoundParameters.ContainsKey('WorkRoot')) {
     $planParameters.WorkRoot = $WorkRoot
 }
 if ($PSBoundParameters.ContainsKey('OutputWim')) {
     $planParameters.OutputWim = $OutputWim
+}
+if ($PSBoundParameters.ContainsKey('OutputIso')) {
+    $planParameters.OutputIso = $OutputIso
 }
 
 $plan = New-RecoveryImageBuildPlan @planParameters
@@ -129,6 +137,9 @@ Write-Host "Architecture:  $($plan.BuildProfile.Architecture)"
 Write-Host "ADK version:   $($plan.BuildProfile.AdkVersion)"
 Write-Host "Working root:  $($plan.WorkRoot)"
 Write-Host "Output WIM:    $($plan.OutputWim)"
+if ($plan.OutputIso) {
+    Write-Host "Output ISO:    $($plan.OutputIso)"
+}
 Write-Host "Free space:    $($freeSpace.AvailableBytes) bytes available"
 if (-not $mountState.InspectionAvailable) {
     Write-Warning 'Mounted-image state cannot be inspected on this host; execution will require Windows DISM.'
@@ -155,6 +166,7 @@ if (-not $WhatIfPreference -and -not $ConfirmBuild) {
 
 $invokeParameters = @{
     Plan = $plan
+    AdkEnvironment = $adkEnvironment
     AllowOutputReplacement = $AllowOutputReplacement
     Confirm = $false
 }

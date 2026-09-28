@@ -387,6 +387,68 @@ Describe 'Recovery.ImageBuild' {
             -Times 0
     }
 
+    It 'stages ADK media and boot files for optional ISO generation' {
+        $isoPlan = New-RecoveryImageBuildPlan `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot `
+            -IncludeIso
+        $adkRoot = Join-Path $TestDrive 'adk'
+        $architectureRoot = Join-Path $adkRoot 'Windows Preinstallation Environment/amd64'
+        $mediaTemplate = Join-Path $architectureRoot 'Media'
+        $oscdImgRoot = Join-Path $adkRoot 'Deployment Tools/amd64/Oscdimg'
+        [void][IO.Directory]::CreateDirectory($mediaTemplate)
+        [void][IO.Directory]::CreateDirectory($oscdImgRoot)
+        [void][IO.Directory]::CreateDirectory(
+            (Join-Path $isoPlan.MountPath 'Windows/Boot/EFI')
+        )
+        [void][IO.Directory]::CreateDirectory(
+            (Join-Path $isoPlan.MountPath 'Windows/Boot/EFI_EX')
+        )
+        [IO.File]::WriteAllText((Join-Path $mediaTemplate 'bootmgr'), 'media')
+        [IO.File]::WriteAllText(
+            (Join-Path $isoPlan.MountPath 'Windows/Boot/EFI/bootmgfw.efi'),
+            'boot manager'
+        )
+        [IO.File]::WriteAllText(
+            (Join-Path $isoPlan.MountPath 'Windows/Boot/EFI_EX/bootmgfw_EX.efi'),
+            'boot manager ex'
+        )
+        foreach ($name in @(
+                'efisys.bin',
+                'efisys_noprompt.bin',
+                'efisys_EX.bin',
+                'efisys_noprompt_EX.bin',
+                'etfsboot.com'
+            )) {
+            [IO.File]::WriteAllText((Join-Path $oscdImgRoot $name), $name)
+        }
+        $makeMedia = Join-Path $adkRoot 'Windows Preinstallation Environment/MakeWinPEMedia.cmd'
+        [IO.File]::WriteAllText($makeMedia, 'test')
+        $adkEnvironment = [pscustomobject]@{
+            AdkRoot = $adkRoot
+            Architecture = 'amd64'
+            ArchitectureRoot = $architectureRoot
+            MakeWinPEMediaPath = $makeMedia
+        }
+
+        $staging = InModuleScope Recovery.ImageBuild -Parameters @{
+            TestPlan = $isoPlan
+            TestAdk = $adkEnvironment
+        } {
+            param($TestPlan, $TestAdk)
+            New-RecoveryIsoStaging -Plan $TestPlan -AdkEnvironment $TestAdk
+        }
+
+        Test-Path -LiteralPath (Join-Path $staging.MediaRoot 'bootmgr') |
+            Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $staging.BootBinsRoot 'bootmgfw.efi') |
+            Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $staging.BootBinsRoot 'efisys.bin') |
+            Should -BeTrue
+        $staging.CandidateIso | Should -Match 'candidate\.iso$'
+    }
+
     It 'cannot report success without the mandatory PowerShell baseline' {
         {
             Invoke-RecoveryImageBuild `
@@ -464,6 +526,76 @@ Describe 'Recovery.ImageBuild' {
             -Times 1
         Should -Invoke -ModuleName Recovery.ImageBuild `
             -CommandName Remove-RecoveryBuildWorkspace `
+            -Times 1
+    }
+
+    It 'publishes optional ISO output from the committed staged WIM' {
+        $isoPlan = New-RecoveryImageBuildPlan `
+            -SourceWim $sourceWim `
+            -ImageIndex 1 `
+            -PlatformRoot $platformRoot `
+            -IncludeIso
+        $isoPlan.ImageIndexValidated = $true
+        $isoStaging = [pscustomobject]@{
+            Root = Join-Path $isoPlan.WorkRoot 'iso'
+            MediaRoot = Join-Path $isoPlan.WorkRoot 'iso/media'
+            CandidateIso = Join-Path $isoPlan.WorkRoot 'iso/candidate.iso'
+        }
+
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryPowerShellBaselinePlan {}
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryImageBuildWindows { $true }
+        Mock -ModuleName Recovery.ImageBuild Test-RecoveryElevationBrokerAvailable { $true }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildSourceMetadata {
+            [pscustomobject]@{
+                Sha256 = $isoPlan.SourceWim.Sha256
+                MetadataAvailable = $true
+                Images = @([pscustomobject]@{ ImageIndex = 1 })
+            }
+        }
+        Mock -ModuleName Recovery.ImageBuild Get-RecoveryBuildFileHash {
+            $isoPlan.SourceWim.Sha256
+        }
+        Mock -ModuleName Recovery.ImageBuild New-RecoveryBuildWorkspace {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Publish-RecoveryBuildFile {}
+        Mock -ModuleName Recovery.ImageBuild Publish-RecoveryBuildTextFile {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Copy-RecoveryBuildDirectory {}
+        Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildTextFile {}
+        Mock -ModuleName Recovery.ImageBuild Set-RecoveryMountedStartnet {}
+        Mock -ModuleName Recovery.ImageBuild Assert-RecoveryMountedImageContent {}
+        Mock -ModuleName Recovery.ImageBuild New-RecoveryIsoStaging { $isoStaging }
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryDismountStagedImage {}
+        Mock -ModuleName Recovery.ImageBuild Invoke-RecoveryMakeWinPEMedia {}
+        Mock -ModuleName Recovery.ImageBuild Write-RecoveryBuildProvenance {}
+        Mock -ModuleName Recovery.ImageBuild Remove-RecoveryBuildWorkspace {}
+
+        $result = Invoke-RecoveryImageBuild `
+            -Plan $isoPlan `
+            -AdkEnvironment ([pscustomobject]@{ Ready = $true }) `
+            -ConfirmedPlanId $isoPlan.PlanId `
+            -Confirm:$false
+
+        $result.Status | Should -Be 'Completed'
+        $result.OutputIso | Should -Be $isoPlan.OutputIso
+        $result.OutputIsoSha256 | Should -Be $isoPlan.SourceWim.Sha256
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Copy-RecoveryBuildFile `
+            -ParameterFilter {
+                $Source -eq $isoPlan.StagedWim -and
+                $Destination -eq (Join-Path $isoStaging.MediaRoot 'sources/boot.wim') -and
+                $Overwrite
+            } `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Invoke-RecoveryMakeWinPEMedia `
+            -Times 1
+        Should -Invoke -ModuleName Recovery.ImageBuild `
+            -CommandName Publish-RecoveryBuildFile `
+            -ParameterFilter {
+                $Source -eq $isoStaging.CandidateIso -and
+                $Destination -eq $isoPlan.OutputIso
+            } `
             -Times 1
     }
 
