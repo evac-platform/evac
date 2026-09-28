@@ -109,11 +109,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$BrokerRoot = 'C:\ProgramData\CodexQualificationVM'
-$QueueRoot = Join-Path $BrokerRoot 'Queue'
-$ResultRoot = Join-Path $BrokerRoot 'Results'
-$TaskName = 'Codex WinPE Qualification VM Broker'
-
 $requiredByOperation = @{
     'Set-VMDvdDrive' = @('IsoPath')
     'New-VHD' = @('FileName', 'SizeBytes')
@@ -157,6 +152,11 @@ foreach ($name in $allParameterNames) {
 if ($PSBoundParameters.ContainsKey('FileName') -and $FileName -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.vhdx$') {
     throw 'FileName must be a bare *.vhdx filename with no path separators.'
 }
+
+$BrokerRoot = 'C:\ProgramData\CodexQualificationVM'
+$QueueRoot = Join-Path $BrokerRoot 'Queue'
+$ResultRoot = Join-Path $BrokerRoot 'Results'
+$TaskName = 'Codex WinPE Qualification VM Broker'
 
 foreach ($requiredDirectory in @($QueueRoot, $ResultRoot)) {
     if (-not (Test-Path -LiteralPath $requiredDirectory -PathType Container)) {
