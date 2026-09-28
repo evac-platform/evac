@@ -21,7 +21,8 @@ path, not individual characters typed inside a required value.
 | Time status/sync | 2 / 2 | Select Time & Date; choose operation | none; the submenu choices are real decisions | 2 / 2 |
 | Dump Analytics, one destination | 2 / 3 | Select dump | destination acknowledgement | 1 / 2 |
 | Dump Analytics, multiple destinations | 2 / 3 | Select dump; select destination | none; destination is ambiguous | 2 / 3 |
-| Capture/deploy/boot repair/layout | unchanged | explicit source/target and operation choices | none | unchanged |
+| Capture planning | placeholder | source root; stable source/destination identities; byte size; repository; friendly name | none; all values bind the immutable simulation | 8 inputs / 1 result |
+| Capture execution/deploy/boot repair/layout | unchanged | explicit source/target, plan review, and confirmation choices | none | unchanged |
 
 Destructive workflows retain content-bound plan review and exact affirmative
 confirmation immediately before disk wipe, format, repartition, image apply,

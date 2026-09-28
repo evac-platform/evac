@@ -10,7 +10,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'diagnostics'; Title = 'Diagnostics Inventory'; Command = 'diagnostics.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true }
         [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = 'images.catalog'; Wired = $true }
-        [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = $null; Wired = $false }
+        [pscustomobject]@{ Id = 'capture'; Title = 'Capture Plan'; Command = 'capture.simulate'; Wired = $true }
         [pscustomobject]@{ Id = 'deploy'; Title = 'Deploy'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
@@ -354,6 +354,31 @@ function Get-RecoveryTuiViewModel {
             }
         }
         $imageLines.ToArray()
+    }
+    elseif ($Page.Id -eq 'capture' -and $null -ne $data) {
+        $captureLines = New-Object System.Collections.Generic.List[string]
+        $captureLines.Add('SIMULATION ONLY - no capture was executed and this plan is not retained by the TUI.')
+        $captureLines.Add("Plan: $($data.OperationId)  Provider=$($data.ProviderId)")
+        $captureLines.Add(('Source: {0}  Partition={1}' -f
+                $data.Parameters.Source.RootPath,
+                $data.Parameters.Source.PartitionStableId))
+        $captureLines.Add(('Repository: {0}  ID={1}' -f
+                $data.Parameters.Repository.RepositoryPath,
+                $data.Parameters.Repository.RepositoryId))
+        $captureLines.Add(('Output: {0}  Strategy={1}' -f
+                $data.Parameters.Output.ImagePath,
+                $data.Parameters.Output.FormatStrategy))
+        foreach ($mutation in @($data.PlannedMutations)) {
+            $captureLines.Add(('{0}. {1}: {2} -> {3}' -f
+                    $mutation.Sequence, $mutation.Action,
+                    $(if ($null -eq $mutation.Source) { '[none]' }
+                        else { [string]$mutation.Source }),
+                    $mutation.Target))
+        }
+        foreach ($warning in @($data.Warnings)) {
+            $captureLines.Add("WARNING: $warning")
+        }
+        $captureLines.ToArray()
     }
     elseif ($Page.Id -eq 'analytics' -and $null -ne $data) {
         $candidateLines = New-Object System.Collections.Generic.List[string]

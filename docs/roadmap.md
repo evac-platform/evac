@@ -28,10 +28,11 @@
   implemented with separate rendering, navigation, view-model, dispatch, and
   host boundaries. Platform, fresh detailed storage, network, diagnostics, and
   imaging-provider pages are functional. The Images page browses one explicitly
-  selected repository through the read-only disposable catalog; mutating
-  workflow destinations remain placeholders. WinPE boot, keyboard, console,
-  and fallback qualification passed. A command-layer tool opens an independent
-  diagnostic shell.
+  selected repository through the read-only disposable catalog. The Capture
+  page collects explicit identities and renders a simulation-only capture plan
+  without retaining or executing it; workflow execution destinations remain
+  placeholders. WinPE boot, keyboard, console, and fallback qualification
+  passed. A command-layer tool opens an independent diagnostic shell.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
   Engine with a DISM adapter for inspection and bounded single-WIM capture.

@@ -31,7 +31,7 @@ Describe 'Recovery.Tui' {
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'images', 'tools', 'command-prompt', 'time', 'analytics'
+            'images', 'capture', 'tools', 'command-prompt', 'time', 'analytics'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -40,10 +40,10 @@ Describe 'Recovery.Tui' {
 
     It 'opens explicit placeholder destinations without workflow custody' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-        $state.SelectedIndex = 7
+        $state.SelectedIndex = 8
         [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
-        $state.CurrentPageId | Should -Be 'capture'
+        $state.CurrentPageId | Should -Be 'deploy'
         $state.CurrentViewModel.Status | Should -Be 'NotWired'
         $state.CurrentViewModel.Lines | Should -Contain `
             'This destination is not yet wired to a workflow.'
@@ -138,6 +138,109 @@ Describe 'Recovery.Tui' {
             $text | Should -Match 'Images\.CatalogFailed'
             $text | Should -Match 'valid repository marker'
             $text | Should -Not -Match 'sensitive implementation detail'
+        }
+    }
+
+    It 'creates and displays a capture plan without retaining or executing it' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @(
+                'D:\OfflineWindows',
+                'source-partition-id',
+                'source-disk-id',
+                '1000000',
+                'E:\RecoveryImages',
+                'repository-disk-id',
+                'repository-partition-id',
+                'Workstation baseline'
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'images.catalog') {
+                    return [pscustomobject]@{
+                        Status = 'Succeeded'; Errors = @()
+                        Data = [pscustomobject]@{
+                            RepositoryId = '11111111-1111-1111-1111-111111111111'
+                            RepositoryPath = 'E:\RecoveryImages'
+                            Entries = @()
+                        }
+                    }
+                }
+                if ($Name -eq 'capture.simulate') {
+                    return [pscustomobject]@{
+                        Status = 'Succeeded'; Errors = @()
+                        Data = [pscustomobject]@{
+                            OperationId = '22222222-2222-2222-2222-222222222222'
+                            ProviderId = 'microsoft.dism'
+                            Parameters = [pscustomobject]@{
+                                Source = [pscustomobject]@{
+                                    RootPath='D:\OfflineWindows'
+                                    PartitionStableId='source-partition-id'
+                                }
+                                Repository = [pscustomobject]@{
+                                    RepositoryId='11111111-1111-1111-1111-111111111111'
+                                    RepositoryPath='E:\RecoveryImages'
+                                }
+                                Output = [pscustomobject]@{
+                                    ImagePath='E:\RecoveryImages\.staging\op\images\windows.wim'
+                                    FormatStrategy='SingleWim'
+                                }
+                            }
+                            PlannedMutations = @([pscustomobject]@{
+                                    Sequence=1;Action='CreateImageSetStagingDirectory'
+                                    Source=$null;Target='E:\RecoveryImages\.staging\op'
+                                })
+                            Warnings = @('Execution requires a separate confirmation.')
+                        }
+                    }
+                }
+                throw "Unexpected command: $Name"
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 7
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $text = $state.CurrentViewModel.Lines -join ' '
+            $state.CurrentPageId | Should -Be 'capture'
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $text | Should -Match 'SIMULATION ONLY'
+            $text | Should -Match 'CreateImageSetStagingDirectory'
+            $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
+            $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'capture.simulate' -and
+                $Parameters.CaptureType -eq 'WindowsVolumeCapture' -and
+                $Parameters.SourceRoot -eq 'D:\OfflineWindows' -and
+                $Parameters.SourceSizeBytes -eq [UInt64]1000000 -and
+                $Parameters.RepositoryId -eq '11111111-1111-1111-1111-111111111111' -and
+                $Parameters.ProviderId -eq 'microsoft.dism'
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'capture.execute' -or $Name -eq 'operation.confirmation'
+            }
+        }
+    }
+
+    It 'cancels capture planning before creating command-layer state' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { '' }
+            Mock Invoke-RecoveryCommand { throw 'must not run' }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 7
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Cancelled'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'No plan was created or executed'
+            Should -Invoke Invoke-RecoveryCommand -Times 0
         }
     }
 

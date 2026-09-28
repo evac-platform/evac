@@ -96,6 +96,13 @@ WIM build identity in `PlatformContext`; clients cannot supply or replace it.
 Publication delegates to the existing repository lifecycle service after the
 command boundary validates the same shared challenge.
 
+The technician TUI exposes only the first, non-executing step. It collects an
+explicit offline Windows root, stable source and repository disk/partition
+identities, byte size, and friendly name; resolves the repository UUID through
+the read-only catalog command; and displays the returned mutation summary and
+warnings. The presentation layer retains only rendered text, never the plan or
+a confirmation challenge, and does not invoke `capture.execute`.
+
 `GeneralizedDeployment`, `RecoverySnapshot`, and split-WIM execution remain
 blocked until their execution metadata, staging, and verification contracts
 are implemented.
