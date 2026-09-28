@@ -40,6 +40,7 @@ function Invoke-RecoveryTuiAction {
             if ($page.Id -eq 'time') { return Invoke-RecoveryTuiTimeMenu -State $State }
             if ($page.Id -eq 'analytics') { return Invoke-RecoveryTuiAnalyticsDump -State $State }
             if ($page.Id -eq 'drivers') { return Invoke-RecoveryTuiAutomaticDriverRecovery -State $State }
+            if ($page.Id -eq 'images') { return Invoke-RecoveryTuiImageCatalog -State $State }
             return Set-RecoveryTuiPage -State $State -PageId $page.Id
         }
         'Home' { return Set-RecoveryTuiPage -State $State -PageId 'home' }

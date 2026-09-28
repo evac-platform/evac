@@ -33,6 +33,7 @@ Import-Module $captureVerificationModule -ErrorAction Stop
 foreach ($serviceModule in @(
         'Capture/Recovery.CaptureExecution.psd1'
         'Capture/Recovery.CaptureEvidence.psd1'
+        'Repositories/Recovery.Repositories.psd1'
         'Repositories/Recovery.RepositoryLifecycle.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
@@ -206,6 +207,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'platform.command-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open a contextual Command Prompt and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover USB, SD, MMC, or non-system SCSI/SAS paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.dump'; Phase = 'Tool'; Category = 'Diagnostics'; Description = 'Collect read-only discovery and diagnostic command output at an explicitly selected external path.'; IsMutating = $false; Parameters = @('EvidenceDirectory','CommandName'); RequiredParameters = @('EvidenceDirectory') }
+        [pscustomobject][ordered]@{ Name = 'images.catalog'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Read the disposable image catalog from one explicit repository path without hashing or mutation.'; IsMutating = $false; Parameters = @('RepositoryPath'); RequiredParameters = @('RepositoryPath') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'deployment.verify'; Phase = 'Verification'; Category = 'Deployment'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
@@ -347,6 +349,30 @@ function Invoke-RecoveryCommand {
                         -Stage $Name `
                         -Message 'The requested diagnostic console could not be opened.' `
                         -TechnicalDetails $_.Exception.Message))
+        }
+    }
+    if ($Name -eq 'images.catalog') {
+        try {
+            $catalog = Get-RecoveryImageCatalog `
+                -RepositoryPath ([string]$Parameters.RepositoryPath)
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $catalog)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Images.CatalogFailed' `
+                        -Category Validation `
+                        -Stage $Name `
+                        -Message 'The selected image repository could not be cataloged.' `
+                        -TechnicalDetails $_.Exception.Message `
+                        -SuggestedAction 'Enter the path to one repository containing a valid RecoveryImages/repository.json marker.'))
         }
     }
     if ($Name -eq 'drivers.offline.discover') {

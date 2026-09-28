@@ -34,7 +34,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 34
+        $catalog.Count | Should -Be 35
         @($catalog | Where-Object IsMutating).Count | Should -Be 10
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -42,6 +42,7 @@ Describe 'Recovery.Commands' {
         $catalog.Name | Should -Contain 'platform.command-shell'
         $catalog.Name | Should -Contain 'analytics.destinations'
         $catalog.Name | Should -Contain 'analytics.dump'
+        $catalog.Name | Should -Contain 'images.catalog'
         $catalog.Name | Should -Contain 'drivers.inventory'
         $catalog.Name | Should -Contain 'drivers.offline.discover'
         $catalog.Name | Should -Contain 'drivers.auto.recover'
@@ -72,6 +73,46 @@ Describe 'Recovery.Commands' {
         $result.Data.Modules.Diagnostics.State | Should -Be 'DisabledByProfile'
         $result.Data.ModuleStates.Storage.State | Should -Be 'Available'
         $result.Data.ModuleStates.Diagnostics.State | Should -Be 'DisabledByProfile'
+    }
+
+    It 'catalogs only the explicitly selected image repository' {
+        $expected = [pscustomobject]@{
+            RepositoryId = [Guid]::NewGuid()
+            RepositoryPath = 'E:\RecoveryImages'
+            Entries = @([pscustomobject]@{
+                    ImageSetId = [Guid]::NewGuid()
+                    State = 'Available'
+                })
+        }
+        Mock -ModuleName Recovery.Commands Get-RecoveryImageCatalog {
+            $expected
+        }
+
+        $result = Invoke-RecoveryCommand -Name images.catalog `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ RepositoryPath = 'E:\RecoveryImages' }
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.RepositoryPath | Should -Be 'E:\RecoveryImages'
+        @($result.Data.Entries).Count | Should -Be 1
+        Should -Invoke -ModuleName Recovery.Commands `
+            Get-RecoveryImageCatalog -Times 1 -ParameterFilter {
+                $RepositoryPath -eq 'E:\RecoveryImages'
+            }
+    }
+
+    It 'normalizes an unusable image repository selection' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryImageCatalog {
+            throw 'marker is invalid'
+        }
+
+        $result = Invoke-RecoveryCommand -Name images.catalog `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{ RepositoryPath = 'E:\RecoveryImages' }
+
+        $result.Status | Should -Be 'Failed'
+        $result.Errors[0].Code | Should -Be 'Images.CatalogFailed'
+        $result.Errors[0].TechnicalDetails | Should -Match 'marker is invalid'
     }
 
     It 'separates successful inventory commands from unavailable capabilities' {

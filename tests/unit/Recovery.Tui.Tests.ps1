@@ -31,7 +31,7 @@ Describe 'Recovery.Tui' {
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'tools', 'command-prompt', 'time', 'analytics'
+            'images', 'tools', 'command-prompt', 'time', 'analytics'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -40,10 +40,10 @@ Describe 'Recovery.Tui' {
 
     It 'opens explicit placeholder destinations without workflow custody' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-        $state.SelectedIndex = 6
+        $state.SelectedIndex = 7
         [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
-        $state.CurrentPageId | Should -Be 'images'
+        $state.CurrentPageId | Should -Be 'capture'
         $state.CurrentViewModel.Status | Should -Be 'NotWired'
         $state.CurrentViewModel.Lines | Should -Contain `
             'This destination is not yet wired to a workflow.'
@@ -52,6 +52,93 @@ Describe 'Recovery.Tui' {
         [void](Invoke-RecoveryTuiAction -State $state -Action Quit)
         $state.IsRunning | Should -BeFalse
         $state.ExitAction | Should -BeExactly 'Shutdown'
+    }
+
+    It 'opens one explicitly selected image repository through the command layer' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { 'E:\RecoveryImages' }
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{
+                    Status = 'Succeeded'
+                    Data = [pscustomobject]@{
+                        RepositoryId = 'repository-1'
+                        RepositoryPath = 'E:\RecoveryImages'
+                        Entries = @([pscustomobject]@{
+                                ImageSetId = 'image-set-1'
+                                State = 'Available'
+                                FriendlyName = 'Workstation baseline'
+                                CaptureType = 'WindowsVolumeCapture'
+                                ImageFormat = 'WIM'
+                                VerificationStatus = 'Verified'
+                                Reason = $null
+                            })
+                    }
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 6
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentPageId | Should -Be 'images'
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'Workstation baseline.*Verified'
+            $state.LastImageRepositoryPath | Should -Be 'E:\RecoveryImages'
+            Should -Invoke Read-Host -Times 1
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'images.catalog' -and
+                $Parameters.RepositoryPath -eq 'E:\RecoveryImages'
+            }
+        }
+    }
+
+    It 'cancels image catalog selection without calling the command layer' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { '' }
+            Mock Invoke-RecoveryCommand { throw 'must not run' }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 6
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Cancelled'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'No files were read or changed'
+            Should -Invoke Invoke-RecoveryCommand -Times 0
+        }
+    }
+
+    It 'shows safe command-layer guidance when image cataloging fails' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { 'E:\RecoveryImages' }
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{
+                    Status = 'Failed'
+                    Data = $null
+                    Errors = @([pscustomobject]@{
+                            Code = 'Images.CatalogFailed'
+                            Message = 'The selected image repository could not be cataloged.'
+                            SuggestedAction = 'Enter a path containing a valid repository marker.'
+                            TechnicalDetails = 'sensitive implementation detail'
+                        })
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 6
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $text = $state.CurrentViewModel.Lines -join ' '
+            $text | Should -Match 'Images\.CatalogFailed'
+            $text | Should -Match 'valid repository marker'
+            $text | Should -Not -Match 'sensitive implementation detail'
+        }
     }
 
     It 'executes selected driver recovery on the first Enter action' {

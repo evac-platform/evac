@@ -4,8 +4,9 @@
 TUI, plugins, and automation are clients of the same catalog and dispatcher.
 The launcher boots the runtime, retains an explicit `PlatformContext`, and
 hands it to the presentation-only `Recovery.Tui` module. The initial TUI wires
-status/inventory pages, the analytics dump, diagnostic shells, and automatic
-runtime-driver recovery; its remaining destinations do not invent
+status/inventory pages, explicit image-repository catalog browsing, the
+analytics dump, diagnostic shells, and automatic runtime-driver recovery; its
+remaining destinations do not invent
 workflow state or bypass this command boundary. `-NoTui`, or a TUI
 initialization failure, retains the basic PowerShell command fallback.
 The generated WinPE startup keeps its initialized PowerShell process alive, and
@@ -63,6 +64,7 @@ explicit external-INF path remains available as fallback and retains content
 hash revalidation.
 | `diagnostics.inventory` | Inventory | Reports successful invocation, profile/module state, and cached diagnostics separately. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
+| `images.catalog` | Inventory | Reads the disposable catalog from one explicit repository path without recursive discovery, image hashing, or mutation. |
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
 | `analytics.dump` | Tool | Runs the existing discovery collector plus selected parameterless read-only commands and writes timestamped JSON/text at an explicit validated destination. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |

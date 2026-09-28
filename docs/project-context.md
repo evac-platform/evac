@@ -115,9 +115,11 @@ The selected technician launcher is a PowerShell-driven, console-hosted TUI.
 Its initial presentation foundation implements fixed-width ASCII rendering,
 keyboard navigation, view models, command dispatch, and host handoff as
 separate concerns. Existing cached status and inventory commands are wired;
-workflow destinations remain explicit placeholders. It does not affect shared
-command or service contracts or invoke native tooling directly. A basic
-PowerShell/CLI fallback remains available.
+the Images page now browses one explicitly entered repository through the
+read-only command catalog. Mutating workflow destinations remain explicit
+placeholders. The TUI does not affect shared command or service contracts or
+invoke native tooling directly. A basic PowerShell/CLI fallback remains
+available.
 
 ## Current qualification status
 

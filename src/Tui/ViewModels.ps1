@@ -9,7 +9,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'drivers'; Title = 'Automatic Driver Recovery / Inventory'; Command = 'drivers.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'diagnostics'; Title = 'Diagnostics Inventory'; Command = 'diagnostics.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true }
-        [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = $null; Wired = $false }
+        [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = 'images.catalog'; Wired = $true }
         [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'deploy'; Title = 'Deploy'; Command = $null; Wired = $false }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair'; Command = $null; Wired = $false }
@@ -48,6 +48,7 @@ function New-RecoveryTuiState {
         CurrentViewModel = $null
         NumberBuffer = ''
         LastManualAnalyticsPath = ''
+        LastImageRepositoryPath = ''
         LastMessage = $null
         LastOperationResult = $null
         NetworkConnectivity = $cachedConnectivity
@@ -307,11 +308,52 @@ function Get-RecoveryTuiViewModel {
     $data = if ($null -eq $CommandResult) { $null } else {
         $CommandResult.Data
     }
-    $lines = if ($Page.Id -eq 'home' -and $null -ne $data) {
+    $errors = @()
+    if ($null -ne $CommandResult -and
+            $null -ne $CommandResult.PSObject.Properties['Errors']) {
+        $errors = @($CommandResult.Errors)
+    }
+    $lines = if ($status -eq 'Failed' -and $errors.Count -gt 0) {
+        @($errors | ForEach-Object {
+                $detail = 'ERROR [{0}]: {1}' -f $_.Code, $_.Message
+                $action = if ([string]::IsNullOrWhiteSpace(
+                        [string]$_.SuggestedAction)) {
+                    $null
+                }
+                else { 'Action: ' + [string]$_.SuggestedAction }
+                @($detail, $action) | Where-Object { $null -ne $_ }
+            })
+    }
+    elseif ($Page.Id -eq 'home' -and $null -ne $data) {
         @(Format-RecoveryTuiStatusLines -Status $data)
     }
     elseif ($Page.Id -eq 'storage' -and $null -ne $data) {
         @(Format-RecoveryTuiStorageLines -Inventory $data)
+    }
+    elseif ($Page.Id -eq 'images' -and $null -ne $data) {
+        $imageLines = New-Object System.Collections.Generic.List[string]
+        $entries = @($data.Entries)
+        $imageLines.Add("Repository: $($data.RepositoryPath)")
+        $imageLines.Add("Repository ID: $($data.RepositoryId)")
+        $imageLines.Add("Image Sets: $($entries.Count)  Catalog is read-only and disposable.")
+        if ($entries.Count -eq 0) {
+            $imageLines.Add('(no published Image Sets)')
+        }
+        foreach ($entry in $entries) {
+            $name = if ([string]::IsNullOrWhiteSpace([string]$entry.FriendlyName)) {
+                '(unnamed)'
+            }
+            else { [string]$entry.FriendlyName }
+            $imageLines.Add(('{0}  {1}  {2}' -f
+                    $entry.State, $name, $entry.ImageSetId))
+            $imageLines.Add(('    Type={0}  Format={1}  Verification={2}' -f
+                    $entry.CaptureType, $entry.ImageFormat,
+                    $entry.VerificationStatus))
+            if (-not [string]::IsNullOrWhiteSpace([string]$entry.Reason)) {
+                $imageLines.Add("    Reason=$($entry.Reason)")
+            }
+        }
+        $imageLines.ToArray()
     }
     elseif ($Page.Id -eq 'analytics' -and $null -ne $data) {
         $candidateLines = New-Object System.Collections.Generic.List[string]

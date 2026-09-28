@@ -16,6 +16,7 @@ path, not individual characters typed inside a required value.
 | Network inventory | 1 / 2 | Select inventory | routine continuation | 1 / 1 |
 | Network driver recovery | 7 / 7 | Select action; provide INF path | open-before-start, typed low-risk confirmation, recovery yes/no, external-IP target, DNS target | 2 / 2 |
 | Diagnostics/providers | 1 / 2 | Select inspection | routine continuation | 1 / 1 |
+| Images catalog | 2 / 2 | Select Images; enter one explicit repository path | none; repository selection is required | 2 / 2 |
 | PowerShell/CMD | 1 / 1 | Select tool | none | 1 / 1 |
 | Time status/sync | 2 / 2 | Select Time & Date; choose operation | none; the submenu choices are real decisions | 2 / 2 |
 | Dump Analytics, one destination | 2 / 3 | Select dump | destination acknowledgement | 1 / 2 |
