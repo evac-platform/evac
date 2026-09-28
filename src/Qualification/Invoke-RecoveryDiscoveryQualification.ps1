@@ -308,8 +308,17 @@ function Resolve-RecoveryExternalEvidenceDirectory {
             [string]::IsNullOrWhiteSpace([string]$disks[0].StableId)) {
         throw "Evidence path '$Path' does not map to one disk with a stable identity."
     }
-    if ([string]$disks[0].BusType -notin @('USB', 'SD', 'MMC')) {
-        throw "Evidence path '$Path' is not on a discovered external USB, SD, or MMC disk."
+    if ($disks[0].IsBoot -eq $true -or $disks[0].IsSystem -eq $true -or
+            $partitions[0].IsBoot -eq $true -or $partitions[0].IsSystem -eq $true) {
+        throw "Evidence path '$Path' is on a boot or system disk and is not eligible for analytics output."
+    }
+    # TODO(pre-1.0): 'SCSI'/'SAS' were added only so Hyper-V-attached virtual
+    # disks (confirmed to report BusType SAS, not USB/SD/MMC, on a Gen2 VM)
+    # pass this check for VM testing. Remove both before the 1.0 release so
+    # evidence dumps are restricted to real external USB/SD/MMC media again,
+    # per docs/qualification/phase1-laptop-runbook.md.
+    if ([string]$disks[0].BusType -notin @('USB', 'SD', 'MMC', 'SCSI', 'SAS')) {
+        throw "Evidence path '$Path' is not on an eligible USB, SD, MMC, SCSI, or SAS disk."
     }
     return $resolved
 }

@@ -208,17 +208,21 @@ Describe 'Recovery.Commands' {
         }
     }
 
-    It 'discovers analytics destinations only through external stable storage identities' {
+    It 'discovers external and non-system VM analytics destinations through stable storage identities' {
         Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory {
             [pscustomobject]@{
                 DetectedAtUtc = [DateTime]'2026-09-06T04:34:17Z'
                 Disks = @(
-                    [pscustomobject]@{ DiskNumber=0; StableId='internal'; BusType='NVMe' }
-                    [pscustomobject]@{ DiskNumber=4; StableId='usb-stable'; BusType='USB' }
+                    [pscustomobject]@{ DiskNumber=0; StableId='internal'; BusType='NVMe'; IsBoot=$true; IsSystem=$true }
+                    [pscustomobject]@{ DiskNumber=4; StableId='usb-stable'; BusType='USB'; IsBoot=$false; IsSystem=$false }
+                    [pscustomobject]@{ DiskNumber=5; StableId='hyperv-logs'; BusType='SAS'; IsBoot=$false; IsSystem=$false }
+                    [pscustomobject]@{ DiskNumber=6; StableId='sas-system'; BusType='SAS'; IsBoot=$false; IsSystem=$true }
                 )
                 Partitions = @(
-                    [pscustomobject]@{ DiskNumber=0; StableId='internal-part'; AccessPaths=@('C:\'); FileSystem='NTFS'; SizeRemainingBytes=[UInt64]1GB }
-                    [pscustomobject]@{ DiskNumber=4; StableId='usb-part'; AccessPaths=@('E:\'); FileSystem='exFAT'; SizeRemainingBytes=[UInt64]10GB }
+                    [pscustomobject]@{ DiskNumber=0; StableId='internal-part'; AccessPaths=@('C:\'); FileSystem='NTFS'; SizeRemainingBytes=[UInt64]1GB; IsBoot=$true; IsSystem=$true }
+                    [pscustomobject]@{ DiskNumber=4; StableId='usb-part'; AccessPaths=@('E:\'); FileSystem='exFAT'; SizeRemainingBytes=[UInt64]10GB; IsBoot=$false; IsSystem=$false }
+                    [pscustomobject]@{ DiskNumber=5; StableId='hyperv-part'; AccessPaths=@('\\?\Volume{2a3e5b2c-8ccb-491d-ac8d-802b4be3532b}\', 'F:\'); FileSystem='NTFS'; SizeRemainingBytes=[UInt64]4GB; IsBoot=$false; IsSystem=$false }
+                    [pscustomobject]@{ DiskNumber=6; StableId='sas-system-part'; AccessPaths=@('G:\'); FileSystem='NTFS'; SizeRemainingBytes=[UInt64]4GB; IsBoot=$false; IsSystem=$true }
                 )
             }
         }
@@ -228,9 +232,13 @@ Describe 'Recovery.Commands' {
             -Context (New-TestPlatformContext)
 
         $result.Status | Should -Be 'Succeeded'
-        @($result.Data.Candidates).Count | Should -Be 1
+        @($result.Data.Candidates).Count | Should -Be 2
         $result.Data.Candidates[0].SuggestedDirectory | Should -Be 'E:\RecoveryAnalytics'
         $result.Data.Candidates[0].DiskStableId | Should -Be 'usb-stable'
+        $result.Data.Candidates[1].SuggestedDirectory | Should -Be 'F:\RecoveryAnalytics'
+        $result.Data.Candidates[1].DiskStableId | Should -Be 'hyperv-logs'
+        @($result.Data.Candidates | Where-Object DiskStableId -eq 'sas-system').Count |
+            Should -Be 0
     }
 
     It 'does not expose provider handlers' {

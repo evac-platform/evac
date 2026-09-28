@@ -204,7 +204,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'platform.preflight'; Phase = 'Validation'; Category = 'Platform'; Description = 'Validate cached runtime prerequisites without discovery or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.diagnostic-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open a contextual PowerShell console and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'platform.command-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open a contextual Command Prompt and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
-        [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover external USB, SD, or MMC paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover USB, SD, MMC, or non-system SCSI/SAS paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.dump'; Phase = 'Tool'; Category = 'Diagnostics'; Description = 'Collect read-only discovery and diagnostic command output at an explicitly selected external path.'; IsMutating = $false; Parameters = @('EvidenceDirectory','CommandName'); RequiredParameters = @('EvidenceDirectory') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
@@ -891,14 +891,26 @@ function Invoke-RecoveryCommand {
             foreach ($partition in @($inventory.Partitions)) {
                 $disks = @($inventory.Disks | Where-Object {
                         $_.DiskNumber -eq $partition.DiskNumber -and
-                        [string]$_.BusType -in @('USB', 'SD', 'MMC') -and
+                        [string]$_.BusType -in @('USB', 'SD', 'MMC', 'SCSI', 'SAS') -and
+                        $_.IsBoot -ne $true -and
+                        $_.IsSystem -ne $true -and
                         -not [string]::IsNullOrWhiteSpace([string]$_.StableId)
                     })
                 if ($disks.Count -ne 1) { continue }
-                foreach ($accessPath in @($partition.AccessPaths)) {
-                    $rootPath = Get-RecoveryCommandAccessRoot `
-                        -Path ([string]$accessPath)
-                    if ([string]::IsNullOrWhiteSpace($rootPath)) { continue }
+                if ($partition.IsBoot -eq $true -or $partition.IsSystem -eq $true) {
+                    continue
+                }
+                $roots = @(@($partition.AccessPaths) | ForEach-Object {
+                        Get-RecoveryCommandAccessRoot -Path ([string]$_)
+                    } | Where-Object {
+                        -not [string]::IsNullOrWhiteSpace([string]$_)
+                    } | Select-Object -Unique)
+                $driveRoot = @($roots | Where-Object { $_ -match '^[A-Za-z]:\\$' } |
+                    Select-Object -First 1)
+                $rootPath = if ($driveRoot.Count -gt 0) { $driveRoot[0] }
+                    elseif ($roots.Count -gt 0) { $roots[0] }
+                    else { $null }
+                if (-not [string]::IsNullOrWhiteSpace($rootPath)) {
                     $candidates.Add([pscustomobject][ordered]@{
                             RootPath = $rootPath
                             SuggestedDirectory = Join-RecoveryCommandAccessRoot `

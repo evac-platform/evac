@@ -46,7 +46,13 @@ candidate subsequently passed the physical runtime test recorded there.
 
 ## Level 3: VM boot and functional qualification
 
-Boot the actual candidate WIM in a disposable UEFI VM. Run the embedded
+Boot the actual candidate WIM in a disposable UEFI VM. To drive this level
+from an unelevated, unattended caller against a fixed Hyper-V VM named
+`WinPE-Qualification` (ISO boot, reset between runs, a log-export virtual
+disk, and console screenshot/keyboard input), see the
+[qualification VM broker](../broker/VM/README.md); it is independent of the
+[DISM/WinPE elevation broker](../broker/README.md) used to build the WIM
+itself. Run the embedded
 `src/Qualification/Test-RecoveryPlatform.ps1` self-test to verify Windows
 PowerShell startup/version, Storage and DISM modules/cmdlets, WMI/CIM queries,
 core platform-module imports, raw keyboard input, plain-text console rendering,

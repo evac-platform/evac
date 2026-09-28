@@ -121,6 +121,12 @@ function Test-RecoveryTimeNetworkAvailable {
     return $false
 }
 
+function Get-RecoveryNtpEpochUtc {
+    # A string cast with a trailing Z is converted to local time by Windows
+    # PowerShell. Construct the NTP epoch with an explicit UTC kind instead.
+    return [DateTime]::new(1900, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+}
+
 function Get-RecoverySntpSample {
     <#
     .SYNOPSIS Obtains one validated UTC sample using the dependency-free SNTP wire format.
@@ -140,8 +146,9 @@ function Get-RecoverySntpSample {
         # LI=0, version=4, client mode=3.
         $request[0] = 0x23
         $sentAt = [DateTime]::UtcNow
+        $ntpEpochUtc = Get-RecoveryNtpEpochUtc
         $ntpSeconds = [uint32][Math]::Floor(
-            ($sentAt - [DateTime]'1900-01-01T00:00:00Z').TotalSeconds)
+            ($sentAt - $ntpEpochUtc).TotalSeconds)
         $ntpFraction = [uint32][Math]::Floor(
             (($sentAt.Ticks % [TimeSpan]::TicksPerSecond) /
                 [double][TimeSpan]::TicksPerSecond) * 4294967296.0)
@@ -180,12 +187,12 @@ function Get-RecoverySntpSample {
         $seconds = [BitConverter]::ToUInt32($secondsBytes, 0)
         $fraction = [BitConverter]::ToUInt32($fractionBytes, 0)
         if ($seconds -eq 0) { throw 'SNTP response contained no transmit timestamp.' }
-        $reference = ([DateTime]'1900-01-01T00:00:00Z').AddSeconds(
+        $reference = $ntpEpochUtc.AddSeconds(
             [double]$seconds + ([double]$fraction / 4294967296.0))
         $midpoint = $sentAt.AddTicks([int64](($receivedAt - $sentAt).Ticks / 2))
         return [pscustomobject][ordered]@{
             Server = $Server
-            ReferenceUtcTime = [DateTime]::SpecifyKind($reference, [DateTimeKind]::Utc)
+            ReferenceUtcTime = $reference
             RuntimeMidpointUtcTime = $midpoint
             Delta = $reference - $midpoint
             RoundTripMilliseconds = [Math]::Round(

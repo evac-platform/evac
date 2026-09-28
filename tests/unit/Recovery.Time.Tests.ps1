@@ -1,6 +1,17 @@
 #Requires -Version 5.1
 
 Describe 'Recovery.Time' {
+    It 'uses a UTC NTP epoch independent of the runtime time zone' {
+        InModuleScope Recovery.Time {
+            $epoch = Get-RecoveryNtpEpochUtc
+            $unixEpoch = [DateTime]::new(1970, 1, 1, 0, 0, 0,
+                [DateTimeKind]::Utc)
+
+            $epoch.Kind | Should -Be 'Utc'
+            ($unixEpoch - $epoch).TotalSeconds | Should -Be 2208988800
+        }
+    }
+
     It 'corrects a four-hour runtime clock offset from validated network UTC' {
         InModuleScope Recovery.Time {
             Mock Get-RecoverySystemClockSnapshot { [pscustomobject]@{

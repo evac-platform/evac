@@ -14,6 +14,10 @@ and the other `build/*.psm1` modules use it for every mount, dismount,
 package, and image-inspection operation. See [`docs/build.md`](../docs/build.md)
 for how the build layer consumes it.
 
+For booting and driving a built image in a Hyper-V qualification VM, see the
+separate [qualification VM broker](VM/README.md) — a sibling broker with its
+own queue and scheduled task, scoped to one fixed VM.
+
 ## Install (one time, elevated)
 
 ```powershell

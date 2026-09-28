@@ -130,6 +130,62 @@ Describe 'Read-only recovery discovery qualification' {
         $rawEvidence | Should -Match '"CollectedAtUtc"\s*:\s*"[^"]+Z"'
     }
 
+    It 'persists evidence to a non-system SAS disk used by Hyper-V qualification' {
+        $evidenceDirectory = Join-Path $TestDrive 'hyperv-evidence'
+        $context = New-TestDiscoveryContext `
+            -Disks @([pscustomobject]@{
+                    DiskNumber = 9
+                    StableId = 'hyperv-sas-stable-id'
+                    BusType = 'SAS'
+                    IsBoot = $false
+                    IsSystem = $false
+                }) `
+            -Partitions @([pscustomobject]@{
+                    DiskNumber = 9
+                    AccessPaths = @([IO.Path]::GetPathRoot($evidenceDirectory))
+                    IsBoot = $false
+                    IsSystem = $false
+                })
+        $global:RecoveryDiscoveryTestInventory = $context.Storage
+
+        $result = & $scriptPath `
+            -PlatformContext $context `
+            -PlatformRoot $root `
+            -EvidenceDirectory $evidenceDirectory
+
+        $result.Evidence | Should -Not -BeNullOrEmpty
+        Test-Path -LiteralPath $result.Evidence.JsonPath | Should -BeTrue
+        Test-Path -LiteralPath $result.Evidence.TextPath | Should -BeTrue
+    }
+
+    It 'refuses evidence persistence to a SAS system disk' {
+        $evidenceDirectory = Join-Path $TestDrive 'sas-system-evidence'
+        $context = New-TestDiscoveryContext `
+            -Disks @([pscustomobject]@{
+                    DiskNumber = 9
+                    StableId = 'sas-system-stable-id'
+                    BusType = 'SAS'
+                    IsBoot = $false
+                    IsSystem = $true
+                }) `
+            -Partitions @([pscustomobject]@{
+                    DiskNumber = 9
+                    AccessPaths = @([IO.Path]::GetPathRoot($evidenceDirectory))
+                    IsBoot = $false
+                    IsSystem = $true
+                })
+        $global:RecoveryDiscoveryTestInventory = $context.Storage
+
+        $result = & $scriptPath `
+            -PlatformContext $context `
+            -PlatformRoot $root `
+            -EvidenceDirectory $evidenceDirectory
+
+        $result.Evidence | Should -BeNullOrEmpty
+        @($result.Errors | Where-Object Phase -eq Evidence).Count | Should -Be 1
+        Test-Path -LiteralPath $evidenceDirectory | Should -BeFalse
+    }
+
     It 'refuses evidence persistence on a disk not identified as external' {
         $evidenceDirectory = Join-Path $TestDrive 'internal-evidence'
         $context = New-TestDiscoveryContext `

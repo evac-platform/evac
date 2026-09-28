@@ -354,9 +354,9 @@ function Invoke-RecoveryTuiDriverLoad {
     $candidateProperty = if ($null -eq $networking) { $null } else {
         $networking.PSObject.Properties['HardwareCandidates']
     }
-    [object[]]$hardwareCandidates = if ($null -eq $candidateProperty) { @() } else {
-        @($candidateProperty.Value)
-    }
+    [object[]]$hardwareCandidates = @(if ($null -ne $candidateProperty) {
+            @($candidateProperty.Value) | Where-Object { $null -ne $_ }
+        })
     $hardwareIds = @(
         $hardwareCandidates |
             Where-Object {
@@ -368,7 +368,7 @@ function Invoke-RecoveryTuiDriverLoad {
             Select-Object -Unique
     )
     $driverPath = $null
-    if (@($hardwareCandidates).Count -gt 0) {
+    if ($hardwareCandidates.Length -gt 0) {
         Write-Host '[WORKING] Search offline Windows Driver Stores'
         $offline = Recovery.Commands\Invoke-RecoveryCommand `
             -Name 'drivers.offline.discover' `
