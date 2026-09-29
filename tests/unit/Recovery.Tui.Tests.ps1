@@ -31,7 +31,8 @@ Describe 'Recovery.Tui' {
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'images', 'capture', 'tools', 'command-prompt', 'time', 'analytics'
+            'images', 'capture', 'boot-repair', 'tools', 'command-prompt', 'time',
+            'analytics'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -240,6 +241,291 @@ Describe 'Recovery.Tui' {
 
             $state.CurrentViewModel.Status | Should -Be 'Cancelled'
             $state.CurrentViewModel.Lines -join ' ' | Should -Match 'No plan was created or executed'
+            Should -Invoke Invoke-RecoveryCommand -Times 0
+        }
+    }
+
+    It 'diagnoses and displays a boot-repair plan without retaining or executing it' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @(
+                'target-disk-id', 'windows-partition-id', 'D:\OfflineWindows',
+                'system-partition-id', 'S:\'
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'storage.inventory') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            Disks=@([pscustomobject]@{
+                                    StableId='target-disk-id'
+                                    DiskNumber=2; PartitionStyle='GPT'
+                                })
+                            Partitions=@(
+                                [pscustomobject]@{
+                                    StableId='windows-partition-id'
+                                    DiskNumber=2; PartitionRole='BasicData'
+                                }
+                                [pscustomobject]@{
+                                    StableId='system-partition-id'
+                                    DiskNumber=2; PartitionRole='EfiSystem'
+                                }
+                            )
+                        }
+                    }
+                }
+                if ($Name -eq 'boot-repair.diagnose') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            SchemaId='winpe-recovery.boot-diagnosis'
+                            State='Repairable'
+                            RecommendedAction='RebuildUefiBootFiles'
+                            Evidence=[pscustomobject]@{ BcdStorePresent=$false }
+                        }
+                    }
+                }
+                if ($Name -eq 'boot-repair.simulate') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            OperationId='33333333-3333-3333-3333-333333333333'
+                            ProviderId='microsoft.bcdboot'
+                            Parameters=[pscustomobject]@{
+                                Target=[pscustomobject]@{
+                                    DiskStableId='target-disk-id'
+                                    WindowsPartitionStableId='windows-partition-id'
+                                    WindowsRoot='D:\OfflineWindows'
+                                    SystemPartitionStableId='system-partition-id'
+                                    SystemRoot='S:\'
+                                }
+                            }
+                            PlannedMutations=@([pscustomobject]@{
+                                    Sequence=1
+                                    Action='CreateOrReplaceUefiBootFiles'
+                                    Source='D:\OfflineWindows'
+                                    Target='S:\'
+                                })
+                            Warnings=@('Separate verification is required.')
+                        }
+                    }
+                }
+                throw "Unexpected command: $Name"
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 9
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $text = $state.CurrentViewModel.Lines -join ' '
+            $state.CurrentPageId | Should -Be 'boot-repair'
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $text | Should -Match 'SIMULATION ONLY'
+            $text | Should -Match 'CreateOrReplaceUefiBootFiles'
+            $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
+            $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'boot-repair.diagnose' -and
+                $Parameters.DiskStableId -eq 'target-disk-id' -and
+                $Parameters.WindowsPartitionStableId -eq 'windows-partition-id' -and
+                $Parameters.SystemPartitionStableId -eq 'system-partition-id' -and
+                $Parameters.LayoutSnapshot.PartitionStyle -eq 'GPT' -and
+                $Parameters.LayoutSnapshot.BootMode -eq 'UEFI'
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'boot-repair.simulate' -and
+                $Parameters.ProviderId -eq 'microsoft.bcdboot' -and
+                -not $Parameters.AcknowledgeBootConfigurationReplacement
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'boot-repair.execute' -or
+                $Name -eq 'operation.confirmation'
+            }
+        }
+    }
+
+    It 'displays a non-repairable boot diagnosis without planning repair' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @(
+                'target-disk-id', 'windows-partition-id', 'D:\OfflineWindows',
+                'system-partition-id', 'S:\'
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'storage.inventory') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            Disks=@([pscustomobject]@{
+                                    StableId='target-disk-id'
+                                    DiskNumber=2; PartitionStyle='GPT'
+                                })
+                            Partitions=@(
+                                [pscustomobject]@{
+                                    StableId='windows-partition-id'
+                                    DiskNumber=2; PartitionRole='BasicData'
+                                }
+                                [pscustomobject]@{
+                                    StableId='system-partition-id'
+                                    DiskNumber=2; PartitionRole='EfiSystem'
+                                }
+                            )
+                        }
+                    }
+                }
+                [pscustomobject]@{
+                    Status='Succeeded'; Errors=@()
+                    Data=[pscustomobject]@{
+                        SchemaId='winpe-recovery.boot-diagnosis'
+                        State='ArtifactsPresent'; RecommendedAction='None'
+                        Reason='Artifacts are present; boot remains unverified.'
+                        Evidence=[pscustomobject]@{
+                            WindowsRoot='D:\OfflineWindows'
+                            WindowsPartitionStableId='windows-partition-id'
+                            SystemRoot='S:\'
+                            SystemPartitionStableId='system-partition-id'
+                            SystemHivePresent=$true; SoftwareHivePresent=$true
+                            WindowsLoaderPresent=$true; BcdStorePresent=$true
+                            UefiBootManagerPresent=$true
+                        }
+                    }
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 9
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'READ-ONLY DIAGNOSIS.*ArtifactsPresent'
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'boot-repair.simulate'
+            }
+        }
+    }
+
+    It 'does not simulate replacement of an existing BCD without exact acknowledgement' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @(
+                'target-disk-id', 'windows-partition-id', 'D:\OfflineWindows',
+                'system-partition-id', 'S:\', 'no'
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'storage.inventory') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            Disks=@([pscustomobject]@{
+                                    StableId='target-disk-id'
+                                    DiskNumber=2; PartitionStyle='GPT'
+                                })
+                            Partitions=@(
+                                [pscustomobject]@{
+                                    StableId='windows-partition-id'
+                                    DiskNumber=2; PartitionRole='BasicData'
+                                }
+                                [pscustomobject]@{
+                                    StableId='system-partition-id'
+                                    DiskNumber=2; PartitionRole='EfiSystem'
+                                }
+                            )
+                        }
+                    }
+                }
+                [pscustomobject]@{
+                    Status='Succeeded'; Errors=@()
+                    Data=[pscustomobject]@{
+                        SchemaId='winpe-recovery.boot-diagnosis'
+                        State='Repairable'
+                        RecommendedAction='RebuildUefiBootFiles'
+                        Evidence=[pscustomobject]@{ BcdStorePresent=$true }
+                    }
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 9
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Cancelled'
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'existing BCD store was not acknowledged'
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'boot-repair.simulate'
+            }
+        }
+    }
+
+    It 'rejects a boot-repair pairing absent from fresh storage inventory' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @(
+                'target-disk-id', 'windows-partition-id', 'D:\OfflineWindows',
+                'system-partition-id', 'S:\'
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{
+                    Status='Succeeded'; Errors=@()
+                    Data=[pscustomobject]@{ Disks=@(); Partitions=@() }
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 9
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Failed'
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'fresh storage inventory'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'storage.inventory'
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'boot-repair.diagnose' -or
+                $Name -eq 'boot-repair.simulate'
+            }
+        }
+    }
+
+    It 'cancels boot-repair diagnosis before calling the command layer' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { '' }
+            Mock Invoke-RecoveryCommand { throw 'must not run' }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 9
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Cancelled'
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'No plan was created or executed'
             Should -Invoke Invoke-RecoveryCommand -Times 0
         }
     }

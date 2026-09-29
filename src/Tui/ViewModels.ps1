@@ -12,7 +12,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = 'images.catalog'; Wired = $true }
         [pscustomobject]@{ Id = 'capture'; Title = 'Capture Plan'; Command = 'capture.simulate'; Wired = $true }
         [pscustomobject]@{ Id = 'deploy'; Title = 'Deploy'; Command = $null; Wired = $false }
-        [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair'; Command = $null; Wired = $false }
+        [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair Plan'; Command = 'boot-repair.diagnose'; Wired = $true }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'time'; Title = 'Time & Date'; Command = 'platform.status'; Wired = $true }
@@ -379,6 +379,49 @@ function Get-RecoveryTuiViewModel {
             $captureLines.Add("WARNING: $warning")
         }
         $captureLines.ToArray()
+    }
+    elseif ($Page.Id -eq 'boot-repair' -and $null -ne $data) {
+        $bootLines = New-Object System.Collections.Generic.List[string]
+        if ([string](Get-RecoveryTuiPropertyValue `
+                    $data 'SchemaId' '') -eq
+                'winpe-recovery.boot-diagnosis') {
+            $bootLines.Add('READ-ONLY DIAGNOSIS - no repair plan was created or executed.')
+            $bootLines.Add(('State: {0}  Recommended action: {1}' -f
+                    $data.State, $data.RecommendedAction))
+            $bootLines.Add("Reason: $($data.Reason)")
+            $bootLines.Add(('Windows: {0}  Partition={1}' -f
+                    $data.Evidence.WindowsRoot,
+                    $data.Evidence.WindowsPartitionStableId))
+            $bootLines.Add(('System: {0}  Partition={1}' -f
+                    $data.Evidence.SystemRoot,
+                    $data.Evidence.SystemPartitionStableId))
+            $bootLines.Add(('Artifacts: SYSTEM={0} SOFTWARE={1} winload.efi={2} BCD={3} bootmgfw.efi={4}' -f
+                    $data.Evidence.SystemHivePresent,
+                    $data.Evidence.SoftwareHivePresent,
+                    $data.Evidence.WindowsLoaderPresent,
+                    $data.Evidence.BcdStorePresent,
+                    $data.Evidence.UefiBootManagerPresent))
+        }
+        else {
+            $bootLines.Add('SIMULATION ONLY - no boot repair was executed and this plan is not retained by the TUI.')
+            $bootLines.Add("Plan: $($data.OperationId)  Provider=$($data.ProviderId)")
+            $bootLines.Add(('Disk: {0}  Windows={1}  System={2}' -f
+                    $data.Parameters.Target.DiskStableId,
+                    $data.Parameters.Target.WindowsPartitionStableId,
+                    $data.Parameters.Target.SystemPartitionStableId))
+            $bootLines.Add(('Roots: Windows={0}  System={1}' -f
+                    $data.Parameters.Target.WindowsRoot,
+                    $data.Parameters.Target.SystemRoot))
+            foreach ($mutation in @($data.PlannedMutations)) {
+                $bootLines.Add(('{0}. {1}: {2} -> {3}' -f
+                        $mutation.Sequence, $mutation.Action,
+                        $mutation.Source, $mutation.Target))
+            }
+            foreach ($warning in @($data.Warnings)) {
+                $bootLines.Add("WARNING: $warning")
+            }
+        }
+        $bootLines.ToArray()
     }
     elseif ($Page.Id -eq 'analytics' -and $null -ne $data) {
         $candidateLines = New-Object System.Collections.Generic.List[string]

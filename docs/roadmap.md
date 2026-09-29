@@ -30,8 +30,11 @@
   imaging-provider pages are functional. The Images page browses one explicitly
   selected repository through the read-only disposable catalog. The Capture
   page collects explicit identities and renders a simulation-only capture plan
-  without retaining or executing it; workflow execution destinations remain
-  placeholders. WinPE boot, keyboard, console, and fallback qualification
+  without retaining or executing it. The Boot Repair page binds technician
+  input to fresh storage inventory, performs bounded read-only diagnosis, and
+  renders a simulation-only repair plan only for repairable evidence; it never
+  retains, confirms, or executes the plan. Workflow execution destinations
+  remain placeholders. WinPE boot, keyboard, console, and fallback qualification
   passed. A command-layer tool opens an independent diagnostic shell.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging

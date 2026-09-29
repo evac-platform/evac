@@ -47,16 +47,18 @@ and separate verification planning are also implemented. Exact bare-metal
 GPT/UEFI layout planning and immutable checkpoint-journal snapshots cover the
 remaining shared safety contracts. Confirmation challenges bind exact plan
 content, mutation summaries, and case-sensitive target phrases. Deployment,
-boot repair, and disk-layout execution remain intentionally absent.
+boot repair, and disk-layout execution remain intentionally absent from the
+technician TUI.
 
 The executor can produce a staged WIM on a suitable Windows host. One exact
 candidate has passed Windows/ADK integration, physical Ventoy boot, bootstrap,
 and runtime PowerShell qualification. Broader VM, hardware, and workflow
 qualification remain future work. The technician launcher now has a minimal
 PowerShell-driven, console-hosted TUI shell. Its platform, storage, network,
-diagnostics, imaging-provider, explicit image-repository catalog, and
-simulation-only capture-plan pages consume the shared commands; workflow
-execution destinations remain explicit placeholders. WinPE runtime qualification
+diagnostics, imaging-provider, explicit image-repository catalog,
+simulation-only capture-plan, and read-only boot-diagnosis/repair-plan pages
+consume the shared commands; workflow execution destinations remain explicit
+placeholders. WinPE runtime qualification
 of this implementation remains pending. A basic PowerShell/CLI path remains
 available with `-NoTui` and automatically if TUI initialization fails.
 

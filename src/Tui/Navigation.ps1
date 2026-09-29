@@ -42,6 +42,7 @@ function Invoke-RecoveryTuiAction {
             if ($page.Id -eq 'drivers') { return Invoke-RecoveryTuiAutomaticDriverRecovery -State $State }
             if ($page.Id -eq 'images') { return Invoke-RecoveryTuiImageCatalog -State $State }
             if ($page.Id -eq 'capture') { return Invoke-RecoveryTuiCapturePlan -State $State }
+            if ($page.Id -eq 'boot-repair') { return Invoke-RecoveryTuiBootRepairPlan -State $State }
             return Set-RecoveryTuiPage -State $State -PageId $page.Id
         }
         'Home' { return Set-RecoveryTuiPage -State $State -PageId 'home' }

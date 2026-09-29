@@ -119,9 +119,13 @@ separate concerns. Existing cached status and inventory commands are wired;
 the Images page now browses one explicitly entered repository through the
 read-only command catalog. The Capture page now collects explicit stable
 identities and displays a simulation-only plan without retaining it or invoking
-confirmation or execution. Workflow execution destinations remain explicit
-placeholders. The TUI does not affect shared command or service contracts or
-invoke native tooling directly. A basic PowerShell/CLI fallback remains available.
+confirmation or execution. The Boot Repair page takes a fresh storage snapshot,
+requires exact stable disk and partition identities, performs bounded read-only
+diagnosis, and displays either the diagnosis or a simulation-only repair plan.
+It does not retain the diagnosis or plan and cannot confirm or execute repair.
+Workflow execution destinations remain explicit placeholders. The TUI does not
+affect shared command or service contracts or invoke native tooling directly. A
+basic PowerShell/CLI fallback remains available.
 
 ## Current qualification status
 
