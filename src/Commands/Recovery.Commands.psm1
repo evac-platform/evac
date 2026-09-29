@@ -210,6 +210,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'images.catalog'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Read the disposable image catalog from one explicit repository path without hashing or mutation.'; IsMutating = $false; Parameters = @('RepositoryPath'); RequiredParameters = @('RepositoryPath') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
+        [pscustomobject][ordered]@{ Name = 'boot-repair.diagnose'; Phase = 'Validation'; Category = 'BootRepair'; Description = 'Perform bounded read-only file diagnosis for one explicit GPT/UEFI Windows and system partition pairing.'; IsMutating = $false; Parameters = @('DiskStableId','WindowsPartitionStableId','WindowsRoot','SystemPartitionStableId','SystemRoot','LayoutSnapshot'); RequiredParameters = @('DiskStableId','WindowsPartitionStableId','WindowsRoot','SystemPartitionStableId','SystemRoot','LayoutSnapshot') }
         [pscustomobject][ordered]@{ Name = 'deployment.verify'; Phase = 'Verification'; Category = 'Deployment'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.verify'; Phase = 'Verification'; Category = 'BootRepair'; Description = 'Verify stable targets, boot artifacts, and a Windows loader entry through read-only BCD enumeration.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'layout.verify'; Phase = 'Verification'; Category = 'Layout'; Description = 'Verify exact GPT partition order, sizes, types, filesystems, and WinRE visibility without mutation.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
@@ -320,6 +321,35 @@ function Invoke-RecoveryCommand {
                 -OperationType $Name `
                 -Status Failed `
                 -Errors @($errorRecord)
+        }
+    }
+    if ($Name -eq 'boot-repair.diagnose') {
+        try {
+            $diagnosis = Get-RecoveryBootDiagnosis `
+                -DiskStableId ([string]$Parameters.DiskStableId) `
+                -WindowsPartitionStableId ([string]$Parameters.WindowsPartitionStableId) `
+                -WindowsRoot ([string]$Parameters.WindowsRoot) `
+                -SystemPartitionStableId ([string]$Parameters.SystemPartitionStableId) `
+                -SystemRoot ([string]$Parameters.SystemRoot) `
+                -LayoutSnapshot $Parameters.LayoutSnapshot
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $diagnosis)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'BootRepair.DiagnosisRejected' `
+                        -Category Validation `
+                        -Stage $Name `
+                        -Message 'The selected GPT/UEFI boot pairing could not be diagnosed.' `
+                        -TechnicalDetails $_.Exception.Message `
+                        -SuggestedAction 'Use fresh storage inventory and provide one disk plus distinct Windows and EFI system partitions with stable identities.'))
         }
     }
     if ($Name -in @('platform.diagnostic-shell', 'platform.command-shell')) {

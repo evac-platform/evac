@@ -36,11 +36,13 @@
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
   Engine with a DISM adapter for inspection and bounded single-WIM capture.
-- A framework-neutral 35-command catalog exposes platform, fresh storage,
+- A framework-neutral 36-command catalog exposes platform, fresh storage,
   network, diagnostics, and imaging-provider views through normalized results.
   A dedicated validation service and `platform.preflight` command evaluate
   cached runtime prerequisites. Workflow-specific capture, deployment,
   boot-repair, and layout simulation commands return existing immutable plans.
+  A standalone read-only `boot-repair.diagnose` adapter exposes bounded UEFI
+  artifact checks without creating or executing a repair plan.
   A client-neutral confirmation command uses the same canonical plan
   fingerprint as journaling. The capture workflow exposes exactly confirmed
   capture, evidence-persistence, and publication execution. The initial

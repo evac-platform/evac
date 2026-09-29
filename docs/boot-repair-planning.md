@@ -32,6 +32,9 @@ The diagnosis includes a SHA-256 fingerprint over the selected identities,
 paths, and boolean evidence. Planning rejects an altered diagnosis.
 Its persisted shape is defined by
 [`schemas/boot-diagnosis.schema.json`](../schemas/boot-diagnosis.schema.json).
+The shared command layer exposes this exact read-only boundary as
+`boot-repair.diagnose`; rejected identities, roots, or layout snapshots return
+a normalized validation error and never advance to repair planning.
 
 ## Repair plan
 

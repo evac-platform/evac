@@ -34,7 +34,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 35
+        $catalog.Count | Should -Be 36
         @($catalog | Where-Object IsMutating).Count | Should -Be 10
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -50,8 +50,9 @@ Describe 'Recovery.Commands' {
         $catalog.Name | Should -Contain 'drivers.load.execute'
         $catalog.Name | Should -Contain 'network.recover'
         $catalog.Name | Should -Contain 'network.wifi.discover'
-        @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 2
+        @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 3
         $catalog.Name | Should -Contain 'operation.confirmation'
+        $catalog.Name | Should -Contain 'boot-repair.diagnose'
         @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 7
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 4
@@ -73,6 +74,67 @@ Describe 'Recovery.Commands' {
         $result.Data.Modules.Diagnostics.State | Should -Be 'DisabledByProfile'
         $result.Data.ModuleStates.Storage.State | Should -Be 'Available'
         $result.Data.ModuleStates.Diagnostics.State | Should -Be 'DisabledByProfile'
+    }
+
+    It 'delegates bounded boot diagnosis with the exact explicit pairing' {
+        $layout = [pscustomobject]@{
+            DiskStableId='disk-id'; PartitionStyle='GPT'; BootMode='UEFI'
+            Partitions=@()
+        }
+        Mock -ModuleName Recovery.Commands Get-RecoveryBootDiagnosis {
+            [pscustomobject]@{
+                SchemaId='winpe-recovery.boot-diagnosis'
+                State='Repairable'
+                RecommendedAction='RebuildUefiBootFiles'
+            }
+        }
+
+        $result = Invoke-RecoveryCommand -Name boot-repair.diagnose `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                DiskStableId='disk-id'
+                WindowsPartitionStableId='windows-partition-id'
+                WindowsRoot='D:\'
+                SystemPartitionStableId='system-partition-id'
+                SystemRoot='S:\'
+                LayoutSnapshot=$layout
+            }
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.State | Should -Be 'Repairable'
+        Should -Invoke -ModuleName Recovery.Commands `
+            Get-RecoveryBootDiagnosis -Times 1 -ParameterFilter {
+                $DiskStableId -eq 'disk-id' -and
+                $WindowsPartitionStableId -eq 'windows-partition-id' -and
+                $WindowsRoot -eq 'D:\' -and
+                $SystemPartitionStableId -eq 'system-partition-id' -and
+                $SystemRoot -eq 'S:\' -and
+                $LayoutSnapshot -eq $layout
+            }
+    }
+
+    It 'normalizes rejected boot-diagnosis input without planning repair' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryBootDiagnosis {
+            throw 'layout does not bind the selected disk'
+        }
+        Mock -ModuleName Recovery.Commands New-RecoveryBootRepairPlan {}
+
+        $result = Invoke-RecoveryCommand -Name boot-repair.diagnose `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                DiskStableId='disk-id'
+                WindowsPartitionStableId='windows-partition-id'
+                WindowsRoot='D:\'
+                SystemPartitionStableId='system-partition-id'
+                SystemRoot='S:\'
+                LayoutSnapshot=[pscustomobject]@{}
+            }
+
+        $result.Status | Should -Be 'Failed'
+        $result.Errors[0].Code | Should -Be 'BootRepair.DiagnosisRejected'
+        $result.Errors[0].TechnicalDetails | Should -Match 'does not bind'
+        Should -Invoke -ModuleName Recovery.Commands `
+            New-RecoveryBootRepairPlan -Times 0
     }
 
     It 'catalogs only the explicitly selected image repository' {

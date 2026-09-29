@@ -71,6 +71,7 @@ hash revalidation.
 | `platform.diagnostic-shell` | Tool | Opens Windows PowerShell through the supported `-NoTui` launcher so it has a fresh PlatformContext and command catalog; typing `exit` returns to the TUI. |
 | `platform.command-shell` | Tool | Opens Command Prompt in the platform root with bounded recovery context variables; typing `exit` returns to the TUI. |
 | `operation.confirmation` | Validation | Creates a content-bound challenge for the exact returned mutating plan. |
+| `boot-repair.diagnose` | Validation | Performs bounded read-only file diagnosis for one explicitly supplied GPT/UEFI disk, Windows partition, and EFI system partition pairing. |
 | `capture.verify` | Verification | Read-only validation, provider inspection, and hashing of an exact staged capture. |
 | `deployment.verify` | Verification | Read-only structural verification of exact deployment evidence, target identities, Windows files, and UEFI files. |
 | `boot-repair.verify` | Verification | Read-only stable-target, UEFI-file, and BCD Windows-loader-reference verification. |
