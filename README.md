@@ -56,9 +56,9 @@ and runtime PowerShell qualification. Broader VM, hardware, and workflow
 qualification remain future work. The technician launcher now has a minimal
 PowerShell-driven, console-hosted TUI shell. Its platform, storage, network,
 diagnostics, imaging-provider, explicit image-repository catalog,
-simulation-only capture-plan, and read-only boot-diagnosis/repair-plan pages
-consume the shared commands; workflow execution destinations remain explicit
-placeholders. WinPE runtime qualification
+simulation-only capture/deployment-plan, and read-only boot-diagnosis/repair-
+plan pages consume the shared commands; workflow execution destinations remain
+explicit placeholders. WinPE runtime qualification
 of this implementation remains pending. A basic PowerShell/CLI path remains
 available with `-NoTui` and automatically if TUI initialization fails.
 

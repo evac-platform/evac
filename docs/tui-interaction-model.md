@@ -22,8 +22,9 @@ path, not individual characters typed inside a required value.
 | Dump Analytics, one destination | 2 / 3 | Select dump | destination acknowledgement | 1 / 2 |
 | Dump Analytics, multiple destinations | 2 / 3 | Select dump; select destination | none; destination is ambiguous | 2 / 3 |
 | Capture planning | placeholder | source root; stable source/destination identities; byte size; repository; friendly name | none; all values bind the immutable simulation | 8 inputs / 1 result |
+| Deployment planning | placeholder | repository and generalized Image Set; stable repository/target identities; target roots; replacement acknowledgement when applicable | fresh inventory supplies target sizes and rejects active boot/system targets | 11 inputs / 1 result |
 | Boot-repair diagnosis/planning | placeholder | stable disk/Windows/system partition identities; Windows/system roots; existing-BCD acknowledgement only when applicable | fresh inventory binds the explicit pairing before bounded diagnosis | 6-7 inputs / 1 result |
-| Capture execution/deploy/boot repair execution/layout | unchanged | explicit source/target, plan review, and confirmation choices | none | unchanged |
+| Capture/deployment/boot-repair execution and layout | unchanged | explicit source/target, plan review, and confirmation choices | none | unchanged |
 
 Destructive workflows retain content-bound plan review and exact affirmative
 confirmation immediately before disk wipe, format, repartition, image apply,

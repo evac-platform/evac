@@ -189,6 +189,255 @@ function Invoke-RecoveryTuiCapturePlan {
     return $State
 }
 
+function Invoke-RecoveryTuiDeploymentPlan {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $page = @($State.Pages | Where-Object Id -eq 'deploy')[0]
+    $State.CurrentPageId = 'deploy'
+    $previousPath = [string]$State.LastImageRepositoryPath
+    $repositoryPrompt = if ([string]::IsNullOrWhiteSpace($previousPath)) {
+        'Image repository path (blank to cancel)'
+    }
+    else { "Image repository path [$previousPath] (blank reuses it)" }
+    $enteredRepository = [string](Read-Host $repositoryPrompt)
+    $repositoryPath = if ([string]::IsNullOrWhiteSpace($enteredRepository)) {
+        $previousPath
+    }
+    else { $enteredRepository.Trim() }
+    if ([string]::IsNullOrWhiteSpace($repositoryPath)) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'deploy'; Title = $page.Title; Status = 'Cancelled'
+            Lines = @('Deployment planning was cancelled. No plan was created or executed.')
+        }
+        return $State
+    }
+
+    try {
+        $catalogResult = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'images.catalog' `
+            -Context $State.PlatformContext `
+            -Parameters @{ RepositoryPath = $repositoryPath }
+    }
+    catch {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'deploy'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Repository validation could not be started.',
+                $_.Exception.Message)
+        }
+        return $State
+    }
+    if ([string]$catalogResult.Status -ne 'Succeeded') {
+        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+            -Page $page -CommandResult $catalogResult
+        return $State
+    }
+    $State.LastImageRepositoryPath = $repositoryPath
+
+    $values = [ordered]@{}
+    foreach ($field in @(
+            [pscustomobject]@{ Name='ImageSetId'; Prompt='Generalized Image Set UUID (blank to cancel)' }
+            [pscustomobject]@{ Name='ImageIndex'; Prompt='Image index (positive whole number)' }
+            [pscustomobject]@{ Name='RepositoryDiskStableId'; Prompt='Repository disk stable identity' }
+            [pscustomobject]@{ Name='RepositoryPartitionStableId'; Prompt='Repository partition stable identity' }
+            [pscustomobject]@{ Name='TargetDiskStableId'; Prompt='Target GPT disk stable identity' }
+            [pscustomobject]@{ Name='TargetWindowsPartitionStableId'; Prompt='Target Windows partition stable identity' }
+            [pscustomobject]@{ Name='TargetWindowsRoot'; Prompt='Target Windows partition root path' }
+            [pscustomobject]@{ Name='TargetSystemPartitionStableId'; Prompt='Target EFI system partition stable identity' }
+            [pscustomobject]@{ Name='TargetSystemRoot'; Prompt='Target EFI system partition root path' }
+        )) {
+        $value = [string](Read-Host $field.Prompt)
+        if ([string]::IsNullOrWhiteSpace($value)) {
+            $State.CurrentViewModel = [pscustomobject][ordered]@{
+                PageId = 'deploy'; Title = $page.Title; Status = 'Cancelled'
+                Lines = @('Deployment planning was cancelled. No plan was created or executed.')
+            }
+            return $State
+        }
+        $values[$field.Name] = $value.Trim()
+    }
+
+    [Guid]$imageSetId = [Guid]::Empty
+    [int]$imageIndex = 0
+    if (-not [Guid]::TryParse([string]$values.ImageSetId,
+            [ref]$imageSetId) -or $imageSetId -eq [Guid]::Empty -or
+            -not [int]::TryParse([string]$values.ImageIndex,
+                [ref]$imageIndex) -or $imageIndex -lt 1) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'deploy'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Image Set identity must be a non-empty UUID and image index must be a positive whole number.')
+        }
+        return $State
+    }
+    $selectedImages = @($catalogResult.Data.Entries | Where-Object {
+            [string]$_.ImageSetId -ieq $imageSetId.ToString()
+        })
+    if ($selectedImages.Count -ne 1 -or
+            [string]$selectedImages[0].State -ne 'Available' -or
+            [string]$selectedImages[0].CaptureType -ne
+                'GeneralizedDeployment') {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'deploy'; Title = $page.Title; Status = 'Failed'
+            Lines = @('The selected Image Set is not one available GeneralizedDeployment entry in the current catalog.')
+        }
+        return $State
+    }
+
+    try {
+        $inventoryResult = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'storage.inventory' `
+            -Context $State.PlatformContext
+    }
+    catch {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'deploy'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Fresh storage inventory could not be started.',
+                $_.Exception.Message)
+        }
+        return $State
+    }
+    if ([string]$inventoryResult.Status -ne 'Succeeded') {
+        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+            -Page $page -CommandResult $inventoryResult
+        return $State
+    }
+
+    $repositoryDisks = @($inventoryResult.Data.Disks | Where-Object {
+            [string]$_.StableId -ieq `
+                [string]$values.RepositoryDiskStableId
+        })
+    $repositoryPartitions = @($inventoryResult.Data.Partitions |
+        Where-Object {
+            [string]$_.StableId -ieq `
+                [string]$values.RepositoryPartitionStableId
+        })
+    $targetDisks = @($inventoryResult.Data.Disks | Where-Object {
+            [string]$_.StableId -ieq [string]$values.TargetDiskStableId
+        })
+    $windowsPartitions = @($inventoryResult.Data.Partitions | Where-Object {
+            [string]$_.StableId -ieq `
+                [string]$values.TargetWindowsPartitionStableId
+        })
+    $systemPartitions = @($inventoryResult.Data.Partitions | Where-Object {
+            [string]$_.StableId -ieq `
+                [string]$values.TargetSystemPartitionStableId
+        })
+    $selectionIsValid = $repositoryDisks.Count -eq 1 -and
+        $repositoryPartitions.Count -eq 1 -and
+        $targetDisks.Count -eq 1 -and
+        $windowsPartitions.Count -eq 1 -and
+        $systemPartitions.Count -eq 1 -and
+        $repositoryPartitions[0].DiskNumber -eq
+            $repositoryDisks[0].DiskNumber -and
+        [string]$targetDisks[0].PartitionStyle -eq 'GPT' -and
+        $windowsPartitions[0].DiskNumber -eq $targetDisks[0].DiskNumber -and
+        $systemPartitions[0].DiskNumber -eq $targetDisks[0].DiskNumber -and
+        [string]$systemPartitions[0].PartitionRole -eq 'EfiSystem' -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'AddressableForMutation' $false) -eq $true -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsBoot' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsSystem' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsOffline' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsReadOnly' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $windowsPartitions[0] `
+            'AddressableForMutation' $false) -eq $true -and
+        (Get-RecoveryTuiPropertyValue $windowsPartitions[0] `
+            'IsBoot' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $windowsPartitions[0] `
+            'IsSystem' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $systemPartitions[0] `
+            'AddressableForMutation' $false) -eq $true -and
+        (Get-RecoveryTuiPropertyValue $systemPartitions[0] `
+            'IsBoot' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $systemPartitions[0] `
+            'IsSystem' $true) -ne $true -and
+        [UInt64]$targetDisks[0].SizeBytes -gt 0 -and
+        [UInt64]$windowsPartitions[0].SizeBytes -gt 0
+    if (-not $selectionIsValid) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'deploy'; Title = $page.Title; Status = 'Failed'
+            Lines = @(
+                'The repository and target pairing could not be bound to fresh storage inventory.'
+                'Review Storage Inventory and enter exact stable identities for one repository partition and one GPT target with Windows and EFI system partitions.'
+            )
+        }
+        return $State
+    }
+
+    $acknowledgement = [string](Read-Host `
+        'If replacing existing Windows, type ACKNOWLEDGE WINDOWS REPLACEMENT; otherwise press Enter')
+    $acknowledgeReplacement = $false
+    if ($acknowledgement -ceq 'ACKNOWLEDGE WINDOWS REPLACEMENT') {
+        $acknowledgeReplacement = $true
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($acknowledgement)) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'deploy'; Title = $page.Title; Status = 'Cancelled'
+            Lines = @('Deployment planning was cancelled. No replacement acknowledgement or plan was created.')
+        }
+        return $State
+    }
+
+    $targetLayoutSnapshot = [pscustomobject][ordered]@{
+        DiskStableId = $values.TargetDiskStableId
+        PartitionStyle = [string]$targetDisks[0].PartitionStyle
+        BootMode = 'UEFI'
+        Partitions = @(
+            [pscustomobject][ordered]@{
+                Role = 'Windows'
+                PartitionStableId = $values.TargetWindowsPartitionStableId
+            }
+            [pscustomobject][ordered]@{
+                Role = 'System'
+                PartitionStableId = $values.TargetSystemPartitionStableId
+            }
+        )
+    }
+    try {
+        $planResult = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'deployment.simulate' `
+            -Context $State.PlatformContext `
+            -Parameters @{
+                RepositoryId = $catalogResult.Data.RepositoryId
+                RepositoryPath = $catalogResult.Data.RepositoryPath
+                RepositoryDiskStableId = $values.RepositoryDiskStableId
+                RepositoryPartitionStableId = `
+                    $values.RepositoryPartitionStableId
+                ImageSetId = $imageSetId
+                ImageIndex = $imageIndex
+                TargetDiskStableId = $values.TargetDiskStableId
+                TargetWindowsPartitionStableId = `
+                    $values.TargetWindowsPartitionStableId
+                TargetWindowsRoot = $values.TargetWindowsRoot
+                TargetSystemPartitionStableId = `
+                    $values.TargetSystemPartitionStableId
+                TargetSystemRoot = $values.TargetSystemRoot
+                TargetDiskSizeBytes = [UInt64]$targetDisks[0].SizeBytes
+                TargetWindowsPartitionSizeBytes = `
+                    [UInt64]$windowsPartitions[0].SizeBytes
+                TargetLayoutSnapshot = $targetLayoutSnapshot
+                ProviderId = 'microsoft.dism'
+                AcknowledgeExistingWindowsReplacement = `
+                    $acknowledgeReplacement
+            }
+    }
+    catch {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'deploy'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Deployment planning could not be started.',
+                $_.Exception.Message)
+        }
+        return $State
+    }
+    $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        -Page $page -CommandResult $planResult
+    return $State
+}
+
 function Invoke-RecoveryTuiBootRepairPlan {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)

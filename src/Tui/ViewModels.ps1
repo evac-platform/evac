@@ -11,7 +11,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true }
         [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = 'images.catalog'; Wired = $true }
         [pscustomobject]@{ Id = 'capture'; Title = 'Capture Plan'; Command = 'capture.simulate'; Wired = $true }
-        [pscustomobject]@{ Id = 'deploy'; Title = 'Deploy'; Command = $null; Wired = $false }
+        [pscustomobject]@{ Id = 'deploy'; Title = 'Deployment Plan'; Command = 'deployment.simulate'; Wired = $true }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair Plan'; Command = 'boot-repair.diagnose'; Wired = $true }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true }
@@ -379,6 +379,32 @@ function Get-RecoveryTuiViewModel {
             $captureLines.Add("WARNING: $warning")
         }
         $captureLines.ToArray()
+    }
+    elseif ($Page.Id -eq 'deploy' -and $null -ne $data) {
+        $deploymentLines = New-Object System.Collections.Generic.List[string]
+        $deploymentLines.Add('SIMULATION ONLY - no image was applied and this plan is not retained by the TUI.')
+        $deploymentLines.Add("Plan: $($data.OperationId)  Provider=$($data.ProviderId)")
+        $deploymentLines.Add(('Image Set: {0}  Index={1}' -f
+                $data.Parameters.Source.ImageSetId,
+                $data.Parameters.Source.ImageIndex))
+        $deploymentLines.Add(('Source: {0}' -f
+                $data.Parameters.Source.ImagePath))
+        $deploymentLines.Add(('Target disk: {0}  Windows={1}  System={2}' -f
+                $data.Parameters.Target.DiskStableId,
+                $data.Parameters.Target.WindowsPartitionStableId,
+                $data.Parameters.Target.SystemPartitionStableId))
+        $deploymentLines.Add(('Roots: Windows={0}  System={1}' -f
+                $data.Parameters.Target.WindowsRoot,
+                $data.Parameters.Target.SystemRoot))
+        foreach ($mutation in @($data.PlannedMutations)) {
+            $deploymentLines.Add(('{0}. {1}: {2} -> {3}' -f
+                    $mutation.Sequence, $mutation.Action,
+                    $mutation.Source, $mutation.Target))
+        }
+        foreach ($warning in @($data.Warnings)) {
+            $deploymentLines.Add("WARNING: $warning")
+        }
+        $deploymentLines.ToArray()
     }
     elseif ($Page.Id -eq 'boot-repair' -and $null -ne $data) {
         $bootLines = New-Object System.Collections.Generic.List[string]

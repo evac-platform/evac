@@ -31,23 +31,16 @@ Describe 'Recovery.Tui' {
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'images', 'capture', 'boot-repair', 'tools', 'command-prompt', 'time',
-            'analytics'
+            'images', 'capture', 'deploy', 'boot-repair', 'tools',
+            'command-prompt', 'time', 'analytics'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
         $state.PSObject.Properties.Name | Should -Not -Contain 'ConfirmationText'
     }
 
-    It 'opens explicit placeholder destinations without workflow custody' {
+    It 'returns home and quits without adding workflow custody' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-        $state.SelectedIndex = 8
-        [void](Invoke-RecoveryTuiAction -State $state -Action Open)
-
-        $state.CurrentPageId | Should -Be 'deploy'
-        $state.CurrentViewModel.Status | Should -Be 'NotWired'
-        $state.CurrentViewModel.Lines | Should -Contain `
-            'This destination is not yet wired to a workflow.'
         [void](Invoke-RecoveryTuiAction -State $state -Action Home)
         $state.CurrentPageId | Should -Be 'home'
         [void](Invoke-RecoveryTuiAction -State $state -Action Quit)
@@ -241,6 +234,203 @@ Describe 'Recovery.Tui' {
 
             $state.CurrentViewModel.Status | Should -Be 'Cancelled'
             $state.CurrentViewModel.Lines -join ' ' | Should -Match 'No plan was created or executed'
+            Should -Invoke Invoke-RecoveryCommand -Times 0
+        }
+    }
+
+    It 'creates and displays a deployment plan without retaining or executing it' {
+        InModuleScope Recovery.Tui {
+            $imageSetId = '44444444-4444-4444-4444-444444444444'
+            $script:readValues = @(
+                'E:\RecoveryImages', $imageSetId, '1',
+                'repository-disk-id', 'repository-partition-id',
+                'target-disk-id', 'windows-partition-id', 'W:\',
+                'system-partition-id', 'S:\', ''
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'images.catalog') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            RepositoryId='11111111-1111-1111-1111-111111111111'
+                            RepositoryPath='E:\RecoveryImages'
+                            Entries=@([pscustomobject]@{
+                                    ImageSetId='44444444-4444-4444-4444-444444444444'
+                                    State='Available'
+                                    CaptureType='GeneralizedDeployment'
+                                })
+                        }
+                    }
+                }
+                if ($Name -eq 'storage.inventory') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            Disks=@(
+                                [pscustomobject]@{
+                                    StableId='repository-disk-id'; DiskNumber=3
+                                    PartitionStyle='GPT'; SizeBytes=[UInt64]2000000
+                                }
+                                [pscustomobject]@{
+                                    StableId='target-disk-id'; DiskNumber=4
+                                    PartitionStyle='GPT'; SizeBytes=[UInt64]1000000
+                                    AddressableForMutation=$true
+                                    IsBoot=$false; IsSystem=$false
+                                    IsOffline=$false; IsReadOnly=$false
+                                }
+                            )
+                            Partitions=@(
+                                [pscustomobject]@{
+                                    StableId='repository-partition-id'; DiskNumber=3
+                                    PartitionRole='BasicData'; SizeBytes=[UInt64]1500000
+                                }
+                                [pscustomobject]@{
+                                    StableId='windows-partition-id'; DiskNumber=4
+                                    PartitionRole='BasicData'; SizeBytes=[UInt64]800000
+                                    AddressableForMutation=$true
+                                    IsBoot=$false; IsSystem=$false
+                                }
+                                [pscustomobject]@{
+                                    StableId='system-partition-id'; DiskNumber=4
+                                    PartitionRole='EfiSystem'; SizeBytes=[UInt64]100000
+                                    AddressableForMutation=$true
+                                    IsBoot=$false; IsSystem=$false
+                                }
+                            )
+                        }
+                    }
+                }
+                if ($Name -eq 'deployment.simulate') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            OperationId='55555555-5555-5555-5555-555555555555'
+                            ProviderId='microsoft.dism'
+                            Parameters=[pscustomobject]@{
+                                Source=[pscustomobject]@{
+                                    ImageSetId='44444444-4444-4444-4444-444444444444'
+                                    ImageIndex=1; ImagePath='E:\RecoveryImages\set\windows.wim'
+                                }
+                                Target=[pscustomobject]@{
+                                    DiskStableId='target-disk-id'
+                                    WindowsPartitionStableId='windows-partition-id'
+                                    WindowsRoot='W:\'
+                                    SystemPartitionStableId='system-partition-id'
+                                    SystemRoot='S:\'
+                                }
+                            }
+                            PlannedMutations=@([pscustomobject]@{
+                                    Sequence=1
+                                    Action='ApplyImageToExistingWindowsPartition'
+                                    Source='E:\RecoveryImages\set\windows.wim'
+                                    Target='W:\'
+                                })
+                            Warnings=@('Execution requires a separate confirmation.')
+                        }
+                    }
+                }
+                throw "Unexpected command: $Name"
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 8
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $text = $state.CurrentViewModel.Lines -join ' '
+            $state.CurrentPageId | Should -Be 'deploy'
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $text | Should -Match 'SIMULATION ONLY'
+            $text | Should -Match 'ApplyImageToExistingWindowsPartition'
+            $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
+            $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'deployment.simulate' -and
+                $Parameters.RepositoryDiskStableId -eq 'repository-disk-id' -and
+                $Parameters.TargetDiskStableId -eq 'target-disk-id' -and
+                $Parameters.TargetDiskSizeBytes -eq [UInt64]1000000 -and
+                $Parameters.TargetWindowsPartitionSizeBytes -eq [UInt64]800000 -and
+                $Parameters.ImageIndex -eq 1 -and
+                $Parameters.ProviderId -eq 'microsoft.dism' -and
+                -not $Parameters.AcknowledgeExistingWindowsReplacement
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'deployment.execute' -or
+                $Name -eq 'operation.confirmation'
+            }
+        }
+    }
+
+    It 'rejects a deployment target absent from fresh storage inventory' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @(
+                'E:\RecoveryImages',
+                '44444444-4444-4444-4444-444444444444', '1',
+                'repository-disk-id', 'repository-partition-id',
+                'target-disk-id', 'windows-partition-id', 'W:\',
+                'system-partition-id', 'S:\'
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'images.catalog') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            RepositoryId='11111111-1111-1111-1111-111111111111'
+                            RepositoryPath='E:\RecoveryImages'
+                            Entries=@([pscustomobject]@{
+                                    ImageSetId='44444444-4444-4444-4444-444444444444'
+                                    State='Available'
+                                    CaptureType='GeneralizedDeployment'
+                                })
+                        }
+                    }
+                }
+                [pscustomobject]@{
+                    Status='Succeeded'; Errors=@()
+                    Data=[pscustomobject]@{ Disks=@(); Partitions=@() }
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 8
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Failed'
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'fresh storage inventory'
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'deployment.simulate'
+            }
+        }
+    }
+
+    It 'cancels deployment planning before reading workflow inputs' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { '' }
+            Mock Invoke-RecoveryCommand { throw 'must not run' }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 8
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Cancelled'
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'No plan was created or executed'
             Should -Invoke Invoke-RecoveryCommand -Times 0
         }
     }
