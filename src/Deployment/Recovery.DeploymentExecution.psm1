@@ -56,6 +56,44 @@ function Test-RecoveryDeploymentAccessPath {
     return $false
 }
 
+function Assert-RecoveryDeploymentSafeTargetState {
+    param (
+        [Parameter(Mandatory)][object]$Disk,
+        [Parameter(Mandatory)][object]$WindowsPartition,
+        [Parameter(Mandatory)][object]$SystemPartition
+    )
+
+    foreach ($target in @(
+            @{ Object=$Disk; Kind='target disk' }
+            @{ Object=$WindowsPartition; Kind='Windows partition' }
+            @{ Object=$SystemPartition; Kind='EFI system partition' }
+        )) {
+        $addressable = $target.Object.PSObject.Properties[
+            'AddressableForMutation']
+        if ($null -eq $addressable -or
+                $addressable.Value -isnot [bool] -or
+                -not [bool]$addressable.Value) {
+            throw "The $($target.Kind) is not explicitly addressable for mutation."
+        }
+        foreach ($name in @('IsBoot','IsSystem','IsReadOnly','IsOffline')) {
+            $property = $target.Object.PSObject.Properties[$name]
+            if ($null -eq $property -or $property.Value -isnot [bool]) {
+                throw "The $($target.Kind) safety state is unknown: $name."
+            }
+            if ([bool]$property.Value) {
+                throw "The $($target.Kind) is unsafe for deployment: $name is true."
+            }
+        }
+    }
+    if ([string]$SystemPartition.PartitionRole -ne 'EfiSystem') {
+        throw 'The selected system partition is not an EFI system partition.'
+    }
+    if ([string]$WindowsPartition.PartitionRole -notin @(
+            'BasicData', 'DataOrUnknown')) {
+        throw 'The selected Windows partition is not a supported data partition.'
+    }
+}
+
 function Assert-RecoveryDeploymentExecutionPlan {
     param ([Parameter(Mandatory)][object]$Plan)
     if ($Plan.SchemaId -ne 'winpe-recovery.operation-plan' -or
@@ -207,6 +245,10 @@ function Assert-RecoveryDeploymentExecutionState {
                 [UInt64]$Plan.Parameters.Target.WindowsPartitionSizeBytes) {
         throw 'A repository or target partition identity, parent disk, or Windows partition size changed after simulation.'
     }
+    Assert-RecoveryDeploymentSafeTargetState `
+        -Disk $disks[0] `
+        -WindowsPartition $windows[0] `
+        -SystemPartition $system[0]
     if (-not (Test-RecoveryDeploymentAccessPath `
                 -Root $Plan.Parameters.Target.WindowsRoot `
                 -Partition $windows[0]) -or

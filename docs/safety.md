@@ -130,6 +130,11 @@ image application to an existing Windows partition and UEFI boot-file creation
 on an existing system partition. The executor requires both the plan identity
 and `DEPLOY <TargetDiskStableId>`, then immediately revalidates every bound
 identity before mutation.
+The fresh execution inventory must also report the target disk, Windows
+partition, and EFI partition as explicitly addressable, online, writable, and
+not part of the active boot or system environment. Unknown or incorrectly
+typed safety state fails closed. The partition roles are rechecked before DISM
+or BCDBoot can run.
 
 Boot repair begins with a bounded, read-only diagnosis of one explicit
 GPT/UEFI disk, Windows partition, and system partition. The diagnosis checks
@@ -196,8 +201,9 @@ selects or changes a disk layout. The initial deployment executor can apply one 
 only to an explicitly selected empty Windows root, provision boot files only on
 the separately selected EFI root, and write its declared evidence marker. It
 rejects targets where existing Windows was detected, revalidates stable target
-identity immediately before mutation, and remains restricted to disposable
-integration infrastructure. The boot-repair executor runs one confirmed
+identity, fresh disk and partition safety state, and required data/EFI roles
+immediately before mutation, and remains restricted to disposable integration
+infrastructure. The boot-repair executor runs one confirmed
 BCDBoot operation only after repeating diagnosis and stable-target checks; it
 does not edit partitions or load registry hives. Journal persistence changes
 only an explicit journal root and never executes a recovery mutation. The

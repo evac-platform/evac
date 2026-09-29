@@ -132,8 +132,9 @@
   and system-partition identities. The plan enumerates image application and
   boot-file mutations, records the deliberate target-bound confirmation phrase,
   and has a separate offline verification plan. A confirmation-gated executor
-  now revalidates exact source and stable targets, applies one WIM index only to
-  an empty prepared Windows root, provisions UEFI boot files, and writes bound
+  now revalidates exact source, stable targets, fresh disk and partition safety
+  state, and data/EFI partition roles before applying one WIM index only to an
+  empty prepared Windows root, provisioning UEFI boot files, and writing bound
   evidence. Separate read-only structural verification is implemented with
   mocked coverage. Real disk and boot qualification remain pending, and clearing
   an existing Windows installation remains unimplemented.

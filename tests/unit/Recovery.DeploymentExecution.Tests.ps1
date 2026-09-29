@@ -91,11 +91,13 @@ Describe 'Recovery.DeploymentExecution' {
                 State = 'Available'
             }
         }
-        Mock -ModuleName Recovery.DeploymentExecution Get-RecoveryStorageInventory {
-            [pscustomobject]@{
+        $script:inventory = [pscustomobject]@{
                 Disks = @([pscustomobject]@{
                     StableId = 'target-disk-id'; DiskNumber = 7
                     SizeBytes = [UInt64]200000; PartitionStyle = 'GPT'
+                    AddressableForMutation = $true
+                    IsBoot = $false; IsSystem = $false
+                    IsReadOnly = $false; IsOffline = $false
                 }, [pscustomobject]@{
                     StableId = 'repository-disk-id'; DiskNumber = 8
                     SizeBytes = [UInt64]300000; PartitionStyle = 'GPT'
@@ -104,11 +106,19 @@ Describe 'Recovery.DeploymentExecution' {
                     [pscustomobject]@{
                         StableId = 'windows-partition-id'; DiskNumber = 7
                         SizeBytes = [UInt64]150000
+                        PartitionRole = 'BasicData'
+                        AddressableForMutation = $true
+                        IsBoot = $false; IsSystem = $false
+                        IsReadOnly = $false; IsOffline = $false
                         AccessPaths = @($script:executionPlan.Parameters.Target.WindowsRoot)
                     }
                     [pscustomobject]@{
                         StableId = 'system-partition-id'; DiskNumber = 7
                         SizeBytes = [UInt64]10000
+                        PartitionRole = 'EfiSystem'
+                        AddressableForMutation = $true
+                        IsBoot = $false; IsSystem = $false
+                        IsReadOnly = $false; IsOffline = $false
                         AccessPaths = @($script:executionPlan.Parameters.Target.SystemRoot)
                     }
                     [pscustomobject]@{
@@ -118,6 +128,8 @@ Describe 'Recovery.DeploymentExecution' {
                     }
                 )
             }
+        Mock -ModuleName Recovery.DeploymentExecution Get-RecoveryStorageInventory {
+            $script:inventory
         }
         Mock -ModuleName Recovery.DeploymentExecution Invoke-RecoveryUefiBootFileProvision {
             [pscustomobject]@{ WindowsPath = $WindowsRoot; SystemRoot = $SystemRoot; Firmware = 'UEFI' }
@@ -195,19 +207,9 @@ Describe 'Recovery.DeploymentExecution' {
     }
 
     It 'rejects roots not attached to the selected stable partitions' {
-        Mock -ModuleName Recovery.DeploymentExecution Get-RecoveryStorageInventory {
-            [pscustomobject]@{
-                Disks = @(
-                    [pscustomobject]@{ StableId = 'target-disk-id'; DiskNumber = 7; SizeBytes = [UInt64]200000; PartitionStyle = 'GPT' }
-                    [pscustomobject]@{ StableId = 'repository-disk-id'; DiskNumber = 8; SizeBytes = [UInt64]300000; PartitionStyle = 'GPT' }
-                )
-                Partitions = @(
-                    [pscustomobject]@{ StableId = 'windows-partition-id'; DiskNumber = 7; SizeBytes = [UInt64]150000; AccessPaths = @('Z:\') }
-                    [pscustomobject]@{ StableId = 'system-partition-id'; DiskNumber = 7; SizeBytes = [UInt64]10000; AccessPaths = @('Y:\') }
-                    [pscustomobject]@{ StableId = 'repository-partition-id'; DiskNumber = 8; SizeBytes = [UInt64]200000; AccessPaths = @('X:\') }
-                )
-            }
-        }
+        $script:inventory.Partitions[0].AccessPaths = @('Z:\')
+        $script:inventory.Partitions[1].AccessPaths = @('Y:\')
+        $script:inventory.Partitions[2].AccessPaths = @('X:\')
         { Invoke-RecoveryOfflineDeployment `
                 -Plan $executionPlan `
                 -Challenge $challenge `
@@ -215,6 +217,71 @@ Describe 'Recovery.DeploymentExecution' {
                 -ConfirmationText $challenge.RequiredPhrase `
                 -Providers @($provider) `
                 -Confirm:$false } | Should -Throw '*not attached*'
+        $script:applyCalls | Should -Be 0
+    }
+
+    It 'rejects unsafe or unknown target disk state before mutation' {
+        $script:inventory.Disks[0].AddressableForMutation = $false
+        { Invoke-RecoveryOfflineDeployment `
+                -Plan $executionPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $executionPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Providers @($provider) `
+                -Confirm:$false } | Should -Throw '*not explicitly addressable*'
+        $script:inventory.Disks[0].AddressableForMutation = $true
+
+        foreach ($property in @('IsBoot','IsSystem','IsReadOnly','IsOffline')) {
+            $script:inventory.Disks[0].$property = $true
+            { Invoke-RecoveryOfflineDeployment `
+                    -Plan $executionPlan `
+                    -Challenge $challenge `
+                    -ConfirmedPlanId $executionPlan.OperationId `
+                    -ConfirmationText $challenge.RequiredPhrase `
+                    -Providers @($provider) `
+                    -Confirm:$false } | Should -Throw "*$property is true*"
+            $script:inventory.Disks[0].$property = $false
+        }
+        $script:inventory.Disks[0].IsBoot = 'false'
+        { Invoke-RecoveryOfflineDeployment `
+                -Plan $executionPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $executionPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Providers @($provider) `
+                -Confirm:$false } | Should -Throw '*safety state is unknown*'
+        $script:applyCalls | Should -Be 0
+    }
+
+    It 'rejects unsafe or incorrectly typed target partitions before mutation' {
+        $script:inventory.Partitions[0].IsReadOnly = $true
+        { Invoke-RecoveryOfflineDeployment `
+                -Plan $executionPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $executionPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Providers @($provider) `
+                -Confirm:$false } | Should -Throw '*Windows partition*IsReadOnly is true*'
+
+        $script:inventory.Partitions[0].IsReadOnly = $false
+        $script:inventory.Partitions[0].PartitionRole = 'EfiSystem'
+        { Invoke-RecoveryOfflineDeployment `
+                -Plan $executionPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $executionPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Providers @($provider) `
+                -Confirm:$false } | Should -Throw '*not a supported data partition*'
+
+        $script:inventory.Partitions[0].PartitionRole = 'BasicData'
+        $script:inventory.Partitions[1].PartitionRole = 'BasicData'
+        { Invoke-RecoveryOfflineDeployment `
+                -Plan $executionPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $executionPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Providers @($provider) `
+                -Confirm:$false } | Should -Throw '*not an EFI system partition*'
         $script:applyCalls | Should -Be 0
     }
 

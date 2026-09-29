@@ -53,9 +53,13 @@ unless the caller separately acknowledges its replacement. The immutable plan
 also carries the deliberate confirmation phrase `DEPLOY <TargetDiskStableId>`.
 The executor requires that exact phrase as well as the displayed plan identity,
 then revalidates the repository marker, manifest hash, image size and SHA-256,
-target stable identities, parent disk, sizes, and target roots immediately
-before the first mutation. The initial executor requires the Windows target to
-remain empty. A plan that detected and acknowledged an existing Windows
+target stable identities, parent disk, sizes, target roots, and fresh storage
+safety state immediately before the first mutation. The target disk and both
+target partitions must remain explicitly addressable, online, writable, and
+unrelated to the active boot or system environment. The Windows target must
+remain a supported data partition, the system target must remain an EFI system
+partition, and the initial executor requires the Windows target to remain
+empty. A plan that detected and acknowledged an existing Windows
 installation is intentionally non-executable until a separately reviewed
 clearing workflow enumerates every deletion.
 

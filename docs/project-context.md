@@ -62,8 +62,9 @@ The repository currently includes:
 - canonical shared plan custody across client-neutral confirmation challenges
   and operation journals;
 - confirmation-gated existing-layout deployment to an explicitly selected
-  empty Windows partition, target-bound deployment evidence, and separate
-  read-only structural verification with mocked coverage; and
+  empty Windows partition, with fresh fail-closed disk and partition safety
+  revalidation, target-bound deployment evidence, and separate read-only
+  structural verification with mocked coverage; and
 - confirmation-gated one-stage UEFI boot repair with fresh diagnosis and target
   revalidation, a standalone read-only diagnosis command, and separate BCD
   loader-reference verification; and
