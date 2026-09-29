@@ -13,6 +13,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'capture'; Title = 'Capture Plan'; Command = 'capture.simulate'; Wired = $true }
         [pscustomobject]@{ Id = 'deploy'; Title = 'Deployment Plan'; Command = 'deployment.simulate'; Wired = $true }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair Plan'; Command = 'boot-repair.diagnose'; Wired = $true }
+        [pscustomobject]@{ Id = 'layout'; Title = 'Bare-Metal Layout Plan'; Command = 'layout.simulate'; Wired = $true }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'time'; Title = 'Time & Date'; Command = 'platform.status'; Wired = $true }
@@ -448,6 +449,37 @@ function Get-RecoveryTuiViewModel {
             }
         }
         $bootLines.ToArray()
+    }
+    elseif ($Page.Id -eq 'layout' -and $null -ne $data) {
+        $layoutLines = New-Object System.Collections.Generic.List[string]
+        $layoutLines.Add('SIMULATION ONLY - NO DISK WAS ERASED and this plan is not retained by the TUI.')
+        $layoutLines.Add('DESTRUCTIVE PLAN - execution would remove every partition and all data on the selected disk.')
+        $layoutLines.Add("Plan: $($data.OperationId)  Provider=$($data.ProviderId)")
+        $layoutLines.Add(('Target: {0}  Size={1}' -f
+                $data.Parameters.Target.DiskStableId,
+                (Format-RecoveryTuiByteSize $data.Parameters.Target.SizeBytes)))
+        $layoutLines.Add(('Image Set: {0}  Allocated={1}  Unallocated={2}' -f
+                $data.Parameters.ImageSetId,
+                (Format-RecoveryTuiByteSize $data.Parameters.AllocatedBytes),
+                (Format-RecoveryTuiByteSize $data.Parameters.UnallocatedBytes)))
+        foreach ($partition in @($data.Parameters.PlannedPartitions)) {
+            $layoutLines.Add(('Partition {0}: {1}  {2}  {3}' -f
+                    $partition.Order, $partition.Role,
+                    (Format-RecoveryTuiByteSize $partition.SizeBytes),
+                    $(if ([string]::IsNullOrWhiteSpace(
+                                [string]$partition.Filesystem)) {
+                            '(no filesystem)'
+                        }
+                        else { [string]$partition.Filesystem })))
+        }
+        foreach ($mutation in @($data.PlannedMutations)) {
+            $layoutLines.Add(('{0}. {1}: {2}' -f
+                    $mutation.Sequence, $mutation.Action, $mutation.Target))
+        }
+        foreach ($warning in @($data.Warnings)) {
+            $layoutLines.Add("WARNING: $warning")
+        }
+        $layoutLines.ToArray()
     }
     elseif ($Page.Id -eq 'analytics' -and $null -ne $data) {
         $candidateLines = New-Object System.Collections.Generic.List[string]

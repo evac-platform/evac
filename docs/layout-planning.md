@@ -16,9 +16,16 @@ and offline state as Boolean values. Every current partition must carry bounded
 offset, size, and type geometry in the fingerprint.
 
 Planning refuses a disk when any of those states is unknown or when the disk is
-the boot disk, system disk, read-only, or offline. There is no override. A
+the boot disk, system disk, read-only, or offline. There is no override. An
 executor rediscovers the disk and matches the complete snapshot
 fingerprint immediately before its first mutation.
+
+The technician TUI reaches planning only through `images.layout`, which reads
+the validated layout document for one explicitly selected available Image Set.
+It binds one exact stable disk identity to fresh storage inventory and rejects
+unknown, boot, system, read-only, offline, or unaddressable target state before
+simulation. The complete destructive plan is displayed but never retained;
+the TUI does not create a confirmation challenge or invoke layout execution.
 
 The initial layout contract accepts exactly one EFI, MSR, and Windows
 partition, plus at most one WinRE partition. Order must be unique and

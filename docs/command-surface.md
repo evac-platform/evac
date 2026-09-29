@@ -65,6 +65,7 @@ hash revalidation.
 | `diagnostics.inventory` | Inventory | Reports successful invocation, profile/module state, and cached diagnostics separately. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
 | `images.catalog` | Inventory | Reads the disposable catalog from one explicit repository path without recursive discovery, image hashing, or mutation. |
+| `images.layout` | Inventory | Reads the validated layout document for one explicit available Image Set. |
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
 | `analytics.dump` | Tool | Runs the existing discovery collector plus selected parameterless read-only commands and writes timestamped JSON/text at an explicit validated destination. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |

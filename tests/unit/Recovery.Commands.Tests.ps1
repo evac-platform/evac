@@ -34,7 +34,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 36
+        $catalog.Count | Should -Be 37
         @($catalog | Where-Object IsMutating).Count | Should -Be 10
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -43,6 +43,7 @@ Describe 'Recovery.Commands' {
         $catalog.Name | Should -Contain 'analytics.destinations'
         $catalog.Name | Should -Contain 'analytics.dump'
         $catalog.Name | Should -Contain 'images.catalog'
+        $catalog.Name | Should -Contain 'images.layout'
         $catalog.Name | Should -Contain 'drivers.inventory'
         $catalog.Name | Should -Contain 'drivers.offline.discover'
         $catalog.Name | Should -Contain 'drivers.auto.recover'
@@ -161,6 +162,51 @@ Describe 'Recovery.Commands' {
             Get-RecoveryImageCatalog -Times 1 -ParameterFilter {
                 $RepositoryPath -eq 'E:\RecoveryImages'
             }
+    }
+
+    It 'reads one explicit available Image Set layout' {
+        $imageSetId = [Guid]::NewGuid()
+        $expected = [pscustomobject]@{
+            SchemaId='winpe-recovery.image-set-layout'
+            SchemaVersion='1.0'
+            ImageSetId=$imageSetId.ToString()
+            LayoutKind='SemanticDisk'
+        }
+        Mock -ModuleName Recovery.Commands Get-RecoveryImageSetLayout {
+            $expected
+        }
+
+        $result = Invoke-RecoveryCommand -Name images.layout `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                RepositoryPath='E:\RecoveryImages'
+                ImageSetId=$imageSetId
+            }
+
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.ImageSetId | Should -Be $imageSetId.ToString()
+        Should -Invoke -ModuleName Recovery.Commands `
+            Get-RecoveryImageSetLayout -Times 1 -ParameterFilter {
+                $RepositoryPath -eq 'E:\RecoveryImages' -and
+                $ImageSetId -eq $imageSetId
+            }
+    }
+
+    It 'normalizes rejected Image Set layout selection' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryImageSetLayout {
+            throw 'Image Set is unavailable'
+        }
+
+        $result = Invoke-RecoveryCommand -Name images.layout `
+            -Context (New-TestPlatformContext) `
+            -Parameters @{
+                RepositoryPath='E:\RecoveryImages'
+                ImageSetId=[Guid]::NewGuid()
+            }
+
+        $result.Status | Should -Be 'Failed'
+        $result.Errors[0].Code | Should -Be 'Images.LayoutRejected'
+        $result.Errors[0].TechnicalDetails | Should -Match 'unavailable'
     }
 
     It 'normalizes an unusable image repository selection' {

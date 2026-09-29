@@ -585,8 +585,51 @@ function Get-RecoveryImageCatalog {
     }
 }
 
+function Get-RecoveryImageSetLayout {
+    <#
+    .SYNOPSIS
+    Reads the validated semantic layout for one explicit available Image Set.
+
+    .DESCRIPTION
+    Resolves only through the bounded disposable catalog. The function never
+    searches outside the selected repository and performs no mutation.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryPath,
+        [Parameter(Mandatory)][Guid]$ImageSetId
+    )
+
+    if ($ImageSetId -eq [Guid]::Empty) {
+        throw 'Image Set identity must be a non-empty UUID.'
+    }
+    $catalog = Get-RecoveryImageCatalog -RepositoryPath $RepositoryPath
+    $selected = @($catalog.Entries | Where-Object {
+            [string]$_.ImageSetId -ieq $ImageSetId.ToString()
+        })
+    if ($selected.Count -ne 1 -or
+            [string]$selected[0].State -ne 'Available') {
+        throw 'The explicitly selected Image Set is absent or unavailable.'
+    }
+
+    $layout = Read-RecoveryRepositoryJson `
+        -LiteralPath (Join-Path $selected[0].Path 'layout.json')
+    if ((Get-RecoveryRepositoryProperty $layout 'SchemaId') -ne
+            'winpe-recovery.image-set-layout' -or
+            (Get-RecoveryRepositoryProperty $layout 'SchemaVersion') -ne
+            '1.0' -or
+            -not ([string](Get-RecoveryRepositoryProperty `
+                    $layout 'ImageSetId')).Equals(
+                $ImageSetId.ToString(),
+                [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'The selected Image Set layout contract changed or is invalid.'
+    }
+    return $layout
+}
+
 Export-ModuleMember -Function @(
     'Find-RecoveryImageRepository'
     'Get-RecoveryImageCatalog'
+    'Get-RecoveryImageSetLayout'
     'Get-RecoveryImageSetStatus'
 )

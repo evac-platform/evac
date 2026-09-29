@@ -26,12 +26,12 @@ Describe 'Recovery.Tui' {
 
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'images', 'capture', 'deploy', 'boot-repair', 'tools',
+            'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
             'command-prompt', 'time', 'analytics'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
-            'images', 'capture', 'deploy', 'boot-repair', 'tools',
+            'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
             'command-prompt', 'time', 'analytics'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
@@ -720,6 +720,232 @@ Describe 'Recovery.Tui' {
         }
     }
 
+    It 'creates and displays a destructive layout plan without retaining or executing it' {
+        InModuleScope Recovery.Tui {
+            $imageSetId = '66666666-6666-6666-6666-666666666666'
+            $script:readValues = @(
+                'E:\RecoveryImages', $imageSetId, 'target-disk-id'
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'images.catalog') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            RepositoryPath='E:\RecoveryImages'
+                            Entries=@([pscustomobject]@{
+                                    ImageSetId='66666666-6666-6666-6666-666666666666'
+                                    State='Available'
+                                })
+                        }
+                    }
+                }
+                if ($Name -eq 'images.layout') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            SchemaId='winpe-recovery.image-set-layout'
+                            SchemaVersion='1.0'; ImageSetId=$imageSetId
+                            LayoutKind='SemanticDisk'; BootMode='UEFI'
+                            PartitionStyle='GPT'
+                            Partitions=@(
+                                [pscustomobject]@{
+                                    Order=1; Role='EFI'
+                                    SizeBytes=[UInt64]100000000
+                                    Filesystem='FAT32'
+                                }
+                                [pscustomobject]@{
+                                    Order=2; Role='MSR'
+                                    SizeBytes=[UInt64]16000000
+                                    Filesystem=$null
+                                }
+                                [pscustomobject]@{
+                                    Order=3; Role='Windows'
+                                    SizeBytes=[UInt64]700000000
+                                    Filesystem='NTFS'
+                                }
+                            )
+                        }
+                    }
+                }
+                if ($Name -eq 'storage.inventory') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            Disks=@([pscustomobject]@{
+                                    StableId='target-disk-id'; DiskNumber=5
+                                    SizeBytes=[UInt64]1000000000
+                                    PartitionStyle='GPT'
+                                    IsBoot=$false; IsSystem=$false
+                                    IsReadOnly=$false; IsOffline=$false
+                                    AddressableForMutation=$true
+                                })
+                            Partitions=@([pscustomobject]@{
+                                    StableId='old-partition-id'; DiskNumber=5
+                                    OffsetBytes=[UInt64]1048576
+                                    SizeBytes=[UInt64]500000000
+                                    Type='Basic'
+                                })
+                        }
+                    }
+                }
+                if ($Name -eq 'layout.simulate') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            OperationId='77777777-7777-7777-7777-777777777777'
+                            ProviderId='microsoft.storage'
+                            Parameters=[pscustomobject]@{
+                                ImageSetId=$imageSetId
+                                Target=[pscustomobject]@{
+                                    DiskStableId='target-disk-id'
+                                    SizeBytes=[UInt64]1000000000
+                                }
+                                PlannedPartitions=@(
+                                    [pscustomobject]@{
+                                        Order=1; Role='EFI'
+                                        SizeBytes=[UInt64]100000000
+                                        Filesystem='FAT32'
+                                    }
+                                    [pscustomobject]@{
+                                        Order=2; Role='MSR'
+                                        SizeBytes=[UInt64]16000000
+                                        Filesystem=$null
+                                    }
+                                    [pscustomobject]@{
+                                        Order=3; Role='Windows'
+                                        SizeBytes=[UInt64]700000000
+                                        Filesystem='NTFS'
+                                    }
+                                )
+                                AllocatedBytes=[UInt64]816000000
+                                UnallocatedBytes=[UInt64]184000000
+                            }
+                            PlannedMutations=@(
+                                [pscustomobject]@{
+                                    Sequence=1; Action='ClearSelectedDisk'
+                                    Target='target-disk-id'
+                                }
+                                [pscustomobject]@{
+                                    Sequence=2; Action='InitializeSelectedDiskGpt'
+                                    Target='target-disk-id'
+                                }
+                            )
+                            Warnings=@('This plan destroys every partition and all data.')
+                        }
+                    }
+                }
+                throw "Unexpected command: $Name"
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 10
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $text = $state.CurrentViewModel.Lines -join ' '
+            $state.CurrentPageId | Should -Be 'layout'
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $text | Should -Match 'SIMULATION ONLY - NO DISK WAS ERASED'
+            $text | Should -Match 'DESTRUCTIVE PLAN'
+            $text | Should -Match 'ClearSelectedDisk'
+            $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
+            $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'layout.simulate' -and
+                $Parameters.TargetDiskStableId -eq 'target-disk-id' -and
+                $Parameters.TargetDiskSnapshot.SizeBytes -eq
+                    [UInt64]1000000000 -and
+                $Parameters.ImageSetId -eq [Guid]$imageSetId -and
+                $Parameters.ProviderId -eq 'microsoft.storage'
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'layout.execute' -or
+                $Name -eq 'operation.confirmation'
+            }
+        }
+    }
+
+    It 'rejects an unsafe layout target before simulation' {
+        InModuleScope Recovery.Tui {
+            $imageSetId = '66666666-6666-6666-6666-666666666666'
+            $script:readValues = @(
+                'E:\RecoveryImages', $imageSetId, 'target-disk-id'
+            )
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'images.catalog') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{
+                            RepositoryPath='E:\RecoveryImages'
+                            Entries=@([pscustomobject]@{
+                                    ImageSetId=$imageSetId; State='Available'
+                                })
+                        }
+                    }
+                }
+                if ($Name -eq 'images.layout') {
+                    return [pscustomobject]@{
+                        Status='Succeeded'; Errors=@()
+                        Data=[pscustomobject]@{ LayoutKind='SemanticDisk' }
+                    }
+                }
+                [pscustomobject]@{
+                    Status='Succeeded'; Errors=@()
+                    Data=[pscustomobject]@{
+                        Disks=@([pscustomobject]@{
+                                StableId='target-disk-id'; DiskNumber=5
+                                IsBoot=$true; IsSystem=$false
+                                IsReadOnly=$false; IsOffline=$false
+                                AddressableForMutation=$true
+                            })
+                        Partitions=@()
+                    }
+                }
+            }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 10
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Failed'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'unsafe'
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
+                $Name -eq 'layout.simulate'
+            }
+        }
+    }
+
+    It 'cancels layout planning before reading repository content' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { '' }
+            Mock Invoke-RecoveryCommand { throw 'must not run' }
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
+                    ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
+                })
+            $state.SelectedIndex = 10
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.CurrentViewModel.Status | Should -Be 'Cancelled'
+            $state.CurrentViewModel.Lines -join ' ' |
+                Should -Match 'No plan was created or executed'
+            Should -Invoke Invoke-RecoveryCommand -Times 0
+        }
+    }
+
     It 'executes selected driver recovery on the first Enter action' {
         InModuleScope Recovery.Tui {
             Mock Invoke-RecoveryTuiAutomaticDriverRecovery { param($State); $State }
@@ -1236,14 +1462,14 @@ Describe 'Recovery.Tui' {
 
     It 'keeps the selected final option visible in a short console viewport' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-        $state.SelectedIndex = 13
-        $state.NumberBuffer = '14'
+        $state.SelectedIndex = 14
+        $state.NumberBuffer = '15'
 
         $screen = @(Format-RecoveryTuiScreen -State $state -Width 60 -Height 20)
 
         $screen.Count | Should -Be 20
-        $screen -join "`n" | Should -Match '>\s+14\. Dump Analytics'
-        $screen -join "`n" | Should -Match 'Option: 14_'
+        $screen -join "`n" | Should -Match '>\s+15\. Dump Analytics'
+        $screen -join "`n" | Should -Match 'Option: 15_'
     }
 
     It 'writes fixed-frame padding rows without rejecting empty strings' {
@@ -1271,7 +1497,7 @@ Describe 'Recovery.Tui' {
             -Width 60
 
         $result.Initialized | Should -BeTrue
-        $result.PageCount | Should -Be 14
+        $result.PageCount | Should -Be 15
         $result.PageIds | Should -Contain 'tools'
         $result.PageIds | Should -Contain 'command-prompt'
         $result.RenderWidth | Should -Be 60

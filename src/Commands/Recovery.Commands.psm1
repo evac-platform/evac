@@ -208,6 +208,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover USB, SD, MMC, or non-system SCSI/SAS paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.dump'; Phase = 'Tool'; Category = 'Diagnostics'; Description = 'Collect read-only discovery and diagnostic command output at an explicitly selected external path.'; IsMutating = $false; Parameters = @('EvidenceDirectory','CommandName'); RequiredParameters = @('EvidenceDirectory') }
         [pscustomobject][ordered]@{ Name = 'images.catalog'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Read the disposable image catalog from one explicit repository path without hashing or mutation.'; IsMutating = $false; Parameters = @('RepositoryPath'); RequiredParameters = @('RepositoryPath') }
+        [pscustomobject][ordered]@{ Name = 'images.layout'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Read the validated layout document for one explicit available Image Set.'; IsMutating = $false; Parameters = @('RepositoryPath','ImageSetId'); RequiredParameters = @('RepositoryPath','ImageSetId') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.diagnose'; Phase = 'Validation'; Category = 'BootRepair'; Description = 'Perform bounded read-only file diagnosis for one explicit GPT/UEFI Windows and system partition pairing.'; IsMutating = $false; Parameters = @('DiskStableId','WindowsPartitionStableId','WindowsRoot','SystemPartitionStableId','SystemRoot','LayoutSnapshot'); RequiredParameters = @('DiskStableId','WindowsPartitionStableId','WindowsRoot','SystemPartitionStableId','SystemRoot','LayoutSnapshot') }
@@ -403,6 +404,31 @@ function Invoke-RecoveryCommand {
                         -Message 'The selected image repository could not be cataloged.' `
                         -TechnicalDetails $_.Exception.Message `
                         -SuggestedAction 'Enter the path to one repository containing a valid RecoveryImages/repository.json marker.'))
+        }
+    }
+    if ($Name -eq 'images.layout') {
+        try {
+            $layout = Get-RecoveryImageSetLayout `
+                -RepositoryPath ([string]$Parameters.RepositoryPath) `
+                -ImageSetId ([Guid]$Parameters.ImageSetId)
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $layout)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId `
+                -OperationType $Name `
+                -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Images.LayoutRejected' `
+                        -Category Validation `
+                        -Stage $Name `
+                        -Message 'The selected Image Set layout could not be read.' `
+                        -TechnicalDetails $_.Exception.Message `
+                        -SuggestedAction 'Select one available Image Set from a fresh catalog.'))
         }
     }
     if ($Name -eq 'drivers.offline.discover') {

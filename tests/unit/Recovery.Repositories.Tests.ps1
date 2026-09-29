@@ -252,6 +252,33 @@ Describe 'Recovery.Repositories' {
         $serialized.Entries[0].ImageSetId | Should -Be $imageSet.Id
     }
 
+    It 'reads one available Image Set layout through the bounded catalog' {
+        $volumeRoot = Join-Path $TestDrive 'layout'
+        $repository = New-TestRepository -Root $volumeRoot
+        $imageSet = New-TestImageSet -RepositoryPath $repository.Path
+
+        $layout = Get-RecoveryImageSetLayout `
+            -RepositoryPath $repository.Path `
+            -ImageSetId ([Guid]$imageSet.Id)
+
+        $layout.SchemaId | Should -Be 'winpe-recovery.image-set-layout'
+        $layout.ImageSetId | Should -Be $imageSet.Id
+        $layout.LayoutKind | Should -Be 'SemanticDisk'
+    }
+
+    It 'refuses to expose layout from an unavailable Image Set' {
+        $volumeRoot = Join-Path $TestDrive 'unavailable-layout'
+        $repository = New-TestRepository -Root $volumeRoot
+        $imageSet = New-TestImageSet `
+            -RepositoryPath $repository.Path `
+            -VerificationStatus Failed
+
+        { Get-RecoveryImageSetLayout `
+                -RepositoryPath $repository.Path `
+                -ImageSetId ([Guid]$imageSet.Id) } |
+            Should -Throw '*absent or unavailable*'
+    }
+
     It 'does not expose uncommitted sets in a commit-marker repository' {
         $volumeRoot = Join-Path $TestDrive 'commit-marker'
         $repository = New-TestRepository `

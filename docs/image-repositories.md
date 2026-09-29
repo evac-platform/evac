@@ -72,6 +72,12 @@ Catalog generation deliberately does not calculate file hashes, open WIMs, or
 recursively inventory content. Explicit integrity verification is a separate,
 potentially expensive operation.
 
+`Get-RecoveryImageSetLayout` resolves one explicit UUID only through that
+bounded catalog and returns its validated `layout.json` contract only while the
+Image Set is `Available`. The shared `images.layout` command exposes the same
+read-only boundary to presentation clients; it never searches for another set
+or mutates repository content.
+
 ## Guarded lifecycle operations
 
 `Recovery.RepositoryLifecycle` isolates mutations from read-only discovery and

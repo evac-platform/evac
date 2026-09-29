@@ -591,6 +591,203 @@ function Invoke-RecoveryTuiBootRepairPlan {
     return $State
 }
 
+function Invoke-RecoveryTuiLayoutPlan {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $page = @($State.Pages | Where-Object Id -eq 'layout')[0]
+    $State.CurrentPageId = 'layout'
+    $previousPath = [string]$State.LastImageRepositoryPath
+    $repositoryPrompt = if ([string]::IsNullOrWhiteSpace($previousPath)) {
+        'Image repository path (blank to cancel)'
+    }
+    else { "Image repository path [$previousPath] (blank reuses it)" }
+    $enteredRepository = [string](Read-Host $repositoryPrompt)
+    $repositoryPath = if ([string]::IsNullOrWhiteSpace($enteredRepository)) {
+        $previousPath
+    }
+    else { $enteredRepository.Trim() }
+    if ([string]::IsNullOrWhiteSpace($repositoryPath)) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Cancelled'
+            Lines = @('Layout planning was cancelled. No plan was created or executed.')
+        }
+        return $State
+    }
+
+    try {
+        $catalogResult = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'images.catalog' `
+            -Context $State.PlatformContext `
+            -Parameters @{ RepositoryPath = $repositoryPath }
+    }
+    catch {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Repository validation could not be started.',
+                $_.Exception.Message)
+        }
+        return $State
+    }
+    if ([string]$catalogResult.Status -ne 'Succeeded') {
+        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+            -Page $page -CommandResult $catalogResult
+        return $State
+    }
+    $State.LastImageRepositoryPath = $repositoryPath
+
+    $enteredImageSetId = [string](Read-Host `
+        'Image Set UUID containing a SemanticDisk layout (blank to cancel)')
+    $targetDiskStableId = [string](Read-Host `
+        'Target disk stable identity (not a disk number; blank to cancel)')
+    if ([string]::IsNullOrWhiteSpace($enteredImageSetId) -or
+            [string]::IsNullOrWhiteSpace($targetDiskStableId)) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Cancelled'
+            Lines = @('Layout planning was cancelled. No plan was created or executed.')
+        }
+        return $State
+    }
+    [Guid]$imageSetId = [Guid]::Empty
+    if (-not [Guid]::TryParse($enteredImageSetId.Trim(),
+            [ref]$imageSetId) -or $imageSetId -eq [Guid]::Empty) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Image Set identity must be a non-empty UUID.')
+        }
+        return $State
+    }
+    $selectedImages = @($catalogResult.Data.Entries | Where-Object {
+            [string]$_.ImageSetId -ieq $imageSetId.ToString()
+        })
+    if ($selectedImages.Count -ne 1 -or
+            [string]$selectedImages[0].State -ne 'Available') {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Failed'
+            Lines = @('The selected Image Set is not one available entry in the current catalog.')
+        }
+        return $State
+    }
+
+    try {
+        $layoutResult = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'images.layout' `
+            -Context $State.PlatformContext `
+            -Parameters @{
+                RepositoryPath = $catalogResult.Data.RepositoryPath
+                ImageSetId = $imageSetId
+            }
+    }
+    catch {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Image Set layout retrieval could not be started.',
+                $_.Exception.Message)
+        }
+        return $State
+    }
+    if ([string]$layoutResult.Status -ne 'Succeeded') {
+        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+            -Page $page -CommandResult $layoutResult
+        return $State
+    }
+
+    try {
+        $inventoryResult = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'storage.inventory' `
+            -Context $State.PlatformContext
+    }
+    catch {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Fresh storage inventory could not be started.',
+                $_.Exception.Message)
+        }
+        return $State
+    }
+    if ([string]$inventoryResult.Status -ne 'Succeeded') {
+        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+            -Page $page -CommandResult $inventoryResult
+        return $State
+    }
+    $targetDisks = @($inventoryResult.Data.Disks | Where-Object {
+            [string]$_.StableId -ieq $targetDiskStableId.Trim()
+        })
+    $targetIsSafe = $targetDisks.Count -eq 1 -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'AddressableForMutation' $false) -eq $true -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsBoot' $null) -is [bool] -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsBoot' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsSystem' $null) -is [bool] -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsSystem' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsReadOnly' $null) -is [bool] -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsReadOnly' $true) -ne $true -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsOffline' $null) -is [bool] -and
+        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+            'IsOffline' $true) -ne $true
+    if (-not $targetIsSafe) {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Failed'
+            Lines = @(
+                'The selected disk is absent, ambiguous, unaddressable, or unsafe in fresh storage inventory.'
+                'Boot, system, read-only, offline, and unknown-state disks cannot be planned for reconstruction.'
+            )
+        }
+        return $State
+    }
+
+    $targetDisk = $targetDisks[0]
+    $targetSnapshot = [pscustomobject][ordered]@{
+        StableId = [string]$targetDisk.StableId
+        SizeBytes = [UInt64]$targetDisk.SizeBytes
+        PartitionStyle = [string]$targetDisk.PartitionStyle
+        IsBoot = [bool]$targetDisk.IsBoot
+        IsSystem = [bool]$targetDisk.IsSystem
+        IsReadOnly = [bool]$targetDisk.IsReadOnly
+        IsOffline = [bool]$targetDisk.IsOffline
+        Partitions = @($inventoryResult.Data.Partitions | Where-Object {
+                $_.DiskNumber -eq $targetDisk.DiskNumber
+            } | ForEach-Object {
+                [pscustomobject][ordered]@{
+                    StableId = [string]$_.StableId
+                    OffsetBytes = [UInt64]$_.OffsetBytes
+                    SizeBytes = [UInt64]$_.SizeBytes
+                    Type = [string]$_.Type
+                }
+            })
+    }
+    try {
+        $planResult = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'layout.simulate' `
+            -Context $State.PlatformContext `
+            -Parameters @{
+                TargetDiskStableId = $targetDiskStableId.Trim()
+                TargetDiskSnapshot = $targetSnapshot
+                ImageSetId = $imageSetId
+                DesiredLayout = $layoutResult.Data
+                ProviderId = 'microsoft.storage'
+            }
+    }
+    catch {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'layout'; Title = $page.Title; Status = 'Failed'
+            Lines = @('Layout planning could not be started.',
+                $_.Exception.Message)
+        }
+        return $State
+    }
+    $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        -Page $page -CommandResult $planResult
+    return $State
+}
+
 function Update-RecoveryTuiViewModel {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)

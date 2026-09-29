@@ -126,8 +126,11 @@ targets, and displays a simulation-only existing-layout plan. The Boot Repair
 page takes a fresh storage snapshot, requires exact stable disk and partition
 identities, performs bounded read-only diagnosis, and displays either the
 diagnosis or a simulation-only repair plan. Neither page retains its plan or
-can confirm or execute mutation.
-Workflow execution destinations remain explicit placeholders. The TUI does not
+can confirm or execute mutation. The Bare-Metal Layout page reads one validated
+Image Set layout through the shared command surface, binds an explicit safe
+disk to fresh inventory, and displays every destructive mutation without
+retaining or authorizing the plan. Workflow execution remains unavailable from
+the TUI. The TUI does not
 affect shared command or service contracts or invoke native tooling directly. A
 basic PowerShell/CLI fallback remains available.
 

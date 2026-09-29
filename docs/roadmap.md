@@ -35,20 +35,24 @@
   inventory and renders a simulation-only existing-layout plan. The Boot Repair
   page binds technician input to fresh storage inventory, performs bounded
   read-only diagnosis, and renders a simulation-only repair plan only for
-  repairable evidence. Neither workflow retains, confirms, or executes a plan.
-  Workflow execution destinations remain placeholders. WinPE boot, keyboard,
+  repairable evidence. The Bare-Metal Layout page reads one available Image Set
+  layout through the shared command surface, binds one safe disk from fresh
+  inventory, and displays the complete destructive simulation. None of these
+  workflows retains, confirms, or executes a plan. WinPE boot, keyboard,
   console, and fallback qualification
   passed. A command-layer tool opens an independent diagnostic shell.
 - The runtime has one authoritative `src/` tree, versioned core contracts and
   configuration, retained PlatformContext, and a provider-neutral Imaging
   Engine with a DISM adapter for inspection and bounded single-WIM capture.
-- A framework-neutral 36-command catalog exposes platform, fresh storage,
+- A framework-neutral 37-command catalog exposes platform, fresh storage,
   network, diagnostics, and imaging-provider views through normalized results.
   A dedicated validation service and `platform.preflight` command evaluate
   cached runtime prerequisites. Workflow-specific capture, deployment,
   boot-repair, and layout simulation commands return existing immutable plans.
   A standalone read-only `boot-repair.diagnose` adapter exposes bounded UEFI
   artifact checks without creating or executing a repair plan.
+  A bounded `images.layout` adapter reads the validated layout document for one
+  explicitly selected available Image Set.
   A client-neutral confirmation command uses the same canonical plan
   fingerprint as journaling. The capture workflow exposes exactly confirmed
   capture, evidence-persistence, and publication execution. The initial
