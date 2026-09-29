@@ -130,7 +130,8 @@ target from an elevated Windows PowerShell 5.1 session:
 ```powershell
 $deploymentRoot = Read-Host 'Path to an empty disposable deployment-test directory'
 $repositoryPath = Read-Host 'Path to the explicit RecoveryImages repository'
-$imageSetId = [Guid](Read-Host 'GeneralizedDeployment Image Set UUID')
+$imageSetId = New-Object -TypeName System.Guid `
+    -ArgumentList (Read-Host 'GeneralizedDeployment Image Set UUID')
 New-Item -Path $deploymentRoot -ItemType Directory
 Set-Content `
     -LiteralPath (Join-Path $deploymentRoot '.winpe-recovery-deployment-integration') `
