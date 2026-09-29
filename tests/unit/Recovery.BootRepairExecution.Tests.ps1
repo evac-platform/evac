@@ -40,16 +40,34 @@ Describe 'Recovery.BootRepairExecution' {
             -Diagnosis $diagnosis `
             -ProviderId microsoft.bcdboot
         $script:challenge = New-RecoveryOperationConfirmationChallenge $repairPlan
-        Mock -ModuleName Recovery.BootRepairExecution Get-RecoveryStorageInventory {
-            [pscustomobject]@{
+        $script:inventory = [pscustomobject]@{
                 Disks = @([pscustomobject]@{
                     StableId = 'disk-id'; DiskNumber = 4; PartitionStyle = 'GPT'
+                    AddressableForMutation = $true
+                    IsBoot = $false; IsSystem = $false
+                    IsReadOnly = $false; IsOffline = $false
                 })
                 Partitions = @(
-                    [pscustomobject]@{ StableId = 'windows-id'; DiskNumber = 4; AccessPaths = @($script:repairPlan.Parameters.Target.WindowsRoot) }
-                    [pscustomobject]@{ StableId = 'system-id'; DiskNumber = 4; AccessPaths = @($script:repairPlan.Parameters.Target.SystemRoot) }
+                    [pscustomobject]@{
+                        StableId = 'windows-id'; DiskNumber = 4
+                        PartitionRole = 'BasicData'
+                        AddressableForMutation = $true
+                        IsBoot = $false; IsSystem = $false
+                        IsReadOnly = $false; IsOffline = $false
+                        AccessPaths = @($script:repairPlan.Parameters.Target.WindowsRoot)
+                    }
+                    [pscustomobject]@{
+                        StableId = 'system-id'; DiskNumber = 4
+                        PartitionRole = 'EfiSystem'
+                        AddressableForMutation = $true
+                        IsBoot = $false; IsSystem = $false
+                        IsReadOnly = $false; IsOffline = $false
+                        AccessPaths = @($script:repairPlan.Parameters.Target.SystemRoot)
+                    }
                 )
             }
+        Mock -ModuleName Recovery.BootRepairExecution Get-RecoveryStorageInventory {
+            $script:inventory
         }
         Mock -ModuleName Recovery.BootRepairExecution Invoke-RecoveryBcdBoot {
             [pscustomobject]@{ WindowsPath = $WindowsRoot; SystemRoot = $SystemRoot; ExitCode = 0 }
@@ -99,21 +117,64 @@ Describe 'Recovery.BootRepairExecution' {
     }
 
     It 'rejects roots not attached to the selected partitions' {
-        Mock -ModuleName Recovery.BootRepairExecution Get-RecoveryStorageInventory {
-            [pscustomobject]@{
-                Disks = @([pscustomobject]@{ StableId = 'disk-id'; DiskNumber = 4; PartitionStyle = 'GPT' })
-                Partitions = @(
-                    [pscustomobject]@{ StableId = 'windows-id'; DiskNumber = 4; AccessPaths = @('Z:\') }
-                    [pscustomobject]@{ StableId = 'system-id'; DiskNumber = 4; AccessPaths = @('Y:\') }
-                )
-            }
-        }
+        $script:inventory.Partitions[0].AccessPaths = @('Z:\')
+        $script:inventory.Partitions[1].AccessPaths = @('Y:\')
         { Invoke-RecoveryUefiBootRepair `
                 -Plan $repairPlan `
                 -Challenge $challenge `
                 -ConfirmedPlanId $repairPlan.OperationId `
                 -ConfirmationText $challenge.RequiredPhrase `
                 -Confirm:$false } | Should -Throw '*not attached*'
+        Should -Invoke -ModuleName Recovery.BootRepairExecution Invoke-RecoveryBcdBoot -Times 0
+    }
+
+    It 'rejects unsafe or unknown target state before BCDBoot' {
+        $script:inventory.Disks[0].AddressableForMutation = $false
+        { Invoke-RecoveryUefiBootRepair `
+                -Plan $repairPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $repairPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Confirm:$false } | Should -Throw '*not explicitly addressable*'
+        $script:inventory.Disks[0].AddressableForMutation = $true
+
+        foreach ($property in @('IsBoot','IsSystem','IsReadOnly','IsOffline')) {
+            $script:inventory.Partitions[0].$property = $true
+            { Invoke-RecoveryUefiBootRepair `
+                    -Plan $repairPlan `
+                    -Challenge $challenge `
+                    -ConfirmedPlanId $repairPlan.OperationId `
+                    -ConfirmationText $challenge.RequiredPhrase `
+                    -Confirm:$false } | Should -Throw "*$property is true*"
+            $script:inventory.Partitions[0].$property = $false
+        }
+        $script:inventory.Partitions[1].IsOffline = 'false'
+        { Invoke-RecoveryUefiBootRepair `
+                -Plan $repairPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $repairPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Confirm:$false } | Should -Throw '*safety state is unknown*'
+        Should -Invoke -ModuleName Recovery.BootRepairExecution Invoke-RecoveryBcdBoot -Times 0
+    }
+
+    It 'rejects incorrect boot-repair partition roles before BCDBoot' {
+        $script:inventory.Partitions[0].PartitionRole = 'EfiSystem'
+        { Invoke-RecoveryUefiBootRepair `
+                -Plan $repairPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $repairPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Confirm:$false } | Should -Throw '*not a supported data partition*'
+
+        $script:inventory.Partitions[0].PartitionRole = 'BasicData'
+        $script:inventory.Partitions[1].PartitionRole = 'BasicData'
+        { Invoke-RecoveryUefiBootRepair `
+                -Plan $repairPlan `
+                -Challenge $challenge `
+                -ConfirmedPlanId $repairPlan.OperationId `
+                -ConfirmationText $challenge.RequiredPhrase `
+                -Confirm:$false } | Should -Throw '*not an EFI system partition*'
         Should -Invoke -ModuleName Recovery.BootRepairExecution Invoke-RecoveryBcdBoot -Times 0
     }
 

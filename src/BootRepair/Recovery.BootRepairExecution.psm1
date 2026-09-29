@@ -25,6 +25,44 @@ function Test-RecoveryBootRepairAccessPath {
     return $false
 }
 
+function Assert-RecoveryBootRepairSafeTargetState {
+    param (
+        [Parameter(Mandatory)][object]$Disk,
+        [Parameter(Mandatory)][object]$WindowsPartition,
+        [Parameter(Mandatory)][object]$SystemPartition
+    )
+
+    foreach ($target in @(
+            @{ Object=$Disk; Kind='target disk' }
+            @{ Object=$WindowsPartition; Kind='Windows partition' }
+            @{ Object=$SystemPartition; Kind='EFI system partition' }
+        )) {
+        $addressable = $target.Object.PSObject.Properties[
+            'AddressableForMutation']
+        if ($null -eq $addressable -or
+                $addressable.Value -isnot [bool] -or
+                -not [bool]$addressable.Value) {
+            throw "The $($target.Kind) is not explicitly addressable for boot repair."
+        }
+        foreach ($name in @('IsBoot','IsSystem','IsReadOnly','IsOffline')) {
+            $property = $target.Object.PSObject.Properties[$name]
+            if ($null -eq $property -or $property.Value -isnot [bool]) {
+                throw "The $($target.Kind) safety state is unknown: $name."
+            }
+            if ([bool]$property.Value) {
+                throw "The $($target.Kind) is unsafe for boot repair: $name is true."
+            }
+        }
+    }
+    if ([string]$SystemPartition.PartitionRole -ne 'EfiSystem') {
+        throw 'The selected boot-repair system partition is not an EFI system partition.'
+    }
+    if ([string]$WindowsPartition.PartitionRole -notin @(
+            'BasicData', 'DataOrUnknown')) {
+        throw 'The selected boot-repair Windows partition is not a supported data partition.'
+    }
+}
+
 function Assert-RecoveryBootRepairExecutionPlan {
     param ([Parameter(Mandatory)][object]$Plan)
     if ($Plan.SchemaId -ne 'winpe-recovery.operation-plan' -or
@@ -98,6 +136,10 @@ function Assert-RecoveryBootRepairExecutionState {
     if ($windows.Count -ne 1 -or $system.Count -ne 1) {
         throw 'A selected boot-repair partition identity or parent disk changed after diagnosis.'
     }
+    Assert-RecoveryBootRepairSafeTargetState `
+        -Disk $disks[0] `
+        -WindowsPartition $windows[0] `
+        -SystemPartition $system[0]
     if (-not (Test-RecoveryBootRepairAccessPath `
                 $Plan.Parameters.Target.WindowsRoot $windows[0]) -or
             -not (Test-RecoveryBootRepairAccessPath `

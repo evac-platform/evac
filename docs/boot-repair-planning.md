@@ -57,8 +57,12 @@ possible replacement before a plan can be created. The plan records the exact
 confirmation phrase `REPAIR BOOT <DiskStableId>`. The executor also requires
 the displayed plan identity and repeats stable disk and partition identity, GPT
 layout, root-path, repairability, and diagnosis fingerprint checks immediately
-before mutation. Displayed mutation fields must exactly match the parameters
-used by BCDBoot.
+before mutation. The fresh inventory must still report the disk and both
+partitions as explicitly addressable, online, writable, and unrelated to the
+active boot or system environment. The Windows target must remain a supported
+data partition and the system target must remain an EFI system partition;
+missing or incorrectly typed safety state fails closed. Displayed mutation
+fields must exactly match the parameters used by BCDBoot.
 
 ## Verification boundary
 

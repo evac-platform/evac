@@ -141,10 +141,11 @@
 - Bounded GPT/UEFI boot diagnosis and immutable repair planning now bind exact
   stable disk/partition identities, fingerprint diagnostic evidence, require a
   target-bound confirmation phrase, and define separate verification. A
-  confirmation-gated BCDBoot executor revalidates the diagnosis and targets;
-  the verifier checks target identity, files, and the Windows loader path
-  through read-only BCDEdit enumeration. Broader BCD semantic validation and
-  real boot qualification remain pending.
+  confirmation-gated BCDBoot executor revalidates the diagnosis, stable
+  targets, fresh fail-closed safety state, and data/EFI partition roles; the
+  verifier checks target identity, files, and the Windows loader path through
+  read-only BCDEdit enumeration. Broader BCD semantic validation and real boot
+  qualification remain pending.
 - Exact bare-metal GPT/UEFI layout planning now refuses unsafe target state,
   binds complete disk and desired-layout fingerprints, enumerates every
   destructive mutation, requires a target-bound `ERASE` phrase, and defines

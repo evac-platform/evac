@@ -65,9 +65,10 @@ The repository currently includes:
   empty Windows partition, with fresh fail-closed disk and partition safety
   revalidation, target-bound deployment evidence, and separate read-only
   structural verification with mocked coverage; and
-- confirmation-gated one-stage UEFI boot repair with fresh diagnosis and target
-  revalidation, a standalone read-only diagnosis command, and separate BCD
-  loader-reference verification; and
+- confirmation-gated one-stage UEFI boot repair with fresh diagnosis, target
+  identity, fail-closed storage safety, and data/EFI role revalidation, a
+  standalone read-only diagnosis command, and separate BCD loader-reference
+  verification; and
 - confirmation-gated EFI/MSR/Windows GPT layout reconstruction with complete
   target-snapshot revalidation, mocked native mutation, and separate read-only
   verification.

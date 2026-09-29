@@ -143,7 +143,8 @@ it does not parse BCD or claim boot health. A repair plan accepts only
 `Repairable` evidence, declares one UEFI boot-file mutation, and formats or
 repartitions nothing. An existing BCD store requires separate replacement
 acknowledgement. The executor requires the plan identity and
-`REPAIR BOOT <DiskStableId>`, then repeat identity and evidence validation.
+`REPAIR BOOT <DiskStableId>`, then repeats identity, evidence, fresh target
+safety state, and data/EFI partition-role validation before BCDBoot.
 
 Bare-metal layout planning is non-executing but classified as destructive. It
 binds a full current snapshot of one explicit stable disk identity and refuses
@@ -204,8 +205,9 @@ rejects targets where existing Windows was detected, revalidates stable target
 identity, fresh disk and partition safety state, and required data/EFI roles
 immediately before mutation, and remains restricted to disposable integration
 infrastructure. The boot-repair executor runs one confirmed
-BCDBoot operation only after repeating diagnosis and stable-target checks; it
-does not edit partitions or load registry hives. Journal persistence changes
+BCDBoot operation only after repeating diagnosis, stable-target, fail-closed
+safety-state, and partition-role checks; it does not edit partitions or load
+registry hives. Journal persistence changes
 only an explicit journal root and never executes a recovery mutation. The
 guarded image-build executor changes only marked staging, mounted staged-WIM,
 and explicit output paths; it remains unqualified until it
