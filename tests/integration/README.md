@@ -115,3 +115,41 @@ plan's exact `RECORD VERIFICATION <image-set-id>` phrase. Only after evidence
 is recorded can `PlanPublication` create an atomic publication plan;
 `ExecutePublication` again requires the displayed content-bound confirmation.
 Each plan is retained as CLIXML and existing plan files are never replaced.
+
+## Disposable existing-layout deployment integration
+
+`Invoke-RecoveryDeploymentIntegration.ps1` creates one new fixed-path VHDX,
+formats only its new EFI and Windows partitions, and binds a caller-selected
+available `GeneralizedDeployment` Image Set to their stable identities. The
+source repository must be explicit and outside the disposable target root.
+The harness never selects an existing disk by number or enumeration order.
+
+Create an empty directory and its exact marker, then prepare the VHD-backed
+target from an elevated Windows PowerShell 5.1 session:
+
+```powershell
+$deploymentRoot = Read-Host 'Path to an empty disposable deployment-test directory'
+$repositoryPath = Read-Host 'Path to the explicit RecoveryImages repository'
+$imageSetId = [Guid](Read-Host 'GeneralizedDeployment Image Set UUID')
+New-Item -Path $deploymentRoot -ItemType Directory
+Set-Content `
+    -LiteralPath (Join-Path $deploymentRoot '.winpe-recovery-deployment-integration') `
+    -Value 'WINPE_RECOVERY_DISPOSABLE_DEPLOYMENT_ROOT' `
+    -NoNewline
+./tests/integration/Invoke-RecoveryDeploymentIntegration.ps1 `
+    -IntegrationRoot $deploymentRoot `
+    -Mode Prepare `
+    -RepositoryPath $repositoryPath `
+    -ImageSetId $imageSetId `
+    -ImageIndex 1 `
+    -ConfirmIntegrationRun
+```
+
+Review the persisted three-mutation plan and returned fingerprint. `Execute`
+is a separate invocation requiring `-ConfirmIntegrationRun`, the exact plan
+UUID, and the exact `DEPLOY <target-stable-id>` phrase. It applies only to the
+new VHD-backed empty Windows partition and retains the execution result,
+journal, and separate verification plan. Run `Verify` afterward to perform
+structural read-only checks and retain their result. A passed verification is
+not a boot claim; boot qualification requires a separately isolated VM using
+the retained target VHDX.

@@ -74,5 +74,9 @@ verification service checks the exact deployment evidence, stable target
 identities, core Windows and registry files, UEFI boot manager and BCD files,
 and boot-critical drivers. It does not load hives or semantically inspect BCD.
 
-Both services have mocked unit coverage. Real execution remains unqualified
-and is restricted to marked disposable UEFI infrastructure.
+Both services have mocked unit coverage. A marked integration harness now
+creates one new fixed-path VHDX, persists the exact plan and challenge, requires
+a separate target-bound execution invocation, and retains a separate read-only
+verification result. The harness has not yet completed a real generalized-image
+run, so execution and boot remain unqualified and restricted to disposable UEFI
+infrastructure.

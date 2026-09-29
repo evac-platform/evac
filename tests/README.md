@@ -11,6 +11,9 @@ layout harness uses a separately marked, newly created VHDX and requires a
 second target-bound confirmation invocation before partition mutation.
 The capture harness likewise uses a new marked VHDX and isolated repository;
 its persisted plan requires a separate exact confirmation before DISM capture.
+The deployment harness creates a new marked VHDX with explicit EFI and Windows
+targets, consumes only a caller-selected generalized Image Set, and separates
+confirmed application from retained read-only structural verification.
 
 On WS01, run the complete unit suite in Windows PowerShell with the explicitly
 installed Pester version:

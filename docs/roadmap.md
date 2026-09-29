@@ -136,8 +136,10 @@
   state, and data/EFI partition roles before applying one WIM index only to an
   empty prepared Windows root, provisioning UEFI boot files, and writing bound
   evidence. Separate read-only structural verification is implemented with
-  mocked coverage. Real disk and boot qualification remain pending, and clearing
-  an existing Windows installation remains unimplemented.
+  mocked coverage. A marked three-stage disposable-VHD deployment harness is
+  implemented but has not yet completed a real generalized-image run. Real
+  deployment and boot qualification remain pending, and clearing an existing
+  Windows installation remains unimplemented.
 - Bounded GPT/UEFI boot diagnosis and immutable repair planning now bind exact
   stable disk/partition identities, fingerprint diagnostic evidence, require a
   target-bound confirmation phrase, and define separate verification. A

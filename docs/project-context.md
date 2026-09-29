@@ -105,8 +105,9 @@ Immutable, provider-bound planning exists for the following workflows:
   persistence, and repository publication orchestration; broader capture modes
   and disposable integration qualification remain;
 - existing-layout GPT/UEFI deployment has bounded empty-target execution and
-  separate structural offline verification; clearing an existing Windows
-  installation and disposable UEFI qualification remain planned;
+  separate structural offline verification plus a marked prepare/execute/verify
+  VHDX harness; its first generalized-image run, clearing an existing Windows
+  installation, and disposable UEFI boot qualification remain planned;
 - bounded GPT/UEFI boot repair has a one-stage executor and separate
   verification; disposable UEFI qualification and broader BCD semantics remain;
   and
