@@ -154,3 +154,35 @@ journal, and separate verification plan. Run `Verify` afterward to perform
 structural read-only checks and retain their result. A passed verification is
 not a boot claim; boot qualification requires a separately isolated VM using
 the retained target VHDX.
+
+## Disposable UEFI boot-repair integration
+
+`Invoke-RecoveryBootRepairIntegration.ps1` takes only a completed, structurally
+verified deployment harness VHDX. The source VHDX must be detached and remains
+unchanged. `Prepare` copies it to a separate marked root, verifies the copy's
+SHA-256, mounts only that fixed copied path, and recoverably renames its BCD
+store to `BCD.pre-repair` to create bounded `Repairable` evidence.
+
+Create a separate empty directory and marker, then prepare the copied fixture:
+
+```powershell
+$repairRoot = Read-Host 'Path to an empty disposable boot-repair directory'
+$deploymentRoot = Read-Host 'Path to a verified deployment integration directory'
+New-Item -Path $repairRoot -ItemType Directory
+Set-Content `
+    -LiteralPath (Join-Path $repairRoot '.winpe-recovery-boot-repair-integration') `
+    -Value 'WINPE_RECOVERY_DISPOSABLE_BOOT_REPAIR_ROOT' `
+    -NoNewline
+./tests/integration/Invoke-RecoveryBootRepairIntegration.ps1 `
+    -IntegrationRoot $repairRoot `
+    -Mode Prepare `
+    -SourceDeploymentRoot $deploymentRoot `
+    -ConfirmIntegrationRun
+```
+
+Review the diagnosis, one-stage mutation, plan UUID, fingerprint, and exact
+`REPAIR BOOT <target-stable-id>` phrase. `Execute` requires those exact values
+and retains its result and journal. `Verify` separately runs file checks and
+read-only BCDEdit enumeration and retains its result. The source deployment
+VHDX is never attached or changed by this harness, and a successful offline
+verification is not a boot claim.

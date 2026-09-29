@@ -109,8 +109,9 @@ Immutable, provider-bound planning exists for the following workflows:
   VHDX harness; its first generalized-image run, clearing an existing Windows
   installation, and disposable UEFI boot qualification remain planned;
 - bounded GPT/UEFI boot repair has a one-stage executor and separate
-  verification; disposable UEFI qualification and broader BCD semantics remain;
-  and
+  verification plus a marked copied-VHDX prepare/execute/verify harness; its
+  first real BCDBoot run, disposable UEFI boot qualification, and broader BCD
+  semantics remain; and
 - exact bare-metal GPT/UEFI disk layout planning, initial EFI/MSR/Windows
   execution, and implemented read-only verification. WinRE attribute mutation
   remains planned.

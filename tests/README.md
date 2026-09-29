@@ -14,6 +14,9 @@ its persisted plan requires a separate exact confirmation before DISM capture.
 The deployment harness creates a new marked VHDX with explicit EFI and Windows
 targets, consumes only a caller-selected generalized Image Set, and separates
 confirmed application from retained read-only structural verification.
+The boot-repair harness copies only a detached, structurally verified deployment
+VHDX, preserves the source hash, recoverably stages a missing-BCD condition on
+the copy, and separates confirmed BCDBoot execution from verification.
 
 On WS01, run the complete unit suite in Windows PowerShell with the explicitly
 installed Pester version:

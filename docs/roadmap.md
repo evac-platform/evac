@@ -146,8 +146,10 @@
   confirmation-gated BCDBoot executor revalidates the diagnosis, stable
   targets, fresh fail-closed safety state, and data/EFI partition roles; the
   verifier checks target identity, files, and the Windows loader path through
-  read-only BCDEdit enumeration. Broader BCD semantic validation and real boot
-  qualification remain pending.
+  read-only BCDEdit enumeration. A marked prepare/execute/verify harness copies
+  only a detached verified deployment VHDX and stages a recoverable missing-BCD
+  condition, but its first real BCDBoot run remains pending. Broader BCD
+  semantic validation and real boot qualification remain pending.
 - Exact bare-metal GPT/UEFI layout planning now refuses unsafe target state,
   binds complete disk and desired-layout fingerprints, enumerates every
   destructive mutation, requires a target-bound `ERASE` phrase, and defines

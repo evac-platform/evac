@@ -74,5 +74,9 @@ The verifier invokes `bcdedit /store ... /enum all /v` read-only and looks for
 an offline `\Windows\System32\winload.efi` reference. It deliberately makes no
 claim about firmware NVRAM, every BCD semantic, or successful boot.
 
-Execution and verification have mocked unit coverage. Real repair and boot
-qualification remain restricted to marked disposable UEFI infrastructure.
+Execution and verification have mocked unit coverage. A marked three-stage
+integration harness can copy a detached, structurally verified deployment VHDX,
+prove the source hash remains unchanged, recoverably stage a missing-BCD
+condition on the copy, and retain separate execution and verification results.
+The harness has not yet completed a real BCDBoot run, so repair and boot remain
+unqualified and restricted to disposable UEFI infrastructure.
