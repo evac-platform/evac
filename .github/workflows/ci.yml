@@ -56,7 +56,7 @@ jobs:
               function global:New-WindowsImage {
                   param(
                       $CapturePath, $ImagePath, $Name, $Description,
-                      $CompressionType, [switch]$CheckIntegrity,
+                      $CompressionType, $ScratchDirectory, $LogPath, [switch]$CheckIntegrity,
                       [switch]$Verify, $ErrorAction
                   )
                   throw 'CI shim must be mocked.'

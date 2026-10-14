@@ -1021,7 +1021,7 @@ function Invoke-RecoveryCommand {
             $inventory = Get-RecoveryFreshStorageInventory -IncludeProtectionAssessment
             $runtimeWindows = [string]$env:SystemRoot
             $runtimeRoot = if ([string]::IsNullOrWhiteSpace($runtimeWindows)) { $null }
-                else { [IO.Path]::GetPathRoot($runtimeWindows) }
+                else { Get-RecoveryCommandAccessRoot -Path $runtimeWindows }
             $runtimePartitions = @($inventory.Partitions | Where-Object {
                     $runtimeRoot -and @($_.AccessPaths | Where-Object {
                         ([string]$_).TrimEnd('\') -ieq $runtimeRoot.TrimEnd('\')

@@ -27,7 +27,7 @@ function Select-RecoveryTuiRepository {
         if ($number -lt 1 -or $number -gt $choices.Count) { throw 'Select a displayed repository number.' }
         return $choices[$number-1]
     }
-    if (-not [IO.Path]::IsPathRooted($answer)) { throw 'Select a displayed repository number or enter a full repository path.' }
+    if ($answer -notmatch '^[A-Za-z]:[\\/]' -and -not [IO.Path]::IsPathRooted($answer)) { throw 'Select a displayed repository number or enter a full repository path.' }
     $matching=@($choices | Where-Object { [IO.Path]::GetFullPath($_.RepositoryPath).TrimEnd('\','/') -ieq [IO.Path]::GetFullPath($answer).TrimEnd('\','/') })
     if ($matching.Count -eq 1) { return $matching[0] }
     return [pscustomobject]@{RepositoryPath=$answer;RepositoryId=$null;DiskStableId=$null;PartitionStableId=$null}

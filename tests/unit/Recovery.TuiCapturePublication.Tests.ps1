@@ -16,7 +16,7 @@ Describe 'TUI single approval capture continuation' {
             $script:evidence=[pscustomobject]@{OperationId='evidence-id';OperationType='RecordCaptureVerification';Parameters=$script:verification.Parameters.PSObject.Copy()}
             $script:publication=[pscustomobject]@{OperationId='publish-id';OperationType='PublishImageSet';Parameters=[pscustomobject]@{
                 StagingOperationId='capture-id';ImageSetId='image-id';RepositoryId='repo-id';RepositoryPath='R:\Images'
-                SourcePath=$script:approved.Parameters.Output.StagingPath;DestinationPath='R:\Images\image-id'
+                SourcePath=$script:approved.Parameters.Output.StagingPath;DestinationPath=[IO.Path]::Combine('R:\Images','image-id')
             }}
             $script:verified=[pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Passed=$true}}
             $script:state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[Guid]::NewGuid()})
