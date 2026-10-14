@@ -1658,6 +1658,20 @@ Describe 'Recovery.Tui' {
         }
     }
 
+    It 'reports no load time for pages that open a console' {
+        InModuleScope Recovery.Tui {
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ ContextVersion = '1.0'; SessionId = [Guid]::NewGuid() })
+            Mock Invoke-RecoveryTuiPageCommand {
+                [pscustomobject]@{ Status = 'Succeeded'; Data = [pscustomobject]@{ Shell = 'Command Prompt' } }
+            }
+
+            [void](Set-RecoveryTuiPage -State $state -PageId 'providers')
+            $state.LastLoad.PageId | Should -Be 'providers'
+            [void](Set-RecoveryTuiPage -State $state -PageId 'command-prompt')
+
+            $state.LastLoad | Should -BeNullOrEmpty
+        }
+    }
     It 'never caches interactive pages or failed loads' {
         InModuleScope Recovery.Tui {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ ContextVersion = '1.0'; SessionId = [Guid]::NewGuid() })

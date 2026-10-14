@@ -1319,12 +1319,18 @@ function Update-RecoveryTuiViewModel {
     }
     $stopwatch.Stop()
     $loadedAt = [DateTime]::UtcNow
-    Set-RecoveryTuiStateValue $State 'LastLoad' ([pscustomobject]@{
-            PageId = [string]$page[0].Id
-            Seconds = $stopwatch.Elapsed.TotalSeconds
-            FromCache = $false
-            LoadedAtUtc = $loadedAt
-        })
+    # Only read-only display pages report a load time. Pages that launch a
+    # console (Diagnostic PowerShell, Command Prompt) would otherwise report how
+    # long the technician kept that console open.
+    if ([int](Get-RecoveryTuiPropertyValue $page[0] 'CacheSeconds' 0) -gt 0) {
+        Set-RecoveryTuiStateValue $State 'LastLoad' ([pscustomobject]@{
+                PageId = [string]$page[0].Id
+                Seconds = $stopwatch.Elapsed.TotalSeconds
+                FromCache = $false
+                LoadedAtUtc = $loadedAt
+            })
+    }
+    else { Set-RecoveryTuiStateValue $State 'LastLoad' $null }
     # Only successful read-only views are reusable; failures are always retried.
     $cache = Get-RecoveryTuiPropertyValue $State 'PageCache'
     if ([int](Get-RecoveryTuiPropertyValue $page[0] 'CacheSeconds' 0) -gt 0 -and
