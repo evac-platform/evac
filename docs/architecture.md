@@ -253,8 +253,16 @@ docs/qualification/2026-10-11-capture-ready.md.
 Eastern timezone default (2026-10-11): the boot profile uses Windows timezone
 Eastern Standard Time with normal DST rules. One unambiguous offline Windows
 timezone corrects that default when different, independently of network UTC
-synchronization. Missing or ambiguous offline context keeps the Eastern default.
-Timezone selection never derives or sets UTC. Included and native-qualified in CaptureReady.
+synchronization. When there is no single offline Windows installation, the zone the
+network reports for the connection is used instead (2026-10-14): a bounded HTTPS
+lookup against a public IP-location service (`ipwho.is`, then `ipinfo.io`) returns an
+IANA zone that is mapped to a Windows zone from a built-in table. The service sees only
+the connection's public IP address, nothing from this machine, and nothing is logged.
+Priority is offline Windows, then network location, then the Eastern default, which
+also applies when the lookup is disabled (`NetworkTimeZoneLookupEnabled`), fails, or
+reports an unmapped zone. Home shows `Zone source`. Timezone selection never derives or
+sets UTC. Included and native-qualified in CaptureReady (offline and default rules);
+the network lookup requires a new build and VM qualification.
 
 Capture priority (2026-10-11): the TUI defaults to Speed (DISM None), with Balanced (Fast) and Maximum (Max) options bound into the capture plan. See docs/capture-priority.md. Included in CaptureReady.
 Capture progress (2026-10-11): shared Core/Progress helpers display inspection heartbeats and measured SHA-256 byte progress while operations and confirmations remain on the calling thread. See docs/capture-progress.md.

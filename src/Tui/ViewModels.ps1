@@ -249,6 +249,20 @@ function Format-RecoveryTuiStatusLines {
                     'UtcOffsetMinutes' 'Unknown'),
                 (Get-RecoveryTuiPropertyValue $Status.Time `
                     'DstState' 'Unknown')))
+        $zoneSource = [string](Get-RecoveryTuiPropertyValue $Status.Time `
+            'TimeZoneSource' '')
+        if (-not [string]::IsNullOrWhiteSpace($zoneSource)) {
+            $zoneSourceText = switch ($zoneSource) {
+                'OfflineWindows' { 'offline Windows installation' }
+                'NetworkLocation' {
+                    'network location ({0})' -f (Get-RecoveryTuiPropertyValue `
+                        $Status.Time 'NetworkTimeZoneIanaId' 'unknown')
+                }
+                'ConfiguredDefault' { 'configured default (no Windows install or network zone)' }
+                default { $zoneSource }
+            }
+            $lines.Add("Zone source: $zoneSourceText")
+        }
         $lines.Add(('RTC interpretation: {0} ({1})' -f
                 (Get-RecoveryTuiPropertyValue $Status.Time `
                     'RtcInterpretation' 'Unknown'),

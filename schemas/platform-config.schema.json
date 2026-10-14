@@ -28,6 +28,13 @@
           "uniqueItems": true
         },
         "NetworkTimeTimeoutMilliseconds": { "type": "integer", "minimum": 250, "maximum": 10000 },
+        "NetworkTimeZoneLookupEnabled": { "type": "boolean" },
+        "NetworkTimeZoneLookupTimeoutMilliseconds": { "type": "integer", "minimum": 250, "maximum": 10000 },
+        "NetworkTimeZoneEndpoints": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^https://" },
+          "uniqueItems": true
+        },
         "ValidationToleranceSeconds": { "type": "number", "minimum": 0, "maximum": 300 },
         "MaximumAutomaticCorrectionDays": { "type": "number", "minimum": 1, "maximum": 365 }
       },

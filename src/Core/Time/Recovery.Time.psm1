@@ -526,6 +526,196 @@ function Get-RecoveryTimeConfigurationValue {
     return $time[$Name]
 }
 
+function Get-RecoveryIanaTimeZoneMap {
+    <#
+    .SYNOPSIS
+    IANA to Windows time zone identifiers (Unicode CLDR windowsZones primary
+    mappings) for the regions this tool is likely to run in. WinPE's .NET cannot
+    convert IANA identifiers itself. An identifier missing from this table is
+    never guessed: the configured default zone stays in effect.
+    #>
+    [CmdletBinding()]
+    param()
+
+    $map = New-Object 'System.Collections.Generic.Dictionary[string,string]' `
+        ([StringComparer]::OrdinalIgnoreCase)
+    $pairs = @{
+        'Eastern Standard Time' = @('America/New_York', 'America/Detroit',
+            'America/Toronto', 'America/Indiana/Indianapolis',
+            'America/Kentucky/Louisville', 'America/Nassau')
+        'Central Standard Time' = @('America/Chicago', 'America/Winnipeg',
+            'America/Menominee', 'America/Indiana/Knox',
+            'America/North_Dakota/Center', 'America/Matamoros')
+        'Mountain Standard Time' = @('America/Denver', 'America/Edmonton',
+            'America/Boise')
+        'Pacific Standard Time' = @('America/Los_Angeles', 'America/Vancouver',
+            'America/Tijuana')
+        'US Mountain Standard Time' = @('America/Phoenix')
+        'Alaskan Standard Time' = @('America/Anchorage', 'America/Juneau',
+            'America/Sitka', 'America/Nome', 'America/Yakutat')
+        'Hawaiian Standard Time' = @('Pacific/Honolulu')
+        'Atlantic Standard Time' = @('America/Halifax', 'America/Moncton')
+        'Newfoundland Standard Time' = @('America/St_Johns')
+        'Canada Central Standard Time' = @('America/Regina')
+        'Central Standard Time (Mexico)' = @('America/Mexico_City')
+        'SA Western Standard Time' = @('America/Puerto_Rico')
+        'E. South America Standard Time' = @('America/Sao_Paulo')
+        'Argentina Standard Time' = @('America/Argentina/Buenos_Aires',
+            'America/Buenos_Aires')
+        'GMT Standard Time' = @('Europe/London', 'Europe/Dublin',
+            'Europe/Lisbon')
+        'W. Europe Standard Time' = @('Europe/Berlin', 'Europe/Amsterdam',
+            'Europe/Rome', 'Europe/Vienna', 'Europe/Stockholm', 'Europe/Oslo',
+            'Europe/Zurich')
+        'Romance Standard Time' = @('Europe/Paris', 'Europe/Madrid',
+            'Europe/Brussels', 'Europe/Copenhagen')
+        'Central Europe Standard Time' = @('Europe/Prague', 'Europe/Budapest')
+        'Central European Standard Time' = @('Europe/Warsaw')
+        'FLE Standard Time' = @('Europe/Helsinki', 'Europe/Kiev', 'Europe/Kyiv')
+        'Russian Standard Time' = @('Europe/Moscow')
+        'India Standard Time' = @('Asia/Kolkata', 'Asia/Calcutta')
+        'China Standard Time' = @('Asia/Shanghai')
+        'Singapore Standard Time' = @('Asia/Singapore')
+        'Tokyo Standard Time' = @('Asia/Tokyo')
+        'Arabian Standard Time' = @('Asia/Dubai')
+        'AUS Eastern Standard Time' = @('Australia/Sydney', 'Australia/Melbourne')
+        'W. Australia Standard Time' = @('Australia/Perth')
+        'New Zealand Standard Time' = @('Pacific/Auckland')
+        'UTC' = @('UTC', 'Etc/UTC')
+    }
+    foreach ($windowsId in $pairs.Keys) {
+        foreach ($iana in $pairs[$windowsId]) { $map[$iana] = $windowsId }
+    }
+    return $map
+}
+
+function ConvertTo-RecoveryWindowsTimeZoneId {
+    [CmdletBinding()]
+    param ([AllowNull()][string]$IanaId)
+
+    if ([string]::IsNullOrWhiteSpace($IanaId)) { return $null }
+    $windowsId = $null
+    if (-not (Get-RecoveryIanaTimeZoneMap).TryGetValue($IanaId.Trim(), [ref]$windowsId)) {
+        return $null
+    }
+    try {
+        [void][TimeZoneInfo]::FindSystemTimeZoneById($windowsId)
+        return $windowsId
+    }
+    catch { return $null }
+}
+
+function Invoke-RecoveryTimeZoneLookupRequest {
+    <#
+    .SYNOPSIS
+    One bounded HTTPS GET that returns at most 4 KiB of response text.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][string]$Uri,
+        [int]$TimeoutMilliseconds = 3000
+    )
+
+    # WinPE's .NET defaults can omit TLS 1.2.
+    [Net.ServicePointManager]::SecurityProtocol =
+        [Net.ServicePointManager]::SecurityProtocol -bor
+        [Net.SecurityProtocolType]::Tls12
+    $request = [Net.HttpWebRequest]::Create($Uri)
+    $request.Method = 'GET'
+    $request.Timeout = $TimeoutMilliseconds
+    $request.ReadWriteTimeout = $TimeoutMilliseconds
+    $request.UserAgent = 'WinPE-Recovery-Platform'
+    $request.Proxy = $null
+    $response = $request.GetResponse()
+    try {
+        $reader = New-Object IO.StreamReader($response.GetResponseStream())
+        try {
+            $buffer = New-Object char[] 4096
+            $count = $reader.Read($buffer, 0, $buffer.Length)
+            if ($count -le 0) { return '' }
+            return -join $buffer[0..($count - 1)]
+        }
+        finally { $reader.Dispose() }
+    }
+    finally { $response.Dispose() }
+}
+
+function Resolve-RecoveryNetworkTimeZone {
+    <#
+    .SYNOPSIS
+    Determines the local display time zone from the network, if possible.
+
+    .DESCRIPTION
+    Asks a public IP-location service for the connection's IANA zone and maps
+    it to a Windows zone. The request carries no data from this machine; the
+    service sees only the public IP address of the connection, which is not
+    logged or retained here. The result is display context only and never
+    adjusts the clock. Returns State Detected, Unmapped, Unavailable or Disabled.
+    #>
+    [CmdletBinding()]
+    param ([AllowNull()][System.Collections.IDictionary]$Configuration)
+
+    $result = [ordered]@{
+        State = 'Unavailable'; IanaId = $null; TimeZoneId = $null
+        Source = $null; Detail = 'No time zone service responded.'
+    }
+    if (-not [bool](Get-RecoveryTimeConfigurationValue `
+                -Configuration $Configuration `
+                -Name NetworkTimeZoneLookupEnabled -Default $true)) {
+        $result.State = 'Disabled'
+        $result.Detail = 'Network time zone lookup is disabled by configuration.'
+        return [pscustomobject]$result
+    }
+    $endpoints = @(Get-RecoveryTimeConfigurationValue `
+            -Configuration $Configuration -Name NetworkTimeZoneEndpoints `
+            -Default @())
+    if ($endpoints.Count -eq 0) {
+        $endpoints = @('https://ipwho.is/?fields=success,timezone',
+            'https://ipinfo.io/timezone')
+    }
+    $timeout = [int](Get-RecoveryTimeConfigurationValue `
+            -Configuration $Configuration `
+            -Name NetworkTimeZoneLookupTimeoutMilliseconds -Default 3000)
+    $failures = New-Object System.Collections.Generic.List[string]
+    foreach ($endpoint in $endpoints) {
+        $hostName = ([Uri][string]$endpoint).Host
+        try {
+            $text = [string](Invoke-RecoveryTimeZoneLookupRequest `
+                    -Uri ([string]$endpoint) -TimeoutMilliseconds $timeout)
+            $iana = $null
+            if ($text.TrimStart().StartsWith('{')) {
+                $json = $text | ConvertFrom-Json
+                $ok = Get-RecoveryObjectPropertyValue $json 'success' $true
+                $zone = Get-RecoveryObjectPropertyValue $json 'timezone' $null
+                if ($ok -and $null -ne $zone) {
+                    $iana = [string](Get-RecoveryObjectPropertyValue $zone 'id' '')
+                }
+            }
+            else { $iana = $text.Trim() }
+            if ([string]::IsNullOrWhiteSpace($iana) -or
+                    $iana -notmatch '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$') {
+                $failures.Add("${hostName}: no usable time zone in the response")
+                continue
+            }
+            $windowsId = ConvertTo-RecoveryWindowsTimeZoneId -IanaId $iana
+            $result.IanaId = $iana
+            $result.Source = $hostName
+            if ($null -eq $windowsId) {
+                $result.State = 'Unmapped'
+                $result.Detail = "Network reported '$iana', which has no supported Windows time zone mapping."
+                return [pscustomobject]$result
+            }
+            $result.State = 'Detected'
+            $result.TimeZoneId = $windowsId
+            $result.Detail = "Network location reported '$iana'."
+            return [pscustomobject]$result
+        }
+        catch { $failures.Add("${hostName}: $($_.Exception.Message)") }
+    }
+    if ($failures.Count -gt 0) { $result.Detail = $failures -join '; ' }
+    return [pscustomobject]$result
+}
+
 function Initialize-RecoveryTime {
     [CmdletBinding()]
     param (
@@ -637,16 +827,33 @@ function Initialize-RecoveryTime {
     }
 
     $timeZoneMismatch = $offlineState -eq 'DetectedMismatch'
+    $networkZone = [pscustomobject][ordered]@{
+        State = 'NotAttempted'; IanaId = $null; TimeZoneId = $null
+        Source = $null
+        Detail = 'Network time zone lookup was not needed or no network was available.'
+    }
+    $timeZoneSource = 'RuntimeDefault'
     $defaultTimeZoneId = [string](Get-RecoveryTimeConfigurationValue `
         -Configuration $Configuration -Name DefaultTimeZoneId -Default '')
     if (-not [string]::IsNullOrWhiteSpace($defaultTimeZoneId)) {
         # UTC synchronization and local display timezone are independent. One
         # unambiguous offline Windows zone corrects the configured default even
         # when network UTC is trusted; neither zone implies a clock adjustment.
+        # Priority: one unambiguous offline Windows zone, then the zone the
+        # network reports for this connection, then the configured default.
         $targetTimeZoneId = $defaultTimeZoneId
+        $timeZoneSource = 'ConfiguredDefault'
         if ([string]$offlineContext.State -eq 'Detected' -and
                 -not [string]::IsNullOrWhiteSpace([string]$offlineContext.TimeZoneId)) {
             $targetTimeZoneId = [string]$offlineContext.TimeZoneId
+            $timeZoneSource = 'OfflineWindows'
+        }
+        elseif ($networkAvailable) {
+            $networkZone = Resolve-RecoveryNetworkTimeZone -Configuration $Configuration
+            if ([string]$networkZone.State -eq 'Detected') {
+                $targetTimeZoneId = [string]$networkZone.TimeZoneId
+                $timeZoneSource = 'NetworkLocation'
+            }
         }
         try {
             if ($targetTimeZoneId -ine [string]$pre.TimeZoneId) {
@@ -663,6 +870,7 @@ function Initialize-RecoveryTime {
             -not [string]::IsNullOrWhiteSpace(
                 [string]$offlineContext.TimeZoneId)) {
         try {
+            $timeZoneSource = 'OfflineWindows'
             if ($offlineState -eq 'DetectedMismatch') {
                 $zoneApplication = Set-RecoveryRuntimeTimeZone `
                     -TimeZoneId ([string]$offlineContext.TimeZoneId)
@@ -773,6 +981,12 @@ function Initialize-RecoveryTime {
         OfflineWindowsRtcInterpretation = Get-RecoveryObjectPropertyValue `
             $offlineContext 'RtcInterpretation' 'Unknown'
         OfflineWindowsTimeZoneDetail = $offlineContext.Detail
+        TimeZoneSource = $timeZoneSource
+        NetworkTimeZoneState = $networkZone.State
+        NetworkTimeZoneIanaId = $networkZone.IanaId
+        NetworkTimeZoneId = $networkZone.TimeZoneId
+        NetworkTimeZoneSource = $networkZone.Source
+        NetworkTimeZoneDetail = $networkZone.Detail
         TimeZoneContextApplied = $null -ne $zoneApplication
         TimeZoneApplicationMechanism = $(if ($null -ne $zoneApplication) {
                 $zoneApplication.Mechanism

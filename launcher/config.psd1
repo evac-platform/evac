@@ -18,7 +18,19 @@
     }
 
     Time = @{
+        # Used only when no single offline Windows installation supplies a zone and
+        # the network cannot report one. Priority: offline Windows, then network
+        # location, then this default.
         DefaultTimeZoneId = 'Eastern Standard Time'
+        # Ask a public IP-location service which time zone this connection is in.
+        # Display context only; it never adjusts the clock. The service sees the
+        # connection's public IP address and nothing from this machine.
+        NetworkTimeZoneLookupEnabled = $true
+        NetworkTimeZoneLookupTimeoutMilliseconds = 3000
+        NetworkTimeZoneEndpoints = @(
+            'https://ipwho.is/?fields=success,timezone'
+            'https://ipinfo.io/timezone'
+        )
         # Synchronize immediately when boot networking is detected, without a prompt.
         # A validated network response can correct a stale firmware date too.
         NetworkSynchronizationEnabled = $true

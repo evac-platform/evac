@@ -38,7 +38,9 @@ These rules apply to the entire repository.
   provenance sidecars. Verify the USB identity and replacement copy checksum
   before cleaning its old builds. If disconnected, report USB cleanup as pending
   and finish when it reconnects. Preserve other rescue tools, captured recovery
-  images, analytics, and qualification records.
+  images, analytics, and qualification records. Copy only the ISO to the Desktop
+  and the Ventoy USB, not its `.sha256` sidecar (user preference, 2026-10-14);
+  still compare the copy's hash against `dist/` before reporting it delivered.
 
 ## Contributions
 
