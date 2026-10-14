@@ -1577,8 +1577,154 @@ Describe 'Recovery.Tui' {
 
             $state.RenderInitialized | Should -BeTrue
             $state.RenderedLineCount | Should -Be 3
-            Should -Invoke Write-Host -Times 3
+            # The whole padded frame is written with one console call.
+            Should -Invoke Write-Host -Times 1
+            $state.LastFrame.Count | Should -Be 3
+            $state.LastFrame[1] | Should -Be (' ' * 40)
         }
+    }
+
+    It 'skips identical frames and repaints only the rows that changed' {
+        InModuleScope Recovery.Tui {
+            Mock Clear-Host {}
+            Mock Write-Host {}
+            $state = [pscustomobject]@{
+                RenderInitialized = $false; RenderedLineCount = 0
+            }
+            $rawUi = [pscustomobject]@{
+                CursorPosition = $null
+            }
+
+            Write-RecoveryTuiFrame -State $state -RawUI $rawUi `
+                -Lines @('a', 'b', 'c', 'd') -Width 10
+            Write-RecoveryTuiFrame -State $state -RawUI $rawUi `
+                -Lines @('a', 'b', 'c', 'd') -Width 10
+            # Identical frame: nothing more is written.
+            Should -Invoke Write-Host -Times 1 -Exactly
+
+            Write-RecoveryTuiFrame -State $state -RawUI $rawUi `
+                -Lines @('a', 'B', 'c', 'D') -Width 10
+            # Two separate changed rows are two targeted writes, not a full frame.
+            Should -Invoke Write-Host -Times 3 -Exactly
+            Should -Invoke Clear-Host -Times 1 -Exactly
+            $state.LastFrame[1].TrimEnd() | Should -Be 'B'
+            # Cursor is parked below the frame so prompts cannot overwrite it.
+            $rawUi.CursorPosition.Y | Should -Be 4
+        }
+    }
+
+    It 'repaints the full frame when rendering is invalidated or the size changes' {
+        InModuleScope Recovery.Tui {
+            Mock Clear-Host {}
+            Mock Write-Host {}
+            $state = [pscustomobject]@{
+                RenderInitialized = $false; RenderedLineCount = 0
+            }
+            $rawUi = [pscustomobject]@{ CursorPosition = $null }
+
+            Write-RecoveryTuiFrame -State $state -RawUI $rawUi `
+                -Lines @('a', 'b') -Width 10
+            # A prompt wrote below the frame and cleared the initialized flag.
+            $state.RenderInitialized = $false
+            Write-RecoveryTuiFrame -State $state -RawUI $rawUi `
+                -Lines @('a', 'b') -Width 10
+            Should -Invoke Clear-Host -Times 2 -Exactly
+
+            # A different line count is a different layout: full repaint.
+            Write-RecoveryTuiFrame -State $state -RawUI $rawUi `
+                -Lines @('a', 'b', 'c') -Width 10
+            Should -Invoke Write-Host -Times 3 -Exactly
+        }
+    }
+
+    It 'serves a fresh cached page without rerunning its command and refreshes on demand' {
+        InModuleScope Recovery.Tui {
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ ContextVersion = '1.0'; SessionId = [Guid]::NewGuid() })
+            Mock Invoke-RecoveryTuiPageCommand {
+                [pscustomobject]@{ Status = 'Succeeded'; Data = [pscustomobject]@{ A = 1 } }
+            }
+
+            [void](Set-RecoveryTuiPage -State $state -PageId 'providers')
+            $first = $state.CurrentViewModel
+            [void](Set-RecoveryTuiPage -State $state -PageId 'providers')
+
+            Should -Invoke Invoke-RecoveryTuiPageCommand -Times 1 -Exactly
+            $state.CurrentViewModel | Should -Be $first
+            $state.LastLoad.FromCache | Should -BeTrue
+
+            [void](Invoke-RecoveryTuiAction -State $state -Action Refresh)
+            Should -Invoke Invoke-RecoveryTuiPageCommand -Times 2 -Exactly
+            $state.LastLoad.FromCache | Should -BeFalse
+        }
+    }
+
+    It 'never caches interactive pages or failed loads' {
+        InModuleScope Recovery.Tui {
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ ContextVersion = '1.0'; SessionId = [Guid]::NewGuid() })
+            Mock Invoke-RecoveryTuiPageCommand {
+                [pscustomobject]@{
+                    Status = 'Failed'
+                    Errors = @([pscustomobject]@{ Code = 'X'; Message = 'boom' })
+                }
+            }
+
+            [void](Set-RecoveryTuiPage -State $state -PageId 'storage')
+            [void](Set-RecoveryTuiPage -State $state -PageId 'storage')
+            Should -Invoke Invoke-RecoveryTuiPageCommand -Times 2 -Exactly
+
+            @($state.Pages | Where-Object CacheSeconds -gt 0).Id |
+                Should -Not -Contain 'capture'
+            @($state.Pages | Where-Object CacheSeconds -gt 0).Id |
+                Should -Not -Contain 'tools'
+        }
+    }
+
+    It 'invalidates cached pages after an interactive workflow' {
+        InModuleScope Recovery.Tui {
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ ContextVersion = '1.0'; SessionId = [Guid]::NewGuid() })
+            Mock Invoke-RecoveryTuiPageCommand {
+                [pscustomobject]@{ Status = 'Succeeded'; Data = [pscustomobject]@{ A = 1 } }
+            }
+            Mock Invoke-RecoveryTuiCapturePlan { param($State) $State }
+
+            [void](Set-RecoveryTuiPage -State $state -PageId 'providers')
+            $state.PageCache.Count | Should -Be 1
+            $state.SelectedIndex = [array]::IndexOf(@($state.Pages.Id), 'capture')
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+
+            $state.PageCache.Count | Should -Be 0
+            $state.RenderInitialized | Should -BeFalse
+        }
+    }
+
+    It 'maps the R key to a page refresh' {
+        InModuleScope Recovery.Tui {
+            ConvertFrom-RecoveryTuiKey -KeyInfo ([pscustomobject]@{ Key = 'R' }) |
+                Should -Be 'Refresh'
+            ConvertFrom-RecoveryTuiKey -KeyInfo ([pscustomobject]@{
+                    VirtualKeyCode = 82; Character = 'r' }) | Should -Be 'Refresh'
+        }
+    }
+
+    It 'shows how long a page took to load or how stale its cache is' {
+        $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
+        $state.CurrentViewModel = [pscustomobject]@{
+            PageId = 'storage'; Title = 'Storage Inventory'
+            Status = 'Succeeded'; Lines = @('x')
+        }
+        $state.LastLoad = [pscustomobject]@{
+            PageId = 'storage'; Seconds = 1.234; FromCache = $false
+            LoadedAtUtc = [DateTime]::UtcNow
+        }
+        ((Format-RecoveryTuiScreen -State $state -Width 100) -join "`n") |
+            Should -Match 'Status: Succeeded  \(loaded in 1\.2s\)'
+
+        $state.LastLoad = [pscustomobject]@{
+            PageId = 'storage'; Seconds = 1.234; FromCache = $true
+            LoadedAtUtc = [DateTime]::UtcNow.AddSeconds(-12)
+        }
+        ((Format-RecoveryTuiScreen -State $state -Width 100) -join "`n") |
+            Should -Match 'cached 1[12]s ago - press R to refresh'
     }
 
     It 'qualifies the production state and renderer without reading console input' {

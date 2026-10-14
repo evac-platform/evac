@@ -1274,12 +1274,33 @@ function Invoke-RecoveryTuiLayoutPlan {
 
 function Update-RecoveryTuiViewModel {
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$State)
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [switch]$Force
+    )
 
     $page = @($State.Pages | Where-Object Id -eq $State.CurrentPageId)
     if ($page.Count -ne 1) {
         throw "Unknown TUI page: $($State.CurrentPageId)"
     }
+    # The immediate "Loading..." acknowledgement is only valid until this runs.
+    if ([string](Get-RecoveryTuiPropertyValue $State 'LastMessage' '') -like 'Loading *') {
+        $State.LastMessage = $null
+    }
+    if (-not $Force) {
+        $cached = Get-RecoveryTuiCachedViewModel -State $State -Page $page[0]
+        if ($null -ne $cached) {
+            $State.CurrentViewModel = $cached.ViewModel
+            Set-RecoveryTuiStateValue $State 'LastLoad' ([pscustomobject]@{
+                    PageId = [string]$page[0].Id
+                    Seconds = $cached.LoadSeconds
+                    FromCache = $true
+                    LoadedAtUtc = $cached.LoadedAtUtc
+                })
+            return $State
+        }
+    }
+    $stopwatch = [Diagnostics.Stopwatch]::StartNew()
     try {
         $result = Invoke-RecoveryTuiPageCommand `
             -Page $page[0] `
@@ -1294,6 +1315,25 @@ function Update-RecoveryTuiViewModel {
             Title = $page[0].Title
             Status = 'Failed'
             Lines = @('The command could not be displayed.', $_.Exception.Message)
+        }
+    }
+    $stopwatch.Stop()
+    $loadedAt = [DateTime]::UtcNow
+    Set-RecoveryTuiStateValue $State 'LastLoad' ([pscustomobject]@{
+            PageId = [string]$page[0].Id
+            Seconds = $stopwatch.Elapsed.TotalSeconds
+            FromCache = $false
+            LoadedAtUtc = $loadedAt
+        })
+    # Only successful read-only views are reusable; failures are always retried.
+    $cache = Get-RecoveryTuiPropertyValue $State 'PageCache'
+    if ([int](Get-RecoveryTuiPropertyValue $page[0] 'CacheSeconds' 0) -gt 0 -and
+            $null -ne $cache -and
+            [string]$State.CurrentViewModel.Status -ne 'Failed') {
+        $cache[[string]$page[0].Id] = [pscustomobject]@{
+            ViewModel = $State.CurrentViewModel
+            LoadedAtUtc = $loadedAt
+            LoadSeconds = $stopwatch.Elapsed.TotalSeconds
         }
     }
     return $State

@@ -171,11 +171,58 @@ function New-RecoveryDerivedMbrPartitionIdentity {
 }
 
 function Invoke-RecoveryVolumeQuery {
+    <#
+    .SYNOPSIS
+    Returns the volume for one partition.
+
+    .DESCRIPTION
+    Get-Volume -Partition costs a full association query per partition (about
+    170 ms each in WinPE), so a caller enumerating many partitions passes one
+    shared -Lookup table. The first call fills it from a single Get-Volume; later
+    calls match each partition's volume-GUID access path against it. Anything
+    that cannot be matched unambiguously falls back to the original
+    per-partition query, so results are unchanged.
+    #>
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$Partition)
+    param (
+        [Parameter(Mandatory)][object]$Partition,
+        [hashtable]$Lookup
+    )
 
     $command = Get-Command -Name 'Get-Volume' -ErrorAction SilentlyContinue
     if ($null -eq $command) { return }
+    if ($null -ne $Lookup) {
+        if (-not $Lookup.ContainsKey('Volumes')) {
+            $Lookup['Volumes'] = $null
+            try {
+                $index = @{}
+                foreach ($candidate in @(& $command -ErrorAction Stop)) {
+                    $key = ([string](Get-RecoveryStorageProperty `
+                            -InputObject $candidate -Name 'UniqueId')).Trim().ToLowerInvariant()
+                    if (-not [string]::IsNullOrWhiteSpace($key)) {
+                        $index[$key] = $candidate
+                    }
+                }
+                $Lookup['Volumes'] = $index
+            }
+            catch { $Lookup['Volumes'] = $null }
+        }
+        $index = $Lookup['Volumes']
+        # A partition that reports an AccessPaths property (even an empty one)
+        # is authoritative: no volume-GUID path means no volume to look up.
+        $hasAccessPaths = $null -ne $Partition.PSObject.Properties['AccessPaths']
+        $accessPaths = Get-RecoveryStorageProperty `
+            -InputObject $Partition -Name 'AccessPaths'
+        if ($null -ne $index -and $hasAccessPaths) {
+            $guidPaths = @(ConvertTo-RecoveryStringArray $accessPaths |
+                ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } |
+                Where-Object { $_ -like '\\?\volume{*' })
+            if ($guidPaths.Count -eq 0) { return }
+            $hits = @($guidPaths | Where-Object { $index.ContainsKey($_) } |
+                Select-Object -Unique)
+            if ($hits.Count -eq 1) { return $index[$hits[0]] }
+        }
+    }
     try {
         & $command -Partition $Partition -ErrorAction Stop
     }
@@ -476,8 +523,9 @@ function Get-RecoveryPartition {
         $sourcePartitions = @(Invoke-RecoveryPartitionQuery)
     }
 
+    $volumeLookup = @{}
     foreach ($partition in $sourcePartitions) {
-        $volume = @(Invoke-RecoveryVolumeQuery -Partition $partition)
+        $volume = @(Invoke-RecoveryVolumeQuery -Partition $partition -Lookup $volumeLookup)
         $volumeRecord = if ($volume.Count -eq 1) { $volume[0] } else { $null }
         $size = Get-RecoveryStorageProperty -InputObject $partition -Name 'Size'
         if ($null -ne $size) {

@@ -30,13 +30,15 @@ These rules apply to the entire repository.
   adding any dependency or bundled tool. Apache-2.0 applies to contributions.
 - Keep generated content under ignored build, staging, mount, test-result, or
   `dist/` paths. Do not claim an artifact works until it is built and boot-tested.
-- User build retention preference: after a replacement build passes artifact
-  verification and boot testing, keep only the current recovery build in local
-  `dist/` and on the connected Ventoy USB. Remove superseded platform ISO/WIM
-  artifacts and their checksum/provenance sidecars. Verify the USB identity and
-  replacement copy checksum before cleaning its old builds. If disconnected,
-  report USB cleanup as pending and finish when it reconnects. Preserve other
-  rescue tools, captured recovery images, analytics, and qualification records.
+- User build retention preference (updated 2026-10-14): test only the latest
+  build, and keep exactly one previous build as a fallback. After a replacement
+  build passes artifact verification and boot testing, keep the current build
+  plus the immediately preceding one in local `dist/`, on the Desktop copy, and
+  on the connected Ventoy USB. Remove anything older, with its checksum and
+  provenance sidecars. Verify the USB identity and replacement copy checksum
+  before cleaning its old builds. If disconnected, report USB cleanup as pending
+  and finish when it reconnects. Preserve other rescue tools, captured recovery
+  images, analytics, and qualification records.
 
 ## Contributions
 

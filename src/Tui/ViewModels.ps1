@@ -3,22 +3,22 @@ function Get-RecoveryTuiPageDefinitions {
     param()
 
     return @(
-        [pscustomobject]@{ Id = 'home'; Title = 'Home / Platform Status'; Command = 'platform.status'; Wired = $true }
-        [pscustomobject]@{ Id = 'storage'; Title = 'Storage Inventory'; Command = 'storage.inventory'; Wired = $true }
-        [pscustomobject]@{ Id = 'network'; Title = 'Network Inventory'; Command = 'network.inventory'; Wired = $true }
-        [pscustomobject]@{ Id = 'drivers'; Title = 'Automatic Driver Recovery / Inventory'; Command = 'drivers.inventory'; Wired = $true }
-        [pscustomobject]@{ Id = 'diagnostics'; Title = 'Diagnostics Inventory'; Command = 'diagnostics.inventory'; Wired = $true }
-        [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true }
-        [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = 'images.catalog'; Wired = $true }
-        [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = 'capture.simulate'; Wired = $true }
-        [pscustomobject]@{ Id = 'deploy'; Title = 'Deployment'; Command = 'deployment.simulate'; Wired = $true }
-        [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair Plan'; Command = 'boot-repair.diagnose'; Wired = $true }
-        [pscustomobject]@{ Id = 'layout'; Title = 'Bare-Metal Layout Plan'; Command = 'layout.simulate'; Wired = $true }
-        [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
-        [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true }
-        [pscustomobject]@{ Id = 'time'; Title = 'Time & Date'; Command = 'platform.status'; Wired = $true }
-        [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true }
-        [pscustomobject]@{ Id = 'restore'; Title = 'Restore Windows Volume'; Command = 'restore.simulate'; Wired = $true }
+        [pscustomobject]@{ Id = 'home'; Title = 'Home / Platform Status'; Command = 'platform.status'; Wired = $true; CacheSeconds = 15 }
+        [pscustomobject]@{ Id = 'storage'; Title = 'Storage Inventory'; Command = 'storage.inventory'; Wired = $true; CacheSeconds = 20 }
+        [pscustomobject]@{ Id = 'network'; Title = 'Network Inventory'; Command = 'network.inventory'; Wired = $true; CacheSeconds = 15 }
+        [pscustomobject]@{ Id = 'drivers'; Title = 'Automatic Driver Recovery / Inventory'; Command = 'drivers.inventory'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'diagnostics'; Title = 'Diagnostics Inventory'; Command = 'diagnostics.inventory'; Wired = $true; CacheSeconds = 30 }
+        [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true; CacheSeconds = 300 }
+        [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = 'images.catalog'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = 'capture.simulate'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'deploy'; Title = 'Deployment'; Command = 'deployment.simulate'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair Plan'; Command = 'boot-repair.diagnose'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'layout'; Title = 'Bare-Metal Layout Plan'; Command = 'layout.simulate'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'time'; Title = 'Time & Date'; Command = 'platform.status'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'restore'; Title = 'Restore Windows Volume'; Command = 'restore.simulate'; Wired = $true; CacheSeconds = 0 }
     )
 }
 
@@ -56,8 +56,12 @@ function New-RecoveryTuiState {
         NetworkConnectivity = $cachedConnectivity
         ConnectivityRefresh = $null
         ConnectivityRefreshIntervalSeconds = 30
-        NextConnectivityRefreshAtUtc = [DateTime]::UtcNow
+        NextConnectivityRefreshAtUtc = [DateTime]::UtcNow.AddSeconds(10)
         LastClockText = $null
+        PageCache = @{}
+        LastLoad = $null
+        LastFrame = $null
+        ConnectivityRunspace = $null
         RenderedLineCount = 0
         RenderInitialized = $false
         ExitAction = $null

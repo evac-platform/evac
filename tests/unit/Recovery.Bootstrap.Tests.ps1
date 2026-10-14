@@ -179,4 +179,43 @@ Describe 'Recovery.Bootstrap' {
             }
         }
     }
+
+    It 'runs a read-only module initializer in the background and returns its result' {
+        InModuleScope Recovery.Bootstrap -Parameters @{ Root = $root } {
+            param($Root)
+            $task = Start-RecoveryBackgroundInitializer -PlatformRoot $Root `
+                -Name 'DriverLoading' -RelativePath 'Drivers' `
+                -Initializer 'Initialize-RecoveryDriverLoading'
+            $task | Should -Not -BeNullOrEmpty
+
+            $inventory = Receive-RecoveryBackgroundInitializer -Task $task
+            $inventory.PSObject.Properties.Name | Should -Contain 'CapabilityState'
+        }
+    }
+
+    It 'surfaces the initializer exception from a background task unchanged' {
+        InModuleScope Recovery.Bootstrap {
+            $worker = [PowerShell]::Create()
+            [void]$worker.AddScript({
+                    $ErrorActionPreference = 'Stop'
+                    throw 'driver inventory exploded'
+                })
+            $task = [pscustomobject]@{
+                Worker = $worker; Handle = $worker.BeginInvoke()
+            }
+
+            { Receive-RecoveryBackgroundInitializer -Task $task } |
+                Should -Throw '*driver inventory exploded*'
+        }
+    }
+
+    It 'falls back to inline initialization when the background module is missing' {
+        InModuleScope Recovery.Bootstrap -Parameters @{ Dir = $TestDrive } {
+            param($Dir)
+            Start-RecoveryBackgroundInitializer -PlatformRoot $Dir `
+                -Name 'DriverLoading' -RelativePath 'Drivers' `
+                -Initializer 'Initialize-RecoveryDriverLoading' |
+                Should -BeNullOrEmpty
+        }
+    }
 }

@@ -59,9 +59,41 @@ bounded gateway probes, bounded probes to more than one external IP, and DNS:
 - `INTERNET`: at least one external IP is reachable and DNS succeeds.
 
 The TUI displays only cached connectivity in its header. A background
-PowerShell invocation refreshes the snapshot every 30 seconds; redraw and key
-handling never run the full probe. Driver recovery promotes its just-verified
-snapshot immediately.
+PowerShell invocation refreshes the snapshot every 30 seconds, in one
+long-lived runspace that imports the networking module only once; the first
+refresh starts 10 seconds after the TUI opens so it never competes with the
+first page load. Redraw and key handling never run the full probe. Driver
+recovery promotes its just-verified snapshot immediately.
+
+## Responsiveness
+
+- **Frame writes.** A frame is padded once and written with a single console
+  call. Identical frames are skipped, and when only some rows changed (normally
+  the clock) only those rows are repainted. Prompts, a changed line count or a
+  failed cursor move fall back to a clear-and-repaint of the whole frame, and
+  any workflow that prompts below the frame forces that clean repaint when it
+  returns, so no prompt text is left behind.
+- **Immediate acknowledgement.** Opening a read-only page paints a
+  `Loading <page>...` message before its command runs.
+- **Load time and cache.** The status line shows `(loaded in N.Ns)` for the
+  current read-only page. Home, Storage, Network, Diagnostics and Imaging
+  Providers keep their last successful view for 15 to 300 seconds (`CacheSeconds`
+  in the page definition); a reused view says `(cached Ns ago - press R to
+  refresh)`. `R` reloads the current read-only page. Failed loads are never
+  cached, and every interactive workflow clears the cache when it returns
+  because it may have changed what those pages describe. Pages that start
+  workflows or consoles are never cached. Planning, execution and confirmation
+  flows always take their own fresh inventories; the cache only serves the
+  read-only display pages.
+- **Volume lookup.** Storage inventory resolves every partition's volume from
+  one `Get-Volume` call instead of one query per partition (about 1.0 s down to
+  0.1 s for six partitions in WinPE). A partition whose volume cannot be matched
+  unambiguously still uses the original per-partition query.
+- **Startup.** The installed-driver inventory, the slowest module initializer
+  (about 10 s in WinPE), runs in a background runspace alongside Environment,
+  Storage, Networking and Diagnostics and is joined in its original position, so
+  module order, context shape and failure handling are unchanged. The diagnostic
+  PowerShell starts a fresh launcher context and benefits equally.
 
 ## Persistent status and clock
 

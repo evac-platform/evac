@@ -10,25 +10,66 @@ function Move-RecoveryTuiSelection {
     return $State
 }
 
+function Get-RecoveryTuiCachedViewModel {
+    <#
+    .SYNOPSIS
+    Returns the cached read-only view for a page while it is younger than the
+    page's CacheSeconds lifetime; otherwise $null.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][object]$Page
+    )
+
+    $lifetime = [int](Get-RecoveryTuiPropertyValue $Page 'CacheSeconds' 0)
+    if ($lifetime -le 0) { return $null }
+    $cache = Get-RecoveryTuiPropertyValue $State 'PageCache'
+    if ($null -eq $cache -or -not $cache.ContainsKey([string]$Page.Id)) {
+        return $null
+    }
+    $entry = $cache[[string]$Page.Id]
+    if (([DateTime]::UtcNow - $entry.LoadedAtUtc).TotalSeconds -gt $lifetime) {
+        return $null
+    }
+    return $entry
+}
+
+function Clear-RecoveryTuiPageCache {
+    <#
+    .SYNOPSIS
+    Drops every cached read-only view. Called after any interactive workflow,
+    because it may have changed the state those views describe.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $cache = Get-RecoveryTuiPropertyValue $State 'PageCache'
+    if ($null -ne $cache) { $cache.Clear() }
+    return $State
+}
+
 function Set-RecoveryTuiPage {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
-        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$PageId
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$PageId,
+        [switch]$Force
     )
 
     if (@($State.Pages | Where-Object Id -eq $PageId).Count -ne 1) {
         throw "Unknown TUI page: $PageId"
     }
     $State.CurrentPageId = $PageId
-    return Update-RecoveryTuiViewModel -State $State
+    return Update-RecoveryTuiViewModel -State $State -Force:$Force
 }
 
 function Invoke-RecoveryTuiAction {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
-        [Parameter(Mandatory)][ValidateSet('Up', 'Down', 'Open', 'Home', 'Quit')]
+        [Parameter(Mandatory)]
+        [ValidateSet('Up', 'Down', 'Open', 'Home', 'Refresh', 'Quit')]
         [string]$Action
     )
 
@@ -37,18 +78,38 @@ function Invoke-RecoveryTuiAction {
         'Down' { return Move-RecoveryTuiSelection -State $State -Direction 1 }
         'Open' {
             $page = @($State.Pages)[$State.SelectedIndex]
-            if ($page.Id -eq 'time') { return Invoke-RecoveryTuiTimeMenu -State $State }
-            if ($page.Id -eq 'analytics') { return Invoke-RecoveryTuiAnalyticsDump -State $State }
-            if ($page.Id -eq 'drivers') { return Invoke-RecoveryTuiAutomaticDriverRecovery -State $State }
-            if ($page.Id -eq 'images') { return Invoke-RecoveryTuiImageCatalog -State $State }
-            if ($page.Id -eq 'capture') { return Invoke-RecoveryTuiCapturePlan -State $State }
-            if ($page.Id -eq 'restore') { return Invoke-RecoveryTuiRestorePlan -State $State }
-            if ($page.Id -eq 'deploy') { return Invoke-RecoveryTuiDeploymentPlan -State $State }
-            if ($page.Id -eq 'boot-repair') { return Invoke-RecoveryTuiBootRepairPlan -State $State }
-            if ($page.Id -eq 'layout') { return Invoke-RecoveryTuiLayoutPlan -State $State }
+            $workflows = @{
+                time = 'Invoke-RecoveryTuiTimeMenu'
+                analytics = 'Invoke-RecoveryTuiAnalyticsDump'
+                drivers = 'Invoke-RecoveryTuiAutomaticDriverRecovery'
+                images = 'Invoke-RecoveryTuiImageCatalog'
+                capture = 'Invoke-RecoveryTuiCapturePlan'
+                restore = 'Invoke-RecoveryTuiRestorePlan'
+                deploy = 'Invoke-RecoveryTuiDeploymentPlan'
+                'boot-repair' = 'Invoke-RecoveryTuiBootRepairPlan'
+                layout = 'Invoke-RecoveryTuiLayoutPlan'
+            }
+            if ($workflows.ContainsKey([string]$page.Id)) {
+                try { return & $workflows[[string]$page.Id] -State $State }
+                finally {
+                    # A workflow may have changed what the read-only pages show,
+                    # and its prompts leave text below the frame: repaint clean.
+                    [void](Clear-RecoveryTuiPageCache -State $State)
+                    Set-RecoveryTuiStateValue $State 'RenderInitialized' $false
+                }
+            }
             return Set-RecoveryTuiPage -State $State -PageId $page.Id
         }
         'Home' { return Set-RecoveryTuiPage -State $State -PageId 'home' }
+        'Refresh' {
+            $current = @($State.Pages | Where-Object Id -eq $State.CurrentPageId)
+            if ($current.Count -eq 1 -and
+                    [int](Get-RecoveryTuiPropertyValue $current[0] 'CacheSeconds' 0) -gt 0) {
+                return Set-RecoveryTuiPage -State $State -PageId $current[0].Id -Force
+            }
+            $State.LastMessage = 'Nothing to refresh on this screen.'
+            return $State
+        }
         'Quit' {
             $State.ExitAction = 'Shutdown'
             $State.IsRunning = $false

@@ -459,4 +459,46 @@ Describe 'Recovery.Storage' {
         $storageContent | Should -Match 'IsEligibleForGuardedMutation'
         $storageContent | Should -Not -Match 'IsUsableForMutation'
     }
+
+    It 'resolves partition volumes from one Get-Volume query with safe fallback' {
+        InModuleScope Recovery.Storage {
+            $script:allVolumeCalls = 0
+            $script:perPartitionCalls = 0
+            function Get-Volume {
+                [CmdletBinding()]
+                param ([object]$Partition)
+                if ($PSBoundParameters.ContainsKey('Partition')) {
+                    $script:perPartitionCalls++
+                    return
+                }
+                $script:allVolumeCalls++
+                [pscustomobject]@{ UniqueId = '\\?\Volume{AAA}\'; FileSystem = 'NTFS' }
+                [pscustomobject]@{ UniqueId = '\\?\Volume{BBB}\'; FileSystem = 'FAT32' }
+            }
+            $lookup = @{}
+            $ntfs = [pscustomobject]@{ AccessPaths = @('C:\', '\\?\Volume{aaa}\') }
+            $fat = [pscustomobject]@{ AccessPaths = @('\\?\Volume{bbb}\') }
+            $reserved = [pscustomobject]@{ AccessPaths = @() }
+            $unknown = [pscustomobject]@{ AccessPaths = @('\\?\Volume{ccc}\') }
+            $noPaths = [pscustomobject]@{ Size = 1 }
+
+            @(Invoke-RecoveryVolumeQuery -Partition $ntfs -Lookup $lookup)[0].FileSystem |
+                Should -Be 'NTFS'
+            @(Invoke-RecoveryVolumeQuery -Partition $fat -Lookup $lookup)[0].FileSystem |
+                Should -Be 'FAT32'
+            @(Invoke-RecoveryVolumeQuery -Partition $reserved -Lookup $lookup).Count |
+                Should -Be 0
+            $script:allVolumeCalls | Should -Be 1
+            $script:perPartitionCalls | Should -Be 0
+
+            # Unmatched or unknown-path partitions keep the original query.
+            [void](Invoke-RecoveryVolumeQuery -Partition $unknown -Lookup $lookup)
+            [void](Invoke-RecoveryVolumeQuery -Partition $noPaths -Lookup $lookup)
+            $script:perPartitionCalls | Should -Be 2
+            # Without a lookup every call is the original per-partition query.
+            [void](Invoke-RecoveryVolumeQuery -Partition $ntfs)
+            $script:perPartitionCalls | Should -Be 3
+            $script:allVolumeCalls | Should -Be 1
+        }
+    }
 }

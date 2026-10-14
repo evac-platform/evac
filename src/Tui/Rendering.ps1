@@ -112,8 +112,19 @@ function Format-RecoveryTuiScreen {
     }
     else {
         $lines.Add((Limit-RecoveryTuiText -Text $viewModel.Title -Width $Width))
-        $lines.Add((Limit-RecoveryTuiText `
-                -Text ('Status: ' + $viewModel.Status) -Width $Width))
+        $statusText = 'Status: ' + $viewModel.Status
+        $load = Get-RecoveryTuiPropertyValue $State 'LastLoad'
+        if ($null -ne $load -and [string]$load.PageId -eq [string]$viewModel.PageId) {
+            if ($load.FromCache) {
+                $age = [int][Math]::Max(0,
+                    ([DateTime]::UtcNow - $load.LoadedAtUtc).TotalSeconds)
+                $statusText += '  (cached {0}s ago - press R to refresh)' -f $age
+            }
+            else {
+                $statusText += '  (loaded in {0:N1}s)' -f $load.Seconds
+            }
+        }
+        $lines.Add((Limit-RecoveryTuiText -Text $statusText -Width $Width))
         $lines.Add('-' * $Width)
         $contentLines = @($viewModel.Lines)
         $contentCapacity = [Math]::Max(0, $Height - $lines.Count - 3)
@@ -152,6 +163,6 @@ function Format-RecoveryTuiScreen {
     }
     else { "Option: $($State.NumberBuffer)_" }
     $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
-            "$numberHint | Up/Down | Enter select/execute | Esc back | Q shutdown"))
+            "$numberHint | Up/Down | Enter select | R refresh | Esc back | Q shutdown"))
     return $lines.ToArray()
 }

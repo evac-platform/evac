@@ -12,6 +12,7 @@ function ConvertFrom-RecoveryTuiKey {
         'Enter' { return 'Open' }
         'Escape' { return 'Home' }
         'Q' { return 'Quit' }
+        'R' { return 'Refresh' }
         'Backspace' { return 'Backspace' }
     }
 
@@ -23,6 +24,7 @@ function ConvertFrom-RecoveryTuiKey {
             13 { return 'Open' }
             27 { return 'Home' }
             81 { return 'Quit' }
+            82 { return 'Refresh' }
             8 { return 'Backspace' }
         }
     }
@@ -38,6 +40,7 @@ function ConvertFrom-RecoveryTuiKey {
         return 'Digit:{0}' -f [string]$character
     }
     if ([char]::ToUpperInvariant($character) -eq 'Q') { return 'Quit' }
+    if ([char]::ToUpperInvariant($character) -eq 'R') { return 'Refresh' }
     return $null
 }
 
@@ -53,6 +56,46 @@ function Write-RecoveryTuiFrame {
         [Parameter(Mandatory)][int]$Width
     )
 
+    # Console writes dominate redraw cost (one Write-Host per row is ~7 ms in
+    # WinPE), so build the padded frame once, skip identical frames, and
+    # repaint only the rows that changed since the last frame (typically just
+    # the clock). Any doubt falls back to a clear-and-repaint of the full frame.
+    $padded = New-Object 'string[]' $Lines.Count
+    for ($row = 0; $row -lt $Lines.Count; $row++) {
+        $padded[$row] = ([string]$Lines[$row]).PadRight($Width)
+    }
+    $previous = Get-RecoveryTuiPropertyValue $State 'LastFrame'
+    $canDiff = $State.RenderInitialized -and $null -ne $previous -and
+        @($previous).Count -eq $padded.Length
+    if ($canDiff) {
+        try {
+            $changed = $false
+            $row = 0
+            while ($row -lt $padded.Length) {
+                if ($previous[$row] -ceq $padded[$row]) { $row++; continue }
+                $end = $row
+                while (($end + 1) -lt $padded.Length -and
+                        $previous[$end + 1] -cne $padded[$end + 1]) { $end++ }
+                $RawUI.CursorPosition = New-Object `
+                    System.Management.Automation.Host.Coordinates(0, $row)
+                Write-Host -NoNewline ([string]::Join("`n",
+                        $padded[$row..$end]))
+                $changed = $true
+                $row = $end + 1
+            }
+            if ($changed) {
+                # Leave the cursor below the frame so prompts never overwrite it.
+                $RawUI.CursorPosition = New-Object `
+                    System.Management.Automation.Host.Coordinates(
+                        0, $padded.Length)
+            }
+            Set-RecoveryTuiStateValue $State 'LastFrame' $padded
+            $State.RenderedLineCount = $padded.Length
+            return
+        }
+        catch { $State.RenderInitialized = $false }
+    }
+
     if (-not $State.RenderInitialized) {
         Clear-Host
         $State.RenderInitialized = $true
@@ -66,10 +109,57 @@ function Write-RecoveryTuiFrame {
             Clear-Host
         }
     }
-    foreach ($line in $Lines) {
-        Write-Host ([string]$line).PadRight($Width)
+    Write-Host ([string]::Join("`n", $padded))
+    Set-RecoveryTuiStateValue $State 'LastFrame' $padded
+    $State.RenderedLineCount = $padded.Length
+}
+
+function Set-RecoveryTuiStateValue {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][string]$Name,
+        [AllowNull()][object]$Value
+    )
+
+    if ($null -ne $State.PSObject.Properties[$Name]) {
+        $State.$Name = $Value
     }
-    $State.RenderedLineCount = $Lines.Count
+    else {
+        $State | Add-Member -NotePropertyName $Name -NotePropertyValue $Value
+    }
+}
+
+function Show-RecoveryTuiLoading {
+    <#
+    .SYNOPSIS
+    Paints an immediate "Loading..." frame before a slow page command runs so a
+    keypress is acknowledged at once. Pages served from a fresh cache, and
+    interactive workflows that print their own progress, are left alone.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][object]$RawUI,
+        [int]$Width,
+        [int]$Height,
+        [ValidateSet('Open', 'Home', 'Refresh')][string]$Action = 'Open'
+    )
+
+    $pageId = switch ($Action) {
+        'Home' { 'home' }
+        'Refresh' { [string]$State.CurrentPageId }
+        default { [string]@($State.Pages)[$State.SelectedIndex].Id }
+    }
+    $page = @($State.Pages | Where-Object Id -eq $pageId)
+    if ($page.Count -ne 1 -or [int]$page[0].CacheSeconds -le 0) { return }
+    if ($Action -ne 'Refresh' -and
+            $null -ne (Get-RecoveryTuiCachedViewModel -State $State -Page $page[0])) {
+        return
+    }
+    $State.LastMessage = 'Loading {0}...' -f $page[0].Title
+    $screen = @(Format-RecoveryTuiScreen -State $State -Width $Width -Height $Height)
+    Write-RecoveryTuiFrame -State $State -RawUI $RawUI -Lines $screen -Width $Width
 }
 
 function Start-RecoveryTuiConnectivityRefresh {
@@ -79,10 +169,21 @@ function Start-RecoveryTuiConnectivityRefresh {
     if ($null -ne $State.ConnectivityRefresh) { return $State }
     $modulePath = Join-Path (Split-Path -Parent $PSScriptRoot) `
         'Networking/Recovery.Networking.psd1'
+    # One long-lived runspace: the module is imported on the first probe only,
+    # instead of creating a runspace and re-importing the module every cycle.
+    $runspace = Get-RecoveryTuiPropertyValue $State 'ConnectivityRunspace'
+    if ($null -eq $runspace) {
+        $runspace = [runspacefactory]::CreateRunspace()
+        $runspace.Open()
+        Set-RecoveryTuiStateValue $State 'ConnectivityRunspace' $runspace
+    }
     $worker = [PowerShell]::Create()
+    $worker.Runspace = $runspace
     [void]$worker.AddScript({
             param($Path)
-            Import-Module $Path -Force -ErrorAction Stop
+            if (-not (Get-Module -Name 'Recovery.Networking')) {
+                Import-Module $Path -ErrorAction Stop
+            }
             Recovery.Networking\Get-RecoveryNetworkConnectivitySnapshot
         }).AddArgument($modulePath)
     $State.ConnectivityRefresh = [pscustomobject]@{
@@ -210,19 +311,27 @@ function Start-RecoveryTui {
             $state.NumberBuffer = ''
             $state.SelectedIndex = $selected
             $state.LastMessage = $null
+            Show-RecoveryTuiLoading -State $state -RawUI $Host.UI.RawUI `
+                -Width $screenWidth -Height $screenHeight
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
         }
         elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'analytics' -and
                 $state.Pages[$state.SelectedIndex].Id -eq 'analytics') {
             [void](Invoke-RecoveryTuiAnalyticsDump -State $state)
+            [void](Clear-RecoveryTuiPageCache -State $state)
         }
         elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'drivers' -and
                 $state.Pages[$state.SelectedIndex].Id -eq 'drivers') {
             [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)
+            [void](Clear-RecoveryTuiPageCache -State $state)
         }
         elseif ($null -ne $action) {
             $state.NumberBuffer = ''
             $state.LastMessage = $null
+            if ($action -in @('Open', 'Home', 'Refresh')) {
+                Show-RecoveryTuiLoading -State $state -RawUI $Host.UI.RawUI `
+                    -Width $screenWidth -Height $screenHeight -Action $action
+            }
             [void](Invoke-RecoveryTuiAction -State $state -Action $action)
         }
     }
@@ -230,6 +339,11 @@ function Start-RecoveryTui {
         try { $state.ConnectivityRefresh.Worker.Stop() } catch {}
         $state.ConnectivityRefresh.Worker.Dispose()
         $state.ConnectivityRefresh = $null
+    }
+    $runspace = Get-RecoveryTuiPropertyValue $state 'ConnectivityRunspace'
+    if ($null -ne $runspace) {
+        try { $runspace.Dispose() } catch {}
+        $state.ConnectivityRunspace = $null
     }
     return $state
 }

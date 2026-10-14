@@ -110,6 +110,69 @@ function Get-RecoveryRuntimeBuildIdentity {
 }
 
 
+function Start-RecoveryBackgroundInitializer {
+    <#
+    .SYNOPSIS
+    Starts one read-only module initializer in its own runspace so a slow
+    inventory (for example the installed-driver query) overlaps the remaining
+    module initialization instead of adding to it.
+
+    .DESCRIPTION
+    Returns $null when the module is missing or the runspace cannot be started;
+    the caller then runs the initializer inline exactly as before. Only
+    initializers that read host state without depending on, or changing, any
+    other module's state may use this.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][string]$PlatformRoot,
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][string]$RelativePath,
+        [Parameter(Mandatory)][string]$Initializer
+    )
+
+    $modulePath = Join-Path (Join-Path (Join-Path $PlatformRoot 'src') `
+            $RelativePath) "Recovery.$Name.psd1"
+    if (-not (Test-Path -LiteralPath $modulePath)) { return $null }
+    try {
+        $worker = [PowerShell]::Create()
+        [void]$worker.AddScript({
+                param($Path, $Command)
+                $ErrorActionPreference = 'Stop'
+                Import-Module $Path -ErrorAction Stop
+                & $Command
+            }).AddArgument($modulePath).AddArgument(
+            "Recovery.$Name\$Initializer")
+        return [pscustomobject]@{
+            Worker = $worker
+            Handle = $worker.BeginInvoke()
+        }
+    }
+    catch { return $null }
+}
+
+function Receive-RecoveryBackgroundInitializer {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$Task)
+
+    try {
+        $output = @($Task.Worker.EndInvoke($Task.Handle))
+        if ($Task.Worker.HadErrors -and $Task.Worker.Streams.Error.Count -gt 0) {
+            throw $Task.Worker.Streams.Error[0]
+        }
+        if ($output.Count -eq 1) { return $output[0] }
+        return $output
+    }
+    catch {
+        # Surface the initializer's own exception, as the inline call would.
+        if ($null -ne $_.Exception.InnerException) {
+            throw $_.Exception.InnerException
+        }
+        throw
+    }
+    finally { $Task.Worker.Dispose() }
+}
+
 function Start-RecoveryPlatform {
     [CmdletBinding()]
     param (
@@ -212,6 +275,18 @@ function Start-RecoveryPlatform {
     $moduleState = [ordered]@{}
     $moduleStatuses = [ordered]@{}
 
+    # The installed-driver inventory is the slowest initializer (about 10 s in
+    # WinPE) and is independent of the others: start it now, join it in its
+    # normal position below.
+    $driverInventoryTask = $null
+    if (Test-RecoveryPlatformModuleEnabled `
+            -Configuration $configuration -Name 'DriverLoading') {
+        $driverInventoryTask = Start-RecoveryBackgroundInitializer `
+            -PlatformRoot $PlatformRoot -Name 'DriverLoading' `
+            -RelativePath 'Drivers' `
+            -Initializer 'Initialize-RecoveryDriverLoading'
+    }
+
     foreach ($module in $coreModules) {
         if (-not (Test-RecoveryPlatformModuleEnabled `
                     -Configuration $configuration `
@@ -255,6 +330,13 @@ function Start-RecoveryPlatform {
 
             if ($module.Name -eq 'Networking') {
                 $moduleState[$module.Name] = & $initializer -Configuration $configuration
+            }
+            elseif ($module.Name -eq 'DriverLoading' -and
+                    $null -ne $driverInventoryTask) {
+                $task = $driverInventoryTask
+                $driverInventoryTask = $null
+                $moduleState[$module.Name] = Receive-RecoveryBackgroundInitializer `
+                    -Task $task
             }
             else { $moduleState[$module.Name] = & $initializer }
             $moduleStatuses[$module.Name] = [pscustomobject][ordered]@{
