@@ -136,7 +136,12 @@ The follow-up 2026-09-06 pass completed runtime and Windows-source discovery,
 then exposed a stale bootstrap storage snapshot when a second USB disk appeared
 later. See
 [`qualification/2026-09-06-physical-discovery.md`](qualification/2026-09-06-physical-discovery.md).
-Capture remains unqualified.
+Those early runs did not qualify capture. The 2026-10-11 physical Windows volume
+capture subsequently completed and its published WIM passed an independent full
+checksum audit. See [physical capture audit](qualification/2026-10-11-physical-capture.md).
+The newer CaptureReady runtime passed artifact and disposable VM qualification;
+its physical hardware run remains pending. Restore and Windows boot qualification
+remain pending for both. See [CaptureReady qualification](qualification/2026-10-11-capture-ready.md).
 
 The initial guarded GPT layout executor passed one host-side Windows PowerShell
 5.1 run against a separately marked disposable VHDX. The retained result,

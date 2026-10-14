@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $srcRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') `
     -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Restore/Recovery.RestoreInspection.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Repositories/Recovery.Repositories.psd1') `
     -ErrorAction Stop
 
@@ -163,7 +164,7 @@ function Get-RecoveryDeploymentSha256 {
 }
 
 
-function New-RecoveryOfflineDeploymentPlan {
+function New-RecoveryOfflineImageApplicationPlan {
     <#
     .SYNOPSIS
     Creates a non-executing plan to apply one generalized image.
@@ -176,6 +177,7 @@ function New-RecoveryOfflineDeploymentPlan {
     #>
     [CmdletBinding()]
     param (
+        [ValidateSet('Deployment','Restore')][string]$Workflow = 'Deployment',
         [Parameter(Mandatory)][Guid]$RepositoryId,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryPath,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryDiskStableId,
@@ -286,8 +288,16 @@ function New-RecoveryOfflineDeploymentPlan {
     if ($selected.Count -ne 1 -or $selected[0].State -ne 'Available') {
         throw 'The explicitly selected Image Set is absent or unavailable.'
     }
-    if ($selected[0].CaptureType -ne 'GeneralizedDeployment') {
-        throw 'Offline deployment accepts only a GeneralizedDeployment Image Set.'
+    $expectedCaptureType = if ($Workflow -eq 'Restore') { 'WindowsVolumeCapture' } else { 'GeneralizedDeployment' }
+    if ($selected[0].CaptureType -ne $expectedCaptureType) {
+        throw "Offline $Workflow accepts only a $expectedCaptureType Image Set."
+    }
+    $restoreSource = $null
+    $restoreRequirements = $null
+    if ($Workflow -eq 'Restore') {
+        if ($AcknowledgeExistingWindowsReplacement) { throw 'Volume restore never clears or replaces existing data.' }
+        $restoreSource = Get-RecoveryWindowsVolumeRestoreSource -RepositoryId $RepositoryId -RepositoryPath $resolvedRepository -ImageSetId $ImageSetId
+        $restoreRequirements = Get-RecoveryVolumeRestoreRequirements -ImagePath $restoreSource.ImagePath -ProviderId $ProviderId
     }
 
     $imageSetPath = Resolve-RecoveryDeploymentPath -Path $selected[0].Path
@@ -340,7 +350,10 @@ function New-RecoveryOfflineDeploymentPlan {
         $warnings.Add('The selected Windows partition contains an installation that will be replaced.')
     }
 
-    $requiredConfirmation = "DEPLOY $($TargetDiskStableId)"
+    $operationType = if ($Workflow -eq 'Restore') { 'RestoreOfflineWindows' } else { 'DeployOfflineWindows' }
+    $evidenceAction = if ($Workflow -eq 'Restore') { 'WriteRestoreEvidenceMarker' } else { 'WriteDeploymentEvidenceMarker' }
+    $evidenceRelativePath = if ($Workflow -eq 'Restore') { 'RecoveryPlatform/restore-evidence.json' } else { 'RecoveryPlatform/deployment-evidence.json' }
+    $requiredConfirmation = if ($Workflow -eq 'Restore') { "RESTORE $($TargetDiskStableId)" } else { "DEPLOY $($TargetDiskStableId)" }
     $parameters = @{
         RequiredConfirmation = $requiredConfirmation
         Source = [pscustomobject][ordered]@{
@@ -378,8 +391,20 @@ function New-RecoveryOfflineDeploymentPlan {
         FormatPartitions = $false
         VerificationRequired = $true
         Evidence = [pscustomobject][ordered]@{
-            RelativePath = 'RecoveryPlatform/deployment-evidence.json'
+            RelativePath = $evidenceRelativePath
         }
+    }
+    if ($Workflow -eq 'Restore') {
+        $parameters.Restore = [pscustomobject]@{
+            MetadataSha256 = $restoreSource.MetadataSha256
+            NativeImageSizeBytes = $restoreRequirements.NativeImageSizeBytes
+            RequiredFreeBytes = $restoreRequirements.RequiredFreeBytes
+            Scope = 'WindowsVolumeOnly'
+            WorkRoot = Join-Path (Join-Path (Split-Path -Parent $resolvedRepository) 'RecoveryRestore') $OperationId.ToString()
+        }
+        Assert-RecoveryVolumeRestoreTarget -Target $parameters.Target -Source $parameters.Source -RequiredFreeBytes $restoreRequirements.RequiredFreeBytes
+        $warnings.Add('Windows volume only: original EFI/MSR/WinRE contents are not backed up or restored.')
+        $warnings.Add('Restore refuses existing target data; only a prepared empty NTFS Windows partition is supported.')
     }
     $mutations = @(
         [pscustomobject][ordered]@{
@@ -400,17 +425,20 @@ function New-RecoveryOfflineDeploymentPlan {
         }
         [pscustomobject][ordered]@{
             Sequence = 3
-            Action = 'WriteDeploymentEvidenceMarker'
+            Action = $evidenceAction
             Source = $imagePath
-            Target = Join-Path $resolvedWindowsRoot 'RecoveryPlatform/deployment-evidence.json'
+            Target = Join-Path $resolvedWindowsRoot $evidenceRelativePath
             TargetDiskStableId = $TargetDiskStableId
             TargetPartitionStableId = $TargetWindowsPartitionStableId
         }
     )
 
+    if ($Workflow -eq 'Restore') {
+        $mutations[0] | Add-Member -NotePropertyName DiagnosticRoot -NotePropertyValue $parameters.Restore.WorkRoot
+    }
     return New-RecoveryOperationPlan `
         -OperationId $OperationId `
-        -OperationType 'DeployOfflineWindows' `
+        -OperationType $operationType `
         -IsMutating $true `
         -ProviderId $ProviderId `
         -Parameters $parameters `
@@ -419,20 +447,21 @@ function New-RecoveryOfflineDeploymentPlan {
 }
 
 
-function New-RecoveryOfflineDeploymentVerificationPlan {
+function New-RecoveryOfflineImageApplicationVerificationPlan {
     <#
     .SYNOPSIS
     Creates a separate read-only verification plan for a deployment plan.
     #>
     [CmdletBinding()]
     param (
+        [ValidateSet('Deployment','Restore')][string]$Workflow = 'Deployment',
         [Parameter(Mandatory)][object]$DeploymentPlan,
         [Guid]$OperationId = [Guid]::NewGuid()
     )
 
     if ($DeploymentPlan.SchemaId -ne 'winpe-recovery.operation-plan' -or
             $DeploymentPlan.SchemaVersion -ne '1.0' -or
-            $DeploymentPlan.OperationType -ne 'DeployOfflineWindows' -or
+            $DeploymentPlan.OperationType -ne $(if ($Workflow -eq 'Restore') { 'RestoreOfflineWindows' } else { 'DeployOfflineWindows' }) -or
             -not $DeploymentPlan.IsMutating) {
         throw 'DeploymentPlan is not a supported offline deployment plan.'
     }
@@ -442,7 +471,7 @@ function New-RecoveryOfflineDeploymentVerificationPlan {
 
     return New-RecoveryOperationPlan `
         -OperationId $OperationId `
-        -OperationType 'VerifyOfflineDeployment' `
+        -OperationType $(if ($Workflow -eq 'Restore') { 'VerifyOfflineVolumeRestore' } else { 'VerifyOfflineDeployment' }) `
         -IsMutating $false `
         -ProviderId $DeploymentPlan.ProviderId `
         -Parameters @{
@@ -475,7 +504,7 @@ function New-RecoveryOfflineDeploymentVerificationPlan {
                 'UefiBootFilesAndBcd'
                 'BootCriticalDrivers'
             )
-            SuccessAssertion = 'OfflineDeploymentVerification: Passed'
+            SuccessAssertion = if ($Workflow -eq 'Restore') { 'OfflineVolumeRestoreVerification: Passed' } else { 'OfflineDeploymentVerification: Passed' }
         } `
         -Warnings @(
             'Verification is structural and does not execute or boot Windows.'
@@ -484,7 +513,79 @@ function New-RecoveryOfflineDeploymentVerificationPlan {
 }
 
 
+
+function New-RecoveryOfflineDeploymentPlan {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][Guid]$RepositoryId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryPath,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryDiskStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryPartitionStableId,
+        [Parameter(Mandatory)][Guid]$ImageSetId,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ImageIndex,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetDiskStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetWindowsPartitionStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetWindowsRoot,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetSystemPartitionStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetSystemRoot,
+        [Parameter(Mandatory)][ValidateRange(1, [UInt64]::MaxValue)][UInt64]$TargetDiskSizeBytes,
+        [Parameter(Mandatory)][ValidateRange(1, [UInt64]::MaxValue)][UInt64]$TargetWindowsPartitionSizeBytes,
+        [Parameter(Mandatory)][object]$TargetLayoutSnapshot,
+        [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]+$')][string]$ProviderId,
+        [switch]$AcknowledgeExistingWindowsReplacement,
+        [Guid]$OperationId = [Guid]::NewGuid()
+    )
+
+    New-RecoveryOfflineImageApplicationPlan @PSBoundParameters -Workflow Deployment
+}
+
+function New-RecoveryOfflineVolumeRestorePlan {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][Guid]$RepositoryId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryPath,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryDiskStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryPartitionStableId,
+        [Parameter(Mandatory)][Guid]$ImageSetId,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ImageIndex,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetDiskStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetWindowsPartitionStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetWindowsRoot,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetSystemPartitionStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TargetSystemRoot,
+        [Parameter(Mandatory)][ValidateRange(1, [UInt64]::MaxValue)][UInt64]$TargetDiskSizeBytes,
+        [Parameter(Mandatory)][ValidateRange(1, [UInt64]::MaxValue)][UInt64]$TargetWindowsPartitionSizeBytes,
+        [Parameter(Mandatory)][object]$TargetLayoutSnapshot,
+        [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]+$')][string]$ProviderId,
+        [switch]$AcknowledgeExistingWindowsReplacement,
+        [Guid]$OperationId = [Guid]::NewGuid()
+    )
+
+    New-RecoveryOfflineImageApplicationPlan @PSBoundParameters -Workflow Restore
+}
+
+function New-RecoveryOfflineDeploymentVerificationPlan {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$DeploymentPlan,
+        [Guid]$OperationId = [Guid]::NewGuid()
+    )
+
+    New-RecoveryOfflineImageApplicationVerificationPlan @PSBoundParameters -Workflow Deployment
+}
+
+function New-RecoveryOfflineVolumeRestoreVerificationPlan {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$DeploymentPlan,
+        [Guid]$OperationId = [Guid]::NewGuid()
+    )
+
+    New-RecoveryOfflineImageApplicationVerificationPlan @PSBoundParameters -Workflow Restore
+}
 Export-ModuleMember -Function @(
     'New-RecoveryOfflineDeploymentPlan'
     'New-RecoveryOfflineDeploymentVerificationPlan'
+    'New-RecoveryOfflineVolumeRestorePlan'
+    'New-RecoveryOfflineVolumeRestoreVerificationPlan'
 )

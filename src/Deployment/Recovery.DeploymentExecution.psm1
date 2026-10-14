@@ -4,6 +4,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $srcRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $srcRoot 'Restore/Recovery.RestoreInspection.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Core/Progress/Recovery.Progress.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Time/Recovery.Time.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Confirmation/Recovery.Confirmation.psd1') -ErrorAction Stop
@@ -15,19 +17,7 @@ Import-Module (Join-Path $srcRoot 'Deployment/Recovery.DeploymentPlanning.psd1')
 
 function Get-RecoveryDeploymentExecutionSha256 {
     param ([Parameter(Mandatory)][string]$LiteralPath)
-    $stream = $null
-    $algorithm = $null
-    try {
-        $stream = [IO.File]::OpenRead($LiteralPath)
-        $algorithm = [Security.Cryptography.SHA256]::Create()
-        return ([BitConverter]::ToString(
-                $algorithm.ComputeHash($stream)
-            )).Replace('-', '').ToLowerInvariant()
-    }
-    finally {
-        if ($algorithm) { $algorithm.Dispose() }
-        if ($stream) { $stream.Dispose() }
-    }
+    return Get-RecoveryFileSha256 -LiteralPath $LiteralPath -Activity 'Revalidating image application source'
 }
 
 function Test-RecoveryDeploymentAccessPath {
@@ -95,15 +85,15 @@ function Assert-RecoveryDeploymentSafeTargetState {
 }
 
 function Assert-RecoveryDeploymentExecutionPlan {
-    param ([Parameter(Mandatory)][object]$Plan)
+    param ([Parameter(Mandatory)][object]$Plan, [ValidateSet('Deployment','Restore')][string]$Workflow = 'Deployment')
     if ($Plan.SchemaId -ne 'winpe-recovery.operation-plan' -or
             $Plan.SchemaVersion -ne '1.0' -or
-            $Plan.OperationType -ne 'DeployOfflineWindows' -or
+            $Plan.OperationType -ne $(if ($Workflow -eq 'Restore') { 'RestoreOfflineWindows' } else { 'DeployOfflineWindows' }) -or
             -not $Plan.IsMutating -or
             @($Plan.PlannedMutations).Count -ne 3 -or
             $Plan.PlannedMutations[0].Action -ne 'ApplyImageToExistingWindowsPartition' -or
             $Plan.PlannedMutations[1].Action -ne 'CreateOrReplaceUefiBootFiles' -or
-            $Plan.PlannedMutations[2].Action -ne 'WriteDeploymentEvidenceMarker') {
+            $Plan.PlannedMutations[2].Action -ne $(if ($Workflow -eq 'Restore') { 'WriteRestoreEvidenceMarker' } else { 'WriteDeploymentEvidenceMarker' })) {
         throw 'Deployment execution requires a supported three-stage existing-layout plan.'
     }
     if ($Plan.Parameters.RepartitionDisk -or $Plan.Parameters.FormatPartitions) {
@@ -303,7 +293,7 @@ function Write-RecoveryDeploymentEvidenceMarker {
     $parent = Split-Path -Parent $path
     [void][IO.Directory]::CreateDirectory($parent)
     $evidence = [pscustomobject][ordered]@{
-        SchemaId = 'winpe-recovery.deployment-evidence'
+        SchemaId = if ($Plan.OperationType -eq 'RestoreOfflineWindows') { 'winpe-recovery.restore-evidence' } else { 'winpe-recovery.deployment-evidence' }
         SchemaVersion = '1.0'
         DeploymentOperationId = [string]$Plan.OperationId
         DeploymentPlanFingerprint = Get-RecoveryOperationPlanFingerprint $Plan
@@ -317,6 +307,9 @@ function Write-RecoveryDeploymentEvidenceMarker {
         TargetSystemPartitionStableId = [string]$Plan.Parameters.Target.SystemPartitionStableId
         CompletedAtUtc = (Get-RecoveryUtcNow).ToString('o')
     }
+    if ($Plan.OperationType -eq 'RestoreOfflineWindows') {
+        $evidence | Add-Member -NotePropertyName OperationType -NotePropertyValue 'RestoreOfflineWindows'
+    }
     $temporary = $path + '.pending-' + [Guid]::NewGuid().ToString()
     [IO.File]::WriteAllText(
         $temporary,
@@ -326,13 +319,25 @@ function Write-RecoveryDeploymentEvidenceMarker {
     return $path
 }
 
+function Add-RecoveryApplicationCheckpoint {
+    param([object]$Plan,[object]$Journal,[string]$EventType,[Nullable[int]]$MutationSequence,[string]$ErrorCode)
+    $arguments=@{Journal=$Journal;EventType=$EventType}
+    if ($null -ne $MutationSequence) { $arguments.MutationSequence=$MutationSequence }
+    if (-not [string]::IsNullOrWhiteSpace($ErrorCode)) { $arguments.ErrorCode=$ErrorCode }
+    $next=Add-RecoveryOperationCheckpoint @arguments
+    if ($Plan.OperationType -eq 'RestoreOfflineWindows' -and (Test-Path -LiteralPath $Plan.Parameters.Restore.WorkRoot)) {
+        $null=Save-RecoveryOperationJournalSnapshot -Journal $next -JournalRoot (Join-Path $Plan.Parameters.Restore.WorkRoot '.journal')
+    }
+    return $next
+}
+
 function New-RecoveryDeploymentCancellationResult {
     param ([object]$Plan, [object]$Journal)
-    $journal = Add-RecoveryOperationCheckpoint $Journal CancellationRequested
-    $journal = Add-RecoveryOperationCheckpoint $journal OperationCancelled
+    $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $Journal -EventType CancellationRequested
+    $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType OperationCancelled
     return New-RecoveryOperationResult `
         -OperationId $Plan.OperationId `
-        -OperationType DeployOfflineWindows `
+        -OperationType $Plan.OperationType `
         -Status Cancelled `
         -ProviderId $Plan.ProviderId `
         -Data ([pscustomobject]@{ Journal = $journal }) `
@@ -342,9 +347,10 @@ function New-RecoveryDeploymentCancellationResult {
         )
 }
 
-function Invoke-RecoveryOfflineDeployment {
+function Invoke-RecoveryOfflineImageApplication {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
     param (
+        [ValidateSet('Deployment','Restore')][string]$Workflow = 'Deployment',
         [Parameter(Mandatory)][object]$Plan,
         [Parameter(Mandatory)][object]$Challenge,
         [Parameter(Mandatory)][Guid]$ConfirmedPlanId,
@@ -354,7 +360,7 @@ function Invoke-RecoveryOfflineDeployment {
             [System.Threading.CancellationToken]::None
     )
 
-    Assert-RecoveryDeploymentExecutionPlan $Plan
+    Assert-RecoveryDeploymentExecutionPlan $Plan -Workflow $Workflow
     [void](Test-RecoveryOperationConfirmation `
         -OperationPlan $Plan `
         -Challenge $Challenge `
@@ -372,50 +378,70 @@ function Invoke-RecoveryOfflineDeployment {
         return [pscustomobject]@{ OperationId = $Plan.OperationId; Status = 'WhatIf' }
     }
 
+    $operationType = if ($Workflow -eq 'Restore') { 'RestoreOfflineWindows' } else { 'DeployOfflineWindows' }
+    if ($Workflow -eq 'Restore') { Assert-RecoveryVolumeRestoreExecutionSource -Plan $Plan }
     $journal = New-RecoveryOperationJournal `
         -OperationPlan $Plan `
         -ResumePolicy ReinspectRequired
-    $journal = Add-RecoveryOperationCheckpoint $journal OperationStarted
+    if ($Workflow -eq 'Restore' -and -not $CancellationToken.IsCancellationRequested) {
+        $scratch=Join-Path $Plan.Parameters.Restore.WorkRoot 'scratch'
+        [void][IO.Directory]::CreateDirectory($scratch)
+        [void][IO.Directory]::CreateDirectory((Join-Path $Plan.Parameters.Restore.WorkRoot '.journal'))
+        $null=Save-RecoveryOperationJournalSnapshot -Journal $journal -JournalRoot (Join-Path $Plan.Parameters.Restore.WorkRoot '.journal')
+    }
+    $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType OperationStarted
     if ($CancellationToken.IsCancellationRequested) {
         return New-RecoveryDeploymentCancellationResult $Plan $journal
     }
     try {
-        $journal = Add-RecoveryOperationCheckpoint $journal MutationStarted -MutationSequence 1
+        $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType MutationStarted -MutationSequence 1
+        $applyParameters=@{
+            ImagePath=[string]$Plan.Parameters.Source.ImagePath
+            ImageIndex=[int]$Plan.Parameters.Source.ImageIndex
+            ApplyPath=[string]$Plan.Parameters.Target.WindowsRoot
+        }
+        if ($Workflow -eq 'Restore') {
+            $applyParameters.ScratchDirectory=Join-Path $Plan.Parameters.Restore.WorkRoot 'scratch'
+            $applyParameters.LogPath=Join-Path $Plan.Parameters.Restore.WorkRoot 'restore-dism.log'
+        }
         $apply = Invoke-RecoveryImagingOperation `
             -OperationId $Plan.OperationId `
             -OperationType ApplyOfflineWindows `
             -ProviderId $Plan.ProviderId `
             -IsMutating $true `
             -Providers $Providers `
-            -Parameters @{
-                ImagePath = [string]$Plan.Parameters.Source.ImagePath
-                ImageIndex = [int]$Plan.Parameters.Source.ImageIndex
-                ApplyPath = [string]$Plan.Parameters.Target.WindowsRoot
-            }
+            -Parameters $applyParameters
         if ($apply.Status -ne 'Succeeded') { throw $apply.Errors[0].TechnicalDetails }
-        $journal = Add-RecoveryOperationCheckpoint $journal MutationCompleted -MutationSequence 1
+        $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType MutationCompleted -MutationSequence 1
         if ($CancellationToken.IsCancellationRequested) {
             return New-RecoveryDeploymentCancellationResult $Plan $journal
         }
 
-        $journal = Add-RecoveryOperationCheckpoint $journal MutationStarted -MutationSequence 2
+        $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType MutationStarted -MutationSequence 2
+        if ($Workflow -eq 'Restore') {
+            Assert-RecoveryVolumeRestoreTarget -Target $Plan.Parameters.Target -Source $Plan.Parameters.Source -RequiredFreeBytes 256MB -AllowAppliedTarget
+        }
         $boot = Invoke-RecoveryUefiBootFileProvision `
             -WindowsRoot $Plan.Parameters.Target.WindowsRoot `
             -SystemRoot $Plan.Parameters.Target.SystemRoot
-        $journal = Add-RecoveryOperationCheckpoint $journal MutationCompleted -MutationSequence 2
+        $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType MutationCompleted -MutationSequence 2
         if ($CancellationToken.IsCancellationRequested) {
             return New-RecoveryDeploymentCancellationResult $Plan $journal
         }
 
-        $journal = Add-RecoveryOperationCheckpoint $journal MutationStarted -MutationSequence 3
+        $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType MutationStarted -MutationSequence 3
+        if ($Workflow -eq 'Restore') {
+            Assert-RecoveryVolumeRestoreTarget -Target $Plan.Parameters.Target -Source $Plan.Parameters.Source -RequiredFreeBytes 128MB -AllowAppliedTarget
+        }
         $evidencePath = Write-RecoveryDeploymentEvidenceMarker -Plan $Plan
-        $journal = Add-RecoveryOperationCheckpoint $journal MutationCompleted -MutationSequence 3
-        $journal = Add-RecoveryOperationCheckpoint $journal OperationCompleted
-        $verificationPlan = New-RecoveryOfflineDeploymentVerificationPlan `
-            -DeploymentPlan $Plan
+        $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType MutationCompleted -MutationSequence 3
+        $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType OperationCompleted
+        $verificationPlan = if ($Workflow -eq 'Restore') {
+            New-RecoveryOfflineVolumeRestoreVerificationPlan -DeploymentPlan $Plan
+        } else { New-RecoveryOfflineDeploymentVerificationPlan -DeploymentPlan $Plan }
         return New-RecoveryOperationResult `
             -OperationId $Plan.OperationId `
-            -OperationType DeployOfflineWindows `
+            -OperationType $Plan.OperationType `
             -Status SucceededWithWarnings `
             -ProviderId $Plan.ProviderId `
             -Data ([pscustomobject][ordered]@{
@@ -425,30 +451,61 @@ function Invoke-RecoveryOfflineDeployment {
                 VerificationPlan = $verificationPlan
                 Journal = $journal
             }) `
-            -Warnings @('Offline deployment completed but has not booted; run separate verification.')
+            -Warnings @('Offline image application completed but has not booted; run separate verification.')
     }
     catch {
         if ($journal.State -eq 'Running') {
-            $journal = Add-RecoveryOperationCheckpoint `
-                $journal OperationFailed -ErrorCode 'Deployment.ExecutionFailed'
+            $journal = Add-RecoveryApplicationCheckpoint `
+                -Plan $Plan -Journal $journal -EventType OperationFailed -ErrorCode 'Deployment.ExecutionFailed'
         }
         return New-RecoveryOperationResult `
             -OperationId $Plan.OperationId `
-            -OperationType DeployOfflineWindows `
+            -OperationType $Plan.OperationType `
             -Status Failed `
             -ProviderId $Plan.ProviderId `
             -Data ([pscustomobject]@{ Journal = $journal; ReinspectionRequired = $true }) `
             -Errors @((New-RecoveryOperationError `
                 -Code 'Deployment.ExecutionFailed' `
                 -Category Imaging `
-                -Stage DeployOfflineWindows `
-                -Message 'Offline deployment failed; the target must be reinspected.' `
+                -Stage $Plan.OperationType `
+                -Message $(if ($Workflow -eq 'Restore') { 'Offline restore failed; inspect the target and retained diagnostics before retrying.' } else { 'Offline deployment failed; the target must be reinspected.' }) `
                 -TechnicalDetails $_.Exception.Message `
                 -ProviderId $Plan.ProviderId))
     }
 }
 
+
+function Invoke-RecoveryOfflineDeployment {
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+    param (
+        [Parameter(Mandatory)][object]$Plan,
+        [Parameter(Mandatory)][object]$Challenge,
+        [Parameter(Mandatory)][Guid]$ConfirmedPlanId,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$ConfirmationText,
+        [object[]]$Providers = @(Get-RecoveryImagingProviders),
+        [System.Threading.CancellationToken]$CancellationToken =
+            [System.Threading.CancellationToken]::None
+    )
+
+    Invoke-RecoveryOfflineImageApplication @PSBoundParameters -Workflow Deployment
+}
+
+function Invoke-RecoveryOfflineVolumeRestore {
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+    param (
+        [Parameter(Mandatory)][object]$Plan,
+        [Parameter(Mandatory)][object]$Challenge,
+        [Parameter(Mandatory)][Guid]$ConfirmedPlanId,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$ConfirmationText,
+        [object[]]$Providers = @(Get-RecoveryImagingProviders),
+        [System.Threading.CancellationToken]$CancellationToken =
+            [System.Threading.CancellationToken]::None
+    )
+
+    Invoke-RecoveryOfflineImageApplication @PSBoundParameters -Workflow Restore
+}
 Export-ModuleMember -Function @(
     'Invoke-RecoveryOfflineDeployment'
+    'Invoke-RecoveryOfflineVolumeRestore'
     'Invoke-RecoveryUefiBootFileProvision'
 )

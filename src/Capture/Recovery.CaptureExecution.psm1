@@ -225,7 +225,7 @@ function Invoke-RecoveryOfflineCapture {
 
         $journal = Add-RecoveryOperationCheckpoint $journal MutationStarted -MutationSequence 2
         [void](Save-RecoveryCaptureJournalState -Journal $journal -JournalRoot $journalRoot)
-        $capture = Invoke-RecoveryImagingOperation -OperationId $Plan.OperationId -OperationType CaptureOfflineWindows -ProviderId $Plan.ProviderId -IsMutating $true -Providers $Providers -Parameters @{ SourceRoot = [string]$Plan.Parameters.Source.RootPath; ImagePath = [string]$Plan.Parameters.Output.ImagePath; ImageName = [string]$Plan.Parameters.FriendlyName; Compression = [string]$Plan.Parameters.Compression }
+        $capture = Invoke-RecoveryImagingOperation -OperationId $Plan.OperationId -OperationType CaptureOfflineWindows -ProviderId $Plan.ProviderId -IsMutating $true -Providers $Providers -Parameters @{ SourceRoot = [string]$Plan.Parameters.Source.RootPath; ImagePath = [string]$Plan.Parameters.Output.ImagePath; ImageName = [string]$Plan.Parameters.FriendlyName; Compression = [string]$Plan.Parameters.Compression; ScratchDirectory = (Join-Path $Plan.Parameters.Output.StagingPath '.scratch'); LogPath = (Join-Path $Plan.Parameters.Output.StagingPath 'capture-dism.log') }
         if ($capture.Status -ne 'Succeeded') { throw $capture.Errors[0].TechnicalDetails }
         if ($CancellationToken.IsCancellationRequested) {
             return New-RecoveryCaptureCancellationResult -Plan $Plan -Journal $journal -JournalRoot $journalRoot
@@ -244,6 +244,19 @@ function Invoke-RecoveryOfflineCapture {
         return New-RecoveryOperationResult -OperationId $Plan.OperationId -OperationType CaptureOfflineWindows -Status SucceededWithWarnings -ProviderId $Plan.ProviderId -Data ([pscustomobject]@{ StagingPath = $Plan.Parameters.Output.StagingPath; VerificationPlan = $verificationPlan; Journal = $journal; JournalRoot = $journalRoot; LatestJournalSnapshot = $latestJournalSnapshot }) -Warnings @('Capture is staged and unverified; publication is not authorized.')
     }
     catch {
+        $failureMessage = $_.Exception.Message
+        $failurePath = Join-Path $Plan.Parameters.Output.StagingPath 'capture-failure.json'
+        if (Test-Path -LiteralPath $Plan.Parameters.Output.StagingPath -PathType Container) {
+            try {
+                Write-RecoveryCaptureJson $failurePath ([pscustomobject]@{
+                    OperationId = [string]$Plan.OperationId
+                    ProviderId = [string]$Plan.ProviderId
+                    TechnicalDetails = $failureMessage
+                    DismLogPath = Join-Path $Plan.Parameters.Output.StagingPath 'capture-dism.log'
+                })
+            }
+            catch { $failurePath = $null }
+        }
         if ($journal.State -eq 'Running') { $journal = Add-RecoveryOperationCheckpoint $journal OperationFailed -ErrorCode 'Capture.ExecutionFailed' }
         $latestJournalSnapshot = $null
         if (Test-Path -LiteralPath $journalRoot -PathType Container) {
@@ -254,7 +267,7 @@ function Invoke-RecoveryOfflineCapture {
                 $latestJournalSnapshot = $null
             }
         }
-        return New-RecoveryOperationResult -OperationId $Plan.OperationId -OperationType CaptureOfflineWindows -Status Failed -ProviderId $Plan.ProviderId -Data ([pscustomobject]@{ StagingPath = $Plan.Parameters.Output.StagingPath; PreservedForInspection = (Test-Path $Plan.Parameters.Output.StagingPath); Journal = $journal; JournalRoot = $(if ($latestJournalSnapshot) { $journalRoot } else { $null }); LatestJournalSnapshot = $latestJournalSnapshot }) -Errors @((New-RecoveryOperationError -Code 'Capture.ExecutionFailed' -Category Imaging -Stage CaptureOfflineWindows -Message 'Offline capture failed; owned staging was preserved for inspection.' -TechnicalDetails $_.Exception.Message -ProviderId $Plan.ProviderId))
+        return New-RecoveryOperationResult -OperationId $Plan.OperationId -OperationType CaptureOfflineWindows -Status Failed -ProviderId $Plan.ProviderId -Data ([pscustomobject]@{ StagingPath = $Plan.Parameters.Output.StagingPath; PreservedForInspection = (Test-Path $Plan.Parameters.Output.StagingPath); Journal = $journal; JournalRoot = $(if ($latestJournalSnapshot) { $journalRoot } else { $null }); LatestJournalSnapshot = $latestJournalSnapshot }) -Errors @((New-RecoveryOperationError -Code 'Capture.ExecutionFailed' -Category Imaging -Stage CaptureOfflineWindows -Message 'Offline capture failed; owned staging was preserved for inspection.' -TechnicalDetails $failureMessage -ProviderId $Plan.ProviderId))
     }
 }
 

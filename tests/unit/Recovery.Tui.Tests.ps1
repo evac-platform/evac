@@ -27,12 +27,12 @@ Describe 'Recovery.Tui' {
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics'
+            'command-prompt', 'time', 'analytics', 'restore'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics'
+            'command-prompt', 'time', 'analytics', 'restore'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -92,7 +92,7 @@ Describe 'Recovery.Tui' {
     It 'cancels image catalog selection without calling the command layer' {
         InModuleScope Recovery.Tui {
             Mock Read-Host { '' }
-            Mock Invoke-RecoveryCommand { throw 'must not run' }
+            Mock Invoke-RecoveryCommand { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Repositories=@();SearchWarnings=@()}} }
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
@@ -102,8 +102,22 @@ Describe 'Recovery.Tui' {
 
             $state.CurrentViewModel.Status | Should -Be 'Cancelled'
             $state.CurrentViewModel.Lines -join ' ' | Should -Match 'No files were read or changed'
-            Should -Invoke Invoke-RecoveryCommand -Times 0
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter { $Name -eq 'images.repositories' }
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter { $Name -ne 'images.repositories' }
         }
+    }
+
+    It 'shows the specific validation reason for a rejected capture simulation' {
+        $page=[pscustomobject]@{Id='capture';Title='Capture';Wired=$true}
+        $result=[pscustomobject]@{Status='Failed';Data=$null;Errors=@(
+            [pscustomobject]@{
+                Code='Simulation.InputRejected';Message='The simulation request was rejected.'
+                TechnicalDetails='Destination disk identity is ambiguous.'
+                SuggestedAction='Refresh storage and select again.'
+            }
+        )}
+        $view=Get-RecoveryTuiViewModel -Page $page -CommandResult $result
+        $view.Lines -join ' ' | Should -Match 'Reason: Destination disk identity is ambiguous'
     }
 
     It 'shows safe command-layer guidance when image cataloging fails' {
@@ -135,19 +149,31 @@ Describe 'Recovery.Tui' {
         }
     }
 
-    It 'creates and displays a capture plan without retaining or executing it' {
-        InModuleScope Recovery.Tui {
+    It 'opens the single capture review after successful planning' -ForEach @(
+        @{ CaptureAction = ''; ReviewCalls = 1 },
+        @{ CaptureAction = 'E'; ReviewCalls = 1 },
+        @{ CaptureAction = 'e'; ReviewCalls = 1 }
+    ) {
+        InModuleScope Recovery.Tui -Parameters @{
+            CaptureAction = $CaptureAction; ReviewCalls = $ReviewCalls
+        } {
+            param($CaptureAction, $ReviewCalls)
+            Mock Select-RecoveryTuiWindowsInstallation {
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='source-partition-id'
+                    DiskStableId='source-disk-id'; SizeBytes=[UInt64]1000000
+                }; Inventory=$null }
+            }
+            Mock Invoke-RecoveryTuiConfirmedCapture { $State }
             $script:readValues = @(
-                'D:\OfflineWindows',
-                'source-partition-id',
-                'source-disk-id',
-                '1000000',
                 'E:\RecoveryImages',
                 'repository-disk-id',
                 'repository-partition-id',
-                'Workstation baseline'
+                'Workstation baseline',
+                $CaptureAction
             )
             Mock Read-Host {
+                if ($Prompt -like 'Priority*') { return '' }
                 $value = $script:readValues[0]
                 $script:readValues = @($script:readValues | Select-Object -Skip 1)
                 return $value
@@ -209,6 +235,7 @@ Describe 'Recovery.Tui' {
             $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'capture.simulate' -and
+                $Parameters.Compression -eq 'Speed' -and
                 $Parameters.CaptureType -eq 'WindowsVolumeCapture' -and
                 $Parameters.SourceRoot -eq 'D:\OfflineWindows' -and
                 $Parameters.SourceSizeBytes -eq [UInt64]1000000 -and
@@ -218,11 +245,13 @@ Describe 'Recovery.Tui' {
             Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {
                 $Name -eq 'capture.execute' -or $Name -eq 'operation.confirmation'
             }
+            Should -Invoke Invoke-RecoveryTuiConfirmedCapture -Times $ReviewCalls -Exactly
         }
     }
 
     It 'cancels capture planning before creating command-layer state' {
         InModuleScope Recovery.Tui {
+            Mock Select-RecoveryTuiWindowsInstallation { $null }
             Mock Read-Host { '' }
             Mock Invoke-RecoveryCommand { throw 'must not run' }
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
@@ -238,20 +267,24 @@ Describe 'Recovery.Tui' {
         }
     }
 
-    It 'creates and displays a deployment plan without retaining or executing it' {
-        InModuleScope Recovery.Tui {
+    It 'creates a deployment plan and gates execution review on an explicit choice' -ForEach @(
+        @{ Action=''; Reviews=0 }, @{ Action='E'; Reviews=1 }, @{ Action='e'; Reviews=0 }
+    ) {
+        InModuleScope Recovery.Tui -Parameters @{Action=$Action;Reviews=$Reviews} {
+            param($Action, $Reviews)
             $imageSetId = '44444444-4444-4444-4444-444444444444'
             $script:readValues = @(
                 'E:\RecoveryImages', $imageSetId, '1',
                 'repository-disk-id', 'repository-partition-id',
                 'target-disk-id', 'windows-partition-id', 'W:\',
-                'system-partition-id', 'S:\', ''
+                'system-partition-id', 'S:\', '', $Action
             )
             Mock Read-Host {
                 $value = $script:readValues[0]
                 $script:readValues = @($script:readValues | Select-Object -Skip 1)
                 return $value
             }
+            Mock Invoke-RecoveryTuiConfirmedDeployment { $State }
             Mock Invoke-RecoveryCommand {
                 if ($Name -eq 'images.catalog') {
                     return [pscustomobject]@{
@@ -350,6 +383,7 @@ Describe 'Recovery.Tui' {
             $text | Should -Match 'ApplyImageToExistingWindowsPartition'
             $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
             $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
+            Should -Invoke Invoke-RecoveryTuiConfirmedDeployment -Times $Reviews -Exactly
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'deployment.simulate' -and
                 $Parameters.RepositoryDiskStableId -eq 'repository-disk-id' -and
@@ -419,8 +453,9 @@ Describe 'Recovery.Tui' {
 
     It 'cancels deployment planning before reading workflow inputs' {
         InModuleScope Recovery.Tui {
+            Mock Select-RecoveryTuiWindowsInstallation { $null }
             Mock Read-Host { '' }
-            Mock Invoke-RecoveryCommand { throw 'must not run' }
+            Mock Invoke-RecoveryCommand { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Repositories=@();SearchWarnings=@()}} }
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
@@ -431,19 +466,33 @@ Describe 'Recovery.Tui' {
             $state.CurrentViewModel.Status | Should -Be 'Cancelled'
             $state.CurrentViewModel.Lines -join ' ' |
                 Should -Match 'No plan was created or executed'
-            Should -Invoke Invoke-RecoveryCommand -Times 0
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter { $Name -eq 'images.repositories' }
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter { $Name -ne 'images.repositories' }
         }
     }
 
     It 'diagnoses and displays a boot-repair plan without retaining or executing it' {
         InModuleScope Recovery.Tui {
+            Mock Select-RecoveryTuiWindowsInstallation {
+                $inventory = Recovery.Commands\Invoke-RecoveryCommand -Name 'storage.inventory' -Context $State.PlatformContext
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='windows-partition-id'
+                    DiskStableId='target-disk-id'; DiskNumber=2; SizeBytes=1000000
+                }; Inventory=$inventory.Data }
+            }
             $script:readValues = @(
-                'target-disk-id', 'windows-partition-id', 'D:\OfflineWindows',
-                'system-partition-id', 'S:\'
+                '1'
             )
             Mock Read-Host {
                 $value = $script:readValues[0]
-                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                Mock Select-RecoveryTuiWindowsInstallation {
+                $inventory = Recovery.Commands\Invoke-RecoveryCommand -Name 'storage.inventory' -Context $State.PlatformContext
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='windows-partition-id'
+                    DiskStableId='target-disk-id'; DiskNumber=2; SizeBytes=1000000
+                }; Inventory=$inventory.Data }
+            }
+            $script:readValues = @($script:readValues | Select-Object -Skip 1)
                 return $value
             }
             Mock Invoke-RecoveryCommand {
@@ -462,7 +511,7 @@ Describe 'Recovery.Tui' {
                                 }
                                 [pscustomobject]@{
                                     StableId='system-partition-id'
-                                    DiskNumber=2; PartitionRole='EfiSystem'
+                                    DiskNumber=2; PartitionNumber=1; PartitionRole='EfiSystem'; AccessPaths=@('S:\')
                                 }
                             )
                         }
@@ -542,13 +591,26 @@ Describe 'Recovery.Tui' {
 
     It 'displays a non-repairable boot diagnosis without planning repair' {
         InModuleScope Recovery.Tui {
+            Mock Select-RecoveryTuiWindowsInstallation {
+                $inventory = Recovery.Commands\Invoke-RecoveryCommand -Name 'storage.inventory' -Context $State.PlatformContext
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='windows-partition-id'
+                    DiskStableId='target-disk-id'; DiskNumber=2; SizeBytes=1000000
+                }; Inventory=$inventory.Data }
+            }
             $script:readValues = @(
-                'target-disk-id', 'windows-partition-id', 'D:\OfflineWindows',
-                'system-partition-id', 'S:\'
+                '1'
             )
             Mock Read-Host {
                 $value = $script:readValues[0]
-                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                Mock Select-RecoveryTuiWindowsInstallation {
+                $inventory = Recovery.Commands\Invoke-RecoveryCommand -Name 'storage.inventory' -Context $State.PlatformContext
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='windows-partition-id'
+                    DiskStableId='target-disk-id'; DiskNumber=2; SizeBytes=1000000
+                }; Inventory=$inventory.Data }
+            }
+            $script:readValues = @($script:readValues | Select-Object -Skip 1)
                 return $value
             }
             Mock Invoke-RecoveryCommand {
@@ -567,7 +629,7 @@ Describe 'Recovery.Tui' {
                                 }
                                 [pscustomobject]@{
                                     StableId='system-partition-id'
-                                    DiskNumber=2; PartitionRole='EfiSystem'
+                                    DiskNumber=2; PartitionNumber=1; PartitionRole='EfiSystem'; AccessPaths=@('S:\')
                                 }
                             )
                         }
@@ -608,13 +670,26 @@ Describe 'Recovery.Tui' {
 
     It 'does not simulate replacement of an existing BCD without exact acknowledgement' {
         InModuleScope Recovery.Tui {
+            Mock Select-RecoveryTuiWindowsInstallation {
+                $inventory = Recovery.Commands\Invoke-RecoveryCommand -Name 'storage.inventory' -Context $State.PlatformContext
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='windows-partition-id'
+                    DiskStableId='target-disk-id'; DiskNumber=2; SizeBytes=1000000
+                }; Inventory=$inventory.Data }
+            }
             $script:readValues = @(
-                'target-disk-id', 'windows-partition-id', 'D:\OfflineWindows',
-                'system-partition-id', 'S:\', 'no'
+                '1', 'no'
             )
             Mock Read-Host {
                 $value = $script:readValues[0]
-                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                Mock Select-RecoveryTuiWindowsInstallation {
+                $inventory = Recovery.Commands\Invoke-RecoveryCommand -Name 'storage.inventory' -Context $State.PlatformContext
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='windows-partition-id'
+                    DiskStableId='target-disk-id'; DiskNumber=2; SizeBytes=1000000
+                }; Inventory=$inventory.Data }
+            }
+            $script:readValues = @($script:readValues | Select-Object -Skip 1)
                 return $value
             }
             Mock Invoke-RecoveryCommand {
@@ -633,7 +708,7 @@ Describe 'Recovery.Tui' {
                                 }
                                 [pscustomobject]@{
                                     StableId='system-partition-id'
-                                    DiskNumber=2; PartitionRole='EfiSystem'
+                                    DiskNumber=2; PartitionNumber=1; PartitionRole='EfiSystem'; AccessPaths=@('S:\')
                                 }
                             )
                         }
@@ -667,13 +742,26 @@ Describe 'Recovery.Tui' {
 
     It 'rejects a boot-repair pairing absent from fresh storage inventory' {
         InModuleScope Recovery.Tui {
+            Mock Select-RecoveryTuiWindowsInstallation {
+                $inventory = Recovery.Commands\Invoke-RecoveryCommand -Name 'storage.inventory' -Context $State.PlatformContext
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='windows-partition-id'
+                    DiskStableId='target-disk-id'; DiskNumber=2; SizeBytes=1000000
+                }; Inventory=$inventory.Data }
+            }
             $script:readValues = @(
-                'target-disk-id', 'windows-partition-id', 'D:\OfflineWindows',
-                'system-partition-id', 'S:\'
+                '1'
             )
             Mock Read-Host {
                 $value = $script:readValues[0]
-                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                Mock Select-RecoveryTuiWindowsInstallation {
+                $inventory = Recovery.Commands\Invoke-RecoveryCommand -Name 'storage.inventory' -Context $State.PlatformContext
+                [pscustomobject]@{ Installation=[pscustomobject]@{
+                    RootPath='D:\OfflineWindows'; PartitionStableId='windows-partition-id'
+                    DiskStableId='target-disk-id'; DiskNumber=2; SizeBytes=1000000
+                }; Inventory=$inventory.Data }
+            }
+            $script:readValues = @($script:readValues | Select-Object -Skip 1)
                 return $value
             }
             Mock Invoke-RecoveryCommand {
@@ -691,7 +779,7 @@ Describe 'Recovery.Tui' {
 
             $state.CurrentViewModel.Status | Should -Be 'Failed'
             $state.CurrentViewModel.Lines -join ' ' |
-                Should -Match 'fresh storage inventory'
+                Should -Match 'No accessible EFI partition'
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
                 $Name -eq 'storage.inventory'
             }
@@ -704,6 +792,7 @@ Describe 'Recovery.Tui' {
 
     It 'cancels boot-repair diagnosis before calling the command layer' {
         InModuleScope Recovery.Tui {
+            Mock Select-RecoveryTuiWindowsInstallation { $null }
             Mock Read-Host { '' }
             Mock Invoke-RecoveryCommand { throw 'must not run' }
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
@@ -931,7 +1020,7 @@ Describe 'Recovery.Tui' {
     It 'cancels layout planning before reading repository content' {
         InModuleScope Recovery.Tui {
             Mock Read-Host { '' }
-            Mock Invoke-RecoveryCommand { throw 'must not run' }
+            Mock Invoke-RecoveryCommand { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Repositories=@();SearchWarnings=@()}} }
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
@@ -942,7 +1031,8 @@ Describe 'Recovery.Tui' {
             $state.CurrentViewModel.Status | Should -Be 'Cancelled'
             $state.CurrentViewModel.Lines -join ' ' |
                 Should -Match 'No plan was created or executed'
-            Should -Invoke Invoke-RecoveryCommand -Times 0
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter { $Name -eq 'images.repositories' }
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter { $Name -ne 'images.repositories' }
         }
     }
 
@@ -1497,7 +1587,7 @@ Describe 'Recovery.Tui' {
             -Width 60
 
         $result.Initialized | Should -BeTrue
-        $result.PageCount | Should -Be 15
+        $result.PageCount | Should -Be 16
         $result.PageIds | Should -Contain 'tools'
         $result.PageIds | Should -Contain 'command-prompt'
         $result.RenderWidth | Should -Be 60

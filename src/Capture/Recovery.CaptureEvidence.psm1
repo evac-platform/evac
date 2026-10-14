@@ -3,6 +3,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Core/Progress/Recovery.Progress.psd1') -ErrorAction Stop
+
 $srcRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Confirmation/Recovery.Confirmation.psd1') -ErrorAction Stop
@@ -23,20 +25,8 @@ function Get-RecoveryCaptureEvidenceProperty {
 }
 
 function Get-RecoveryCaptureEvidenceSha256 {
-    param ([Parameter(Mandatory)][string]$LiteralPath)
-
-    $stream = $null
-    $algorithm = $null
-    try {
-        $stream = [IO.File]::OpenRead($LiteralPath)
-        $algorithm = [Security.Cryptography.SHA256]::Create()
-        $bytes = $algorithm.ComputeHash($stream)
-        return ([BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
-    }
-    finally {
-        if ($null -ne $algorithm) { $algorithm.Dispose() }
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
+    param([Parameter(Mandatory)][string]$LiteralPath)
+    return Get-RecoveryFileSha256 -LiteralPath $LiteralPath -Activity 'Recording evidence / SHA-256:'
 }
 
 function Get-RecoveryCaptureEvidenceObjectFingerprint {

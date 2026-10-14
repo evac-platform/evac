@@ -18,9 +18,12 @@
     }
 
     Time = @{
-        # Dependency-free SNTP is attempted only with a usable network. A
-        # validated delta of at most seven days may correct the runtime clock.
+        DefaultTimeZoneId = 'Eastern Standard Time'
+        # Synchronize immediately when boot networking is detected, without a prompt.
+        # A validated network response can correct a stale firmware date too.
         NetworkSynchronizationEnabled = $true
+        NetworkSynchronizationAttempts = 2
+        AllowLargeAutomaticClockCorrection = $true
         NetworkTimeServers = @(
             'time.cloudflare.com'
             'time.google.com'

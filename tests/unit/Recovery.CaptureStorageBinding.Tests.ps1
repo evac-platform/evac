@@ -32,6 +32,22 @@ Describe 'Physical capture source and destination binding' {
         $inventory.Partitions[0].DiskNumber = 22
         (Get-RecoveryCaptureStorageBinding @parameters).SourceDiskStableId | Should -Be 'source-disk'
     }
+    It 'accepts an all-digit USB stable identity only by exact inventory identity' {
+        $parameters.DestinationDiskStableId = '03046424112125063741'
+        $inventory.Disks[1].StableId = $parameters.DestinationDiskStableId
+        (Get-RecoveryCaptureStorageBinding @parameters).DestinationDiskStableId |
+            Should -Be '03046424112125063741'
+    }
+    It 'rejects a numeric disk number instead of resolving it as a stable identity' {
+        $parameters.DestinationDiskStableId = '9'
+        { Get-RecoveryCaptureStorageBinding @parameters } | Should -Throw '*stable identity*'
+    }
+    It 'rejects a duplicated numeric stable disk identity' {
+        $parameters.DestinationDiskStableId = '03046424112125063741'
+        $inventory.Disks[1].StableId = $parameters.DestinationDiskStableId
+        $inventory.Disks += $inventory.Disks[1]
+        { Get-RecoveryCaptureStorageBinding @parameters } | Should -Throw '*stable identity*'
+    }
     It 'refuses two different partitions on the same physical disk' {
         $parameters.DestinationDiskStableId = 'source-disk'
         $inventory.Partitions[1].DiskNumber = 7
@@ -91,5 +107,31 @@ Describe 'Physical capture source and destination binding' {
     It 'refuses a destination without conservative free space' {
         $inventory.Partitions[1].SizeRemainingBytes = [UInt64]4095
         { Get-RecoveryCaptureStorageBinding @parameters } | Should -Throw '*free space*'
+    }
+    It 'accepts the reported 499 GB source with 62 GB occupied and 105 GB free destination' {
+        $inventory.Partitions[0].SizeBytes = [UInt64]499061358592
+        $inventory.Partitions[0] | Add-Member SizeRemainingBytes ([UInt64]436715094016)
+        $inventory.Partitions[1].SizeRemainingBytes = [UInt64]104913776640
+        $parameters.SourceSizeBytes = $inventory.Partitions[0].SizeBytes
+        $binding = Get-RecoveryCaptureStorageBinding @parameters
+        $binding.RequiredFreeBytes | Should -Be 68580891034
+        $binding.SpaceEstimateBasis | Should -Be 'OccupiedBytesWithMargin'
+    }
+    It 'refuses insufficient space even when occupied data itself fits' {
+        $inventory.Partitions[0].SizeBytes = [UInt64]100GB
+        $inventory.Partitions[0] | Add-Member SizeRemainingBytes ([UInt64]50GB)
+        $parameters.SourceSizeBytes = [UInt64]100GB
+        $inventory.Partitions[1].SizeRemainingBytes = [UInt64]51GB
+        { Get-RecoveryCaptureStorageBinding @parameters } | Should -Throw '*free space*'
+    }
+    It 'uses partition capacity when free-space evidence is invalid' {
+        $inventory.Partitions[0] | Add-Member SizeRemainingBytes ([UInt64]8192)
+        (Get-RecoveryCaptureStorageBinding @parameters).SpaceEstimateBasis |
+            Should -Be 'PartitionCapacityFallback'
+    }
+    It 'still refuses changed source capacity with occupied-space evidence present' {
+        $inventory.Partitions[0] | Add-Member SizeRemainingBytes ([UInt64]2048)
+        $parameters.SourceSizeBytes = [UInt64]4095
+        { Get-RecoveryCaptureStorageBinding @parameters } | Should -Throw '*size changed*'
     }
 }

@@ -16,4 +16,21 @@ Describe 'Recovery Time menu' {
             Should -Invoke Set-RecoveryManualTime -Times 0
         }
     }
+    It 'requests explicit network synchronization and displays its failure detail' {
+        InModuleScope Recovery.Tui {
+            Mock Get-RecoveryTimeStatus { [pscustomobject]@{} }
+            Mock Initialize-RecoveryTime { [pscustomobject]@{
+                SynchronizationSucceeded=$false; SynchronizationDetail='No SNTP provider: timeout'
+            } }
+            Mock Write-Host {}
+            $script:timeAnswers=[Collections.Generic.Queue[string]]::new()
+            @('4','6') | ForEach-Object { $script:timeAnswers.Enqueue($_) }
+            Mock Read-Host { $script:timeAnswers.Dequeue() }
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{})
+            Invoke-RecoveryTuiTimeMenu $state | Out-Null
+            Should -Invoke Initialize-RecoveryTime -Times 1 -ParameterFilter { $Force -and $SynchronizeFromNetwork }
+            Should -Invoke Write-Host -Times 1 -ParameterFilter { $Object -match 'Network time sync: Failed.*timeout' }
+            $state.PlatformContext.Time.SynchronizationSucceeded | Should -BeFalse
+        }
+    }
 }

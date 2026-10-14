@@ -130,6 +130,26 @@ Describe 'Read-only recovery discovery qualification' {
         $rawEvidence | Should -Match '"CollectedAtUtc"\s*:\s*"[^"]+Z"'
     }
 
+    It 'exports bounded capture failure history without rerunning capture' {
+        $evidenceDirectory = Join-Path $TestDrive 'capture-analytics'
+        $context = New-TestDiscoveryContext `
+            -Disks @([pscustomobject]@{ DiskNumber=7; StableId='usb'; BusType='USB' }) `
+            -Partitions @([pscustomobject]@{ DiskNumber=7; AccessPaths=@([IO.Path]::GetPathRoot($evidenceDirectory)) })
+        $global:RecoveryDiscoveryTestInventory = $context.Storage
+        $context | Add-Member CaptureHistory @(
+            1..12 | ForEach-Object { [pscustomobject]@{Status='Failed';Lines=@("Capture failure $_")} }
+        )
+        $analyticsPath = Join-Path $root 'src/Qualification/Invoke-RecoveryAnalyticsDump.ps1'
+        $result = & $analyticsPath -PlatformContext $context -PlatformRoot $root `
+            -EvidenceDirectory $evidenceDirectory -CommandName @('imaging.providers')
+        $result.CaptureHistory.Count | Should -Be 10
+        $result.CaptureHistory[0].Lines | Should -Contain 'Capture failure 3'
+        $result.CaptureHistory[9].Lines | Should -Contain 'Capture failure 12'
+        $raw = Get-Content -LiteralPath $result.Evidence.JsonPath -Raw
+        $raw | Should -Match 'Capture failure 12'
+        $result.CommandOutputs.Name | Should -Not -Contain 'capture.execute'
+    }
+
     It 'persists evidence to a non-system SAS disk used by Hyper-V qualification' {
         $evidenceDirectory = Join-Path $TestDrive 'hyperv-evidence'
         $context = New-TestDiscoveryContext `

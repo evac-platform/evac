@@ -41,7 +41,9 @@ Describe 'Recovery.CapturePlanning' {
         Remove-Module Recovery.CapturePlanning -ErrorAction SilentlyContinue
     }
 
-    It 'creates an unexecuted single-WIM volume capture plan by default' {
+    It 'binds each compression priority to an unexecuted single-WIM plan' -ForEach @(
+        @{Mode='Speed'},@{Mode='Balanced'},@{Mode='Maximum'}
+    ) {
         $plan = New-RecoveryOfflineCapturePlan `
             -CaptureType WindowsVolumeCapture `
             -SourceRoot $sourceRoot `
@@ -50,7 +52,7 @@ Describe 'Recovery.CapturePlanning' {
             -RepositoryId $repositoryId `
             -RepositoryPath $repositoryPath `
             -ProviderId microsoft.dism `
-            -FriendlyName 'Workstation capture'
+            -FriendlyName 'Workstation capture' -Compression $Mode
 
         $plan.SchemaId | Should -Be 'winpe-recovery.operation-plan'
         $plan.OperationType | Should -Be 'CaptureOfflineWindows'
@@ -60,7 +62,7 @@ Describe 'Recovery.CapturePlanning' {
             Should -Be 'partition-guid-1'
         $plan.Parameters.Output.Format | Should -Be 'WIM'
         $plan.Parameters.Output.FormatStrategy | Should -Be 'SingleWim'
-        $plan.Parameters.Compression | Should -Be 'Balanced'
+        $plan.Parameters.Compression | Should -Be $Mode
         $plan.Parameters.VerificationRequired | Should -BeTrue
         $plan.Parameters.PublishAfterVerification | Should -BeFalse
         $plan.PlannedMutations.Action |
@@ -218,6 +220,29 @@ Describe 'Recovery.CapturePlanning' {
                 -DestinationDiskStableId 'destination-disk' `
                 -Inventory $inventory
         } | Should -Throw '*Healthy/OK filesystem status*'
+    }
+
+    It 'plans capture with numeric native disk identities bound to fresh storage discovery' {
+        $script:numericCaptureInventory = [pscustomobject]@{
+            Disks = @(
+                [pscustomobject]@{DiskNumber=0;StableId='123456789';BusType='NVMe';IsBoot=$false;IsReadOnly=$false}
+                [pscustomobject]@{DiskNumber=4;StableId='03046424112125063741';BusType='USB';IsBoot=$false;IsReadOnly=$false;HealthStatus='Healthy';OperationalStatus=@('Online')}
+            )
+            Partitions = @(
+                [pscustomobject]@{DiskNumber=0;StableId='source-partition';SizeBytes=[UInt64]1000;IsBoot=$false;AccessPaths=@($sourceRoot);FileSystem='NTFS'}
+                [pscustomobject]@{DiskNumber=4;StableId='destination-partition';SizeBytes=[UInt64]2000;SizeRemainingBytes=[UInt64]2000;IsReadOnly=$false;AccessPaths=@($repositoryPath);FileSystem='NTFS';VolumeHealthStatus='Healthy';VolumeOperationalStatus=@('OK')}
+            )
+        }
+        Mock -ModuleName Recovery.CapturePlanning Get-RecoveryStorageInventory { $script:numericCaptureInventory }
+        $plan=New-RecoveryOfflineCapturePlan -CaptureType WindowsVolumeCapture `
+            -SourceRoot $sourceRoot -SourcePartitionStableId source-partition `
+            -SourceDiskStableId '123456789' -SourceSizeBytes 1000 `
+            -RepositoryId $repositoryId -RepositoryPath $repositoryPath `
+            -DestinationDiskStableId '03046424112125063741' `
+            -DestinationPartitionStableId destination-partition `
+            -ProviderId microsoft.dism -FriendlyName 'Numeric identity regression'
+        $plan.Parameters.PhysicalBinding.DestinationDiskStableId | Should -Be '03046424112125063741'
+        Test-Path -LiteralPath $plan.Parameters.Output.StagingPath | Should -BeFalse
     }
 
     It 'creates a separate read-only verification plan' {

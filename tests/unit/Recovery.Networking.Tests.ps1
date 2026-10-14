@@ -17,6 +17,42 @@ Describe 'Recovery.Networking' {
         Remove-Module Recovery.Networking -ErrorAction SilentlyContinue
     }
 
+    It 'automatically initializes time with the boot policy when networking is detected' {
+        InModuleScope Recovery.Networking {
+            $config=@{Time=@{NetworkSynchronizationEnabled=$true;AllowLargeAutomaticClockCorrection=$true}}
+            $inventory=[pscustomobject]@{IsUsable=$true}
+            Mock Get-RecoveryNetworkInventory { $inventory }
+            Mock Get-RecoveryTimeStatus { [pscustomobject]@{SynchronizationSucceeded=$false} }
+            Mock Initialize-RecoveryTime { [pscustomobject]@{SynchronizationSucceeded=$true} }
+            $result=Initialize-RecoveryNetworking -Configuration $config
+            $result | Should -Be $inventory
+            Should -Invoke Initialize-RecoveryTime -Times 1 -ParameterFilter {
+                $Force -and $Configuration -eq $config
+            }
+        }
+    }
+
+    It 'skips extra synchronization when time was already validated' {
+        InModuleScope Recovery.Networking {
+            Mock Get-RecoveryNetworkInventory { [pscustomobject]@{IsUsable=$true} }
+            Mock Get-RecoveryTimeStatus { [pscustomobject]@{SynchronizationSucceeded=$true} }
+            Mock Initialize-RecoveryTime { throw 'must not repeat synchronization' }
+            [void](Initialize-RecoveryNetworking)
+            Should -Invoke Initialize-RecoveryTime -Times 0
+        }
+    }
+
+    It 'does not initialize time or wait when no network was detected' {
+        InModuleScope Recovery.Networking {
+            Mock Get-RecoveryNetworkInventory { [pscustomobject]@{IsUsable=$false} }
+            Mock Get-RecoveryTimeStatus { throw 'must not probe time' }
+            Mock Initialize-RecoveryTime { throw 'must not synchronize' }
+            [void](Initialize-RecoveryNetworking)
+            Should -Invoke Get-RecoveryTimeStatus -Times 0
+            Should -Invoke Initialize-RecoveryTime -Times 0
+        }
+    }
+
     It 'normalizes adapter and driver information' {
         Mock -ModuleName Recovery.Networking `
             -CommandName Invoke-RecoveryNetworkAdapterQuery `

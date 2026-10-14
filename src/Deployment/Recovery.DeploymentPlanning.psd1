@@ -8,6 +8,8 @@
     FunctionsToExport = @(
         'New-RecoveryOfflineDeploymentPlan'
         'New-RecoveryOfflineDeploymentVerificationPlan'
+        'New-RecoveryOfflineVolumeRestorePlan'
+        'New-RecoveryOfflineVolumeRestoreVerificationPlan'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

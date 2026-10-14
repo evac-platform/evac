@@ -1,3 +1,38 @@
+function Select-RecoveryTuiRepository {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+    Write-Host 'Finding connected recovery image repositories...'
+    $choices=@()
+    try {
+        $result=Recovery.Commands\Invoke-RecoveryCommand -Name 'images.repositories' -Context $State.PlatformContext
+        if ($result.Status -ne 'Succeeded') { throw 'Automatic repository discovery failed.' }
+        foreach($warning in @(Get-RecoveryTuiPropertyValue $result.Data 'SearchWarnings' @())) { Write-Host $warning }
+        $choices=@($result.Data.Repositories | Where-Object CanSelect -eq $true)
+        foreach($entry in @($result.Data.Repositories | Where-Object CanSelect -ne $true)) {
+            Write-Host ("Unavailable: {0} - {1} {2}" -f $entry.RepositoryPath,$entry.State,$entry.Reason)
+        }
+    } catch { Write-Host ($_.Exception.Message+' You can enter a repository path manually.') }
+    for($i=0;$i -lt $choices.Count;$i++) {
+        $entry=$choices[$i]
+        Write-Host ('{0}. {1} - {2} (Disk {3}, Partition {4})' -f ($i+1),$entry.FriendlyName,$entry.RepositoryPath,$entry.DiskNumber,$entry.PartitionNumber)
+    }
+    if ($choices.Count -eq 0) { Write-Host 'No available repositories were found. Enter a path or cancel; repositories are not created automatically.' }
+    $answer=([string](Read-Host 'Repository number, P for a path, or blank to cancel')).Trim()
+    if ($answer -ieq 'P') { $answer=([string](Read-Host 'Repository path (blank to cancel)')).Trim() }
+    if ([string]::IsNullOrWhiteSpace($answer)) {
+        return [pscustomobject]@{RepositoryPath='';RepositoryId=$null;DiskStableId=$null;PartitionStableId=$null}
+    }
+    [int]$number=0
+    if ([int]::TryParse($answer,[ref]$number)) {
+        if ($number -lt 1 -or $number -gt $choices.Count) { throw 'Select a displayed repository number.' }
+        return $choices[$number-1]
+    }
+    if (-not [IO.Path]::IsPathRooted($answer)) { throw 'Select a displayed repository number or enter a full repository path.' }
+    $matching=@($choices | Where-Object { [IO.Path]::GetFullPath($_.RepositoryPath).TrimEnd('\','/') -ieq [IO.Path]::GetFullPath($answer).TrimEnd('\','/') })
+    if ($matching.Count -eq 1) { return $matching[0] }
+    return [pscustomobject]@{RepositoryPath=$answer;RepositoryId=$null;DiskStableId=$null;PartitionStableId=$null}
+}
+
 function Invoke-RecoveryTuiPageCommand {
     [CmdletBinding()]
     param (
@@ -18,19 +53,17 @@ function Invoke-RecoveryTuiImageCatalog {
     param ([Parameter(Mandatory)][object]$State)
 
     $page = @($State.Pages | Where-Object Id -eq 'images')[0]
-    $previousPath = [string]$State.LastImageRepositoryPath
-    $prompt = if ([string]::IsNullOrWhiteSpace($previousPath)) {
-        'Image repository path (blank to cancel)'
+    try {
+        $repositorySelection = Select-RecoveryTuiRepository -State $State
+        $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
-    else {
-        "Image repository path [$previousPath] (blank reuses it)"
+    catch {
+        $State.CurrentPageId = 'images'
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='images'; Title=$page.Title; Status='Failed'; Lines=@($_.Exception.Message)
+        }
+        return $State
     }
-    $enteredPath = [string](Read-Host $prompt)
-    $repositoryPath = if ([string]::IsNullOrWhiteSpace($enteredPath)) {
-        $previousPath
-    }
-    else { $enteredPath.Trim() }
-
     $State.CurrentPageId = 'images'
     if ([string]::IsNullOrWhiteSpace($repositoryPath)) {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
@@ -64,52 +97,122 @@ function Invoke-RecoveryTuiImageCatalog {
     return $State
 }
 
+function Select-RecoveryTuiWindowsInstallation {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $result = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'windows.installations' -Context $State.PlatformContext
+    if ([string]$result.Status -ne 'Succeeded') {
+        throw 'Windows discovery failed. Return to Storage Inventory and refresh before retrying.'
+    }
+    $data = $result.Data
+    $environmentName = if ($data.IsWinPE) { 'Running recovery environment' }
+        else { 'Running Windows environment' }
+    Write-Host ("{0}: {1} (not selectable)" -f $environmentName, $data.RunningRoot)
+    $choices = @($data.Installations | Where-Object CanSelect -eq $true)
+    foreach ($entry in @($data.Installations | Where-Object CanSelect -ne $true)) {
+        $reason = if ($entry.IsRunningEnvironment) { $environmentName }
+            elseif (-not $entry.IsAccessible) { 'Locked or inaccessible; Windows presence may be unknown' }
+            else { 'Identity or size unavailable' }
+        Write-Host ("    {0} - {1} (not selectable)" -f $entry.RootPath, $reason)
+    }
+    for ($index = 0; $index -lt $choices.Count; $index++) {
+        $entry = $choices[$index]
+        Write-Host ('{0}. {1} Windows - Disk {2}, Partition {3}, {4}' -f
+            ($index + 1), $entry.RootPath, $entry.DiskNumber, $entry.PartitionNumber,
+            (Format-RecoveryTuiByteSize $entry.SizeBytes))
+    }
+    if ($choices.Count -eq 0) {
+        throw 'No accessible offline Windows installations with stable identities were found. Locked or unmounted volumes may need attention in Storage Inventory.'
+    }
+    $answer = [string](Read-Host 'Windows installation number (blank to cancel)')
+    if ([string]::IsNullOrWhiteSpace($answer)) { return $null }
+    [int]$number = 0
+    if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $choices.Count) {
+        throw 'Select a displayed Windows installation number.'
+    }
+    return [pscustomobject]@{ Installation = $choices[$number - 1]; Inventory = $data.Inventory }
+}
+
 function Invoke-RecoveryTuiCapturePlan {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    try { return Invoke-RecoveryTuiCapturePlanCore -State $State }
+    finally {
+        # Retain the displayed outcome, never execution plans or confirmations.
+        if ($null -ne $State.PlatformContext) {
+            $property = $State.PlatformContext.PSObject.Properties['CaptureHistory']
+            $history = @(if ($null -ne $property) { @($property.Value) })
+            $history += [pscustomobject]@{
+                Status = [string]$State.CurrentViewModel.Status
+                Lines = @(if ([string]$State.CurrentViewModel.Status -eq 'Failed') {
+                    $State.CurrentViewModel.Lines | Select-Object -First 40
+                })
+            }
+            $State.PlatformContext | Add-Member -NotePropertyName CaptureHistory `
+                -NotePropertyValue @($history | Select-Object -Last 10) -Force
+        }
+    }
+}
+
+function Select-RecoveryTuiCaptureCompression {
+    Write-Host 'Capture priority:'
+    Write-Host '1. Speed / testing - no compression, largest image (default)'
+    Write-Host '2. Balanced - light compression'
+    Write-Host '3. Smallest image - maximum compression, more CPU work'
+    $choice = ([string](Read-Host 'Priority [1], 2 or 3; Q cancels')).Trim()
+    switch ($choice) {
+        '' { return 'Speed' }
+        '1' { return 'Speed' }
+        '2' { return 'Balanced' }
+        '3' { return 'Maximum' }
+        'q' { return $null }
+        default { throw 'Select priority 1, 2 or 3, or Q to cancel.' }
+    }
+}
+
+function Invoke-RecoveryTuiCapturePlanCore {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
     $page = @($State.Pages | Where-Object Id -eq 'capture')[0]
     $State.CurrentPageId = 'capture'
-    $values = [ordered]@{}
-    foreach ($field in @(
-            [pscustomobject]@{ Name='SourceRoot'; Prompt='Offline Windows root (blank to cancel)' }
-            [pscustomobject]@{ Name='SourcePartitionStableId'; Prompt='Source partition stable identity (not a drive letter)' }
-            [pscustomobject]@{ Name='SourceDiskStableId'; Prompt='Source disk stable identity (not a disk number)' }
-            [pscustomobject]@{ Name='SourceSizeBytes'; Prompt='Source partition size in bytes' }
-        )) {
-        $value = [string](Read-Host $field.Prompt)
-        if ([string]::IsNullOrWhiteSpace($value)) {
-            $State.CurrentViewModel = [pscustomobject][ordered]@{
-                PageId = 'capture'; Title = $page.Title; Status = 'Cancelled'
-                Lines = @('Capture planning was cancelled. No plan was created or executed.')
-            }
-            return $State
-        }
-        $values[$field.Name] = $value.Trim()
-    }
-
-    [UInt64]$sourceSizeBytes = 0
-    if (-not [UInt64]::TryParse(
-            [string]$values.SourceSizeBytes,
-            [ref]$sourceSizeBytes
-        ) -or $sourceSizeBytes -eq 0) {
-        $State.CurrentViewModel = [pscustomobject][ordered]@{
-            PageId = 'capture'; Title = $page.Title; Status = 'Failed'
-            Lines = @('Source partition size must be a positive whole number of bytes.')
+    try { $selection = Select-RecoveryTuiWindowsInstallation -State $State }
+    catch {
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='capture'; Title=$page.Title; Status='Failed'; Lines=@($_.Exception.Message)
         }
         return $State
     }
+    if ($null -eq $selection) {
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='capture'; Title=$page.Title; Status='Cancelled'
+            Lines=@('Capture planning was cancelled. No plan was created or executed.')
+        }
+        return $State
+    }
+    $source = $selection.Installation
+    $values = [ordered]@{
+        SourceRoot = $source.RootPath
+        SourcePartitionStableId = $source.PartitionStableId
+        SourceDiskStableId = $source.DiskStableId
+    }
+    [UInt64]$sourceSizeBytes = $source.SizeBytes
 
-    $previousPath = [string]$State.LastImageRepositoryPath
-    $repositoryPrompt = if ([string]::IsNullOrWhiteSpace($previousPath)) {
-        'Image repository path (blank to cancel)'
+    try {
+        $repositorySelection = Select-RecoveryTuiRepository -State $State
+        $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
-    else { "Image repository path [$previousPath] (blank reuses it)" }
-    $enteredRepository = [string](Read-Host $repositoryPrompt)
-    $repositoryPath = if ([string]::IsNullOrWhiteSpace($enteredRepository)) {
-        $previousPath
+    catch {
+        $State.CurrentPageId = 'capture'
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='capture'; Title=$page.Title; Status='Failed'; Lines=@($_.Exception.Message)
+        }
+        return $State
     }
-    else { $enteredRepository.Trim() }
+    $State.CurrentPageId = 'capture'
     if ([string]::IsNullOrWhiteSpace($repositoryPath)) {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
             PageId = 'capture'; Title = $page.Title; Status = 'Cancelled'
@@ -137,6 +240,14 @@ function Invoke-RecoveryTuiCapturePlan {
             -Page $page -CommandResult $catalogResult
         return $State
     }
+    if ($repositorySelection.RepositoryId -and
+        [string]$repositorySelection.RepositoryId -ine [string]$catalogResult.Data.RepositoryId) {
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='capture'; Title=$page.Title; Status='Failed'
+            Lines=@('The repository identity changed after selection. Search again before continuing.')
+        }
+        return $State
+    }
     $State.LastImageRepositoryPath = $repositoryPath
 
     foreach ($field in @(
@@ -144,6 +255,16 @@ function Invoke-RecoveryTuiCapturePlan {
             [pscustomobject]@{ Name='DestinationPartitionStableId'; Prompt='Repository partition stable identity (not a drive letter)' }
             [pscustomobject]@{ Name='FriendlyName'; Prompt='Image Set friendly name' }
         )) {
+        if ($field.Name -eq 'DestinationDiskStableId' -and
+            -not [string]::IsNullOrWhiteSpace([string]$repositorySelection.DiskStableId)) {
+            $values[$field.Name] = [string]$repositorySelection.DiskStableId
+            continue
+        }
+        if ($field.Name -eq 'DestinationPartitionStableId' -and
+            -not [string]::IsNullOrWhiteSpace([string]$repositorySelection.PartitionStableId)) {
+            $values[$field.Name] = [string]$repositorySelection.PartitionStableId
+            continue
+        }
         $value = [string](Read-Host $field.Prompt)
         if ([string]::IsNullOrWhiteSpace($value)) {
             $State.CurrentViewModel = [pscustomobject][ordered]@{
@@ -155,6 +276,19 @@ function Invoke-RecoveryTuiCapturePlan {
         $values[$field.Name] = $value.Trim()
     }
 
+    try { $compression = Select-RecoveryTuiCaptureCompression }
+    catch {
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='capture';Title=$page.Title;Status='Failed';Lines=@($_.Exception.Message)
+        }
+        return $State
+    }
+    if ($null -eq $compression) {
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='capture';Title=$page.Title;Status='Cancelled';Lines=@('Capture was cancelled before planning.')
+        }
+        return $State
+    }
     $parameters = @{
         CaptureType = 'WindowsVolumeCapture'
         SourceRoot = $values.SourceRoot
@@ -167,7 +301,7 @@ function Invoke-RecoveryTuiCapturePlan {
         RepositoryPath = $catalogResult.Data.RepositoryPath
         ProviderId = 'microsoft.dism'
         FriendlyName = $values.FriendlyName
-        Compression = 'Balanced'
+        Compression = $compression
     }
     try {
         $result = Recovery.Commands\Invoke-RecoveryCommand `
@@ -186,7 +320,235 @@ function Invoke-RecoveryTuiCapturePlan {
     $State.CurrentViewModel = Get-RecoveryTuiViewModel `
         -Page $page `
         -CommandResult $result
+    if ([string]$result.Status -eq 'Succeeded') {
+        return Invoke-RecoveryTuiConfirmedCapture -State $State -Plan $result.Data
+    }
     return $State
+}
+
+function Invoke-RecoveryTuiConfirmedCapture {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][object]$Plan
+    )
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $status = 'Failed'
+    try {
+        $prepared = Recovery.Commands\Invoke-RecoveryCommand `
+            -Name 'operation.confirmation' -Context $State.PlatformContext `
+            -Parameters @{ Plan = $Plan }
+        if ([string]$prepared.Status -ne 'Succeeded') {
+            throw 'Capture plan could not be prepared for confirmation.'
+        }
+        $challenge = $prepared.Data
+        if ([string]$challenge.OperationId -cne [string]$Plan.OperationId -or
+            [string]::IsNullOrWhiteSpace([string]$challenge.RequiredPhrase)) {
+            throw 'The confirmation challenge does not identify this capture plan.'
+        }
+        Write-Host 'Capture review' -ForegroundColor Yellow
+        Write-Host "Plan: $($Plan.OperationId)  Provider: $($Plan.ProviderId)"
+        Write-Host "Source: $($Plan.Parameters.Source.RootPath)"
+        Write-Host "Source disk: $($Plan.Parameters.Source.DiskStableId)"
+        Write-Host "Source partition: $($Plan.Parameters.Source.PartitionStableId)"
+        Write-Host "Repository: $($Plan.Parameters.Repository.RepositoryPath)"
+        Write-Host "Capture priority: $(Get-RecoveryTuiPropertyValue $Plan.Parameters 'Compression' 'Balanced')"
+        foreach ($mutation in @($Plan.PlannedMutations)) {
+            Write-Host ('{0}. {1}: {2} -> {3}' -f $mutation.Sequence,
+                $mutation.Action, $mutation.Source, $mutation.Target)
+        }
+        foreach ($warning in @($challenge.Warnings)) { Write-Host "WARNING: $warning" }
+        Write-Host "Create scratch space, DISM diagnostics, image and metadata in: $($Plan.Parameters.Output.StagingPath)"
+        Write-Host 'Then verify the image and write checksums and verification evidence.'
+        Write-Host "If verification passes, publish by renaming staging to: $([IO.Path]::Combine([string]$Plan.Parameters.Repository.RepositoryPath, [string]$Plan.Parameters.ImageSetId))"
+        Write-Host 'If a step fails, preserve staging and stop.'
+        $answer = [string](Read-Host 'Capture, verify and publish this image? [y/N]')
+        if ($answer.Trim() -notin @('y', 'yes')) {
+            $status = 'Cancelled'
+            $lines.Add('Capture was cancelled. No capture was executed.')
+        }
+        else {
+            $capture = Recovery.Commands\Invoke-RecoveryCommand `
+                -Name 'capture.execute' -Context $State.PlatformContext `
+                -Parameters @{
+                    Plan = $Plan; Challenge = $challenge
+                    ConfirmedPlanId = $Plan.OperationId; ConfirmationText = [string]$challenge.RequiredPhrase
+                }
+            $status = [string]$capture.Status
+            $staging = Get-RecoveryTuiPropertyValue $capture.Data 'StagingPath' ''
+            if (-not [string]::IsNullOrWhiteSpace([string]$staging)) {
+                $lines.Add("Staged capture: $staging")
+            }
+            if ($status -in @('Succeeded', 'SucceededWithWarnings')) {
+                $verificationPlan = Get-RecoveryTuiPropertyValue $capture.Data 'VerificationPlan'
+                if ($null -eq $verificationPlan) { throw 'Capture returned no verification plan.' }
+                Assert-RecoveryTuiCaptureContinuation -ApprovedCapturePlan $Plan -Plan $verificationPlan -Kind Verification
+                Write-Host 'Verifying captured image...'
+                $verified = Recovery.Commands\Invoke-RecoveryCommand `
+                    -Name 'capture.verify' -Context $State.PlatformContext `
+                    -Parameters @{ VerificationPlan = $verificationPlan }
+                if ([string]$verified.Status -in @('Succeeded', 'SucceededWithWarnings') -and
+                    (Get-RecoveryTuiPropertyValue $verified.Data 'Passed' $false) -eq $true) {
+                    $status = 'SucceededWithWarnings'
+                    $lines.Add('Read-only verification passed.')
+                    $completion = Invoke-RecoveryTuiCapturePublication -State $State `
+                        -VerificationPlan $verificationPlan -VerificationResult $verified -ApprovedCapturePlan $Plan
+                    foreach ($line in @($completion.Lines)) { $lines.Add([string]$line) }
+                    $status = $completion.Status
+                }
+                else {
+                    $status = 'Failed'
+                    $lines.Add('Read-only verification failed. Staging is preserved for inspection.')
+                }
+                foreach ($errorRecord in @($verified.Errors)) {
+                    $lines.Add([string]$errorRecord.Message)
+                    $detail = Get-RecoveryTuiPropertyValue $errorRecord 'TechnicalDetails' ''
+                    if ($detail) { $lines.Add([string]$detail) }
+                }
+            }
+            else { $lines.Add('Capture did not complete. Inspect preserved staging before retrying.') }
+            foreach ($errorRecord in @($capture.Errors)) {
+                    $lines.Add([string]$errorRecord.Message)
+                    $detail = Get-RecoveryTuiPropertyValue $errorRecord 'TechnicalDetails' ''
+                    if ($detail) { $lines.Add([string]$detail) }
+                }
+        }
+    }
+    catch { $lines.Add($_.Exception.Message); $status = 'Failed' }
+    $State.CurrentViewModel = [pscustomobject][ordered]@{
+        PageId = 'capture'; Title = 'Capture'; Status = $status; Lines = $lines.ToArray()
+    }
+    $State.LastOperationResult = [pscustomobject]@{
+        Name = 'Capture'; Status = $status; Detail = $lines -join ' '
+    }
+    return $State
+}
+
+function Assert-RecoveryTuiCaptureContinuation {
+    param([object]$ApprovedCapturePlan, [object]$Plan,
+        [ValidateSet('Verification','Evidence','Publication')][string]$Kind)
+    $approved = $ApprovedCapturePlan.Parameters
+    $next = $Plan.Parameters
+    $expectedType = @{ Verification='VerifyCapturedImageSet'; Evidence='RecordCaptureVerification'; Publication='PublishImageSet' }[$Kind]
+    if ([string]$Plan.OperationType -cne $expectedType -or
+        [string]::IsNullOrWhiteSpace([string]$approved.ImageSetId) -or
+        [string]$next.ImageSetId -ine [string]$approved.ImageSetId -or
+        [string]$next.RepositoryId -ine [string]$approved.Repository.RepositoryId -or
+        [string]$next.RepositoryPath -ine [string]$approved.Repository.RepositoryPath) {
+        throw 'Capture continuation does not match the approved image and repository.'
+    }
+    if ($Kind -eq 'Publication') {
+        if ([string]$next.StagingOperationId -ine [string]$ApprovedCapturePlan.OperationId -or
+            [string]$next.SourcePath -ine [string]$approved.Output.StagingPath -or
+            [string]$next.DestinationPath -ine ([IO.Path]::Combine([string]$approved.Repository.RepositoryPath, [string]$approved.ImageSetId))) {
+            throw 'Publication paths do not match the approved capture.'
+        }
+    }
+    elseif ([string]$next.CaptureOperationId -ine [string]$ApprovedCapturePlan.OperationId -or
+        [string]$next.StagingPath -ine [string]$approved.Output.StagingPath -or
+        [string]$next.ImagePath -ine [string]$approved.Output.ImagePath) {
+        throw 'Verification paths do not match the approved capture.'
+    }
+}
+
+function Invoke-RecoveryTuiApprovedCaptureMutation {
+    param([object]$State, [object]$ApprovedCapturePlan, [object]$Plan,
+        [ValidateSet('Evidence','Publication')][string]$Kind)
+    Assert-RecoveryTuiCaptureContinuation -ApprovedCapturePlan $ApprovedCapturePlan -Plan $Plan -Kind $Kind
+    $prepared = Recovery.Commands\Invoke-RecoveryCommand -Name 'operation.confirmation' `
+        -Context $State.PlatformContext -Parameters @{Plan=$Plan}
+    if ([string]$prepared.Status -ne 'Succeeded' -or
+        [string]$prepared.Data.OperationId -cne [string]$Plan.OperationId -or
+        [string]::IsNullOrWhiteSpace([string]$prepared.Data.RequiredPhrase)) {
+        throw 'Capture continuation confirmation does not match its plan.'
+    }
+    $command = if ($Kind -eq 'Evidence') { 'capture.evidence.execute' } else { 'capture.publish.execute' }
+    return Recovery.Commands\Invoke-RecoveryCommand -Name $command -Context $State.PlatformContext -Parameters @{
+        Plan=$Plan; Challenge=$prepared.Data; ConfirmedPlanId=$Plan.OperationId
+        ConfirmationText=[string]$prepared.Data.RequiredPhrase
+    }
+}
+
+function Invoke-RecoveryTuiCapturePublication {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][object]$VerificationPlan,
+        [Parameter(Mandatory)][object]$VerificationResult,
+        [Parameter(Mandatory)][object]$ApprovedCapturePlan
+    )
+    $lines = New-Object System.Collections.Generic.List[string]
+    $status = 'Failed'
+    try {
+        Assert-RecoveryTuiCaptureContinuation -ApprovedCapturePlan $ApprovedCapturePlan -Plan $VerificationPlan -Kind Verification
+        if ([string]$VerificationResult.Status -notin @('Succeeded','SucceededWithWarnings') -or
+            (Get-RecoveryTuiPropertyValue $VerificationResult.Data 'Passed' $false) -ne $true) {
+            throw 'Verification must pass before evidence recording and publication.'
+        }
+        Write-Host 'Recording verification evidence...'
+        $planned = Recovery.Commands\Invoke-RecoveryCommand -Name 'capture.evidence.simulate' `
+            -Context $State.PlatformContext -Parameters @{VerificationPlan=$VerificationPlan; VerificationResult=$VerificationResult}
+        if ([string]$planned.Status -ne 'Succeeded') { throw 'Evidence persistence planning failed.' }
+        $recorded = Invoke-RecoveryTuiApprovedCaptureMutation -State $State -ApprovedCapturePlan $ApprovedCapturePlan -Plan $planned.Data -Kind Evidence
+        if ([string]$recorded.Status -notin @('Succeeded','SucceededWithWarnings')) {
+            foreach ($errorRecord in @($recorded.Errors)) { $lines.Add([string]$errorRecord.Message); $lines.Add([string]$errorRecord.TechnicalDetails) }
+            throw 'Evidence recording failed.'
+        }
+        $publicationPlan = Get-RecoveryTuiPropertyValue $recorded.Data 'PublicationPlan'
+        if ($null -eq $publicationPlan) { throw 'Evidence recording returned no publication plan.' }
+        Write-Host 'Publishing verified image...'
+        $published = Invoke-RecoveryTuiApprovedCaptureMutation -State $State -ApprovedCapturePlan $ApprovedCapturePlan -Plan $publicationPlan -Kind Publication
+        if ([string]$published.Status -notin @('Succeeded','SucceededWithWarnings')) {
+            foreach ($errorRecord in @($published.Errors)) { $lines.Add([string]$errorRecord.Message); $lines.Add([string]$errorRecord.TechnicalDetails) }
+            throw 'Publication failed.'
+        }
+        $status = [string]$published.Status
+        $lines.Add("Published Image Set: $($published.Data.PublishedPath)")
+    }
+    catch {
+        $lines.Add($_.Exception.Message)
+        $lines.Add('Inspect preserved repository content before retrying. No automatic retry was performed.')
+    }
+    return [pscustomobject]@{ Status=$status; Lines=$lines.ToArray() }
+}
+
+function Invoke-RecoveryTuiConfirmedMutation {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][object]$Plan,
+        [Parameter(Mandatory)][string]$CommandName,
+        [Parameter(Mandatory)][string]$Label,
+        [string[]]$ReviewLines = @()
+    )
+
+    $prepared = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'operation.confirmation' -Context $State.PlatformContext -Parameters @{ Plan = $Plan }
+    if ([string]$prepared.Status -ne 'Succeeded') { throw "Could not prepare confirmation to $Label." }
+    $challenge = $prepared.Data
+    if ([string]$challenge.OperationId -cne [string]$Plan.OperationId -or
+        [string]::IsNullOrWhiteSpace([string]$challenge.RequiredPhrase)) {
+        throw 'The confirmation challenge does not identify this plan.'
+    }
+    Write-Host "Review: $Label" -ForegroundColor Yellow
+    Write-Host "Plan: $($Plan.OperationId)  Provider: $($Plan.ProviderId)"
+    foreach ($line in $ReviewLines) { Write-Host $line }
+    foreach ($mutation in @($Plan.PlannedMutations)) {
+        Write-Host ('{0}. {1}: {2} -> {3}' -f $mutation.Sequence,
+            $mutation.Action, $mutation.Source, $mutation.Target)
+    }
+    foreach ($warning in @($challenge.Warnings)) { Write-Host "WARNING: $warning" }
+    Write-Host "Required confirmation: $($challenge.RequiredPhrase)"
+    $phrase = [string](Read-Host "Type the exact phrase to $Label; anything else cancels")
+    if ($phrase -cne [string]$challenge.RequiredPhrase) {
+        return [pscustomobject]@{ Status = 'Cancelled'; Data = $null }
+    }
+    return Recovery.Commands\Invoke-RecoveryCommand `
+        -Name $CommandName -Context $State.PlatformContext -Parameters @{
+            Plan = $Plan; Challenge = $challenge
+            ConfirmedPlanId = $Plan.OperationId; ConfirmationText = $phrase
+        }
 }
 
 function Invoke-RecoveryTuiDeploymentPlan {
@@ -195,16 +557,18 @@ function Invoke-RecoveryTuiDeploymentPlan {
 
     $page = @($State.Pages | Where-Object Id -eq 'deploy')[0]
     $State.CurrentPageId = 'deploy'
-    $previousPath = [string]$State.LastImageRepositoryPath
-    $repositoryPrompt = if ([string]::IsNullOrWhiteSpace($previousPath)) {
-        'Image repository path (blank to cancel)'
+    try {
+        $repositorySelection = Select-RecoveryTuiRepository -State $State
+        $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
-    else { "Image repository path [$previousPath] (blank reuses it)" }
-    $enteredRepository = [string](Read-Host $repositoryPrompt)
-    $repositoryPath = if ([string]::IsNullOrWhiteSpace($enteredRepository)) {
-        $previousPath
+    catch {
+        $State.CurrentPageId = 'deploy'
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='deploy'; Title=$page.Title; Status='Failed'; Lines=@($_.Exception.Message)
+        }
+        return $State
     }
-    else { $enteredRepository.Trim() }
+    $State.CurrentPageId = 'deploy'
     if ([string]::IsNullOrWhiteSpace($repositoryPath)) {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
             PageId = 'deploy'; Title = $page.Title; Status = 'Cancelled'
@@ -232,6 +596,14 @@ function Invoke-RecoveryTuiDeploymentPlan {
             -Page $page -CommandResult $catalogResult
         return $State
     }
+    if ($repositorySelection.RepositoryId -and
+        [string]$repositorySelection.RepositoryId -ine [string]$catalogResult.Data.RepositoryId) {
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='deploy'; Title=$page.Title; Status='Failed'
+            Lines=@('The repository identity changed after selection. Search again before continuing.')
+        }
+        return $State
+    }
     $State.LastImageRepositoryPath = $repositoryPath
 
     $values = [ordered]@{}
@@ -246,6 +618,16 @@ function Invoke-RecoveryTuiDeploymentPlan {
             [pscustomobject]@{ Name='TargetSystemPartitionStableId'; Prompt='Target EFI system partition stable identity' }
             [pscustomobject]@{ Name='TargetSystemRoot'; Prompt='Target EFI system partition root path' }
         )) {
+        if ($field.Name -eq 'RepositoryDiskStableId' -and
+            -not [string]::IsNullOrWhiteSpace([string]$repositorySelection.DiskStableId)) {
+            $values[$field.Name] = [string]$repositorySelection.DiskStableId
+            continue
+        }
+        if ($field.Name -eq 'RepositoryPartitionStableId' -and
+            -not [string]::IsNullOrWhiteSpace([string]$repositorySelection.PartitionStableId)) {
+            $values[$field.Name] = [string]$repositorySelection.PartitionStableId
+            continue
+        }
         $value = [string](Read-Host $field.Prompt)
         if ([string]::IsNullOrWhiteSpace($value)) {
             $State.CurrentViewModel = [pscustomobject][ordered]@{
@@ -435,6 +817,82 @@ function Invoke-RecoveryTuiDeploymentPlan {
     }
     $State.CurrentViewModel = Get-RecoveryTuiViewModel `
         -Page $page -CommandResult $planResult
+    if ([string]$planResult.Status -eq 'Succeeded') {
+        foreach ($line in @($State.CurrentViewModel.Lines)) { Write-Host $line }
+        $action = [string](Read-Host 'Enter E to review deployment to a prepared empty target; blank keeps this plan only')
+        if ($action -ceq 'E') {
+            return Invoke-RecoveryTuiConfirmedDeployment -State $State -Plan $planResult.Data
+        }
+    }
+    return $State
+}
+
+function Invoke-RecoveryTuiConfirmedDeployment {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][object]$Plan
+    )
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $status = 'Failed'
+    try {
+        $source = $Plan.Parameters.Source
+        $target = $Plan.Parameters.Target
+        $review = @(
+            "Image Set: $($source.ImageSetId)  Index: $($source.ImageIndex)"
+            "Source image: $($source.ImagePath)"
+            "Repository: $($source.RepositoryPath)"
+            "Repository disk: $($source.RepositoryDiskStableId)  Partition: $($source.RepositoryPartitionStableId)"
+            "Target disk: $($target.DiskStableId)"
+            "Windows partition: $($target.WindowsPartitionStableId)  Root: $($target.WindowsRoot)"
+            "EFI partition: $($target.SystemPartitionStableId)  Root: $($target.SystemRoot)"
+            'The Windows target must be empty. This operation does not clear or format it.'
+        )
+        $executed = Invoke-RecoveryTuiConfirmedMutation -State $State -Plan $Plan `
+            -CommandName 'deployment.execute' -Label 'deploy Windows' -ReviewLines $review
+        $status = [string]$executed.Status
+        if ($status -eq 'Cancelled') {
+            if ($null -eq $executed.Data) {
+                $lines.Add('Deployment was cancelled before execution. No deployment was executed.')
+            }
+            else {
+                $lines.Add('Deployment execution was cancelled. Inspect the target; partial changes may remain.')
+            }
+        }
+        else {
+            $evidencePath = Get-RecoveryTuiPropertyValue $executed.Data 'EvidencePath' ''
+            if (-not [string]::IsNullOrWhiteSpace([string]$evidencePath)) {
+                $lines.Add("Deployment evidence: $evidencePath")
+            }
+            if ($status -in @('Succeeded', 'SucceededWithWarnings')) {
+                $verificationPlan = Get-RecoveryTuiPropertyValue $executed.Data 'VerificationPlan'
+                if ($null -eq $verificationPlan) { throw 'Deployment returned no verification plan.' }
+                $verified = Recovery.Commands\Invoke-RecoveryCommand `
+                    -Name 'deployment.verify' -Context $State.PlatformContext `
+                    -Parameters @{ VerificationPlan = $verificationPlan }
+                if ([string]$verified.Status -in @('Succeeded', 'SucceededWithWarnings') -and
+                    (Get-RecoveryTuiPropertyValue $verified.Data 'Passed' $false) -eq $true) {
+                    $status = 'SucceededWithWarnings'
+                    $lines.Add('Offline structural deployment verification passed. Windows boot has not been tested.')
+                }
+                else {
+                    $status = 'Failed'
+                    $lines.Add('Offline deployment verification failed. Inspect the target before retrying.')
+                }
+                foreach ($errorRecord in @($verified.Errors)) { $lines.Add([string]$errorRecord.Message) }
+            }
+            else { $lines.Add('Deployment did not complete. Inspect the target before retrying; partial changes may remain.') }
+            foreach ($errorRecord in @($executed.Errors)) { $lines.Add([string]$errorRecord.Message) }
+        }
+    }
+    catch { $lines.Add($_.Exception.Message); $status = 'Failed' }
+    $State.CurrentViewModel = [pscustomobject][ordered]@{
+        PageId = 'deploy'; Title = 'Deployment'; Status = $status; Lines = $lines.ToArray()
+    }
+    $State.LastOperationResult = [pscustomobject]@{
+        Name = 'Deployment'; Status = $status; Detail = $lines -join ' '
+    }
     return $State
 }
 
@@ -444,41 +902,57 @@ function Invoke-RecoveryTuiBootRepairPlan {
 
     $page = @($State.Pages | Where-Object Id -eq 'boot-repair')[0]
     $State.CurrentPageId = 'boot-repair'
-    $values = [ordered]@{}
-    foreach ($field in @(
-            [pscustomobject]@{ Name='DiskStableId'; Prompt='GPT disk stable identity (blank to cancel)' }
-            [pscustomobject]@{ Name='WindowsPartitionStableId'; Prompt='Windows partition stable identity (not a drive letter)' }
-            [pscustomobject]@{ Name='WindowsRoot'; Prompt='Offline Windows root path' }
-            [pscustomobject]@{ Name='SystemPartitionStableId'; Prompt='EFI system partition stable identity (not a drive letter)' }
-            [pscustomobject]@{ Name='SystemRoot'; Prompt='EFI system partition root path' }
-        )) {
-        $value = [string](Read-Host $field.Prompt)
-        if ([string]::IsNullOrWhiteSpace($value)) {
-            $State.CurrentViewModel = [pscustomobject][ordered]@{
-                PageId = 'boot-repair'; Title = $page.Title; Status = 'Cancelled'
-                Lines = @('Boot-repair diagnosis was cancelled. No plan was created or executed.')
+    try {
+        $selection = Select-RecoveryTuiWindowsInstallation -State $State
+        if ($null -eq $selection) {
+            $State.CurrentViewModel = [pscustomobject]@{
+                PageId='boot-repair'; Title=$page.Title; Status='Cancelled'
+                Lines=@('Boot-repair diagnosis was cancelled. No plan was created or executed.')
             }
             return $State
         }
-        $values[$field.Name] = $value.Trim()
-    }
-
-    try {
-        $inventoryResult = Recovery.Commands\Invoke-RecoveryCommand `
-            -Name 'storage.inventory' `
-            -Context $State.PlatformContext
+        $source = $selection.Installation
+        $efiChoices = @(foreach ($partition in @($selection.Inventory.Partitions)) {
+            if ($partition.DiskNumber -ne $source.DiskNumber -or
+                [string]$partition.PartitionRole -ne 'EfiSystem' -or
+                [string]::IsNullOrWhiteSpace([string]$partition.StableId)) { continue }
+            $paths = @($partition.AccessPaths | Where-Object {
+                -not [string]::IsNullOrWhiteSpace([string]$_)
+            })
+            if ($paths.Count -eq 0) { continue }
+            $drivePaths = @($paths | Where-Object { $_ -match '^[A-Za-z]:\\$' })
+            $path = if ($drivePaths.Count) { $drivePaths[0] } else { $paths[0] }
+            [pscustomobject]@{ RootPath=$path; Partition=$partition }
+        })
+        if ($efiChoices.Count -eq 0) { throw 'No accessible EFI partition was found on the selected disk. Review Storage Inventory.' }
+        for ($i=0; $i -lt $efiChoices.Count; $i++) {
+            Write-Host ('{0}. EFI {1} - Disk {2}, Partition {3}' -f ($i+1),
+                $efiChoices[$i].RootPath, $source.DiskNumber, $efiChoices[$i].Partition.PartitionNumber)
+        }
+        $answer = [string](Read-Host 'EFI partition number (blank to cancel)')
+        if ([string]::IsNullOrWhiteSpace($answer)) {
+            $State.CurrentViewModel = [pscustomobject]@{
+                PageId='boot-repair'; Title=$page.Title; Status='Cancelled'
+                Lines=@('Boot-repair diagnosis was cancelled. No plan was created or executed.')
+            }
+            return $State
+        }
+        [int]$number=0
+        if (-not [int]::TryParse($answer,[ref]$number) -or $number -lt 1 -or $number -gt $efiChoices.Count) {
+            throw 'Select a displayed EFI partition number.'
+        }
+        $efi = $efiChoices[$number-1]
+        $values = [ordered]@{
+            DiskStableId=$source.DiskStableId; WindowsPartitionStableId=$source.PartitionStableId
+            WindowsRoot=$source.RootPath; SystemPartitionStableId=$efi.Partition.StableId
+            SystemRoot=$efi.RootPath
+        }
+        $inventoryResult = [pscustomobject]@{ Data=$selection.Inventory }
     }
     catch {
-        $State.CurrentViewModel = [pscustomobject][ordered]@{
-            PageId = 'boot-repair'; Title = $page.Title; Status = 'Failed'
-            Lines = @('Fresh storage inventory could not be started.',
-                $_.Exception.Message)
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='boot-repair'; Title=$page.Title; Status='Failed'; Lines=@($_.Exception.Message)
         }
-        return $State
-    }
-    if ([string]$inventoryResult.Status -ne 'Succeeded') {
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
-            -Page $page -CommandResult $inventoryResult
         return $State
     }
     $matchingDisks = @($inventoryResult.Data.Disks | Where-Object {
@@ -597,16 +1071,18 @@ function Invoke-RecoveryTuiLayoutPlan {
 
     $page = @($State.Pages | Where-Object Id -eq 'layout')[0]
     $State.CurrentPageId = 'layout'
-    $previousPath = [string]$State.LastImageRepositoryPath
-    $repositoryPrompt = if ([string]::IsNullOrWhiteSpace($previousPath)) {
-        'Image repository path (blank to cancel)'
+    try {
+        $repositorySelection = Select-RecoveryTuiRepository -State $State
+        $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
-    else { "Image repository path [$previousPath] (blank reuses it)" }
-    $enteredRepository = [string](Read-Host $repositoryPrompt)
-    $repositoryPath = if ([string]::IsNullOrWhiteSpace($enteredRepository)) {
-        $previousPath
+    catch {
+        $State.CurrentPageId = 'layout'
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='layout'; Title=$page.Title; Status='Failed'; Lines=@($_.Exception.Message)
+        }
+        return $State
     }
-    else { $enteredRepository.Trim() }
+    $State.CurrentPageId = 'layout'
     if ([string]::IsNullOrWhiteSpace($repositoryPath)) {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
             PageId = 'layout'; Title = $page.Title; Status = 'Cancelled'
@@ -632,6 +1108,14 @@ function Invoke-RecoveryTuiLayoutPlan {
     if ([string]$catalogResult.Status -ne 'Succeeded') {
         $State.CurrentViewModel = Get-RecoveryTuiViewModel `
             -Page $page -CommandResult $catalogResult
+        return $State
+    }
+    if ($repositorySelection.RepositoryId -and
+        [string]$repositorySelection.RepositoryId -ine [string]$catalogResult.Data.RepositoryId) {
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='layout'; Title=$page.Title; Status='Failed'
+            Lines=@('The repository identity changed after selection. Search again before continuing.')
+        }
         return $State
     }
     $State.LastImageRepositoryPath = $repositoryPath

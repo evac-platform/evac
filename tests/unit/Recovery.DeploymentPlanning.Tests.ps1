@@ -39,6 +39,9 @@ Describe 'Recovery.DeploymentPlanning' {
     BeforeEach {
         Remove-Module Recovery.DeploymentPlanning -ErrorAction SilentlyContinue
         Import-Module $modulePath -Force
+        # This file calls the public fingerprint API directly; do not rely on
+        # another test file having imported Core into the test session.
+        Import-Module (Join-Path $root 'src/Core/Operations/Recovery.Core.psd1')
 
         $caseRoot = Join-Path $TestDrive ([Guid]::NewGuid().ToString())
         $repositoryPath = Join-Path $caseRoot 'repository/RecoveryImages'

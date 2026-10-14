@@ -145,7 +145,7 @@ function Start-RecoveryPlatform {
         -Name 'Time' `
         -RelativePath 'Core/Time'
     $timeState = Initialize-RecoveryTime `
-        -Configuration $configuration
+        -Configuration $configuration -Force
     foreach ($warning in @($timeState.Warnings)) {
         Write-Warning $warning
     }
@@ -253,7 +253,10 @@ function Start-RecoveryPlatform {
                 throw "Module '$($module.Name)' does not export '$($module.Initializer)'."
             }
 
-            $moduleState[$module.Name] = & $initializer
+            if ($module.Name -eq 'Networking') {
+                $moduleState[$module.Name] = & $initializer -Configuration $configuration
+            }
+            else { $moduleState[$module.Name] = & $initializer }
             $moduleStatuses[$module.Name] = [pscustomobject][ordered]@{
                 State = 'Available'
                 Reason = 'Initialized'
@@ -316,7 +319,7 @@ function Start-RecoveryPlatform {
         SessionId = [Guid]::NewGuid()
         PlatformRoot = $PlatformRoot
         Configuration = $configuration
-        Time = $timeState
+        Time = Get-RecoveryTimeStatus
         Environment = $moduleState.Environment
         Storage = $moduleState.Storage
         Networking = $moduleState.Networking

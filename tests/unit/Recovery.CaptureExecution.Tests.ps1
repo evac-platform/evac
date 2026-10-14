@@ -65,6 +65,9 @@ Describe 'Recovery.CaptureExecution' {
         $result = Invoke-RecoveryOfflineCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -RuntimeIdentity $identity -Providers @($provider) -Confirm:$false
 
         $result.Status | Should -Be 'Failed'
+        $failure = Get-Content -LiteralPath (Join-Path $plan.Parameters.Output.StagingPath 'capture-failure.json') -Raw | ConvertFrom-Json
+        $failure.TechnicalDetails | Should -Match 'mock capture failure'
+        $result.Errors[0].TechnicalDetails | Should -Match 'mock capture failure'
         $result.Data.PreservedForInspection | Should -BeTrue
         Test-Path (Join-Path $plan.Parameters.Output.StagingPath '.capture-operation.json') | Should -BeTrue
         $result.Data.Journal.State | Should -Be 'Failed'

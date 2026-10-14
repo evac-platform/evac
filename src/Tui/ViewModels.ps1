@@ -10,14 +10,15 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'diagnostics'; Title = 'Diagnostics Inventory'; Command = 'diagnostics.inventory'; Wired = $true }
         [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true }
         [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = 'images.catalog'; Wired = $true }
-        [pscustomobject]@{ Id = 'capture'; Title = 'Capture Plan'; Command = 'capture.simulate'; Wired = $true }
-        [pscustomobject]@{ Id = 'deploy'; Title = 'Deployment Plan'; Command = 'deployment.simulate'; Wired = $true }
+        [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = 'capture.simulate'; Wired = $true }
+        [pscustomobject]@{ Id = 'deploy'; Title = 'Deployment'; Command = 'deployment.simulate'; Wired = $true }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair Plan'; Command = 'boot-repair.diagnose'; Wired = $true }
         [pscustomobject]@{ Id = 'layout'; Title = 'Bare-Metal Layout Plan'; Command = 'layout.simulate'; Wired = $true }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'command-prompt'; Title = 'Open Command Prompt'; Command = 'platform.command-shell'; Wired = $true }
         [pscustomobject]@{ Id = 'time'; Title = 'Time & Date'; Command = 'platform.status'; Wired = $true }
         [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true }
+        [pscustomobject]@{ Id = 'restore'; Title = 'Restore Windows Volume'; Command = 'restore.simulate'; Wired = $true }
     )
 }
 
@@ -317,12 +318,19 @@ function Get-RecoveryTuiViewModel {
     $lines = if ($status -eq 'Failed' -and $errors.Count -gt 0) {
         @($errors | ForEach-Object {
                 $detail = 'ERROR [{0}]: {1}' -f $_.Code, $_.Message
+                $reason = $null
+                if ([string]$_.Code -eq 'Simulation.InputRejected') {
+                    $technical = Get-RecoveryTuiPropertyValue $_ 'TechnicalDetails' ''
+                    if (-not [string]::IsNullOrWhiteSpace([string]$technical)) {
+                        $reason = 'Reason: ' + [string]$technical
+                    }
+                }
                 $action = if ([string]::IsNullOrWhiteSpace(
                         [string]$_.SuggestedAction)) {
                     $null
                 }
                 else { 'Action: ' + [string]$_.SuggestedAction }
-                @($detail, $action) | Where-Object { $null -ne $_ }
+                @($detail, $reason, $action) | Where-Object { $null -ne $_ }
             })
     }
     elseif ($Page.Id -eq 'home' -and $null -ne $data) {
@@ -369,6 +377,11 @@ function Get-RecoveryTuiViewModel {
         $captureLines.Add(('Output: {0}  Strategy={1}' -f
                 $data.Parameters.Output.ImagePath,
                 $data.Parameters.Output.FormatStrategy))
+        $binding = Get-RecoveryTuiPropertyValue $data.Parameters 'PhysicalBinding'
+        if ($null -ne $binding -and $null -ne $binding.PSObject.Properties['RequiredFreeBytes']) {
+            $captureLines.Add(('Space estimate: {0:N2} GiB required ({1}); actual WIM size may differ.' -f
+                ($binding.RequiredFreeBytes / 1GB), $binding.SpaceEstimateBasis))
+        }
         foreach ($mutation in @($data.PlannedMutations)) {
             $captureLines.Add(('{0}. {1}: {2} -> {3}' -f
                     $mutation.Sequence, $mutation.Action,

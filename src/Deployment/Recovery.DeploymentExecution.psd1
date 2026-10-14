@@ -5,6 +5,7 @@
     PowerShellVersion = '5.1'
     FunctionsToExport = @(
         'Invoke-RecoveryOfflineDeployment'
+        'Invoke-RecoveryOfflineVolumeRestore'
         'Invoke-RecoveryUefiBootFileProvision'
     )
     CmdletsToExport = @()

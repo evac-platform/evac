@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $srcRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Storage/Recovery.Storage.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'BootRepair/Recovery.BootRepairVerification.psd1') -ErrorAction Stop
 
 function New-RecoveryDeploymentVerificationCheck {
     param ([string]$Name, [bool]$Passed, [string]$Detail)
@@ -31,17 +32,18 @@ function Test-RecoveryDeploymentVerificationAccessPath {
     return $false
 }
 
-function Test-RecoveryOfflineDeployment {
+function Test-RecoveryOfflineImageApplication {
     <#
     .SYNOPSIS
     Performs bounded, read-only structural checks for one deployment result.
     #>
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$Plan)
+    param (
+        [ValidateSet('Deployment','Restore')][string]$Workflow = 'Deployment',[Parameter(Mandatory)][object]$Plan)
 
     if ($Plan.SchemaId -ne 'winpe-recovery.operation-plan' -or
             $Plan.SchemaVersion -ne '1.0' -or
-            $Plan.OperationType -ne 'VerifyOfflineDeployment' -or
+            $Plan.OperationType -ne $(if ($Workflow -eq 'Restore') { 'VerifyOfflineVolumeRestore' } else { 'VerifyOfflineDeployment' }) -or
             $Plan.IsMutating) {
         throw 'Verification requires a supported read-only offline deployment plan.'
     }
@@ -87,7 +89,7 @@ function Test-RecoveryOfflineDeployment {
     try {
         $evidence = Get-Content -LiteralPath $Plan.Parameters.EvidencePath -Raw `
             -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-        $evidencePassed = $evidence.SchemaId -eq 'winpe-recovery.deployment-evidence' -and
+        $evidencePassed = $evidence.SchemaId -eq $(if ($Workflow -eq 'Restore') { 'winpe-recovery.restore-evidence' } else { 'winpe-recovery.deployment-evidence' }) -and
             $evidence.SchemaVersion -eq '1.0' -and
             ([string]$evidence.DeploymentOperationId).Equals(
                 [string]$Plan.Parameters.DeploymentOperationId,
@@ -173,17 +175,27 @@ function Test-RecoveryOfflineDeployment {
             'Required boot-critical driver files are present.'
         } else { 'Missing: ' + ($missingDrivers -join ', ') })))
 
+    if ($Workflow -eq 'Restore') {
+        $bcdPassed=$false
+        $bcdDetail='Offline BCD could not be inspected.'
+        try {
+            $bcd=Invoke-RecoveryBcdStoreInspection -BcdPath (Join-Path $systemRoot 'EFI/Microsoft/Boot/BCD')
+            $bcdPassed=$bcd -match '(?i)\\Windows\\System32\\winload\.efi'
+            $bcdDetail=if ($bcdPassed) { 'The selected offline BCD contains a Windows EFI loader entry. Boot remains untested.' } else { 'No Windows EFI loader entry was found in the selected BCD.' }
+        } catch { $bcdDetail=$_.Exception.Message }
+        $checks.Add((New-RecoveryDeploymentVerificationCheck 'OfflineBcdLoaderEntry' $bcdPassed $bcdDetail))
+    }
     $passed = @($checks | Where-Object { -not $_.Passed }).Count -eq 0
     return New-RecoveryOperationResult `
         -OperationId $Plan.OperationId `
-        -OperationType VerifyOfflineDeployment `
+        -OperationType $Plan.OperationType `
         -Status $(if ($passed) { 'Succeeded' } else { 'Failed' }) `
         -ProviderId $Plan.ProviderId `
         -Data ([pscustomobject][ordered]@{
             Passed = $passed
             Assertion = $(if ($passed) {
                 [string]$Plan.Parameters.SuccessAssertion
-            } else { 'OfflineDeploymentVerification: Failed' })
+            } else { if ($Workflow -eq 'Restore') { 'OfflineVolumeRestoreVerification: Failed' } else { 'OfflineDeploymentVerification: Failed' } })
             Checks = $checks.ToArray()
             BootTested = $false
         }) `
@@ -195,4 +207,16 @@ function Test-RecoveryOfflineDeployment {
         -Warnings @('Structural offline verification does not prove that Windows boots.')
 }
 
-Export-ModuleMember -Function 'Test-RecoveryOfflineDeployment'
+
+function Test-RecoveryOfflineDeployment {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Plan)
+    Test-RecoveryOfflineImageApplication @PSBoundParameters -Workflow Deployment
+}
+
+function Test-RecoveryOfflineVolumeRestore {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Plan)
+    Test-RecoveryOfflineImageApplication @PSBoundParameters -Workflow Restore
+}
+Export-ModuleMember -Function @('Test-RecoveryOfflineDeployment','Test-RecoveryOfflineVolumeRestore')

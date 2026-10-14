@@ -1,9 +1,21 @@
 # Build design
 
+The Deployment TUI candidate built on 2026-10-06 adds guarded empty-target
+execution and separate structural verification. Unit tests, artifact checks,
+WinPE confirmation cancellation, and standard ISO boot are recorded in its
+[qualification record](qualification/2026-10-06-deployment-tui-vm.md).
+Real generalized-image application and Windows boot remain unqualified.
+
+The Capture and Publish TUI candidate built on 2026-10-06 passed independent artifact
+verification, standard ISO boot, embedded runtime qualification, and a bounded
+native synthetic capture, evidence recording, and publication in the disposable WinPE VM. Exact hashes and
+scope are retained in the
+[qualification record](qualification/2026-10-06-capture-publish-tui-vm.md).
+
 ## The WinPE elevation broker
 
-Every DISM operation the build layer needs — mounting, servicing, and even
-read-only image inspection — requires an elevated Windows session, which
+Every DISM operation the build layer needs -- mounting, servicing, and even
+read-only image inspection -- requires an elevated Windows session, which
 normally means a UAC prompt for every test build. `build/*.psm1` avoids that
 by routing all of it through the Codex WinPE elevation broker: a small,
 allowlisted service that runs as SYSTEM via an on-demand scheduled task and
@@ -17,7 +29,7 @@ shape the rest of `build/*.psm1` already expected from native
 `Get-WindowsImage`/`Get-WindowsPackage` cmdlets.
 
 Once installed, every command below runs from an ordinary, unelevated
-Windows PowerShell 5.1 session — no further UAC prompts.
+Windows PowerShell 5.1 session -- no further UAC prompts.
 
 ## Current state
 
@@ -227,3 +239,43 @@ review. The plan marker, staged-copy rule, source/output hashes, package
 validation, and cleanup preservation remain mandatory. Retained Level 2
 Windows/ADK and disposable-VM evidence applies only to the exact candidates
 recorded under `docs/qualification/`.
+
+### Capture update (2026-10-11)
+
+The Capture page displays one review of the selected Windows source and stable
+identities, repository, staging writes (including disk-backed DISM scratch and
+diagnostics), verification/checksum/evidence writes, and final publication path.
+One affirmative `Y` or `yes` starts the sequence; other input cancels before
+capture. No exact phrase needs to be typed by the technician.
+
+Shared services still enforce content-bound challenges, fresh storage identity
+validation, immutable plans and checkpoint journals. The TUI uses those service
+challenges internally only within the approved capture sequence. Verification,
+evidence and publication plans must match the approved capture operation,
+ImageSetId, repository and paths. Verification must pass before evidence is
+recorded, and evidence must succeed before publication. Failures stop the
+sequence and preserve staging without retry. No approval or challenge is saved
+in TUI state. DISM uses scratch storage and a persistent native log beneath the
+owned staging directory. Capture failures also retain `capture-failure.json`
+and show technical details in the result and analytics history.
+
+Automatic boot time sync update (2026-10-11): networking module initialization performs SNTP
+immediately when a network is detected and retries one
+failed lookup. Validated large date offsets are allowed without a menu action.
+Offline or unreachable time servers leave timestamps untrusted and recovery
+continues. Included and native-qualified in CaptureReady; see
+docs/qualification/2026-10-11-capture-ready.md.
+
+Eastern timezone default (2026-10-11): the boot profile uses Windows timezone
+Eastern Standard Time with normal DST rules. One unambiguous offline Windows
+timezone corrects that default when different, independently of network UTC
+synchronization. Missing or ambiguous offline context keeps the Eastern default.
+Timezone selection never derives or sets UTC. Included and native-qualified in CaptureReady.
+
+CaptureReady includes capture priority selection with Speed as the TUI default. See docs/capture-priority.md.
+CaptureReady includes inspection elapsed-time heartbeats and measured hash progress. See docs/capture-progress.md; Native WinPE qualification passed.
+
+
+## Combined capture and restore candidate (2026-10-12)
+
+The 2026-10-12 CaptureRestore candidate combines CaptureReady improvements with automatic repository discovery and prepared-target Windows volume restore. It is intended for joint capture/restore qualification. Desktop delivery is requested while Ventoy is disconnected; USB copy and old USB artifact cleanup remain pending.

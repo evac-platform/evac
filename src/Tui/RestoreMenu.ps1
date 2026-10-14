@@ -1,0 +1,163 @@
+function Select-RecoveryTuiRestoreChoice {
+    param([object[]]$Choices,[string]$Prompt)
+    if ($Choices.Count -eq 0) { throw 'No eligible choices are available. Restore requires prepared empty NTFS and accessible FAT32 EFI partitions.' }
+    for($i=0;$i -lt $Choices.Count;$i++) { Write-Host ('{0}. {1}' -f ($i+1),$Choices[$i].Label) }
+    $answer=([string](Read-Host ($Prompt+' (blank to cancel)'))).Trim()
+    if ([string]::IsNullOrWhiteSpace($answer)) { throw [OperationCanceledException]::new('Restore selection was cancelled. Nothing was changed.') }
+    [int]$number=0
+    if (-not [int]::TryParse($answer,[ref]$number) -or $number -lt 1 -or $number -gt $Choices.Count) { throw 'Select one displayed number.' }
+    return $Choices[$number-1].Value
+}
+
+function Get-RecoveryTuiRestorePartitionRoot {
+    param([object]$Partition)
+    $roots=@($Partition.AccessPaths | Where-Object { [string]$_ -match '^[A-Za-z]:\\$' } | Select-Object -Unique)
+    if ($roots.Count -eq 1 -and (Test-Path -LiteralPath $roots[0] -PathType Container)) { return [string]$roots[0] }
+    return ''
+}
+
+function Invoke-RecoveryTuiRestorePlan {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$State)
+    $State.CurrentPageId='restore'
+    try {
+        $selection=Select-RecoveryTuiRepository -State $State
+        if ([string]::IsNullOrWhiteSpace($selection.RepositoryPath)) { throw [OperationCanceledException]::new('No repository was selected. Nothing was changed.') }
+        $catalog=Recovery.Commands\Invoke-RecoveryCommand -Name images.catalog -Context $State.PlatformContext -Parameters @{RepositoryPath=$selection.RepositoryPath}
+        if ($catalog.Status -ne 'Succeeded') { throw 'The selected repository catalog could not be read.' }
+        $State.LastImageRepositoryPath=$catalog.Data.RepositoryPath
+        $images=@($catalog.Data.Entries | Where-Object { $_.State -eq 'Available' -and $_.CaptureType -eq 'WindowsVolumeCapture' } | ForEach-Object {
+            [pscustomobject]@{Label=('{0} - {1} (Windows volume only)' -f $_.FriendlyName,$_.ImageSetId);Value=$_}
+        })
+        $image=Select-RecoveryTuiRestoreChoice -Choices $images -Prompt 'Image number'
+        $fresh=Recovery.Commands\Invoke-RecoveryCommand -Name storage.inventory -Context $State.PlatformContext
+        if ($fresh.Status -ne 'Succeeded') { throw 'Fresh storage inventory failed.' }
+        $inventory=$fresh.Data
+        $repoPartitions=@($inventory.Partitions | Where-Object {
+            $partition=$_
+            @($partition.AccessPaths | Where-Object {
+                $prefix=[IO.Path]::GetFullPath([string]$_).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
+                [IO.Path]::GetFullPath($catalog.Data.RepositoryPath).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)
+            }).Count -gt 0
+        })
+        if ($repoPartitions.Count -ne 1) { throw 'The selected repository path cannot be bound to one fresh stable partition.' }
+        $repo=$repoPartitions[0]
+        $repoDisks=@($inventory.Disks | Where-Object { $_.DiskNumber -eq $repo.DiskNumber })
+        if ($repoDisks.Count -ne 1 -or [string]::IsNullOrWhiteSpace($repo.StableId) -or [string]::IsNullOrWhiteSpace($repoDisks[0].StableId)) { throw 'Repository stable identity is unavailable.' }
+        $windowsChoices=New-Object Collections.Generic.List[object]
+        foreach($partition in @($inventory.Partitions)) {
+            $disk=@($inventory.Disks | Where-Object { $_.DiskNumber -eq $partition.DiskNumber })
+            if ($disk.Count -ne 1 -or $disk[0].PartitionStyle -ne 'GPT' -or $partition.StableId -ieq $repo.StableId -or
+                $partition.PartitionRole -ne 'BasicData' -or $partition.FileSystem -ne 'NTFS') { continue }
+            $safe=$true
+            foreach($item in @($disk[0],$partition)) {
+                foreach($flag in @('IsBoot','IsSystem','IsOffline','IsReadOnly')) {
+                    if ((Get-RecoveryTuiPropertyValue $item $flag $true) -ne $false) { $safe=$false }
+                }
+                if ((Get-RecoveryTuiPropertyValue $item 'AddressableForMutation' $false) -ne $true) { $safe=$false }
+                if (@(Get-RecoveryTuiPropertyValue $item 'ProtectedReasons' @()) -contains 'TechnicianDefined') { $safe=$false }
+            }
+            if (-not $safe) { continue }
+            $root=Get-RecoveryTuiRestorePartitionRoot $partition
+            if ([string]::IsNullOrWhiteSpace($root)) { continue }
+            try { if (@(Get-ChildItem -LiteralPath $root -Force -ErrorAction Stop).Count -ne 0) { continue } } catch { continue }
+            $windowsChoices.Add([pscustomobject]@{
+                Label=('Disk {0} {1}, partition {2}, {3}, {4:N1} GiB - EMPTY' -f $disk[0].DiskNumber,$disk[0].FriendlyName,$partition.PartitionNumber,$root,($partition.SizeBytes/1GB))
+                Value=[pscustomobject]@{Disk=$disk[0];Partition=$partition;Root=$root}
+            })
+        }
+        Write-Host 'Choose a prepared EMPTY Windows target. Existing Windows/data partitions are excluded.'
+        $target=Select-RecoveryTuiRestoreChoice -Choices $windowsChoices.ToArray() -Prompt 'Windows target number'
+        $efiChoices=@($inventory.Partitions | Where-Object { $_.DiskNumber -eq $target.Disk.DiskNumber -and $_.PartitionRole -eq 'EfiSystem' -and $_.FileSystem -eq 'FAT32' } | ForEach-Object {
+            $root=Get-RecoveryTuiRestorePartitionRoot $_
+            if (-not [string]::IsNullOrWhiteSpace($root)) {
+                [pscustomobject]@{Label=('Disk {0}, EFI partition {1}, {2} - boot files will be created/replaced' -f $_.DiskNumber,$_.PartitionNumber,$root);Value=[pscustomobject]@{Partition=$_;Root=$root}}
+            }
+        })
+        $efi=Select-RecoveryTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number'
+        $layout=[pscustomobject]@{DiskStableId=$target.Disk.StableId;PartitionStyle='GPT';BootMode='UEFI';Partitions=@(
+            [pscustomobject]@{Role='Windows';PartitionStableId=$target.Partition.StableId}
+            [pscustomobject]@{Role='System';PartitionStableId=$efi.Partition.StableId}
+        )}
+        Write-Host 'Inspecting the selected image and validating the empty target...'
+        $planned=Recovery.Commands\Invoke-RecoveryCommand -Name restore.simulate -Context $State.PlatformContext -Parameters @{
+            RepositoryId=$catalog.Data.RepositoryId;RepositoryPath=$catalog.Data.RepositoryPath
+            RepositoryDiskStableId=$repoDisks[0].StableId;RepositoryPartitionStableId=$repo.StableId
+            ImageSetId=$image.ImageSetId;ImageIndex=1;ProviderId='microsoft.dism'
+            TargetDiskStableId=$target.Disk.StableId;TargetDiskSizeBytes=[UInt64]$target.Disk.SizeBytes
+            TargetWindowsPartitionStableId=$target.Partition.StableId;TargetWindowsRoot=$target.Root
+            TargetWindowsPartitionSizeBytes=[UInt64]$target.Partition.SizeBytes
+            TargetSystemPartitionStableId=$efi.Partition.StableId;TargetSystemRoot=$efi.Root;TargetLayoutSnapshot=$layout
+        }
+        if ($planned.Status -ne 'Succeeded') {
+            throw (@($planned.Errors | ForEach-Object { $_.Message+' '+$_.TechnicalDetails }) -join '; ')
+        }
+        return Invoke-RecoveryTuiConfirmedRestore -State $State -Plan $planned.Data
+    }
+    catch {
+        $status=if ($_.Exception -is [OperationCanceledException]) { 'Cancelled' } else { 'Failed' }
+        $State.CurrentViewModel=[pscustomobject]@{PageId='restore';Title='Restore Windows Volume';Status=$status;Lines=@($_.Exception.Message)}
+        $history=[pscustomobject]@{Status=$status;Lines=@($_.Exception.Message)}
+        $existing=@(Get-RecoveryTuiPropertyValue $State.PlatformContext 'RestoreHistory' @())
+        $State.PlatformContext | Add-Member -NotePropertyName RestoreHistory -NotePropertyValue @(@($existing | Select-Object -Last 9)+@($history)) -Force
+        return $State
+    }
+}
+
+function Invoke-RecoveryTuiConfirmedRestore {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$State,[Parameter(Mandatory)][object]$Plan)
+    $lines=New-Object Collections.Generic.List[string]
+    $status='Failed'
+    try {
+        if ($Plan.OperationType -ne 'RestoreOfflineWindows' -or $Plan.Parameters.Source.CaptureType -ne 'WindowsVolumeCapture') { throw 'This review requires a Windows volume restore plan.' }
+        $prepared=Recovery.Commands\Invoke-RecoveryCommand -Name operation.confirmation -Context $State.PlatformContext -Parameters @{Plan=$Plan}
+        if ($prepared.Status -ne 'Succeeded') { throw 'Restore confirmation could not be prepared.' }
+        $challenge=$prepared.Data
+        if ([string]$challenge.OperationId -cne [string]$Plan.OperationId -or [string]::IsNullOrWhiteSpace($challenge.RequiredPhrase)) { throw 'Restore confirmation does not match this plan.' }
+        $source=$Plan.Parameters.Source;$target=$Plan.Parameters.Target
+        Write-Host 'Restore review' -ForegroundColor Yellow
+        Write-Host "Image: $($source.ImageSetId), index $($source.ImageIndex), SHA-256 $($source.Sha256)"
+        Write-Host "Repository: $($source.RepositoryPath), disk $($source.RepositoryDiskStableId), partition $($source.RepositoryPartitionStableId)"
+        Write-Host "Target disk: $($target.DiskStableId)"
+        Write-Host "EMPTY Windows partition: $($target.WindowsPartitionStableId) at $($target.WindowsRoot)"
+        Write-Host "EFI partition: $($target.SystemPartitionStableId) at $($target.SystemRoot) - boot files will be created/replaced"
+        Write-Host ('Required Windows free space: {0:N2} GiB (expanded image plus margin)' -f ($Plan.Parameters.Restore.RequiredFreeBytes/1GB))
+        Write-Host "Scratch, native log and stage journals will be written outside the image repository at: $($Plan.Parameters.Restore.WorkRoot)"
+        foreach($mutation in @($Plan.PlannedMutations)) { Write-Host ('{0}. {1}: {2} -> {3}' -f $mutation.Sequence,$mutation.Action,$mutation.Source,$mutation.Target) }
+        Write-Host 'After application and boot-file creation, write restore evidence and run read-only structural verification.'
+        Write-Host 'Windows volume only. Original EFI/MSR/WinRE contents are not restored. No disk is formatted or repartitioned.'
+        $answer=([string](Read-Host 'Restore and verify this Windows volume? [y/N]')).Trim()
+        if ($answer -notin @('y','yes')) { $status='Cancelled';$lines.Add('Restore was cancelled. Nothing was changed.') }
+        else {
+            $result=Recovery.Commands\Invoke-RecoveryCommand -Name restore.execute -Context $State.PlatformContext -Parameters @{
+                Plan=$Plan;Challenge=$challenge;ConfirmedPlanId=$Plan.OperationId;ConfirmationText=$challenge.RequiredPhrase
+            }
+            $status=$result.Status
+            $lines.Add("Restore diagnostics: $($Plan.Parameters.Restore.WorkRoot)")
+            if ($status -in @('Succeeded','SucceededWithWarnings')) {
+                $verification=$result.Data.VerificationPlan
+                if ($verification.OperationType -ne 'VerifyOfflineVolumeRestore' -or
+                    [string]$verification.Parameters.DeploymentOperationId -cne [string]$Plan.OperationId -or
+                    $verification.Parameters.DeploymentPlanFingerprint -cne $challenge.PlanFingerprint) { throw 'Restore verification is not bound to the approved operation.' }
+                $verified=Recovery.Commands\Invoke-RecoveryCommand -Name restore.verify -Context $State.PlatformContext -Parameters @{VerificationPlan=$verification}
+                if ($verified.Status -eq 'Succeeded' -and $verified.Data.Passed) {
+                    $status='SucceededWithWarnings';$lines.Add('Restore and offline structural verification passed. Windows boot must still be tested.')
+                    $lines.Add("Restore evidence: $($result.Data.EvidencePath)")
+                } else {
+                    $status='Failed'
+                    foreach($check in @($verified.Data.Checks | Where-Object { -not $_.Passed })) { $lines.Add($check.Name+': '+$check.Detail) }
+                    foreach($errorRecord in @($verified.Errors)) { $lines.Add($errorRecord.Message+' '+$errorRecord.TechnicalDetails) }
+                }
+            } else {
+                foreach($errorRecord in @($result.Errors)) { $lines.Add($errorRecord.Message+' '+$errorRecord.TechnicalDetails) }
+                $lines.Add('Inspect the target before retrying; partial changes may remain.')
+            }
+        }
+    } catch { $status='Failed';$lines.Add($_.Exception.Message) }
+    $State.CurrentViewModel=[pscustomobject]@{PageId='restore';Title='Restore Windows Volume';Status=$status;Lines=$lines.ToArray()}
+    $history=[pscustomobject]@{Status=$status;Lines=$lines.ToArray()}
+    $existing=@(Get-RecoveryTuiPropertyValue $State.PlatformContext 'RestoreHistory' @())
+    $State.PlatformContext | Add-Member -NotePropertyName RestoreHistory -NotePropertyValue @(@($existing | Select-Object -Last 9)+@($history)) -Force
+    return $State
+}

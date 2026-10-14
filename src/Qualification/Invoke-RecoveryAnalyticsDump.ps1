@@ -111,6 +111,11 @@ $result = [pscustomobject][ordered]@{
     CollectedAtUtc = (Get-RecoveryUtcNow).ToString('o')
     Time = Get-RecoveryTimeStatus
     Discovery = $discovery
+    CaptureHistory = @(if ($null -ne $PlatformContext.PSObject.Properties[
+                'CaptureHistory']) {
+            @($PlatformContext.CaptureHistory | Select-Object -Last 10)
+        })
+    RestoreHistory = @(if ($null -ne $PlatformContext.PSObject.Properties['RestoreHistory']) { @($PlatformContext.RestoreHistory | Select-Object -Last 10) })
     DriverRecoveryHistory = @(if ($null -ne $PlatformContext.PSObject.Properties[
                 'DriverRecoveryHistory']) {
             @($PlatformContext.DriverRecoveryHistory)

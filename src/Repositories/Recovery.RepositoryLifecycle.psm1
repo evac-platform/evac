@@ -3,6 +3,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Core/Progress/Recovery.Progress.psd1') -ErrorAction Stop
+
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 $coreModule = Join-Path $sourceRoot 'Core/Operations/Recovery.Core.psd1'
 $repositoryModule = Join-Path $PSScriptRoot 'Recovery.Repositories.psd1'
@@ -27,24 +29,8 @@ function Get-RecoveryLifecycleProperty {
 }
 
 function Get-RecoveryLifecycleSha256 {
-    [CmdletBinding()]
-    param (
-        [Parameter(Mandatory)]
-        [string]$LiteralPath
-    )
-
-    $stream = $null
-    $algorithm = $null
-    try {
-        $stream = [IO.File]::OpenRead($LiteralPath)
-        $algorithm = [Security.Cryptography.SHA256]::Create()
-        $bytes = $algorithm.ComputeHash($stream)
-        return ([BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
-    }
-    finally {
-        if ($algorithm) { $algorithm.Dispose() }
-        if ($stream) { $stream.Dispose() }
-    }
+    param([Parameter(Mandatory)][string]$LiteralPath)
+    return Get-RecoveryFileSha256 -LiteralPath $LiteralPath -Activity 'Revalidating publication / SHA-256:'
 }
 
 function Get-RecoveryLifecycleRepository {

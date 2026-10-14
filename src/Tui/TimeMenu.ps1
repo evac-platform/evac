@@ -35,7 +35,14 @@ function Invoke-RecoveryTuiTimeMenu {
                         Source='TechnicianSupplied'; Change=$change
                     }) -Force
                 }
-                '4' { $status = Recovery.Time\Initialize-RecoveryTime -Force }
+                '4' {
+                    $status = Recovery.Time\Initialize-RecoveryTime -Force -SynchronizeFromNetwork
+                    $syncStatus = if ($status.SynchronizationSucceeded) { 'Succeeded' } else { 'Failed' }
+                    Write-Host ("Network time sync: {0}. {1}" -f $syncStatus,$status.SynchronizationDetail)
+                    $State.LastOperationResult = [pscustomobject]@{
+                        Name='Network time sync'; Status=$syncStatus; Detail=$status.SynchronizationDetail
+                    }
+                }
                 '5' { $status | Format-List * | Out-Host }
                 default { continue }
             }

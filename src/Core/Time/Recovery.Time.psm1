@@ -248,6 +248,7 @@ function Invoke-RecoveryTimeSynchronization {
         [ValidateRange(0, 300)][double]$ValidationToleranceSeconds = 5,
         [ValidateRange(1, 365)][double]$MaximumCorrectionDays = 7,
         [AllowNull()][object]$Reference = $null,
+        [switch]$ExplicitNetworkSynchronization,
         [string[]]$Server = @(
             'time.cloudflare.com', 'time.google.com', 'time.windows.com'),
         [ValidateRange(250, 10000)][int]$TimeoutMilliseconds = 1500
@@ -275,7 +276,8 @@ function Invoke-RecoveryTimeSynchronization {
     $delta = [TimeSpan]$reference.Delta
     $withinTolerance = [Math]::Abs($delta.TotalSeconds) -le
         $ValidationToleranceSeconds
-    $withinPolicy = [Math]::Abs($delta.TotalDays) -le $MaximumCorrectionDays
+    $withinPolicy = $ExplicitNetworkSynchronization -or
+        [Math]::Abs($delta.TotalDays) -le $MaximumCorrectionDays
     $correctionAttempted = -not $withinTolerance -and $withinPolicy
     $correctionSucceeded = $false
     $detail = $null
@@ -331,7 +333,8 @@ function Set-RecoveryRuntimeTimeZone {
     <#
     .SYNOPSIS Explicitly changes timezone/display context without setting time.
     .DESCRIPTION
-    Automatic offline initialization never calls this function. It deliberately
+    Time initialization may apply a configured default or offline Windows zone.
+    It deliberately
     contains no system-clock setter: timezone context alone cannot authorize an
     absolute clock correction.
     #>
@@ -528,10 +531,11 @@ function Initialize-RecoveryTime {
     param (
         [AllowNull()][System.Collections.IDictionary]$Configuration,
         [string]$OfflineWindowsTimeZoneId,
+        [switch]$SynchronizeFromNetwork,
         [switch]$Force
     )
 
-    if ($null -ne $script:RecoveryTimeState -and -not $Force) {
+    if ($null -ne $script:RecoveryTimeState -and -not $Force -and -not $SynchronizeFromNetwork) {
         return $script:RecoveryTimeState
     }
     $previousSource = if ($null -ne $script:RecoveryTimeState) {
@@ -560,9 +564,15 @@ function Initialize-RecoveryTime {
         CorrectedLocalTime = $null; CorrectedUtcTime = $null
         Provider = $null; Samples = @()
     }
-    if ($syncEnabled -and $networkAvailable) {
+    if (($syncEnabled -and $networkAvailable) -or $SynchronizeFromNetwork) {
         try {
             $syncParameters = @{
+                # The boot profile explicitly authorizes correction of stale
+                # firmware dates. Sample validation is still mandatory.
+                ExplicitNetworkSynchronization = [bool]$SynchronizeFromNetwork -or
+                    [bool](Get-RecoveryTimeConfigurationValue `
+                        -Configuration $Configuration `
+                        -Name AllowLargeAutomaticClockCorrection -Default $false)
                 ValidationToleranceSeconds = [double](Get-RecoveryTimeConfigurationValue `
                     -Configuration $Configuration -Name ValidationToleranceSeconds -Default 5)
                 MaximumCorrectionDays = [double](Get-RecoveryTimeConfigurationValue `
@@ -576,7 +586,15 @@ function Initialize-RecoveryTime {
                 @('time.cloudflare.com','time.google.com','time.windows.com')
             })
             $syncParameters.TimeoutMilliseconds = $timeout
-            $sync = Invoke-RecoveryTimeSynchronization @syncParameters
+            $syncAttempts = [Math]::Max(1, [Math]::Min(3, [int](
+                Get-RecoveryTimeConfigurationValue -Configuration $Configuration `
+                    -Name NetworkSynchronizationAttempts -Default 1)))
+            if ($SynchronizeFromNetwork) { $syncAttempts = 1 }
+            for ($syncAttempt = 0; $syncAttempt -lt $syncAttempts; $syncAttempt++) {
+                $sync = Invoke-RecoveryTimeSynchronization @syncParameters
+                if ($sync.Succeeded) { break }
+                if ($syncAttempt + 1 -lt $syncAttempts) { Start-Sleep -Seconds 1 }
+            }
         }
         catch {
             $sync = [pscustomobject][ordered]@{
@@ -619,10 +637,29 @@ function Initialize-RecoveryTime {
     }
 
     $timeZoneMismatch = $offlineState -eq 'DetectedMismatch'
+    $defaultTimeZoneId = [string](Get-RecoveryTimeConfigurationValue `
+        -Configuration $Configuration -Name DefaultTimeZoneId -Default '')
+    if (-not [string]::IsNullOrWhiteSpace($defaultTimeZoneId)) {
+        # UTC synchronization and local display timezone are independent. One
+        # unambiguous offline Windows zone corrects the configured default even
+        # when network UTC is trusted; neither zone implies a clock adjustment.
+        $targetTimeZoneId = $defaultTimeZoneId
+        if ([string]$offlineContext.State -eq 'Detected' -and
+                -not [string]::IsNullOrWhiteSpace([string]$offlineContext.TimeZoneId)) {
+            $targetTimeZoneId = [string]$offlineContext.TimeZoneId
+        }
+        try {
+            if ($targetTimeZoneId -ine [string]$pre.TimeZoneId) {
+                $zoneApplication = Set-RecoveryRuntimeTimeZone -TimeZoneId $targetTimeZoneId
+            }
+            if ([string]$offlineContext.State -eq 'Detected') { $offlineState = 'LocallyAuthoritative' }
+        }
+        catch { $warnings.Add("Runtime timezone '$targetTimeZoneId' could not be applied: $($_.Exception.Message)") }
+    }
     # One unambiguous offline Windows installation may establish local display
     # context only when network time is unavailable. This never authorizes an
     # absolute clock correction or offset compensation.
-    if (-not $sync.Succeeded -and [string]$offlineContext.State -eq 'Detected' -and
+    elseif (-not $sync.Succeeded -and [string]$offlineContext.State -eq 'Detected' -and
             -not [string]::IsNullOrWhiteSpace(
                 [string]$offlineContext.TimeZoneId)) {
         try {

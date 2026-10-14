@@ -1036,12 +1036,18 @@ function Invoke-RecoveryNicRecovery {
 function Initialize-RecoveryNetworking {
     <#
     .SYNOPSIS
-    Performs the initial read-only network inventory.
+    Inventories networking and automatically synchronizes untrusted runtime time.
     #>
     [CmdletBinding()]
-    param()
+    param([AllowNull()][System.Collections.IDictionary]$Configuration)
 
-    return Get-RecoveryNetworkInventory
+    $inventory = Get-RecoveryNetworkInventory
+    if ($inventory.IsUsable -and -not (Get-RecoveryTimeStatus).SynchronizationSucceeded) {
+        # Time initialization detects network availability and respects the
+        # profile's synchronization policy. Offline startup never waits.
+        [void](Initialize-RecoveryTime -Configuration $Configuration -Force)
+    }
+    return $inventory
 }
 
 

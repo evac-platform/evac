@@ -47,7 +47,9 @@ removed.
 ## Automatic behavior
 
 When synchronization is enabled and a usable network interface is detected,
-startup sends a small RFC-compatible SNTP request directly over UDP 123. It
+startup immediately sends a small RFC-compatible SNTP request directly over
+UDP 123 without a menu action. No discovery wait delays offline startup. It
+retries one failed lookup after one second to allow boot networking to settle. It
 queries a configurable provider-neutral list (`time.cloudflare.com`,
 `time.google.com`, and `time.windows.com` by default), validates server mode,
 leap state, stratum, transmit timestamp, and the echoed request timestamp, then
@@ -73,8 +75,9 @@ Lookup or correction failure leaves timestamps untrusted, emits one concise
 warning, and never blocks recovery work. Evidence collected after successful
 correction uses the corrected runtime clock for both fields and filenames.
 
-Without an authoritative source, including a machine with no NIC, startup makes
-no timezone or clock mutation and reports:
+Without an authoritative source, including a machine with no NIC, startup
+makes no absolute clock correction. It may apply the configured Eastern display
+timezone or one detected offline Windows timezone, and reports:
 
 ```text
 TimeSource = FirmwareOrRuntimeClock
@@ -149,3 +152,23 @@ SNTP reference and delta, correct an intentionally wrong in-policy clock, mark
 timestamps trusted, and name subsequently dumped evidence using corrected UTC.
 Also confirm timezone/DST fields remain correct independently of the absolute
 clock and that manual correction remains available.
+
+## Explicit network synchronization (2026-10-10)
+
+The Time & Date menu's Synchronize from Network action now requests a fresh
+SNTP lookup and allows corrections beyond the seven-day automatic startup
+limit. It attempts lookup even when adapter discovery is unavailable and
+prints success/failure and the underlying reason. The boot profile now enables
+large automatic corrections as well (2026-10-11). Failed lookup or failed clock-setting does not
+mark timestamps trusted. This action changes only the recovery runtime clock.
+
+Networking module initialization automatically retries time initialization if
+the earlier time state was untrusted. It uses the boot configuration and skips
+the extra synchronization if time was already validated. Bootstrap returns the
+latest time state after module initialization.
+
+Eastern timezone default (2026-10-11): the boot profile uses Windows timezone
+Eastern Standard Time with normal DST rules. One unambiguous offline Windows
+timezone corrects that default when different, independently of network UTC
+synchronization. Missing or ambiguous offline context keeps the Eastern default.
+Timezone selection never derives or sets UTC. Included and native-qualified in CaptureReady.

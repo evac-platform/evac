@@ -8,6 +8,7 @@ $sourceRoot = Split-Path -Parent $imagingRoot
 $coreModule = Join-Path $sourceRoot `
     'Core/Operations/Recovery.Core.psd1'
 Import-Module $coreModule -ErrorAction Stop
+Import-Module (Join-Path $sourceRoot 'Core/Progress/Recovery.Progress.psd1') -ErrorAction Stop
 
 function Get-RecoveryDismImageProperty {
     [CmdletBinding()]
@@ -41,15 +42,19 @@ function Invoke-RecoveryDismWimInspection {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "[INFO] DISM inspection started: $ImagePath"
     $images = New-Object System.Collections.Generic.List[object]
-    foreach ($imageSummary in @(& $command -ImagePath $ImagePath -ErrorAction Stop)) {
+    $summaries = @(Invoke-RecoveryActivity -Activity 'Inspecting WIM image list' -ScriptBlock {
+        param($NativeCommand,$Path)
+        & $NativeCommand -ImagePath $Path -ErrorAction Stop
+    } -ArgumentList @($command,$ImagePath))
+    foreach ($imageSummary in $summaries) {
         $imageIndex = Get-RecoveryDismImageProperty $imageSummary 'ImageIndex'
         if ($null -eq $imageIndex) {
             throw 'DISM returned an image entry without an image index.'
         }
-        $details = @(& $command `
-                -ImagePath $ImagePath `
-                -Index ([int]$imageIndex) `
-                -ErrorAction Stop)
+        $details = @(Invoke-RecoveryActivity -Activity "Inspecting WIM image $imageIndex" -ScriptBlock {
+            param($NativeCommand,$Path,$Index)
+            & $NativeCommand -ImagePath $Path -Index $Index -ErrorAction Stop
+        } -ArgumentList @($command,$ImagePath,([int]$imageIndex)))
         if ($details.Count -ne 1) {
             throw "DISM returned $($details.Count) detail records for image index $imageIndex."
         }
@@ -95,7 +100,9 @@ function Invoke-RecoveryDismWimCapture {
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$SourceRoot,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ImagePath,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ImageName,
-        [ValidateSet('Balanced')][string]$Compression = 'Balanced'
+        [ValidateSet('Speed','Balanced','Maximum')][string]$Compression = 'Balanced',
+        [string]$ScratchDirectory,
+        [string]$LogPath
     )
 
     $resolvedSource = [System.IO.Path]::GetFullPath($SourceRoot)
@@ -118,6 +125,13 @@ function Invoke-RecoveryDismWimCapture {
         throw 'The DISM New-WindowsImage command is unavailable.'
     }
 
+    if ([string]::IsNullOrWhiteSpace($ScratchDirectory)) {
+        $ScratchDirectory = Join-Path $destinationRoot '.scratch'
+    }
+    if ([string]::IsNullOrWhiteSpace($LogPath)) {
+        $LogPath = Join-Path $destinationRoot 'capture-dism.log'
+    }
+    [void][IO.Directory]::CreateDirectory($ScratchDirectory)
     $timer = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "[INFO] DISM capture started: $resolvedSource -> $resolvedImage"
     Write-Host '[INFO] Native DISM progress is shown when available; no percentage is synthesized.'
@@ -125,7 +139,9 @@ function Invoke-RecoveryDismWimCapture {
         -CapturePath $resolvedSource `
         -ImagePath $resolvedImage `
         -Name $ImageName `
-        -CompressionType Max `
+        -ScratchDirectory $ScratchDirectory `
+        -LogPath $LogPath `
+        -CompressionType (@{Speed='None';Balanced='Fast';Maximum='Max'}[$Compression]) `
         -CheckIntegrity `
         -Verify `
         -ErrorAction Stop
@@ -159,7 +175,9 @@ function Invoke-RecoveryDismWimApply {
     param (
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ImagePath,
         [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ImageIndex,
-        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ApplyPath
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ApplyPath,
+        [string]$ScratchDirectory,
+        [string]$LogPath
     )
 
     $resolvedImage = [System.IO.Path]::GetFullPath($ImagePath)
@@ -192,13 +210,13 @@ function Invoke-RecoveryDismWimApply {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "[INFO] DISM apply started: $resolvedImage index $ImageIndex -> $resolvedTarget"
     Write-Host '[INFO] Native DISM progress is shown when available; no percentage is synthesized.'
-    $null = & $command `
-        -ImagePath $resolvedImage `
-        -Index $ImageIndex `
-        -ApplyPath $resolvedTarget `
-        -CheckIntegrity `
-        -Verify `
-        -ErrorAction Stop
+    $arguments=@{ImagePath=$resolvedImage;Index=$ImageIndex;ApplyPath=$resolvedTarget;CheckIntegrity=$true;Verify=$true;ErrorAction='Stop'}
+    if (-not [string]::IsNullOrWhiteSpace($ScratchDirectory)) {
+        if (-not (Test-Path -LiteralPath $ScratchDirectory -PathType Container)) { throw 'Explicit restore scratch directory is missing.' }
+        $arguments.ScratchDirectory=$ScratchDirectory
+    }
+    if (-not [string]::IsNullOrWhiteSpace($LogPath)) { $arguments.LogPath=$LogPath }
+    $null=& $command @arguments
 
     $timer.Stop()
     Write-Host ('[OK] DISM apply completed in {0:N2}s.' -f $timer.Elapsed.TotalSeconds)

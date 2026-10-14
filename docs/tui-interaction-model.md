@@ -21,11 +21,13 @@ path, not individual characters typed inside a required value.
 | Time status/sync | 2 / 2 | Select Time & Date; choose operation | none; the submenu choices are real decisions | 2 / 2 |
 | Dump Analytics, one destination | 2 / 3 | Select dump | destination acknowledgement | 1 / 2 |
 | Dump Analytics, multiple destinations | 2 / 3 | Select dump; select destination | none; destination is ambiguous | 2 / 3 |
-| Capture planning | placeholder | source root; stable source/destination identities; byte size; repository; friendly name | none; all values bind the immutable simulation | 8 inputs / 1 result |
+| Capture planning | 8 inputs / 1 result | numbered offline Windows installation; repository and destination identities; friendly name | fresh discovery supplies source root, stable disk/partition identities, and byte size together | 5 inputs / 1 result |
 | Deployment planning | placeholder | repository and generalized Image Set; stable repository/target identities; target roots; replacement acknowledgement when applicable | fresh inventory supplies target sizes and rejects active boot/system targets | 11 inputs / 1 result |
-| Boot-repair diagnosis/planning | placeholder | stable disk/Windows/system partition identities; Windows/system roots; existing-BCD acknowledgement only when applicable | fresh inventory binds the explicit pairing before bounded diagnosis | 6-7 inputs / 1 result |
+| Boot-repair diagnosis/planning | 6-7 inputs / 1 result | numbered offline Windows installation; numbered EFI partition on the same disk; existing-BCD acknowledgement only when applicable | fresh discovery supplies all roots and stable identities | 2-3 inputs / 1 result |
 | Bare-metal layout planning | placeholder | repository; available Image Set UUID; target stable disk identity | layout is read through the command surface and fresh inventory rejects unsafe disk state | 3 inputs / 1 result |
-| Capture/deployment/boot-repair/layout execution | unchanged | explicit source/target, plan review, and confirmation choices | none | unavailable in TUI |
+| Staged capture execution | new | one complete review and Y/N confirmation | none | verification, evidence and publication run automatically |
+| Deployment execution | new | explicit execution review and exact target-bound phrase | none | prepared empty target only; separate structural verification |
+| Boot-repair/layout execution | unchanged | explicit source/target, plan review, and confirmation choices | none | unavailable in TUI |
 
 Destructive workflows retain content-bound plan review and exact affirmative
 confirmation immediately before disk wipe, format, repartition, image apply,
@@ -72,3 +74,88 @@ runtime local timezone abbreviation. It carries `[UNVERIFIED]` until the
 retained time state says trusted network synchronization succeeded. Offline
 Windows timezone discovery remains diagnostic evidence only and is never
 applied to the WinPE runtime automatically.
+
+## Guarded staged capture
+
+The Capture page displays one review of the selected Windows source and stable
+identities, repository, staging writes (including disk-backed DISM scratch and
+diagnostics), verification/checksum/evidence writes, and final publication path.
+One affirmative `Y` or `yes` starts the sequence; other input cancels before
+capture. No exact phrase needs to be typed by the technician.
+
+Shared services still enforce content-bound challenges, fresh storage identity
+validation, immutable plans and checkpoint journals. The TUI uses those service
+challenges internally only within the approved capture sequence. Verification,
+evidence and publication plans must match the approved capture operation,
+ImageSetId, repository and paths. Verification must pass before evidence is
+recorded, and evidence must succeed before publication. Failures stop the
+sequence and preserve staging without retry. No approval or challenge is saved
+in TUI state. DISM uses scratch storage and a persistent native log beneath the
+owned staging directory. Capture failures also retain `capture-failure.json`
+and show technical details in the result and analytics history.
+
+## Guarded deployment
+
+The Deployment page keeps plan-only use as the default. `E` opens a separate
+review of the exact generalized image and index, repository disk/partition,
+target disk, Windows and EFI partition identities and roots, every mutation,
+and warnings. The exact target-bound phrase is required immediately before
+`deployment.execute`. The shared service revalidates the image and fresh target
+state and requires an empty prepared Windows root; it never clears or formats
+an existing installation. Planning acknowledgement does not bypass this rule.
+
+Successful execution passes its returned verification plan to
+`deployment.verify`. The result distinguishes failed or cancelled execution,
+possible partial changes, and offline structural verification. Passing that
+verification does not establish that Windows boots. No automatic retry occurs,
+and no plan or challenge is retained in TUI state.
+
+## Windows installation selection
+
+Capture and Boot Repair begin with fresh read-only `windows.installations`
+discovery. The technician chooses a numbered accessible offline installation;
+its root, disk and partition stable identities, and source byte size travel
+together from that snapshot. No disk identity or size is typed manually.
+The running recovery environment is explicitly labelled using its actual runtime
+root, including when its RAM disk is absent from physical storage inventory.
+It cannot be selected. Locked volumes are shown as inaccessible with Windows
+presence unknown; they are not presented as confirmed installations.
+
+Boot Repair then asks for one numbered accessible EFI partition on that same
+disk. Its path and stable identity are supplied together. No partition is
+mounted, unlocked, formatted, or selected by default. No available installation,
+invalid choices, and failed discovery stop the workflow. Blank selection cancels.
+Existing execution reviews and content-bound confirmation remain required.
+Capture destination repository identity prompts are unchanged.
+These presentation changes require a new WIM/ISO and do not qualify Windows
+capture, deployment, or boot behavior on additional hardware.
+
+## Connected repository search
+
+Images, Capture, Deployment, and Bare-Metal Layout repository prompts accept
+`S` to search connected local partitions for `RecoveryImages/repository.json`.
+The shared read-only `images.repositories` command uses fresh storage inventory,
+checks only known marker locations, prefers drive-letter access paths, and
+avoids duplicate entries for aliases of the same partition. It neither crawls
+files recursively nor creates, unlocks, mounts, or connects storage.
+
+The numbered list shows repository friendly names, current paths, disks, and
+partitions. Invalid markers and missing stable identities are not selectable;
+unreadable roots are reported while other roots remain searchable. There is
+no automatic selection, including when only one repository is found. Blank
+selection cancels, and arbitrary repository path entry remains available.
+
+A searched Capture or Deployment selection carries its stable disk/partition
+identities into planning, removing the manual repository identity prompts.
+The fresh catalog must retain the selected repository UUID. Service-level
+source/destination revalidation and exact execution confirmation still apply.
+Capture planning through search takes four inputs: Windows choice, S, repository
+choice, and image name, followed by the existing separate execution review.
+Typed paths and previously remembered paths retain manual identity entry.
+Repository creation remains outside the TUI; a repository must be provisioned
+before search can discover it.
+
+
+## Combined capture and restore candidate (2026-10-12)
+
+Restore Windows Volume (option 16) uses automatic repository search, numbered image/empty Windows/EFI selection, one full review and Y/N approval, then automatic structural verification. Existing source/target data is not erased. Repository search starts on entry throughout the TUI; S is retired.

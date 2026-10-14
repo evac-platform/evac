@@ -119,3 +119,66 @@ capabilities. Plans for the three capture modes are described in
 [offline capture planning](capture-planning.md); only the bounded single-WIM
 `WindowsVolumeCapture` path currently has confirmation-gated execution,
 verification, evidence persistence, and publication command orchestration.
+
+## Connected repository search
+
+Images, Capture, Deployment, and Bare-Metal Layout repository prompts accept
+`S` to search connected local partitions for `RecoveryImages/repository.json`.
+The shared read-only `images.repositories` command uses fresh storage inventory,
+checks only known marker locations, prefers drive-letter access paths, and
+avoids duplicate entries for aliases of the same partition. It neither crawls
+files recursively nor creates, unlocks, mounts, or connects storage.
+
+The numbered list shows repository friendly names, current paths, disks, and
+partitions. Invalid markers and missing stable identities are not selectable;
+unreadable roots are reported while other roots remain searchable. There is
+no automatic selection, including when only one repository is found. Blank
+selection cancels, and arbitrary repository path entry remains available.
+
+A searched Capture or Deployment selection carries its stable disk/partition
+identities into planning, removing the manual repository identity prompts.
+The fresh catalog must retain the selected repository UUID. Service-level
+source/destination revalidation and exact execution confirmation still apply.
+Capture planning through search takes four inputs: Windows choice, S, repository
+choice, and image name, followed by the existing separate execution review.
+Typed paths and previously remembered paths retain manual identity entry.
+Repository creation remains outside the TUI; a repository must be provisioned
+before search can discover it.
+
+## Capture space estimate and failure export (2026-10-10)
+
+Physical capture uses fresh source occupied bytes (partition capacity minus
+reported free bytes) plus the larger of ten percent or 256 MiB for destination
+space preflight. It assumes no compression savings. If source free-space data
+is absent or invalid, preflight retains the partition-capacity fallback.
+This is an estimate, not a guarantee of WIM size: sparse/compressed files can
+expand, and an eventual provider failure preserves staging for inspection.
+Source partition capacity remains the unchanged identity check. Execution
+repeats storage binding and space assessment immediately before mutation.
+The capture review displays the estimate and basis. Analytics exports retain
+up to ten capture outcomes and the displayed error lines for failed captures;
+plans, confirmation phrases, and successful plan details are not retained.
+
+### Capture update (2026-10-11)
+
+The Capture page displays one review of the selected Windows source and stable
+identities, repository, staging writes (including disk-backed DISM scratch and
+diagnostics), verification/checksum/evidence writes, and final publication path.
+One affirmative `Y` or `yes` starts the sequence; other input cancels before
+capture. No exact phrase needs to be typed by the technician.
+
+Shared services still enforce content-bound challenges, fresh storage identity
+validation, immutable plans and checkpoint journals. The TUI uses those service
+challenges internally only within the approved capture sequence. Verification,
+evidence and publication plans must match the approved capture operation,
+ImageSetId, repository and paths. Verification must pass before evidence is
+recorded, and evidence must succeed before publication. Failures stop the
+sequence and preserve staging without retry. No approval or challenge is saved
+in TUI state. DISM uses scratch storage and a persistent native log beneath the
+owned staging directory. Capture failures also retain `capture-failure.json`
+and show technical details in the result and analytics history.
+
+
+## Combined capture and restore candidate (2026-10-12)
+
+Repository selectors now search automatically on entry. Select a displayed number, P for a manual path, or blank to cancel. Previous selections are not silently reused. The S search action is retired.

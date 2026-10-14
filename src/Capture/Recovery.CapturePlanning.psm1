@@ -29,12 +29,16 @@ function Get-RecoveryCaptureStorageBinding {
     if ($SourceDiskStableId -ieq $DestinationDiskStableId) {
         throw 'Capture source and destination must be on different physical disks.'
     }
+    # Keep partition capacity as the identity check. WIM captures files, so
+    # estimate destination space from allocated bytes without assuming compression.
+    [UInt64]$requiredFreeBytes = $SourceSizeBytes
+    $spaceEstimateBasis = 'PartitionCapacityFallback'
     foreach ($selection in @(
             @{ Path = $SourceRoot; PartitionId = $SourcePartitionStableId; DiskId = $SourceDiskStableId; IsSource = $true }
             @{ Path = $RepositoryPath; PartitionId = $DestinationPartitionStableId; DiskId = $DestinationDiskStableId; IsSource = $false }
         )) {
         Assert-RecoveryCaptureStableIdentity $selection.PartitionId 'PartitionStableId'
-        Assert-RecoveryCaptureStableIdentity $selection.DiskId 'DiskStableId'
+        Assert-RecoveryCaptureStableIdentity $selection.DiskId 'DiskStableId' -Inventory $Inventory
         $disks = @($Inventory.Disks | Where-Object { $_.StableId -ieq $selection.DiskId })
         $partitions = @($Inventory.Partitions | Where-Object { $_.StableId -ieq $selection.PartitionId })
         if ($disks.Count -ne 1 -or $partitions.Count -ne 1 -or
@@ -51,6 +55,18 @@ function Get-RecoveryCaptureStorageBinding {
                 ([UInt64]$partitions[0].SizeBytes -ne $SourceSizeBytes -or
                  $partitions[0].IsBoot -eq $true -or $disks[0].IsBoot -eq $true)) {
             throw 'The source partition size changed after simulation or contains the running Windows installation.'
+        }
+        if ($selection.IsSource) {
+            $sourceRemaining = $partitions[0].PSObject.Properties['SizeRemainingBytes']
+            if ($null -ne $sourceRemaining -and $null -ne $sourceRemaining.Value -and
+                    [decimal]$sourceRemaining.Value -ge 0 -and
+                    [decimal]$sourceRemaining.Value -le $SourceSizeBytes) {
+                [decimal]$occupied = $SourceSizeBytes - [UInt64]$sourceRemaining.Value
+                # Ten percent plus a minimum 256 MiB allowance for WIM metadata.
+                $margin = [Math]::Max([decimal]268435456, [Math]::Ceiling($occupied / 10))
+                $requiredFreeBytes = [UInt64]($occupied + $margin)
+                $spaceEstimateBasis = 'OccupiedBytesWithMargin'
+            }
         }
         $path = [IO.Path]::GetFullPath($selection.Path).TrimEnd('\', '/')
         $matches = @()
@@ -119,8 +135,8 @@ function Get-RecoveryCaptureStorageBinding {
             $remainingProperty = $partitions[0].PSObject.Properties['SizeRemainingBytes']
             if (-not $AllowVirtualFixture -and
                     ($null -eq $remainingProperty -or $null -eq $remainingProperty.Value -or
-                     [UInt64]$remainingProperty.Value -lt $SourceSizeBytes)) {
-                throw 'Initial physical capture requires destination free space at least equal to the source partition size.'
+                     [UInt64]$remainingProperty.Value -lt $requiredFreeBytes)) {
+                throw "Capture requires destination free space of at least $requiredFreeBytes bytes ($spaceEstimateBasis). This is an estimate without compression savings."
             }
         }
     }
@@ -129,6 +145,8 @@ function Get-RecoveryCaptureStorageBinding {
         DestinationDiskStableId = $DestinationDiskStableId
         DestinationPartitionStableId = $DestinationPartitionStableId
         QualificationFixture = [bool]$AllowVirtualFixture
+        RequiredFreeBytes = $requiredFreeBytes
+        SpaceEstimateBasis = $spaceEstimateBasis
     }
 }
 
@@ -212,11 +230,14 @@ function Assert-RecoveryCaptureStableIdentity {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][string]$Identity,
-        [Parameter(Mandatory)][string]$Kind
+        [Parameter(Mandatory)][string]$Kind,
+        [AllowNull()][object]$Inventory = $null
     )
 
+    $numericStableDisk = $Kind -like '*DiskStableId' -and $null -ne $Inventory -and
+        @($Inventory.Disks | Where-Object { [string]$_.StableId -ieq $Identity }).Count -eq 1
     if ([string]::IsNullOrWhiteSpace($Identity) -or
-            $Identity -match '^\d+$' -or
+            ($Identity -match '^\d+$' -and -not $numericStableDisk) -or
             $Identity -match '^[A-Za-z]:?[\\/]?$') {
         throw "$Kind must be a stable identity, not a disk number or drive letter."
     }
@@ -278,7 +299,7 @@ function New-RecoveryOfflineCapturePlan {
         [ValidateLength(1, 200)]
         [string]$FriendlyName,
 
-        [ValidateSet('Balanced')]
+        [ValidateSet('Speed','Balanced','Maximum')]
         [string]$Compression = 'Balanced',
 
         [UInt64]$RepositoryMaximumFileBytes = 0,
@@ -309,7 +330,8 @@ function New-RecoveryOfflineCapturePlan {
     if (-not [string]::IsNullOrWhiteSpace($SourceDiskStableId)) {
         Assert-RecoveryCaptureStableIdentity `
             -Identity $SourceDiskStableId `
-            -Kind 'SourceDiskStableId'
+            -Kind 'SourceDiskStableId' `
+            -Inventory $(if ($SourceDiskStableId -match '^\d+$') { Get-RecoveryStorageInventory })
     }
     $resolvedSource = Resolve-RecoveryCapturePath -Path $SourceRoot
     $resolvedRepository = Resolve-RecoveryCapturePath -Path $RepositoryPath
@@ -454,6 +476,7 @@ function New-RecoveryOfflineCapturePlan {
         [pscustomobject][ordered]@{
             Sequence = 1
             Action = 'CreateImageSetStagingDirectory'
+            Details = 'Create operation-owned staging, journal, disk-backed scratch and persistent DISM diagnostics.'
             Source = $null
             Target = $stagingPath
         }

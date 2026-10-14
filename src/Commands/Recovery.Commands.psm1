@@ -191,6 +191,7 @@ function Get-RecoveryCommandCatalog {
 
     return @(
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'windows.installations'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Discover Windows roots with fresh stable disk and partition identities, marking the running environment.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Take a fresh read-only disk, partition, and volume inventory; optionally include deeper Windows-installation and BitLocker protection assessment.'; IsMutating = $false; Parameters = @('IncludeProtectionAssessment'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'network.inventory'; Phase = 'Inventory'; Category = 'Network'; Description = 'Show the cached read-only network inventory.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'network.wifi.discover'; Phase = 'Execution'; Category = 'Network'; Description = 'After driver load, rescan PnP, initialize WinPE networking, identify wireless adapters, and discover visible SSIDs without associating.'; IsMutating = $true; Parameters = @(); RequiredParameters = @() }
@@ -207,16 +208,19 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'platform.command-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open a contextual Command Prompt and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover USB, SD, MMC, or non-system SCSI/SAS paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.dump'; Phase = 'Tool'; Category = 'Diagnostics'; Description = 'Collect read-only discovery and diagnostic command output at an explicitly selected external path.'; IsMutating = $false; Parameters = @('EvidenceDirectory','CommandName'); RequiredParameters = @('EvidenceDirectory') }
+        [pscustomobject][ordered]@{ Name = 'images.repositories'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Find repository markers at known locations on freshly inventoried local partitions without recursive scanning or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'images.catalog'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Read the disposable image catalog from one explicit repository path without hashing or mutation.'; IsMutating = $false; Parameters = @('RepositoryPath'); RequiredParameters = @('RepositoryPath') }
         [pscustomobject][ordered]@{ Name = 'images.layout'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Read the validated layout document for one explicit available Image Set.'; IsMutating = $false; Parameters = @('RepositoryPath','ImageSetId'); RequiredParameters = @('RepositoryPath','ImageSetId') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'capture.verify'; Phase = 'Verification'; Category = 'Capture'; Description = 'Inspect and hash an exact staged capture without writing evidence or publishing it.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.diagnose'; Phase = 'Validation'; Category = 'BootRepair'; Description = 'Perform bounded read-only file diagnosis for one explicit GPT/UEFI Windows and system partition pairing.'; IsMutating = $false; Parameters = @('DiskStableId','WindowsPartitionStableId','WindowsRoot','SystemPartitionStableId','SystemRoot','LayoutSnapshot'); RequiredParameters = @('DiskStableId','WindowsPartitionStableId','WindowsRoot','SystemPartitionStableId','SystemRoot','LayoutSnapshot') }
         [pscustomobject][ordered]@{ Name = 'deployment.verify'; Phase = 'Verification'; Category = 'Deployment'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
+        [pscustomobject][ordered]@{ Name = 'restore.verify'; Phase = 'Verification'; Category = 'Restore'; Description = 'Perform read-only structural verification against the exact completed deployment plan.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.verify'; Phase = 'Verification'; Category = 'BootRepair'; Description = 'Verify stable targets, boot artifacts, and a Windows loader entry through read-only BCD enumeration.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'layout.verify'; Phase = 'Verification'; Category = 'Layout'; Description = 'Verify exact GPT partition order, sizes, types, filesystems, and WinRE visibility without mutation.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'deployment.execute'; Phase = 'Execution'; Category = 'Deployment'; Description = 'Apply an image to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'restore.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Restore a Windows volume capture to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.execute'; Phase = 'Execution'; Category = 'BootRepair'; Description = 'Rebuild UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'layout.execute'; Phase = 'Execution'; Category = 'Layout'; Description = 'Erase one exactly confirmed disk and reconstruct its EFI, MSR, and Windows GPT layout after fresh stable-identity revalidation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
@@ -233,6 +237,12 @@ function Get-RecoveryCommandCatalog {
             Name = 'deployment.simulate'; Phase = 'Simulation'; Category = 'Deployment'; IsMutating = $false
             Description = 'Validate inputs and return an immutable existing-layout deployment plan without executing it.'
             Parameters = @('RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ImageIndex','TargetDiskStableId','TargetWindowsPartitionStableId','TargetWindowsRoot','TargetSystemPartitionStableId','TargetSystemRoot','TargetDiskSizeBytes','TargetWindowsPartitionSizeBytes','TargetLayoutSnapshot','ProviderId','AcknowledgeExistingWindowsReplacement')
+            RequiredParameters = @('RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ImageIndex','TargetDiskStableId','TargetWindowsPartitionStableId','TargetWindowsRoot','TargetSystemPartitionStableId','TargetSystemRoot','TargetDiskSizeBytes','TargetWindowsPartitionSizeBytes','TargetLayoutSnapshot','ProviderId')
+        }
+        [pscustomobject][ordered]@{
+            Name = 'restore.simulate'; Phase = 'Simulation'; Category = 'Restore'; IsMutating = $false
+            Description = 'Validate inputs and return an immutable existing-layout Windows volume restore plan without executing it.'
+            Parameters = @('RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ImageIndex','TargetDiskStableId','TargetWindowsPartitionStableId','TargetWindowsRoot','TargetSystemPartitionStableId','TargetSystemRoot','TargetDiskSizeBytes','TargetWindowsPartitionSizeBytes','TargetLayoutSnapshot','ProviderId')
             RequiredParameters = @('RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ImageIndex','TargetDiskStableId','TargetWindowsPartitionStableId','TargetWindowsRoot','TargetSystemPartitionStableId','TargetSystemRoot','TargetDiskSizeBytes','TargetWindowsPartitionSizeBytes','TargetLayoutSnapshot','ProviderId')
         }
         [pscustomobject][ordered]@{
@@ -678,6 +688,7 @@ function Invoke-RecoveryCommand {
     if ($Name -in @(
             'capture.verify',
             'deployment.verify',
+            'restore.verify',
             'boot-repair.verify',
             'layout.verify'
         )) {
@@ -690,6 +701,7 @@ function Invoke-RecoveryCommand {
                 return Test-RecoveryUefiBootRepair `
                     -Plan $Parameters.VerificationPlan
             }
+            if ($Name -eq 'restore.verify') { return Test-RecoveryOfflineVolumeRestore -Plan $Parameters.VerificationPlan }
             if ($Name -eq 'deployment.verify') {
                 return Test-RecoveryOfflineDeployment `
                     -Plan $Parameters.VerificationPlan
@@ -725,6 +737,7 @@ function Invoke-RecoveryCommand {
             'capture.evidence.execute',
             'capture.publish.execute',
             'deployment.execute',
+            'restore.execute',
             'boot-repair.execute',
             'layout.execute',
             'drivers.load.execute'
@@ -791,7 +804,7 @@ function Invoke-RecoveryCommand {
                 }
                 return Invoke-RecoveryOfflineCapture @captureParameters
             }
-            if ($Name -eq 'deployment.execute') {
+            if ($Name -in @('deployment.execute','restore.execute')) {
                 $deploymentParameters = @{
                     Plan = $Parameters.Plan
                     Challenge = $Parameters.Challenge
@@ -804,6 +817,7 @@ function Invoke-RecoveryCommand {
                     $deploymentParameters.CancellationToken =
                         $Parameters.CancellationToken
                 }
+                if ($Name -eq 'restore.execute') { return Invoke-RecoveryOfflineVolumeRestore @deploymentParameters }
                 return Invoke-RecoveryOfflineDeployment @deploymentParameters
             }
             if ($Name -eq 'boot-repair.execute') {
@@ -905,6 +919,7 @@ function Invoke-RecoveryCommand {
                 'capture.evidence.simulate' {
                     New-RecoveryCaptureEvidencePersistencePlan @planningParameters
                 }
+                'restore.simulate' { New-RecoveryOfflineVolumeRestorePlan @planningParameters }
                 'deployment.simulate' {
                     New-RecoveryOfflineDeploymentPlan @planningParameters
                 }
@@ -957,6 +972,107 @@ function Invoke-RecoveryCommand {
                     (Get-RecoveryCommandContextProperty $Context 'Environment')
                 Modules = Copy-RecoveryCommandData $moduleStates
                 ModuleStates = Copy-RecoveryCommandData $moduleStates
+            }
+        }
+        'images.repositories' {
+            $inventory = Get-RecoveryFreshStorageInventory
+            $repositories = New-Object System.Collections.Generic.List[object]
+            $warnings = New-Object System.Collections.Generic.List[string]
+            foreach ($partition in @($inventory.Partitions)) {
+                $disks = @($inventory.Disks | Where-Object DiskNumber -eq $partition.DiskNumber)
+                $paths = @($partition.AccessPaths | Where-Object {
+                    -not [string]::IsNullOrWhiteSpace([string]$_)
+                } | Select-Object -Unique)
+                # Prefer a readable drive path while retaining the partition binding.
+                $paths = @($paths | Sort-Object @{Expression={ if ($_ -match '^[A-Za-z]:\\$') { 0 } else { 1 } }})
+                foreach ($path in $paths) {
+                    try {
+                        $found = @(Recovery.Repositories\Find-RecoveryImageRepository -SearchRoot @([string]$path))
+                    }
+                    catch {
+                        $warnings.Add(('Could not inspect repository marker at {0}.' -f $path))
+                        continue
+                    }
+                    if ($found.Count -eq 0) { continue }
+                    foreach ($repository in $found) {
+                        $bound = $disks.Count -eq 1 -and
+                            -not [string]::IsNullOrWhiteSpace([string]$disks[0].StableId) -and
+                            -not [string]::IsNullOrWhiteSpace([string]$partition.StableId)
+                        $repositories.Add([pscustomobject][ordered]@{
+                            RepositoryPath=$repository.RepositoryPath
+                            RepositoryId=$repository.RepositoryId
+                            FriendlyName=$repository.FriendlyName
+                            State=$repository.State
+                            Reason=if (-not $bound) { 'Stable storage identity unavailable.' } else { $repository.Reason }
+                            PublicationMode=$repository.PublicationMode
+                            DiskStableId=if ($disks.Count -eq 1) { $disks[0].StableId } else { $null }
+                            PartitionStableId=$partition.StableId
+                            DiskNumber=$partition.DiskNumber
+                            PartitionNumber=$partition.PartitionNumber
+                            CanSelect=$bound -and $repository.State -eq 'Available'
+                        })
+                    }
+                    break
+                }
+            }
+            [pscustomobject]@{ Repositories=$repositories.ToArray(); SearchWarnings=$warnings.ToArray() }
+        }
+        'windows.installations' {
+            $inventory = Get-RecoveryFreshStorageInventory -IncludeProtectionAssessment
+            $runtimeWindows = [string]$env:SystemRoot
+            $runtimeRoot = if ([string]::IsNullOrWhiteSpace($runtimeWindows)) { $null }
+                else { [IO.Path]::GetPathRoot($runtimeWindows) }
+            $runtimePartitions = @($inventory.Partitions | Where-Object {
+                    $runtimeRoot -and @($_.AccessPaths | Where-Object {
+                        ([string]$_).TrimEnd('\') -ieq $runtimeRoot.TrimEnd('\')
+                    }).Count -gt 0
+                })
+            $installations = @(Recovery.Storage\Get-RecoveryWindowsInstallation -Inventory $inventory)
+            $rows = @(foreach ($installation in $installations) {
+                $partitions = @($inventory.Partitions | Where-Object {
+                    [string]$_.StableId -eq [string]$installation.PartitionStableId -and
+                    $_.DiskNumber -eq $installation.DiskNumber
+                })
+                $disks = @($inventory.Disks | Where-Object {
+                    [string]$_.StableId -eq [string]$installation.DiskStableId -and
+                    $_.DiskNumber -eq $installation.DiskNumber
+                })
+                $isRunning = ($runtimeRoot -and
+                    ([string]$installation.RootPath).TrimEnd('\') -ieq $runtimeRoot.TrimEnd('\')) -or
+                    @($runtimePartitions | Where-Object {
+                        $_.DiskNumber -eq $installation.DiskNumber -and
+                        $_.PartitionNumber -eq $installation.PartitionNumber
+                    }).Count -gt 0
+                $displayRoot = [string]$installation.RootPath
+                if ($partitions.Count -eq 1) {
+                    $driveRoots = @($partitions[0].AccessPaths | Where-Object {
+                        [string]$_ -match '^[A-Za-z]:\\$'
+                    })
+                    if ($driveRoots.Count -gt 0) { $displayRoot = [string]$driveRoots[0] }
+                }
+                [pscustomobject][ordered]@{
+                    RootPath = $displayRoot
+                    DiskStableId = $installation.DiskStableId
+                    PartitionStableId = $installation.PartitionStableId
+                    DiskNumber = $installation.DiskNumber
+                    PartitionNumber = $installation.PartitionNumber
+                    SizeBytes = if ($partitions.Count -eq 1) { $partitions[0].SizeBytes } else { 0 }
+                    IsRunningEnvironment = [bool]$isRunning
+                    WindowsPresence = $installation.WindowsPresence
+                    IsAccessible = $installation.IsAccessible
+                    CanSelect = -not $isRunning -and $installation.IsAccessible -eq $true -and
+                        $installation.WindowsPresence -eq 'Confirmed' -and
+                        $partitions.Count -eq 1 -and $disks.Count -eq 1 -and
+                        -not [string]::IsNullOrWhiteSpace([string]$installation.DiskStableId) -and
+                        -not [string]::IsNullOrWhiteSpace([string]$installation.PartitionStableId) -and
+                        $partitions[0].SizeBytes -gt 0
+                }
+            })
+            [pscustomobject][ordered]@{
+                RunningRoot = $runtimeRoot
+                IsWinPE = [bool](Get-RecoveryCommandContextProperty $Context 'Environment').IsWinPE
+                Installations = $rows
+                Inventory = Copy-RecoveryCommandData $inventory
             }
         }
         'storage.inventory' {

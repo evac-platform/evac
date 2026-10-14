@@ -1,0 +1,101 @@
+# Windows volume recovery milestone
+
+The physical `Windows-Test2` capture is a `WindowsVolumeCapture`, containing the
+Windows NTFS volume only. Preserve that type. Existing generalized deployment
+must continue rejecting it. A volume image is not a full disk backup, and source
+checksum verification does not prove that restored Windows will boot.
+
+## Implemented first slice -- read-only source inspection
+
+`src/Restore/Recovery.RestoreInspection.psd1` exports
+`Get-RecoveryWindowsVolumeRestoreSource`. Callers must explicitly supply the
+repository UUID, exact repository root and Image Set UUID. The service checks
+catalog availability and metadata contracts, requires one WIM at image index 1
+and one Windows NTFS volume, hashes the complete image, and binds hashes of the
+repository marker and four Image Set documents. Commit-marker repositories also
+bind `COMMITTED`. Metadata and publication state are checked again after hashing.
+
+Wrong identities, unsupported capture scope, ambiguous records, quarantine,
+unverified state, corruption, traversal and reparse points fail closed. It reads
+source content only; no target is discovered, selected, mounted or modified.
+
+The returned `winpe-recovery.volume-restore-source` record explicitly states
+`AuthorizesMutation=false`, `NativeInspectionRequired=true` and
+`BootQualification=Pending`. Synthetic bytes can satisfy its checksum checks;
+this is deliberately not a native WIM validator. No executor may treat this
+record as authorization, skip native inspection, or trust it without fresh source
+and target revalidation. Stored WIM bytes and original volume capacity are
+separate fields; compressed file size cannot establish target space needs.
+
+The source inspection is now used by separate Windows volume restore planning,
+execution and verification APIs. Generalized deployment retains its original
+capture-type boundary.
+
+The service also completed a read-only assessment of the physical Windows-Test2
+Image Set: the full 22,861,691,145-byte checksum matched again, metadata remained
+consistent, and original Windows volume capacity was 499,061,358,592 bytes. Its
+serialized output passed the published JSON schema. This does not replace native
+WIM content inspection or restore/boot testing.
+
+## Restore implementation -- 2026-10-12
+
+The Restore Windows Volume menu searches repositories on entry, then asks for
+repository, image, empty Windows target and EFI partition by displayed number.
+The technician reviews all mutations and answers Y once. Service-level content
+confirmation remains bound to the exact plan internally. No disk is selected by
+default and blank input cancels. Manual repository paths remain available.
+
+Initial scope requires an already prepared GPT/UEFI disk, an empty NTFS basic
+data Windows partition, and a FAT32 EFI partition with an accessible drive
+letter. This workflow does not mount, format, erase or repartition. Existing
+Windows/data partitions are excluded. Use a separate disposable target for
+qualification; the successful capture does not authorize replacing live Windows.
+
+Planning and execution independently hash the image and metadata, inspect its
+native WIM index and AMD64 architecture, and revalidate stable disk/partition
+identities and access paths. Required Windows free space is expanded image bytes
+plus the larger of 1 GiB or ten percent. EFI requires 32 MiB free. Source volume
+requires 512 MiB free for disk-backed scratch and retained diagnostics.
+
+Public APIs New-RecoveryOfflineVolumeRestorePlan,
+Invoke-RecoveryOfflineVolumeRestore and Test-RecoveryOfflineVolumeRestore share
+private application machinery with deployment while preserving distinct
+RestoreOfflineWindows and VerifyOfflineVolumeRestore operation types. Generalized
+Deployment APIs still reject WindowsVolumeCapture and restore plans. Source
+inspection remains read-only under src/Restore; application lives behind guarded
+Deployment module APIs and public imaging/boot provider boundaries.
+
+Execution journals image application, BCDBoot and bound restore evidence. It
+refreshes target identities before boot files and evidence. Scratch, native
+restore-dism.log and immutable journal snapshots are retained at
+<repository-parent>/RecoveryRestore/<operation UUID>, outside published images.
+Failures stop without automatic retries; partially applied targets require
+inspection and cannot be reused while nonempty. Evidence is written to
+<WindowsRoot>/RecoveryPlatform/restore-evidence.json. Its shared-engine
+DeploymentOperationId and DeploymentPlanFingerprint fields bind the restore
+operation, with SchemaId winpe-recovery.restore-evidence and OperationType
+RestoreOfflineWindows identifying the separate workflow.
+
+Read-only verification checks bound evidence, fresh identities, Windows core
+files and registry hive presence, required storage drivers, EFI/BCD files and a
+BCD Windows loader entry. It never loads hives or claims Windows boot success.
+The TUI runs this verification automatically and includes outcomes in analytics.
+
+## Remaining acceptance gates
+
+Native apply/boot provisioning must pass on marked disposable VM storage. A
+Windows PE fixture can qualify provider integration, but cannot establish that
+the user's captured Windows installation boots. A successful restored Windows
+boot with expected installation identity and separate physical disposable-target
+qualification remain required before release qualification.
+
+Later: original EFI/MSR/WinRE capture and reconstruction for full-machine recovery,
+broader hardware/storage/encryption coverage and an explicit resume policy.
+
+
+Mounted EFI read-only assessment: WinPE can omit the partition IsReadOnly value
+for a mounted FAT32 EFI volume. Storage then reads GetVolumeInformationW flags
+through the native volume GUID path; FILE_READ_ONLY_VOLUME supplies the boolean.
+Missing or failed native results remain unknown and block Restore. Disk-level
+read-only checks are independent. Discovery performs no test writes.
+Reference: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw

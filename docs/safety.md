@@ -197,7 +197,7 @@ formatting and does not select by drive letter or enumeration order. Automated
 tests mock every native mutation; real execution is restricted to marked
 disposable isolated infrastructure. The initial capture workflow can write
 only to an explicit repository staging directory, record verified metadata
-there, and publish that exact staged set after separate confirmations; it never
+there, and publish that exact staged set within one reviewed capture approval; it never
 selects or changes a disk layout. The initial deployment executor can apply one explicit WIM index
 only to an explicitly selected empty Windows root, provision boot files only on
 the separately selected EFI root, and write its declared evidence marker. It
@@ -220,3 +220,41 @@ registry/OS, boot files/BCD, and boot-critical-driver checks and is named
 `OfflineDeploymentVerification: Passed`; it is not a claim that Windows booted.
 Boot repair separates bounded diagnosis, immutable BootRepairPlan, approval,
 mutation, and structured verification. Artifact presence is not a boot claim.
+
+The Capture page displays one review of the selected Windows source and stable
+identities, repository, staging writes (including disk-backed DISM scratch and
+diagnostics), verification/checksum/evidence writes, and final publication path.
+One affirmative `Y` or `yes` starts the sequence; other input cancels before
+capture. No exact phrase needs to be typed by the technician.
+
+Shared services still enforce content-bound challenges, fresh storage identity
+validation, immutable plans and checkpoint journals. The TUI uses those service
+challenges internally only within the approved capture sequence. Verification,
+evidence and publication plans must match the approved capture operation,
+ImageSetId, repository and paths. Verification must pass before evidence is
+recorded, and evidence must succeed before publication. Failures stop the
+sequence and preserve staging without retry. No approval or challenge is saved
+in TUI state. DISM uses scratch storage and a persistent native log beneath the
+owned staging directory. Capture failures also retain `capture-failure.json`
+and show technical details in the result and analytics history.
+
+The Deployment TUI requires an explicit execution-review choice, displays the
+exact source and target identities plus every mutation, and requires the
+content-bound target phrase immediately before shared-service execution.
+Only a prepared empty Windows target is supported; existing-installation
+acknowledgement does not authorize clearing or formatting. Cancellation after
+execution begins can leave partial changes. Separate read-only structural
+verification does not establish that Windows boots.
+
+
+## Combined capture and restore candidate (2026-10-12)
+
+Windows volume restore requires an explicitly selected empty prepared NTFS target and accessible FAT32 EFI partition on the selected GPT disk. Fresh source hashes, native WIM requirements, stable identities and safety state are checked before apply; target identities are checked again before boot/evidence writes. One review covers all mutations and retained diagnostics; no erase/format/repartition is implicit.
+
+
+Mounted EFI read-only assessment: WinPE can omit the partition IsReadOnly value
+for a mounted FAT32 EFI volume. Storage then reads GetVolumeInformationW flags
+through the native volume GUID path; FILE_READ_ONLY_VOLUME supplies the boolean.
+Missing or failed native results remain unknown and block Restore. Disk-level
+read-only checks are independent. Discovery performs no test writes.
+Reference: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw

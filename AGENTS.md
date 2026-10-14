@@ -30,9 +30,27 @@ These rules apply to the entire repository.
   adding any dependency or bundled tool. Apache-2.0 applies to contributions.
 - Keep generated content under ignored build, staging, mount, test-result, or
   `dist/` paths. Do not claim an artifact works until it is built and boot-tested.
+- User build retention preference: after a replacement build passes artifact
+  verification and boot testing, keep only the current recovery build in local
+  `dist/` and on the connected Ventoy USB. Remove superseded platform ISO/WIM
+  artifacts and their checksum/provenance sidecars. Verify the USB identity and
+  replacement copy checksum before cleaning its old builds. If disconnected,
+  report USB cleanup as pending and finish when it reconnects. Preserve other
+  rescue tools, captured recovery images, analytics, and qualification records.
 
 ## Contributions
 
+- Capture interaction requirement from the user (2026-10-11): simplify capture into
+  selection, one clear review, and a simple affirmative confirmation. Eliminate
+  technician-facing exact-phrase typing and repeated execution/evidence/publish
+  prompts. Cover capture, verification-evidence writes and publication in the
+  review, then automate that sequence with publication gated on verification.
+  Retain explicit source/repository selection, plan/identity validation, failure
+  reporting and preserved staging. Implemented for the user-authorized 2026-10-11 rebuild.
+- Repository interaction requirement from the user (2026-10-12): search for
+  connected repositories automatically when opening a repository selector.
+  Retire the S-to-search action. Keep numbered explicit selection, manual-path
+  fallback and cancellation; never silently choose or reuse a repository.
 - Keep changes focused and dependency-light. Use placeholders where a decision
   is pending, with explicit boundaries and status.
 - Add Pester tests for PowerShell behavior and ensure host-changing commands can

@@ -37,6 +37,83 @@ Describe 'Recovery.Time' {
             }
         }
     }
+    It 'requires an explicit network sync action to correct an eleven-day clock error' {
+        InModuleScope Recovery.Time {
+            Mock Get-RecoverySystemClockSnapshot { [pscustomobject]@{
+                RuntimeLocalTime=[DateTime]'2026-09-29T00:00:00'
+                RuntimeUtcTime=[DateTime]'2026-09-29T00:00:00Z'
+                RuntimeDateTimeOffset=[DateTimeOffset]'2026-09-29T00:00:00Z'
+            } }
+            Mock Get-RecoveryNetworkTimeReference { [pscustomobject]@{
+                ReferenceUtcTime=[DateTime]'2026-10-10T00:00:00Z'
+                Delta=[TimeSpan]::FromDays(11); SelectedServer='test'; Samples=@()
+            } }
+            Mock Set-RecoverySystemClockUtc {}
+            $automatic=Invoke-RecoveryTimeSynchronization
+            $automatic.Succeeded | Should -BeFalse
+            Should -Invoke Set-RecoverySystemClockUtc -Times 0
+            $explicit=Invoke-RecoveryTimeSynchronization -ExplicitNetworkSynchronization
+            $explicit.Succeeded | Should -BeTrue
+            Should -Invoke Set-RecoverySystemClockUtc -Times 1 -ParameterFilter {
+                $UtcTime -eq [DateTime]'2026-10-10T00:00:00Z'
+            }
+        }
+    }
+
+    It 'does not set the clock when an explicit network lookup fails' {
+        InModuleScope Recovery.Time {
+            Mock Get-RecoveryNetworkTimeReference { throw 'UDP timeout' }
+            Mock Set-RecoverySystemClockUtc {}
+            $result=Invoke-RecoveryTimeSynchronization -ExplicitNetworkSynchronization
+            $result.Succeeded | Should -BeFalse
+            $result.Detail | Should -Match 'UDP timeout'
+            Should -Invoke Set-RecoverySystemClockUtc -Times 0
+        }
+    }
+
+    It 'automatically corrects an eleven-day clock error with the boot profile policy' {
+        InModuleScope Recovery.Time {
+            Mock Test-RecoveryTimeNetworkAvailable { $true }
+            Mock Resolve-RecoveryOfflineWindowsTimeZoneContext {
+                [pscustomobject]@{State='NoInstallationDetected';TimeZoneId=$null;WindowsRoot=$null;Detail='none'}
+            }
+            Mock Get-RecoveryNetworkTimeReference { [pscustomobject]@{
+                ReferenceUtcTime=[DateTime]'2026-10-11T00:00:00Z'
+                Delta=[TimeSpan]::FromDays(11);SelectedServer='test';Samples=@()
+            } }
+            Mock Set-RecoverySystemClockUtc {}
+            $result=Initialize-RecoveryTime -Configuration @{Time=@{
+                NetworkSynchronizationEnabled=$true;AllowLargeAutomaticClockCorrection=$true
+            }} -Force
+            $result.SynchronizationSucceeded | Should -BeTrue
+            $result.TimestampsTrusted | Should -BeTrue
+            Should -Invoke Set-RecoverySystemClockUtc -Times 1 -ParameterFilter {
+                $UtcTime -eq [DateTime]'2026-10-11T00:00:00Z'
+            }
+        }
+    }
+
+    It 'attempts an explicitly requested network sync despite unavailable adapter discovery' {
+        InModuleScope Recovery.Time {
+            Mock Test-RecoveryTimeNetworkAvailable { $false }
+            Mock Resolve-RecoveryOfflineWindowsTimeZoneContext { [pscustomobject]@{
+                State='NoInstallationDetected';TimeZoneId=$null;WindowsRoot=$null;Detail='none'
+            } }
+            Mock Invoke-RecoveryTimeSynchronization { [pscustomobject]@{
+                Attempted=$true;Succeeded=$false;Mechanism='SntpUdp';Detail='UDP timeout'
+            } }
+            $automatic=Initialize-RecoveryTime
+            Should -Invoke Invoke-RecoveryTimeSynchronization -Times 0
+            $explicit=Initialize-RecoveryTime -SynchronizeFromNetwork
+            $explicit.SynchronizationAttempted | Should -BeTrue
+            $explicit.SynchronizationDetail | Should -Be 'UDP timeout'
+            $explicit.TimestampsTrusted | Should -BeFalse
+            Should -Invoke Invoke-RecoveryTimeSynchronization -Times 1 -ParameterFilter {
+                $ExplicitNetworkSynchronization
+            }
+        }
+    }
+
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $modulePath = Join-Path $root 'src/Core/Time/Recovery.Time.psm1'

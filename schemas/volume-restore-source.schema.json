@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/volume-restore-source-1.0.json",
+  "title": "Read-only Windows volume restore source integrity record",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "IsReadOnly", "AuthorizesMutation", "RepositoryId", "RepositoryPath", "ImageSetId", "CaptureType", "Scope", "FriendlyName", "ImagePath", "ImageIndex", "StoredSizeBytes", "Sha256", "IntegrityPassed", "MetadataSha256", "OriginalWindowsVolumeSizeBytes", "NativeInspectionRequired", "BootQualification", "ExcludedPartitionRoles"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.volume-restore-source" },
+    "SchemaVersion": { "const": "1.0" },
+    "IsReadOnly": { "const": true },
+    "AuthorizesMutation": { "const": false },
+    "RepositoryId": { "type": "string", "format": "uuid" },
+    "RepositoryPath": { "type": "string", "minLength": 1 },
+    "ImageSetId": { "type": "string", "format": "uuid" },
+    "CaptureType": { "const": "WindowsVolumeCapture" },
+    "Scope": { "const": "WindowsVolumeOnly" },
+    "FriendlyName": { "type": "string", "minLength": 1 },
+    "ImagePath": { "type": "string", "minLength": 1 },
+    "ImageIndex": { "const": 1 },
+    "StoredSizeBytes": { "type": "integer", "minimum": 0 },
+    "Sha256": { "$ref": "#/$defs/sha256" },
+    "IntegrityPassed": { "const": true },
+    "MetadataSha256": {
+      "type": "object",
+      "required": ["Repository", "manifest", "metadata", "checksums", "layout"],
+      "properties": {
+        "Repository": { "$ref": "#/$defs/sha256" },
+        "manifest": { "$ref": "#/$defs/sha256" },
+        "metadata": { "$ref": "#/$defs/sha256" },
+        "checksums": { "$ref": "#/$defs/sha256" },
+        "layout": { "$ref": "#/$defs/sha256" },
+        "Committed": { "$ref": "#/$defs/sha256" }
+      },
+      "additionalProperties": false
+    },
+    "OriginalWindowsVolumeSizeBytes": { "type": "integer", "minimum": 1 },
+    "NativeInspectionRequired": { "const": true },
+    "BootQualification": { "const": "Pending" },
+    "ExcludedPartitionRoles": { "const": ["EFI", "MSR", "WinRE"] }
+  },
+  "$defs": { "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" } },
+  "additionalProperties": false
+}

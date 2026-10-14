@@ -417,6 +417,39 @@ function Get-RecoveryDisk {
 }
 
 
+
+function Invoke-RecoveryVolumeReadOnlyQuery {
+    <# Read-only native fallback for mounted volumes whose partition provider
+       omits IsReadOnly (observed for FAT32 EFI in WinPE). Failure stays unknown.
+       https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$VolumePath)
+    if ($VolumePath -notmatch '^\\\\\?\\Volume\{[0-9a-fA-F-]{36}\}\\$') { return $null }
+    try {
+        if ($null -eq ('RecoveryPlatform.NativeVolumeFlags' -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+namespace RecoveryPlatform {
+    public static class NativeVolumeFlags {
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetVolumeInformationW(string root,
+            IntPtr volumeName, uint volumeNameSize, out uint serial,
+            out uint maximumComponent, out uint flags,
+            IntPtr fileSystemName, uint fileSystemNameSize);
+    }
+}
+"@ -ErrorAction Stop
+        }
+        [uint32]$serial=0;[uint32]$maximum=0;[uint32]$flags=0
+        $ok=[RecoveryPlatform.NativeVolumeFlags]::GetVolumeInformationW(
+            $VolumePath,[IntPtr]::Zero,0,[ref]$serial,[ref]$maximum,[ref]$flags,[IntPtr]::Zero,0)
+        if ($ok) { return [bool](($flags -band 0x00080000) -ne 0) }
+    } catch { return $null }
+    return $null
+}
+
 function Get-RecoveryPartition {
     <#
     .SYNOPSIS
@@ -470,6 +503,15 @@ function Get-RecoveryPartition {
             -InputObject $partition `
             -Name 'Guid'
         $role = Get-RecoveryPartitionRole -Partition $partition
+        $readOnly = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsReadOnly'
+        $readOnlySource = if ($readOnly -is [bool]) { 'NativePartition' } else { 'Unknown' }
+        if ($readOnly -isnot [bool] -and $null -ne $volumeRecord) {
+            $nativeVolumePath = Get-RecoveryStorageProperty -InputObject $volumeRecord -Name 'Path'
+            if (-not [string]::IsNullOrWhiteSpace([string]$nativeVolumePath)) {
+                $readOnly = Invoke-RecoveryVolumeReadOnlyQuery -VolumePath $nativeVolumePath
+                if ($readOnly -is [bool]) { $readOnlySource = 'NativeVolumeFlags' }
+            }
+        }
 
         [pscustomobject]@{
             StableId        = if ($partitionGuid) { [string]$partitionGuid } else { $null }
@@ -491,7 +533,8 @@ function Get-RecoveryPartition {
             IsHidden        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsHidden'
             NoDefaultDriveLetter = Get-RecoveryStorageProperty -InputObject $partition -Name 'NoDefaultDriveLetter'
             IsOffline       = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsOffline'
-            IsReadOnly      = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsReadOnly'
+            IsReadOnly      = $readOnly
+            ReadOnlyAssessmentSource = $readOnlySource
             IsSystem        = Get-RecoveryStorageProperty -InputObject $partition -Name 'IsSystem'
             TechnicianProtected = Get-RecoveryStorageProperty `
                 -InputObject $partition -Name 'TechnicianProtected'

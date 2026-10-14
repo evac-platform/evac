@@ -33,6 +33,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 | Command | Phase | Behavior |
 | --- | --- | --- |
 | `platform.status` | Inventory | Returns session, cached environment, and module availability. |
+| `windows.installations` | Inventory | Fresh Windows discovery with disk/partition identities, sizes, accessibility, and running-environment exclusion; includes its detached storage snapshot. |
 | `storage.inventory` | Inventory | Takes and returns a fresh detached disk, partition, and volume inventory. |
 | `network.inventory` | Inventory | Reports successful invocation separately from adapter/IP capability state and returns cached discovery. |
 | `drivers.inventory` | Inventory | Reports installed driver packages from PowerShell DISM/`dism.exe`, detected devices from PnP/CIM, and technician `drvload` capability as separate provider states. |
@@ -64,6 +65,7 @@ explicit external-INF path remains available as fallback and retains content
 hash revalidation.
 | `diagnostics.inventory` | Inventory | Reports successful invocation, profile/module state, and cached diagnostics separately. |
 | `imaging.providers` | Inventory | Returns provider metadata without executable handlers. |
+| `images.repositories` | Inventory | Discover repository markers at known roots on freshly inventoried connected partitions, with stable identities and readable current paths; no recursive scan or mutation. |
 | `images.catalog` | Inventory | Reads the disposable catalog from one explicit repository path without recursive discovery, image hashing, or mutation. |
 | `images.layout` | Inventory | Reads the validated layout document for one explicit available Image Set. |
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
@@ -155,3 +157,27 @@ so it is not retained as ambient session state.
 `Recovery.Core` owns the canonical plan-fingerprint function. Confirmation and
 journaling use that same implementation, preventing separate clients or
 services from adopting incompatible custody hashes.
+
+### Capture update (2026-10-11)
+
+The Capture page displays one review of the selected Windows source and stable
+identities, repository, staging writes (including disk-backed DISM scratch and
+diagnostics), verification/checksum/evidence writes, and final publication path.
+One affirmative `Y` or `yes` starts the sequence; other input cancels before
+capture. No exact phrase needs to be typed by the technician.
+
+Shared services still enforce content-bound challenges, fresh storage identity
+validation, immutable plans and checkpoint journals. The TUI uses those service
+challenges internally only within the approved capture sequence. Verification,
+evidence and publication plans must match the approved capture operation,
+ImageSetId, repository and paths. Verification must pass before evidence is
+recorded, and evidence must succeed before publication. Failures stop the
+sequence and preserve staging without retry. No approval or challenge is saved
+in TUI state. DISM uses scratch storage and a persistent native log beneath the
+owned staging directory. Capture failures also retain `capture-failure.json`
+and show technical details in the result and analytics history.
+
+
+## Combined capture and restore candidate (2026-10-12)
+
+Separate restore.simulate, restore.execute and restore.verify commands wrap the guarded Windows volume restore APIs. See volume-restore.md. Generalized deployment remains type-restricted.

@@ -127,9 +127,11 @@ Describe 'Recovery.Imaging engine' {
         }
     }
 
-    It 'captures only to an explicit new WIM in an existing directory' {
+    It 'maps capture priority to native DISM compression for a new WIM' -ForEach @(
+        @{Mode='Speed';Native='None'},@{Mode='Balanced';Native='Fast'},@{Mode='Maximum';Native='Max'}
+    ) {
         $source = Join-Path $TestDrive 'source'
-        $output = Join-Path $TestDrive 'staging\images'
+        $output = Join-Path $TestDrive ("staging-$Mode\images")
         [void][System.IO.Directory]::CreateDirectory($source)
         [void][System.IO.Directory]::CreateDirectory($output)
         $destination = Join-Path $output 'windows.wim'
@@ -137,6 +139,7 @@ Describe 'Recovery.Imaging engine' {
         InModuleScope Recovery.Imaging.Dism -Parameters @{
             TestSource = $source
             TestDestination = $destination
+            Mode=$Mode;Native=$Native
         } {
             Mock New-WindowsImage {
                 [System.IO.File]::WriteAllText($ImagePath, 'captured')
@@ -146,7 +149,7 @@ Describe 'Recovery.Imaging engine' {
             $result = Invoke-RecoveryDismWimCapture `
                 -SourceRoot $TestSource `
                 -ImagePath $TestDestination `
-                -ImageName 'Test image'
+                -ImageName 'Test image' -Compression $Mode
 
             $result.ImagePath | Should -Be $TestDestination
             @($result).Count | Should -Be 1
@@ -155,7 +158,9 @@ Describe 'Recovery.Imaging engine' {
             Should -Invoke New-WindowsImage -Times 1 -ParameterFilter {
                 $CapturePath -eq $TestSource -and
                 $ImagePath -eq $TestDestination -and
-                $CompressionType -eq 'Max' -and
+                $CompressionType -eq $Native -and
+                $ScratchDirectory -eq (Join-Path (Split-Path $TestDestination) '.scratch') -and
+                $LogPath -eq (Join-Path (Split-Path $TestDestination) 'capture-dism.log') -and
                 $CheckIntegrity -and $Verify
             }
         }
