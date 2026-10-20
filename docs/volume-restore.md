@@ -120,15 +120,7 @@ that volume and restoring the image used to fail after the image was applied,
 because the evidence writer refused to replace an existing file, leaving the
 target populated and unusable.
 
-The target is verified empty before the image is applied, so a marker found
-afterwards can only have come from the image. The writer now renames such a file
-to `restore-evidence.previous-<earlier operation ID>.json` and writes the new
-marker, and the TUI says so. It never deletes. It still refuses, and stops, when
-the existing file is a directory or reparse point, is larger than 1 MiB, does not
-parse as this platform's restore or deployment evidence, or was written by the
-same operation. The same rule applies to generalized deployment evidence.
-
-## When no target or EFI partition is eligible
+The target is verified empty before the image is applied, so a file found at that\npath afterwards can only have come from the image. The writer now renames it to\n`restore-evidence.previous-<earlier operation ID>.json` (or a timestamp when the\nfile is not readable evidence, for example zero-filled after a power-off) and\nwrites the new marker; the TUI says so. It never deletes or trusts the old file.\nIt still refuses, and stops, when the path is a directory or reparse point or the\nmarker was written by the same operation. The same rule applies to generalized\ndeployment evidence. Verified in WinPE with the image from the 2026-10-20\nrehearsal, whose inherited marker was 960 zero bytes.\n\n## When no target or EFI partition is eligible
 
 Instead of one generic line, Restore now lists why each NTFS data partition was
 left out (holds the repository, disk is not GPT, a safety flag, no single drive

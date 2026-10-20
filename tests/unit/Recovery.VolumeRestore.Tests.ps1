@@ -37,7 +37,7 @@ Describe 'Guarded Windows volume restore' {
             [pscustomobject]@{StableId='repo-part';DiskNumber=8;SizeBytes=8GB;SizeRemainingBytes=4GB;PartitionRole='BasicData';FileSystem='NTFS';AccessPaths=@($case);AddressableForMutation=$true;IsBoot=$false;IsSystem=$false;IsOffline=$false;IsReadOnly=$false;ProtectedReasons=@()}
         )}
         $script:arguments=@{RepositoryId=$repoId;RepositoryPath=$repo;RepositoryDiskStableId='repo-disk';RepositoryPartitionStableId='repo-part';ImageSetId=$setId;ImageIndex=1;ProviderId='microsoft.dism';TargetDiskStableId='target-disk';TargetDiskSizeBytes=10GB;TargetWindowsPartitionStableId='windows-part';TargetWindowsPartitionSizeBytes=8GB;TargetWindowsRoot=$windows;TargetSystemPartitionStableId='efi-part';TargetSystemRoot=$efi;TargetLayoutSnapshot=[pscustomobject]@{DiskStableId='target-disk';PartitionStyle='GPT';BootMode='UEFI';Partitions=@([pscustomobject]@{Role='Windows';PartitionStableId='windows-part'},[pscustomobject]@{Role='System';PartitionStableId='efi-part'})}}
-        $script:nativeSize=1GB;$script:nativeAvailable=$true;$script:swapAfterApply=$false;$script:inheritedMarker=$null
+        $script:nativeSize=1GB;$script:nativeAvailable=$true;$script:swapAfterApply=$false;$script:inheritedMarker=$null;$script:inheritedMarkerKind=$null
         foreach($module in @('Recovery.RestoreInspection','Recovery.DeploymentExecution','Recovery.DeploymentVerification')) {
             Mock Get-RecoveryStorageInventory -ModuleName $module { $script:inventory }
         }
@@ -47,7 +47,10 @@ Describe 'Guarded Windows volume restore' {
             foreach($relative in @('Windows/System32/Config/SYSTEM','Windows/System32/Config/SOFTWARE','Windows/System32/ntoskrnl.exe','Windows/System32/winload.efi','Windows/System32/drivers/disk.sys','Windows/System32/drivers/partmgr.sys','Windows/System32/drivers/volmgr.sys')) {
                 $path=Join-Path $Parameters.ApplyPath $relative;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $path));[IO.File]::WriteAllText($path,'fixture')
             }
-            if ($null -ne $script:inheritedMarker) {
+            if ($script:inheritedMarkerKind -eq 'Directory') {
+                [void][IO.Directory]::CreateDirectory((Join-Path $Parameters.ApplyPath 'RecoveryPlatform/restore-evidence.json'))
+            }
+            elseif ($null -ne $script:inheritedMarker) {
                 $marker=Join-Path $Parameters.ApplyPath 'RecoveryPlatform/restore-evidence.json';[void][IO.Directory]::CreateDirectory((Split-Path -Parent $marker));[IO.File]::WriteAllText($marker,$script:inheritedMarker)
             }
             if ($script:swapAfterApply) { $script:inventory.Disks[0].StableId='different-disk' }
@@ -125,15 +128,25 @@ Describe 'Guarded Windows volume restore' {
         ($result.Warnings -join ' ') | Should -Match 'earlier operation.*restore-evidence\.previous-'
         (Test-RecoveryOfflineVolumeRestore -Plan $result.Data.VerificationPlan).Data.Passed | Should -BeTrue
     }
-    It 'refuses a pre-existing marker that is not this platform''s evidence for another operation' -ForEach @(
-        @{Name='unknown content';Text='not json at all';Message='*not written by this platform*'}
-        @{Name='another schema';Text='{"SchemaId":"something.else"}';Message='*not written by this platform*'}
+    It 'keeps an unrecognized or damaged pre-existing marker aside and writes a new one' -ForEach @(
+        @{Name='zero-filled';Text=([string][char]0 * 960)}
+        @{Name='not json';Text='not json at all'}
+        @{Name='another schema';Text='{"SchemaId":"something.else"}'}
     ) {
         $script:inheritedMarker=$Text
         $plan=New-TestRestorePlan;$result=Invoke-TestRestore $plan
+        $result.Status | Should -Be 'SucceededWithWarnings'
+        (Get-Content $result.Data.EvidencePath -Raw | ConvertFrom-Json).DeploymentOperationId | Should -Be $plan.OperationId
+        $archived=@(Get-ChildItem (Join-Path $windows 'RecoveryPlatform') -Filter 'restore-evidence.previous-*.json')
+        $archived.Count | Should -Be 1
+        [IO.File]::ReadAllText($archived[0].FullName) | Should -Be $Text
+        ($result.Warnings -join ' ') | Should -Match 'kept as restore-evidence\.previous-'
+    }
+    It 'refuses a pre-existing marker that is a directory' {
+        $script:inheritedMarkerKind='Directory'
+        $plan=New-TestRestorePlan;$result=Invoke-TestRestore $plan
         $result.Status | Should -Be 'Failed'
-        $result.Errors[0].TechnicalDetails | Should -BeLike $Message
-        [IO.File]::ReadAllText((Join-Path $windows 'RecoveryPlatform/restore-evidence.json')) | Should -Be $Text
+        $result.Errors[0].TechnicalDetails | Should -BeLike '*not a regular file*'
     }
     It 'refuses a marker already written by the same operation' {
         $plan=New-TestRestorePlan

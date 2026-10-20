@@ -291,12 +291,13 @@ function Move-RecoveryInheritedEvidenceMarker {
     applied image, so the new operation can write its own marker.
 
     .DESCRIPTION
-    The target was verified empty before the image was applied, so a marker
-    found at this point can only have come from the image (for example a volume
-    that was itself restored by this platform before it was captured). Only a
-    regular, bounded file that parses as this platform's evidence for a
-    different operation is moved aside; the file is renamed, never deleted.
-    Anything else is refused.
+    The target was verified empty before the image was applied, so a file found
+    at this path can only have come from the image (for example a volume that
+    was itself restored by this platform before it was captured, possibly with
+    damaged or zero-filled content). A regular file is renamed aside, never
+    deleted or read as trusted; when it parses as this platform's evidence its
+    earlier operation ID names the archive. A directory, a reparse point, or a
+    marker written by this same operation is refused.
     #>
     param (
         [Parameter(Mandatory)][string]$Path,
@@ -304,19 +305,18 @@ function Move-RecoveryInheritedEvidenceMarker {
     )
     $item = Get-Item -LiteralPath $Path -Force
     if ($item.PSIsContainer -or
-            ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
-            $item.Length -gt 1MB) {
-        throw 'The planned evidence marker already exists and is not a regular evidence file.'
+            ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'The planned evidence marker already exists and is not a regular file.'
     }
     $existing = $null
-    try { $existing = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { $existing = $null }
-    $schemaProperty = if ($null -eq $existing) { $null } else { $existing.PSObject.Properties['SchemaId'] }
-    if ($null -eq $schemaProperty -or [string]$schemaProperty.Value -notin @(
-            'winpe-recovery.restore-evidence', 'winpe-recovery.deployment-evidence')) {
-        throw 'The planned evidence marker already exists and was not written by this platform.'
+    if ($item.Length -le 1MB) {
+        try { $existing = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { $existing = $null }
     }
-    $idProperty = $existing.PSObject.Properties['DeploymentOperationId']
-    $previousId = if ($null -eq $idProperty) { '' } else { [string]$idProperty.Value }
+    $previousId = ''
+    if ($null -ne $existing) {
+        $idProperty = $existing.PSObject.Properties['DeploymentOperationId']
+        if ($null -ne $idProperty) { $previousId = [string]$idProperty.Value }
+    }
     if ($previousId -ieq [string]$Plan.OperationId) {
         throw 'The planned evidence marker was already written by this operation.'
     }
