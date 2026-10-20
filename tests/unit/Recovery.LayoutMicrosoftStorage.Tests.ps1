@@ -125,4 +125,26 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
                 $Confirm -eq $false
             }
     }
+
+    It 'treats a disk with no partitions as already normalized' {
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Get-Partition {
+            throw "No MSFT_Partition objects found with property 'DiskNumber' equal to '7'.  Verify the value of the property and retry."
+        }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Remove-Partition {}
+        $provider = New-RecoveryMicrosoftStorageLayoutProvider
+
+        $result = & $provider.Handlers.NormalizeInitializedDisk -DiskNumber 7
+
+        $result.AutomaticMsrRemoved | Should -BeFalse
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage Remove-Partition -Times 0
+    }
+
+    It 'still stops on any other failure while normalizing' {
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Get-Partition { throw 'Access denied.' }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Remove-Partition {}
+        $provider = New-RecoveryMicrosoftStorageLayoutProvider
+
+        { & $provider.Handlers.NormalizeInitializedDisk -DiskNumber 7 } | Should -Throw '*Access denied*'
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage Remove-Partition -Times 0
+    }
 }

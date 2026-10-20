@@ -31,7 +31,14 @@ function Invoke-RecoveryLayoutPartitionCreate {
 
 function Invoke-RecoveryLayoutDiskNormalize {
     param ([Parameter(Mandatory)][int]$DiskNumber)
-    $partitions = @(Get-Partition -DiskNumber $DiskNumber -ErrorAction Stop)
+    # A freshly initialized GPT disk can have no partitions at all (WinPE adds no
+    # automatic MSR), and Get-Partition then throws "No MSFT_Partition objects
+    # found" instead of returning nothing. Any other failure still stops the run.
+    try { $partitions = @(Get-Partition -DiskNumber $DiskNumber -ErrorAction Stop) }
+    catch {
+        if ($_.Exception.Message -match 'No MSFT_Partition objects found') { $partitions = @() }
+        else { throw }
+    }
     if ($partitions.Count -eq 0) {
         return [pscustomobject]@{
             DiskNumber = $DiskNumber
