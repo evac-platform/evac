@@ -284,11 +284,68 @@ function Invoke-RecoveryUefiBootFileProvision {
     }
 }
 
+function Move-RecoveryInheritedEvidenceMarker {
+    <#
+    .SYNOPSIS
+    Preserves evidence written by an earlier operation that arrived inside the
+    applied image, so the new operation can write its own marker.
+
+    .DESCRIPTION
+    The target was verified empty before the image was applied, so a marker
+    found at this point can only have come from the image (for example a volume
+    that was itself restored by this platform before it was captured). Only a
+    regular, bounded file that parses as this platform's evidence for a
+    different operation is moved aside; the file is renamed, never deleted.
+    Anything else is refused.
+    #>
+    param (
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][object]$Plan
+    )
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.PSIsContainer -or
+            ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
+            $item.Length -gt 1MB) {
+        throw 'The planned evidence marker already exists and is not a regular evidence file.'
+    }
+    $existing = $null
+    try { $existing = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { $existing = $null }
+    $schemaProperty = if ($null -eq $existing) { $null } else { $existing.PSObject.Properties['SchemaId'] }
+    if ($null -eq $schemaProperty -or [string]$schemaProperty.Value -notin @(
+            'winpe-recovery.restore-evidence', 'winpe-recovery.deployment-evidence')) {
+        throw 'The planned evidence marker already exists and was not written by this platform.'
+    }
+    $idProperty = $existing.PSObject.Properties['DeploymentOperationId']
+    $previousId = if ($null -eq $idProperty) { '' } else { [string]$idProperty.Value }
+    if ($previousId -ieq [string]$Plan.OperationId) {
+        throw 'The planned evidence marker was already written by this operation.'
+    }
+    $parsed = [Guid]::Empty
+    $suffix = if ([Guid]::TryParse($previousId, [ref]$parsed)) { $parsed.ToString() } else {
+        (Get-RecoveryUtcNow).ToString('yyyyMMddTHHmmssZ')
+    }
+    $archive = Join-Path (Split-Path -Parent $Path) (
+        [IO.Path]::GetFileNameWithoutExtension($Path) + '.previous-' + $suffix +
+        [IO.Path]::GetExtension($Path))
+    if (Test-Path -LiteralPath $archive) {
+        throw 'The archive for the previous evidence marker already exists.'
+    }
+    [IO.File]::Move($Path, $archive)
+    return $archive
+}
+
 function Write-RecoveryDeploymentEvidenceMarker {
-    param ([Parameter(Mandatory)][object]$Plan)
+    param (
+        [Parameter(Mandatory)][object]$Plan,
+        [AllowNull()][System.Collections.Generic.List[string]]$Notes
+    )
     $path = [string]$Plan.PlannedMutations[2].Target
     if (Test-Path -LiteralPath $path) {
-        throw 'The planned deployment evidence marker already exists.'
+        $archive = Move-RecoveryInheritedEvidenceMarker -Path $path -Plan $Plan
+        if ($null -ne $Notes) {
+            $Notes.Add(('The image already contained evidence from an earlier operation; it was kept as {0}.' -f
+                    (Split-Path -Leaf $archive)))
+        }
     }
     $parent = Split-Path -Parent $path
     [void][IO.Directory]::CreateDirectory($parent)
@@ -433,7 +490,8 @@ function Invoke-RecoveryOfflineImageApplication {
         if ($Workflow -eq 'Restore') {
             Assert-RecoveryVolumeRestoreTarget -Target $Plan.Parameters.Target -Source $Plan.Parameters.Source -RequiredFreeBytes 128MB -AllowAppliedTarget
         }
-        $evidencePath = Write-RecoveryDeploymentEvidenceMarker -Plan $Plan
+        $evidenceNotes = New-Object System.Collections.Generic.List[string]
+        $evidencePath = Write-RecoveryDeploymentEvidenceMarker -Plan $Plan -Notes $evidenceNotes
         $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType MutationCompleted -MutationSequence 3
         $journal = Add-RecoveryApplicationCheckpoint -Plan $Plan -Journal $journal -EventType OperationCompleted
         $verificationPlan = if ($Workflow -eq 'Restore') {
@@ -451,7 +509,8 @@ function Invoke-RecoveryOfflineImageApplication {
                 VerificationPlan = $verificationPlan
                 Journal = $journal
             }) `
-            -Warnings @('Offline image application completed but has not booted; run separate verification.')
+            -Warnings (@('Offline image application completed but has not booted; run separate verification.') +
+                $evidenceNotes.ToArray())
     }
     catch {
         if ($journal.State -eq 'Running') {

@@ -1,6 +1,10 @@
 function Select-RecoveryTuiRestoreChoice {
-    param([object[]]$Choices,[string]$Prompt)
-    if ($Choices.Count -eq 0) { throw 'No eligible choices are available. Restore requires prepared empty NTFS and accessible FAT32 EFI partitions.' }
+    param(
+        [object[]]$Choices,[string]$Prompt,
+        [string]$EmptyMessage='No eligible choices are available. Restore requires prepared empty NTFS and accessible FAT32 EFI partitions.',
+        [string[]]$Hints=@()
+    )
+    if ($Choices.Count -eq 0) { throw ((@($EmptyMessage)+@($Hints)) -join "`n") }
     for($i=0;$i -lt $Choices.Count;$i++) { Write-Host ('{0}. {1}' -f ($i+1),$Choices[$i].Label) }
     $answer=([string](Read-Host ($Prompt+' (blank to cancel)'))).Trim()
     if ([string]::IsNullOrWhiteSpace($answer)) { throw [OperationCanceledException]::new('Restore selection was cancelled. Nothing was changed.') }
@@ -13,6 +17,26 @@ function Get-RecoveryTuiRestorePartitionRoot {
     param([object]$Partition)
     $roots=@($Partition.AccessPaths | Where-Object { [string]$_ -match '^[A-Za-z]:\\$' } | Select-Object -Unique)
     if ($roots.Count -eq 1 -and (Test-Path -LiteralPath $roots[0] -PathType Container)) { return [string]$roots[0] }
+    return ''
+}
+
+function Get-RecoveryTuiRestoreUnsafeReason {
+    <#
+    .SYNOPSIS
+    Names the first safety flag that makes a disk or partition ineligible as a
+    Restore target, or returns '' when it is eligible. Unknown values count as
+    unsafe, as they do for eligibility itself.
+    #>
+    param([object[]]$Items)
+    foreach($item in @($Items)) {
+        foreach($flag in @('IsBoot','IsSystem','IsOffline','IsReadOnly')) {
+            $value=Get-RecoveryTuiPropertyValue $item $flag $null
+            if ($value -isnot [bool]) { return ('{0} is unknown' -f $flag) }
+            if ($value) { return ('{0} is set' -f $flag) }
+        }
+        if ((Get-RecoveryTuiPropertyValue $item 'AddressableForMutation' $false) -ne $true) { return 'it cannot be addressed safely' }
+        if (@(Get-RecoveryTuiPropertyValue $item 'ProtectedReasons' @()) -contains 'TechnicianDefined') { return 'it is protected' }
+    }
     return ''
 }
 
@@ -45,36 +69,47 @@ function Invoke-RecoveryTuiRestorePlan {
         $repoDisks=@($inventory.Disks | Where-Object { $_.DiskNumber -eq $repo.DiskNumber })
         if ($repoDisks.Count -ne 1 -or [string]::IsNullOrWhiteSpace($repo.StableId) -or [string]::IsNullOrWhiteSpace($repoDisks[0].StableId)) { throw 'Repository stable identity is unavailable.' }
         $windowsChoices=New-Object Collections.Generic.List[object]
+        $windowsNotes=New-Object Collections.Generic.List[string]
         foreach($partition in @($inventory.Partitions)) {
             $disk=@($inventory.Disks | Where-Object { $_.DiskNumber -eq $partition.DiskNumber })
-            if ($disk.Count -ne 1 -or $disk[0].PartitionStyle -ne 'GPT' -or $partition.StableId -ieq $repo.StableId -or
-                $partition.PartitionRole -ne 'BasicData' -or $partition.FileSystem -ne 'NTFS') { continue }
-            $safe=$true
-            foreach($item in @($disk[0],$partition)) {
-                foreach($flag in @('IsBoot','IsSystem','IsOffline','IsReadOnly')) {
-                    if ((Get-RecoveryTuiPropertyValue $item $flag $true) -ne $false) { $safe=$false }
-                }
-                if ((Get-RecoveryTuiPropertyValue $item 'AddressableForMutation' $false) -ne $true) { $safe=$false }
-                if (@(Get-RecoveryTuiPropertyValue $item 'ProtectedReasons' @()) -contains 'TechnicianDefined') { $safe=$false }
-            }
-            if (-not $safe) { continue }
+            # Only NTFS data partitions could have been a Windows target; others are not listed.
+            if ($disk.Count -ne 1 -or $partition.PartitionRole -ne 'BasicData' -or $partition.FileSystem -ne 'NTFS') { continue }
+            $where='Disk {0}, partition {1}' -f $partition.DiskNumber,$partition.PartitionNumber
+            if ($disk[0].PartitionStyle -ne 'GPT') { $windowsNotes.Add("$where - the disk is $($disk[0].PartitionStyle), Restore needs GPT/UEFI"); continue }
+            if ($partition.StableId -ieq $repo.StableId) { $windowsNotes.Add("$where - holds the image repository"); continue }
+            $unsafe=Get-RecoveryTuiRestoreUnsafeReason @($disk[0],$partition)
+            if ($unsafe) { $windowsNotes.Add("$where - not eligible: $unsafe"); continue }
             $root=Get-RecoveryTuiRestorePartitionRoot $partition
-            if ([string]::IsNullOrWhiteSpace($root)) { continue }
-            try { if (@(Get-ChildItem -LiteralPath $root -Force -ErrorAction Stop).Count -ne 0) { continue } } catch { continue }
+            if ([string]::IsNullOrWhiteSpace($root)) { $windowsNotes.Add("$where - needs exactly one drive letter (for example W:)"); continue }
+            try { if (@(Get-ChildItem -LiteralPath $root -Force -ErrorAction Stop).Count -ne 0) { $windowsNotes.Add("$where, $root - not empty (Restore never clears a partition)"); continue } }
+            catch { $windowsNotes.Add("$where, $root - could not be read"); continue }
             $windowsChoices.Add([pscustomobject]@{
                 Label=('Disk {0} {1}, partition {2}, {3}, {4:N1} GiB - EMPTY' -f $disk[0].DiskNumber,$disk[0].FriendlyName,$partition.PartitionNumber,$root,($partition.SizeBytes/1GB))
                 Value=[pscustomobject]@{Disk=$disk[0];Partition=$partition;Root=$root}
             })
         }
         Write-Host 'Choose a prepared EMPTY Windows target. Existing Windows/data partitions are excluded.'
-        $target=Select-RecoveryTuiRestoreChoice -Choices $windowsChoices.ToArray() -Prompt 'Windows target number'
+        $windowsHints=@($windowsNotes | Select-Object -First 6)
+        if ($windowsNotes.Count -gt 6) { $windowsHints+=('...and {0} more.' -f ($windowsNotes.Count-6)) }
+        if ($windowsNotes.Count -eq 0) { $windowsHints=@('No NTFS data partitions were found on any disk.') }
+        $windowsHints+='Prepare an empty GPT disk with an EFI and an NTFS partition first (see "Preparing an empty target" in docs/volume-restore.md).'
+        $target=Select-RecoveryTuiRestoreChoice -Choices $windowsChoices.ToArray() -Prompt 'Windows target number' `
+            -EmptyMessage 'No empty Windows target is available. Restore needs an EMPTY NTFS partition with a drive letter on a GPT disk.' -Hints $windowsHints
+        $efiNotes=New-Object Collections.Generic.List[string]
         $efiChoices=@($inventory.Partitions | Where-Object { $_.DiskNumber -eq $target.Disk.DiskNumber -and $_.PartitionRole -eq 'EfiSystem' -and $_.FileSystem -eq 'FAT32' } | ForEach-Object {
             $root=Get-RecoveryTuiRestorePartitionRoot $_
             if (-not [string]::IsNullOrWhiteSpace($root)) {
                 [pscustomobject]@{Label=('Disk {0}, EFI partition {1}, {2} - boot files will be created/replaced' -f $_.DiskNumber,$_.PartitionNumber,$root);Value=[pscustomobject]@{Partition=$_;Root=$root}}
             }
+            else {
+                $efiNotes.Add(('Disk {0}, EFI partition {1} - no single drive letter is visible to Restore.' -f $_.DiskNumber,$_.PartitionNumber))
+                $efiNotes.Add(('  Assign one with: Add-PartitionAccessPath -DiskNumber {0} -PartitionNumber {1} -AccessPath S:\' -f $_.DiskNumber,$_.PartitionNumber))
+                $efiNotes.Add('  (diskpart "assign letter" on an EFI partition is not reported by the storage layer)')
+            }
         })
-        $efi=Select-RecoveryTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number'
+        if ($efiNotes.Count -eq 0) { $efiNotes.Add(('Disk {0} has no FAT32 EFI system partition.' -f $target.Disk.DiskNumber)) }
+        $efi=Select-RecoveryTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number' `
+            -EmptyMessage 'No usable EFI partition is available on the target disk.' -Hints $efiNotes.ToArray()
         $layout=[pscustomobject]@{DiskStableId=$target.Disk.StableId;PartitionStyle='GPT';BootMode='UEFI';Partitions=@(
             [pscustomobject]@{Role='Windows';PartitionStableId=$target.Partition.StableId}
             [pscustomobject]@{Role='System';PartitionStableId=$efi.Partition.StableId}
@@ -96,8 +131,9 @@ function Invoke-RecoveryTuiRestorePlan {
     }
     catch {
         $status=if ($_.Exception -is [OperationCanceledException]) { 'Cancelled' } else { 'Failed' }
-        $State.CurrentViewModel=[pscustomobject]@{PageId='restore';Title='Restore Windows Volume';Status=$status;Lines=@($_.Exception.Message)}
-        $history=[pscustomobject]@{Status=$status;Lines=@($_.Exception.Message)}
+        $messageLines=@([string]$_.Exception.Message -split "`r?`n")
+        $State.CurrentViewModel=[pscustomobject]@{PageId='restore';Title='Restore Windows Volume';Status=$status;Lines=$messageLines}
+        $history=[pscustomobject]@{Status=$status;Lines=$messageLines}
         $existing=@(Get-RecoveryTuiPropertyValue $State.PlatformContext 'RestoreHistory' @())
         $State.PlatformContext | Add-Member -NotePropertyName RestoreHistory -NotePropertyValue @(@($existing | Select-Object -Last 9)+@($history)) -Force
         return $State
@@ -144,6 +180,7 @@ function Invoke-RecoveryTuiConfirmedRestore {
                 if ($verified.Status -eq 'Succeeded' -and $verified.Data.Passed) {
                     $status='SucceededWithWarnings';$lines.Add('Restore and offline structural verification passed. Windows boot must still be tested.')
                     $lines.Add("Restore evidence: $($result.Data.EvidencePath)")
+                    foreach($note in @(Get-RecoveryTuiPropertyValue $result 'Warnings' @() | Where-Object { [string]$_ -like 'The image already contained evidence*' })) { $lines.Add([string]$note) }
                 } else {
                     $status='Failed'
                     foreach($check in @($verified.Data.Checks | Where-Object { -not $_.Passed })) { $lines.Add($check.Name+': '+$check.Detail) }

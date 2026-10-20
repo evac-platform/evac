@@ -30,7 +30,7 @@ capture, wipe the disk, restore, find the canary) before doing it on hardware.
    failed at "The planned deployment evidence marker already exists": the
    captured volume was itself a previous restore result and carried its own
    `restore-evidence.json`. Recorded in
-   [volume restore](../volume-restore.md#capturing-a-volume-that-was-itself-restored).
+   [volume restore](../volume-restore.md#capturing-a-volume-that-was-itself-restored). Fixed the same day: the stale marker is now kept under a `.previous-` name and replaced.
 4. After renaming that inherited marker, re-capturing, re-wiping with the
    corrected procedure and restoring again, Restore completed: image applied,
    boot files written (`S:\EFI\Microsoft\Boot\bootmgfw.efi` and `BCD`), new

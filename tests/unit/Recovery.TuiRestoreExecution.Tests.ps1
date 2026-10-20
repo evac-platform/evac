@@ -114,4 +114,84 @@ Describe 'TUI guarded restore execution' {
         }
     }
 
+    It 'explains why each NTFS partition is not an eligible Windows target' {
+        InModuleScope Recovery.Tui -Parameters @{Root=$TestDrive} {
+            param($Root)
+            $script:repoPath=Join-Path $Root 'RecoveryImages'
+            $script:root=$Root
+            $flags={ param($n,$style,$ro) [pscustomobject]@{DiskNumber=$n;StableId="d$n";FriendlyName="Disk $n";SizeBytes=10GB;PartitionStyle=$style;IsBoot=$false;IsSystem=$false;IsOffline=$false;IsReadOnly=$ro;AddressableForMutation=$true;ProtectedReasons=@()} }
+            $part={ param($d,$n,$id,$paths) [pscustomobject]@{DiskNumber=$d;PartitionNumber=$n;StableId=$id;PartitionRole='BasicData';FileSystem='NTFS';AccessPaths=$paths;IsBoot=$false;IsSystem=$false;IsOffline=$false;IsReadOnly=$false;AddressableForMutation=$true;ProtectedReasons=@()} }
+            $script:inventory=[pscustomobject]@{
+                Disks=@((& $flags 0 'GPT' $false),(& $flags 1 'GPT' $true))
+                Partitions=@((& $part 0 1 'repo' @($Root)),(& $part 0 2 'noletter' @('\\?\Volume{x}\')),(& $part 1 3 'readonly' @('\\?\Volume{y}\')))
+            }
+            Mock Select-RecoveryTuiRepository { [pscustomobject]@{RepositoryPath=$script:repoPath} }
+            Mock Invoke-RecoveryCommand {
+                switch ($Name) {
+                    'images.catalog' { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{RepositoryPath=$script:repoPath;RepositoryId='r';Entries=@([pscustomobject]@{State='Available';CaptureType='WindowsVolumeCapture';FriendlyName='Image';ImageSetId='i'})}} }
+                    'storage.inventory' { [pscustomobject]@{Status='Succeeded';Data=$script:inventory} }
+                    default { throw "Unexpected command $Name" }
+                }
+            }
+            Mock Read-Host { '1' }
+
+            [void](Invoke-RecoveryTuiRestorePlan -State $script:state)
+
+            $lines=$script:state.PlatformContext.RestoreHistory[-1].Lines -join "`n"
+            $script:state.PlatformContext.RestoreHistory[-1].Status | Should -Be 'Failed'
+            $lines | Should -Match 'No empty Windows target is available'
+            $lines | Should -Match 'Disk 0, partition 1 - holds the image repository'
+            $lines | Should -Match 'Disk 0, partition 2 - needs exactly one drive letter'
+            $lines | Should -Match 'Disk 1, partition 3 - not eligible: IsReadOnly is set'
+            $lines | Should -Match 'Preparing an empty target'
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter { $Name -eq 'restore.simulate' }
+        }
+    }
+    It 'tells the technician how to give an EFI partition a drive letter the platform can see' {
+        InModuleScope Recovery.Tui -Parameters @{Root=$TestDrive} {
+            param($Root)
+            $script:repoPath=Join-Path $Root 'RecoveryImages'
+            $script:winRoot=Join-Path $Root 'empty-windows'
+            [void][IO.Directory]::CreateDirectory($script:winRoot)
+            $disk={ param($n) [pscustomobject]@{DiskNumber=$n;StableId="d$n";FriendlyName="Disk $n";SizeBytes=10GB;PartitionStyle='GPT';IsBoot=$false;IsSystem=$false;IsOffline=$false;IsReadOnly=$false;AddressableForMutation=$true;ProtectedReasons=@()} }
+            $part={ param($d,$n,$id,$role,$fs,$paths) [pscustomobject]@{DiskNumber=$d;PartitionNumber=$n;StableId=$id;PartitionRole=$role;FileSystem=$fs;AccessPaths=$paths;SizeBytes=1GB;IsBoot=$false;IsSystem=$false;IsOffline=$false;IsReadOnly=$false;AddressableForMutation=$true;ProtectedReasons=@()} }
+            $script:inventory=[pscustomobject]@{
+                Disks=@((& $disk 0),(& $disk 1))
+                Partitions=@((& $part 0 1 'repo' 'BasicData' 'NTFS' @($Root)),(& $part 1 2 'win' 'BasicData' 'NTFS' @('placeholder')),(& $part 1 1 'efi' 'EfiSystem' 'FAT32' @('\\?\Volume{e}\')))
+            }
+            Mock Select-RecoveryTuiRepository { [pscustomobject]@{RepositoryPath=$script:repoPath} }
+            Mock Get-RecoveryTuiRestorePartitionRoot { if ($Partition.StableId -eq 'win') { $script:winRoot } else { '' } }
+            Mock Invoke-RecoveryCommand {
+                switch ($Name) {
+                    'images.catalog' { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{RepositoryPath=$script:repoPath;RepositoryId='r';Entries=@([pscustomobject]@{State='Available';CaptureType='WindowsVolumeCapture';FriendlyName='Image';ImageSetId='i'})}} }
+                    'storage.inventory' { [pscustomobject]@{Status='Succeeded';Data=$script:inventory} }
+                    default { throw "Unexpected command $Name" }
+                }
+            }
+            Mock Read-Host { '1' }
+
+            [void](Invoke-RecoveryTuiRestorePlan -State $script:state)
+
+            $lines=$script:state.PlatformContext.RestoreHistory[-1].Lines -join "`n"
+            $lines | Should -Match 'No usable EFI partition'
+            $lines | Should -Match 'Disk 1, EFI partition 1 - no single drive letter'
+            $lines | Should -Match 'Add-PartitionAccessPath -DiskNumber 1 -PartitionNumber 1 -AccessPath S:\\'
+            $lines | Should -Match 'assign letter'
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter { $Name -eq 'restore.simulate' }
+        }
+    }
+    It 'shows when evidence from an earlier restore was kept' {
+        InModuleScope Recovery.Tui {
+            Mock Invoke-RecoveryCommand {
+                switch ($Name) {
+                    'operation.confirmation' { [pscustomobject]@{Status='Succeeded';Data=$script:challenge;Errors=@()} }
+                    'restore.execute' { [pscustomobject]@{Status='SucceededWithWarnings';Data=[pscustomobject]@{EvidencePath='W:\evidence.json';VerificationPlan=$script:verificationPlan};Errors=@();Warnings=@('Offline image application completed but has not booted; run separate verification.','The image already contained evidence from an earlier operation; it was kept as restore-evidence.previous-x.json.')} }
+                    'restore.verify' { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Passed=$true;BootTested=$false};Errors=@()} }
+                    default { throw "Unexpected command $Name" }
+                }
+            }
+            [void](Invoke-RecoveryTuiConfirmedRestore $script:state $script:plan)
+            ($script:state.CurrentViewModel.Lines -join "`n") | Should -Match 'kept as restore-evidence\.previous-x\.json'
+        }
+    }
 }

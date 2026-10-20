@@ -116,14 +116,24 @@ partition must have exactly one drive-letter path, so do not assign both.
 ## Capturing a volume that was itself restored
 
 A restored volume carries `RecoveryPlatform\restore-evidence.json`. Capturing
-that volume and restoring the image fails after the image is applied, with
-"The planned deployment evidence marker already exists", because the evidence
-writer refuses to replace an existing file. The target is left populated and
-cannot be reused. A first-generation capture of an ordinary Windows installation
-is unaffected. The workaround used in qualification was to rename the inherited
-marker before re-capturing. Handling it in the product (excluding the marker
-from capture, or replacing a stale marker whose operation ID differs) is open.
+that volume and restoring the image used to fail after the image was applied,
+because the evidence writer refused to replace an existing file, leaving the
+target populated and unusable.
 
+The target is verified empty before the image is applied, so a marker found
+afterwards can only have come from the image. The writer now renames such a file
+to `restore-evidence.previous-<earlier operation ID>.json` and writes the new
+marker, and the TUI says so. It never deletes. It still refuses, and stops, when
+the existing file is a directory or reparse point, is larger than 1 MiB, does not
+parse as this platform's restore or deployment evidence, or was written by the
+same operation. The same rule applies to generalized deployment evidence.
+
+## When no target or EFI partition is eligible
+
+Instead of one generic line, Restore now lists why each NTFS data partition was
+left out (holds the repository, disk is not GPT, a safety flag, no single drive
+letter, not empty), at most six lines. For the EFI partition it explains the
+missing drive letter and shows the `Add-PartitionAccessPath` command above.
 ## Remaining acceptance gates
 
 Native apply/boot provisioning must pass on marked disposable VM storage. A
