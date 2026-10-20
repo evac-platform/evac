@@ -81,6 +81,49 @@ files and registry hive presence, required storage drivers, EFI/BCD files and a
 BCD Windows loader entry. It never loads hives or claims Windows boot success.
 The TUI runs this verification automatically and includes outcomes in analytics.
 
+## Preparing an empty target (2026-10-20)
+
+Restore never creates the target, so a technician prepares it first. From the
+TUI's Command Prompt, with the target disk number confirmed against `list disk`
+(never the repository disk or the boot USB), this destructive diskpart script
+produced a target the TUI accepted in the disposable VM:
+
+```
+select disk N
+clean
+convert gpt
+create partition efi size=260
+format quick fs=fat32 label=System
+create partition msr size=16
+create partition primary
+format quick fs=ntfs label=Windows
+assign letter=W
+```
+
+Then give the EFI partition its drive letter through the storage cmdlets:
+
+```
+powershell -c "Add-PartitionAccessPath -DiskNumber N -PartitionNumber 1 -AccessPath S:\"
+```
+
+Do not use diskpart `assign letter` on the EFI partition. WinPE then serves the
+volume at that letter, yet `Get-Partition` reports only the volume GUID path, so
+Restore finds no eligible EFI partition ("No eligible choices are available")
+even though the partition is correct. Assigning the letter with
+`Add-PartitionAccessPath` makes `S:\` appear in the access paths. The EFI
+partition must have exactly one drive-letter path, so do not assign both.
+
+## Capturing a volume that was itself restored
+
+A restored volume carries `RecoveryPlatform\restore-evidence.json`. Capturing
+that volume and restoring the image fails after the image is applied, with
+"The planned deployment evidence marker already exists", because the evidence
+writer refuses to replace an existing file. The target is left populated and
+cannot be reused. A first-generation capture of an ordinary Windows installation
+is unaffected. The workaround used in qualification was to rename the inherited
+marker before re-capturing. Handling it in the product (excluding the marker
+from capture, or replacing a stale marker whose operation ID differs) is open.
+
 ## Remaining acceptance gates
 
 Native apply/boot provisioning must pass on marked disposable VM storage. A
