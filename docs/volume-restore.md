@@ -113,6 +113,29 @@ even though the partition is correct. Assigning the letter with
 `Add-PartitionAccessPath` makes `S:\` appear in the access paths. The EFI
 partition must have exactly one drive-letter path, so do not assign both.
 
+## Overwrite options (2026-10-20)
+
+After the image is chosen, Restore asks how the target should be prepared
+([ADR 0010](decisions/0010-restore-target-preparation.md)). Blank or `1` keeps the
+behavior above and erases nothing.
+
+- **2. Replace a Windows partition.** Pick an NTFS Windows partition (the list
+  shows how many items it holds) and an EFI partition. That one partition is
+  formatted; every other partition on the disk is kept.
+- **3. Wipe a whole disk.** Pick a disk. It is cleared and rebuilt as EFI
+  260 MiB, MSR 16 MiB and Windows (the rest, with 2 MiB left unallocated), using
+  the existing guarded layout executor. This is the manual diskpart procedure
+  above, done safely.
+
+Both read and verify the image first, so nothing is erased for an image that is
+damaged or too large for the target. The repository disk, disks that look like
+Ventoy boot media, unsafe or unknown-state disks and disks too small for the image
+are never offered; the screen says why. One review names the disk, lists every
+partition that will be destroyed, shows the new layout and the image checksum, and
+asks one `y`. Drive letters are assigned automatically, then the restore runs from
+that same approval and is planned, verified and checked again by the existing
+services. If anything fails after the erase, the message says the disk was erased,
+that the image is untouched in the repository, and to retry with option 1.
 ## Capturing a volume that was itself restored
 
 A restored volume carries `RecoveryPlatform\restore-evidence.json`. Capturing

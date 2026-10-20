@@ -35,6 +35,8 @@ foreach ($serviceModule in @(
         'Capture/Recovery.CaptureEvidence.psd1'
         'Repositories/Recovery.Repositories.psd1'
         'Repositories/Recovery.RepositoryLifecycle.psd1'
+        'Restore/Recovery.RestoreInspection.psd1'
+        'Restore/Recovery.RestorePreparation.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
         'BootRepair/Recovery.BootRepairExecution.psd1'
@@ -223,6 +225,11 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'restore.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Restore a Windows volume capture to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.execute'; Phase = 'Execution'; Category = 'BootRepair'; Description = 'Rebuild UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'layout.execute'; Phase = 'Execution'; Category = 'Layout'; Description = 'Erase one exactly confirmed disk and reconstruct its EFI, MSR, and Windows GPT layout after fresh stable-identity revalidation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'restore.inspect'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read and hash one volume-capture image and report the free space its restore needs, so nothing is erased for an image that cannot be restored.'; IsMutating = $false; Parameters = @('RepositoryId','RepositoryPath','ImageSetId','ProviderId'); RequiredParameters = @('RepositoryId','RepositoryPath','ImageSetId','ProviderId') }
+        [pscustomobject][ordered]@{ Name = 'restore.targets'; Phase = 'Inventory'; Category = 'Restore'; Description = 'List the disks that could be wiped and the Windows partitions that could be formatted for a restore, with the reason every other one is excluded. Never selects a target.'; IsMutating = $false; Parameters = @('RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId'); RequiredParameters = @('RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId') }
+        [pscustomobject][ordered]@{ Name = 'restore.reformat.simulate'; Phase = 'Simulation'; Category = 'Restore'; Description = 'Validate one existing Windows partition and return an immutable plan to format it, without executing it.'; IsMutating = $false; Parameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId'); RequiredParameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId') }
+        [pscustomobject][ordered]@{ Name = 'restore.reformat.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Format one exactly confirmed NTFS Windows partition after fresh stable-identity revalidation; no other partition is changed.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'restore.target.access-paths'; Phase = 'Execution'; Category = 'Restore'; Description = 'Give the Windows and EFI partitions of one restore target a drive letter when they lack one. Changes drive letters only, never data.'; IsMutating = $true; Parameters = @('DiskStableId','WindowsPartitionStableId','SystemPartitionStableId'); RequiredParameters = @('DiskStableId','WindowsPartitionStableId','SystemPartitionStableId') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Persist exactly confirmed verification evidence after fresh read-only verification.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.publish.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready repository publication plan for verified staging.'; IsMutating = $false; Parameters = @('RepositoryPath','StagingOperationId'); RequiredParameters = @('RepositoryPath','StagingOperationId') }
@@ -732,7 +739,70 @@ function Invoke-RecoveryCommand {
                 -Errors @($errorRecord)
         }
     }
-    if ($Name -in @(
+    if ($Name -eq 'restore.inspect') {
+        try {
+            $source = Get-RecoveryWindowsVolumeRestoreSource `
+                -RepositoryId ([Guid]$Parameters.RepositoryId) `
+                -RepositoryPath ([string]$Parameters.RepositoryPath) `
+                -ImageSetId ([Guid]$Parameters.ImageSetId)
+            $requirements = Get-RecoveryVolumeRestoreRequirements `
+                -ImagePath $source.ImagePath -ProviderId ([string]$Parameters.ProviderId)
+            return New-RecoveryOperationResult `
+                -OperationId $operationId -OperationType $Name -Status Succeeded `
+                -Data (Copy-RecoveryCommandData ([pscustomobject][ordered]@{
+                            Source = $source; Requirements = $requirements }))
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Restore.InspectionFailed' -Category Validation -Stage $Name `
+                        -Message 'The image could not be verified for restore; nothing was changed.' `
+                        -TechnicalDetails $_.Exception.Message `
+                        -SuggestedAction 'Check the repository and image, or choose another image.'))
+        }
+    }
+    if ($Name -eq 'restore.targets') {
+        try {
+            $inventory = Get-RecoveryFreshStorageInventory
+            $candidates = Get-RecoveryRestoreTargetCandidates -Inventory $inventory `
+                -RepositoryDiskStableId ([string]$Parameters.RepositoryDiskStableId) `
+                -RepositoryPartitionStableId ([string]$Parameters.RepositoryPartitionStableId) `
+                -RequiredWindowsBytes ([UInt64]$Parameters.RequiredWindowsBytes) `
+                -ImageSetId ([Guid]$Parameters.ImageSetId)
+            return New-RecoveryOperationResult `
+                -OperationId $operationId -OperationType $Name -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $candidates)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Restore.TargetDiscoveryFailed' -Category Storage -Stage $Name `
+                        -Message 'Restore targets could not be listed; nothing was changed.' `
+                        -TechnicalDetails $_.Exception.Message))
+        }
+    }
+    if ($Name -eq 'restore.target.access-paths') {
+        try {
+            $paths = Set-RecoveryRestoreTargetAccessPaths `
+                -DiskStableId ([string]$Parameters.DiskStableId) `
+                -WindowsPartitionStableId ([string]$Parameters.WindowsPartitionStableId) `
+                -SystemPartitionStableId ([string]$Parameters.SystemPartitionStableId) `
+                -Confirm:$false
+            return New-RecoveryOperationResult `
+                -OperationId $operationId -OperationType $Name -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $paths)
+        }
+        catch {
+            return New-RecoveryOperationResult `
+                -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError `
+                        -Code 'Restore.AccessPathsFailed' -Category Storage -Stage $Name `
+                        -Message 'The target partitions could not be given drive letters.' `
+                        -TechnicalDetails $_.Exception.Message))
+        }
+    }    if ($Name -in @(
             'capture.execute',
             'capture.evidence.execute',
             'capture.publish.execute',
@@ -740,6 +810,7 @@ function Invoke-RecoveryCommand {
             'restore.execute',
             'boot-repair.execute',
             'layout.execute',
+            'restore.reformat.execute',
             'drivers.load.execute'
         )) {
         try {
@@ -833,6 +904,14 @@ function Invoke-RecoveryCommand {
                         $Parameters.CancellationToken
                 }
                 return Invoke-RecoveryUefiBootRepair @repairParameters
+            }
+            if ($Name -eq 'restore.reformat.execute') {
+                return Invoke-RecoveryWindowsPartitionReformat `
+                    -Plan $Parameters.Plan `
+                    -Challenge $Parameters.Challenge `
+                    -ConfirmedPlanId $Parameters.ConfirmedPlanId `
+                    -ConfirmationText $Parameters.ConfirmationText `
+                    -Confirm:$false
             }
             if ($Name -eq 'layout.execute') {
                 $layoutParameters = @{
@@ -928,6 +1007,9 @@ function Invoke-RecoveryCommand {
                 }
                 'layout.simulate' {
                     New-RecoveryBareMetalLayoutPlan @planningParameters
+                }
+                'restore.reformat.simulate' {
+                    New-RecoveryWindowsPartitionReformatPlan @planningParameters
                 }
                 'drivers.load.simulate' {
                     $moduleState = Get-RecoveryCommandModuleState `

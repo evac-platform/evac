@@ -126,6 +126,17 @@ in TUI state. DISM uses scratch storage and a persistent native log beneath the
 owned staging directory. Capture failures also retain `capture-failure.json`
 and show technical details in the result and analytics history.
 
+## Restore target preparation
+
+Restore asks one extra question after the image: `1` use an existing empty Windows
+partition (default, nothing erased), `2` replace a Windows partition (format it),
+`3` wipe a whole disk and rebuild it. Options 2 and 3 verify the image first, show
+what is not offered and why, then show one review (disk model, size, bus and
+serial; every partition that will be destroyed; the new layout; the image
+checksum) and ask a single `y`. No typed phrase is needed; the service challenges
+are generated and consumed internally. After the erase, drive letters are
+assigned and the restore continues without a second prompt. When no target is
+eligible, the screen lists the reason for each candidate (at most six lines).
 ## Guarded deployment
 
 The Deployment page keeps plan-only use as the default. `E` opens a separate

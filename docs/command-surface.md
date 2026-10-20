@@ -68,6 +68,8 @@ hash revalidation.
 | `images.repositories` | Inventory | Discover repository markers at known roots on freshly inventoried connected partitions, with stable identities and readable current paths; no recursive scan or mutation. |
 | `images.catalog` | Inventory | Reads the disposable catalog from one explicit repository path without recursive discovery, image hashing, or mutation. |
 | `images.layout` | Inventory | Reads the validated layout document for one explicit available Image Set. |
+| `restore.inspect` | Inventory | Reads and hashes one volume-capture image, runs native WIM inspection and reports the free space its restore needs. Read-only; run before anything is erased. |
+| `restore.targets` | Inventory | Lists the disks that could be wiped and the Windows partitions that could be formatted for a restore, with the reason every other one is excluded. Never selects a target. |
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
 | `analytics.dump` | Tool | Runs the existing discovery collector plus selected parameterless read-only commands and writes timestamped JSON/text at an explicit validated destination. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
@@ -181,3 +183,5 @@ and show technical details in the result and analytics history.
 ## Combined capture and restore candidate (2026-10-12)
 
 Separate restore.simulate, restore.execute and restore.verify commands wrap the guarded Windows volume restore APIs. See volume-restore.md. Generalized deployment remains type-restricted.
+
+Restore target preparation adds `restore.reformat.simulate` (read-only plan to format one Windows partition), `restore.reformat.execute` (formats that exactly confirmed partition after fresh stable-identity revalidation) and `restore.target.access-paths` (gives the Windows and EFI partitions a drive letter; letters only). Whole-disk wiping reuses `layout.simulate` and `layout.execute`. See [ADR 0010](decisions/0010-restore-target-preparation.md).

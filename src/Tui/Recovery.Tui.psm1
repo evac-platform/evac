@@ -14,6 +14,7 @@ foreach ($privateFile in @(
         'ViewModels.ps1'
         'CommandDispatch.ps1'
         'RestoreMenu.ps1'
+        'RestoreOverwrite.ps1'
         'Navigation.ps1'
         'Rendering.ps1'
         'Foundation.ps1'

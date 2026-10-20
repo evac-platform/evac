@@ -34,8 +34,8 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 42
-        @($catalog | Where-Object IsMutating).Count | Should -Be 11
+        $catalog.Count | Should -Be 47
+        @($catalog | Where-Object IsMutating).Count | Should -Be 13
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'
@@ -54,10 +54,10 @@ Describe 'Recovery.Commands' {
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 3
         $catalog.Name | Should -Contain 'operation.confirmation'
         $catalog.Name | Should -Contain 'boot-repair.diagnose'
-        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 8
+        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 9
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 5
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 11
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 13
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0
@@ -853,5 +853,58 @@ Describe 'Recovery.Commands' {
         foreach ($command in @('Get-Disk','Get-Partition','Get-Volume','Get-WindowsImage','Mount-WindowsImage','Add-WindowsPackage','Clear-Disk','Format-Volume','New-Partition','net use','Invoke-RecoveryImageSetTrash','Invoke-RecoveryImageSetRestore')) {
             $source | Should -Not -Match ([regex]::Escape($command))
         }
+    }
+
+    It 'declares the restore preparation commands and marks only the destructive ones as mutating' {
+        $catalog = @(Get-RecoveryCommandCatalog)
+        foreach ($name in 'restore.inspect', 'restore.targets', 'restore.reformat.simulate') {
+            @($catalog | Where-Object Name -eq $name)[0].IsMutating | Should -BeFalse
+        }
+        foreach ($name in 'restore.reformat.execute', 'restore.target.access-paths') {
+            @($catalog | Where-Object Name -eq $name)[0].IsMutating | Should -BeTrue
+        }
+    }
+    It 'inspects an image and reports the space its restore needs' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryWindowsVolumeRestoreSource { [pscustomobject]@{ ImagePath = 'image.wim'; Sha256 = 'abc'; FriendlyName = 'Image' } }
+        Mock -ModuleName Recovery.Commands Get-RecoveryVolumeRestoreRequirements { [pscustomobject]@{ NativeImageSizeBytes = [UInt64]10GB; RequiredFreeBytes = [UInt64]11GB } }
+        $result = Invoke-RecoveryCommand -Name restore.inspect -Context (New-TestPlatformContext) -Parameters @{
+            RepositoryId = [Guid]::NewGuid(); RepositoryPath = 'RecoveryImages'; ImageSetId = [Guid]::NewGuid(); ProviderId = 'microsoft.dism' }
+        $result.Status | Should -Be 'Succeeded'
+        $result.Data.Requirements.RequiredFreeBytes | Should -Be ([UInt64]11GB)
+        $result.Data.Source.Sha256 | Should -Be 'abc'
+    }
+    It 'reports an image that cannot be verified as a failed inspection' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryWindowsVolumeRestoreSource { throw 'Restore source SHA-256 mismatch.' }
+        $result = Invoke-RecoveryCommand -Name restore.inspect -Context (New-TestPlatformContext) -Parameters @{
+            RepositoryId = [Guid]::NewGuid(); RepositoryPath = 'RecoveryImages'; ImageSetId = [Guid]::NewGuid(); ProviderId = 'microsoft.dism' }
+        $result.Status | Should -Be 'Failed'
+        $result.Errors[0].Code | Should -Be 'Restore.InspectionFailed'
+        $result.Errors[0].TechnicalDetails | Should -Match 'SHA-256 mismatch'
+    }
+    It 'lists restore targets from a fresh inventory without selecting one' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory { [pscustomobject]@{ Disks = @(); Partitions = @() } }
+        Mock -ModuleName Recovery.Commands Get-RecoveryRestoreTargetCandidates {
+            [pscustomobject]@{ Disks = @(); ExcludedDisks = @([pscustomobject]@{ DiskNumber = 0; Reason = 'it holds the image repository' }); WindowsPartitions = @(); ExcludedPartitions = @() } }
+        $result = Invoke-RecoveryCommand -Name restore.targets -Context (New-TestPlatformContext) -Parameters @{
+            RepositoryDiskStableId = 'repo-disk'; RepositoryPartitionStableId = 'repo-part'; RequiredWindowsBytes = [UInt64]10GB; ImageSetId = [Guid]::NewGuid() }
+        $result.Status | Should -Be 'Succeeded'
+        @($result.Data.ExcludedDisks)[0].Reason | Should -Match 'repository'
+        Should -Invoke Get-RecoveryRestoreTargetCandidates -ModuleName Recovery.Commands -Times 1 -ParameterFilter { $RepositoryDiskStableId -eq 'repo-disk' -and $RequiredWindowsBytes -eq [UInt64]10GB }
+    }
+    It 'routes the reformat and drive-letter commands to their guarded functions' {
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryWindowsPartitionReformat { [pscustomobject]@{ Status = 'Succeeded'; Routed = 'reformat' } }
+        Mock -ModuleName Recovery.Commands Set-RecoveryRestoreTargetAccessPaths { [pscustomobject]@{ WindowsRoot = 'W:\'; SystemRoot = 'S:\'; Assigned = @() } }
+        $plan = [pscustomobject]@{ OperationId = [Guid]::NewGuid() }
+        $reformat = Invoke-RecoveryCommand -Name restore.reformat.execute -Context (New-TestPlatformContext) -Parameters @{
+            Plan = $plan; Challenge = [pscustomobject]@{}; ConfirmedPlanId = $plan.OperationId; ConfirmationText = 'ERASE x' }
+        $reformat.Routed | Should -Be 'reformat'
+        Should -Invoke Invoke-RecoveryWindowsPartitionReformat -ModuleName Recovery.Commands -Times 1 -ParameterFilter { $ConfirmationText -ceq 'ERASE x' -and -not $Confirm }
+        $paths = Invoke-RecoveryCommand -Name restore.target.access-paths -Context (New-TestPlatformContext) -Parameters @{
+            DiskStableId = 'd'; WindowsPartitionStableId = 'w'; SystemPartitionStableId = 'e' }
+        $paths.Data.SystemRoot | Should -Be 'S:\'
+    }
+    It 'rejects undeclared parameters on the new commands' {
+        { Invoke-RecoveryCommand -Name restore.targets -Context (New-TestPlatformContext) -Parameters @{
+                RepositoryDiskStableId = 'a'; RepositoryPartitionStableId = 'b'; RequiredWindowsBytes = 1; ImageSetId = [Guid]::NewGuid(); DiskNumber = 2 } } | Should -Throw '*undeclared*'
     }
 }

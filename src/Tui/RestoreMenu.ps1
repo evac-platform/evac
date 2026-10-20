@@ -54,6 +54,7 @@ function Invoke-RecoveryTuiRestorePlan {
             [pscustomobject]@{Label=('{0} - {1} (Windows volume only)' -f $_.FriendlyName,$_.ImageSetId);Value=$_}
         })
         $image=Select-RecoveryTuiRestoreChoice -Choices $images -Prompt 'Image number'
+        $mode=Select-RecoveryTuiRestoreMode
         $fresh=Recovery.Commands\Invoke-RecoveryCommand -Name storage.inventory -Context $State.PlatformContext
         if ($fresh.Status -ne 'Succeeded') { throw 'Fresh storage inventory failed.' }
         $inventory=$fresh.Data
@@ -68,6 +69,9 @@ function Invoke-RecoveryTuiRestorePlan {
         $repo=$repoPartitions[0]
         $repoDisks=@($inventory.Disks | Where-Object { $_.DiskNumber -eq $repo.DiskNumber })
         if ($repoDisks.Count -ne 1 -or [string]::IsNullOrWhiteSpace($repo.StableId) -or [string]::IsNullOrWhiteSpace($repoDisks[0].StableId)) { throw 'Repository stable identity is unavailable.' }
+        if ($mode -ne 'Existing') {
+            return Invoke-RecoveryTuiRestoreOverwrite -State $State -Mode $mode -Catalog $catalog -Image $image -Repo $repo -RepoDisk $repoDisks[0]
+        }
         $windowsChoices=New-Object Collections.Generic.List[object]
         $windowsNotes=New-Object Collections.Generic.List[string]
         foreach($partition in @($inventory.Partitions)) {
@@ -110,24 +114,10 @@ function Invoke-RecoveryTuiRestorePlan {
         if ($efiNotes.Count -eq 0) { $efiNotes.Add(('Disk {0} has no FAT32 EFI system partition.' -f $target.Disk.DiskNumber)) }
         $efi=Select-RecoveryTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number' `
             -EmptyMessage 'No usable EFI partition is available on the target disk.' -Hints $efiNotes.ToArray()
-        $layout=[pscustomobject]@{DiskStableId=$target.Disk.StableId;PartitionStyle='GPT';BootMode='UEFI';Partitions=@(
-            [pscustomobject]@{Role='Windows';PartitionStableId=$target.Partition.StableId}
-            [pscustomobject]@{Role='System';PartitionStableId=$efi.Partition.StableId}
-        )}
         Write-Host 'Inspecting the selected image and validating the empty target...'
-        $planned=Recovery.Commands\Invoke-RecoveryCommand -Name restore.simulate -Context $State.PlatformContext -Parameters @{
-            RepositoryId=$catalog.Data.RepositoryId;RepositoryPath=$catalog.Data.RepositoryPath
-            RepositoryDiskStableId=$repoDisks[0].StableId;RepositoryPartitionStableId=$repo.StableId
-            ImageSetId=$image.ImageSetId;ImageIndex=1;ProviderId='microsoft.dism'
-            TargetDiskStableId=$target.Disk.StableId;TargetDiskSizeBytes=[UInt64]$target.Disk.SizeBytes
-            TargetWindowsPartitionStableId=$target.Partition.StableId;TargetWindowsRoot=$target.Root
-            TargetWindowsPartitionSizeBytes=[UInt64]$target.Partition.SizeBytes
-            TargetSystemPartitionStableId=$efi.Partition.StableId;TargetSystemRoot=$efi.Root;TargetLayoutSnapshot=$layout
-        }
-        if ($planned.Status -ne 'Succeeded') {
-            throw (@($planned.Errors | ForEach-Object { $_.Message+' '+$_.TechnicalDetails }) -join '; ')
-        }
-        return Invoke-RecoveryTuiConfirmedRestore -State $State -Plan $planned.Data
+        $plan=New-RecoveryTuiRestoreSimulation -State $State -Catalog $catalog -Image $image -Repo $repo -RepoDisk $repoDisks[0] `
+            -Disk $target.Disk -WindowsPartition $target.Partition -WindowsRoot $target.Root -EfiPartition $efi.Partition -EfiRoot $efi.Root
+        return Invoke-RecoveryTuiConfirmedRestore -State $State -Plan $plan
     }
     catch {
         $status=if ($_.Exception -is [OperationCanceledException]) { 'Cancelled' } else { 'Failed' }
@@ -142,7 +132,7 @@ function Invoke-RecoveryTuiRestorePlan {
 
 function Invoke-RecoveryTuiConfirmedRestore {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object]$State,[Parameter(Mandatory)][object]$Plan)
+    param([Parameter(Mandatory)][object]$State,[Parameter(Mandatory)][object]$Plan,[switch]$PreApproved)
     $lines=New-Object Collections.Generic.List[string]
     $status='Failed'
     try {
@@ -162,8 +152,15 @@ function Invoke-RecoveryTuiConfirmedRestore {
         Write-Host "Scratch, native log and stage journals will be written outside the image repository at: $($Plan.Parameters.Restore.WorkRoot)"
         foreach($mutation in @($Plan.PlannedMutations)) { Write-Host ('{0}. {1}: {2} -> {3}' -f $mutation.Sequence,$mutation.Action,$mutation.Source,$mutation.Target) }
         Write-Host 'After application and boot-file creation, write restore evidence and run read-only structural verification.'
-        Write-Host 'Windows volume only. Original EFI/MSR/WinRE contents are not restored. No disk is formatted or repartitioned.'
-        $answer=([string](Read-Host 'Restore and verify this Windows volume? [y/N]')).Trim()
+        if ($PreApproved) {
+            Write-Host 'Windows volume only. Original EFI/MSR/WinRE contents are not restored.'
+            Write-Host 'The target was prepared under the erase you approved; continuing with the restore without asking again.'
+            $answer='y'
+        }
+        else {
+            Write-Host 'Windows volume only. Original EFI/MSR/WinRE contents are not restored. No disk is formatted or repartitioned.'
+            $answer=([string](Read-Host 'Restore and verify this Windows volume? [y/N]')).Trim()
+        }
         if ($answer -notin @('y','yes')) { $status='Cancelled';$lines.Add('Restore was cancelled. Nothing was changed.') }
         else {
             $result=Recovery.Commands\Invoke-RecoveryCommand -Name restore.execute -Context $State.PlatformContext -Parameters @{
