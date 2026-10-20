@@ -129,17 +129,19 @@ Describe 'Guarded Windows volume restore' {
         (Test-RecoveryOfflineVolumeRestore -Plan $result.Data.VerificationPlan).Data.Passed | Should -BeTrue
     }
     It 'keeps an unrecognized or damaged pre-existing marker aside and writes a new one' -ForEach @(
-        @{Name='zero-filled';Text=([string][char]0 * 960)}
+        @{Name='zero-filled';Zeros=960;Text=''}
         @{Name='not json';Text='not json at all'}
         @{Name='another schema';Text='{"SchemaId":"something.else"}'}
     ) {
-        $script:inheritedMarker=$Text
+        # NUL characters cannot appear in test data: the NUnit XML report rejects them.
+        $content=if ($Zeros) { [string][char]0 * $Zeros } else { $Text }
+        $script:inheritedMarker=$content
         $plan=New-TestRestorePlan;$result=Invoke-TestRestore $plan
         $result.Status | Should -Be 'SucceededWithWarnings'
         (Get-Content $result.Data.EvidencePath -Raw | ConvertFrom-Json).DeploymentOperationId | Should -Be $plan.OperationId
         $archived=@(Get-ChildItem (Join-Path $windows 'RecoveryPlatform') -Filter 'restore-evidence.previous-*.json')
         $archived.Count | Should -Be 1
-        [IO.File]::ReadAllText($archived[0].FullName) | Should -Be $Text
+        [IO.File]::ReadAllText($archived[0].FullName) | Should -Be $content
         ($result.Warnings -join ' ') | Should -Match 'kept as restore-evidence\.previous-'
     }
     It 'refuses a pre-existing marker that is a directory' {

@@ -300,4 +300,21 @@ Describe 'Recovery.DeploymentExecution' {
         $result.Data.Journal.State | Should -Be 'Cancelled'
         $script:applyCalls | Should -Be 0
     }
+
+    It 'archives inherited deployment evidence under its earlier operation ID without deleting it' {
+        InModuleScope Recovery.DeploymentExecution -Parameters @{ Dir = $TestDrive } {
+            param($Dir)
+            $path = Join-Path $Dir 'deployment-evidence.json'
+            $earlier = [Guid]::NewGuid().ToString()
+            $text = (@{ SchemaId = 'winpe-recovery.deployment-evidence'; DeploymentOperationId = $earlier } | ConvertTo-Json)
+            [IO.File]::WriteAllText($path, $text)
+
+            $archive = Move-RecoveryInheritedEvidenceMarker -Path $path `
+                -Plan ([pscustomobject]@{ OperationId = [Guid]::NewGuid().ToString() })
+
+            Test-Path -LiteralPath $path | Should -BeFalse
+            (Split-Path -Leaf $archive) | Should -Be ('deployment-evidence.previous-{0}.json' -f $earlier)
+            [IO.File]::ReadAllText($archive) | Should -Be $text
+        }
+    }
 }
