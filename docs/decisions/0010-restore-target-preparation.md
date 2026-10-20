@@ -68,4 +68,5 @@ plan, execute). That is deliberate for now and a possible later optimization.
 
 Native commands stay behind mockable functions; automated tests mock all of them.
 Real execution of options 2 and 3 is qualified only on marked disposable VM
-storage until physical hardware qualification.
+storage ([2026-10-20 record](../qualification/2026-10-20-restore-overwrite-vm.md))
+until physical hardware qualification.

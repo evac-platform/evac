@@ -170,3 +170,7 @@ exact confirmation, timezone provenance, and synchronization feedback. Check
 that opening Dump Analytics immediately accepts destination input, Enter selects
 the sole discovered destination, Manual Path immediately prompts for input, and
 the last manual path remains available during the same TUI session.
+
+## Run new tests under Windows PowerShell 5.1
+
+CI and most local runs use PowerShell 7, but WinPE runs Windows PowerShell 5.1, where strict mode differs: for example a one-element result from an `if` or `switch` expression is a scalar with no `.Count`. Before a build, run changed test files under 5.1 as well (Pester 6.1.0 is installed for it) and check the container results (`FailedContainersCount`), not only the failed-test count. The 2026-10-20 wipe-and-restore qualification found such a defect that only the 5.1 run reproduced.
