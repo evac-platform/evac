@@ -102,14 +102,17 @@ function Get-RecoveryTuiPreparedTarget {
     $disks = @($fresh.Data.Disks | Where-Object { [string]$_.StableId -ieq $DiskStableId })
     if ($disks.Count -ne 1) { throw 'The prepared disk is absent or ambiguous in a fresh inventory.' }
     $own = @($fresh.Data.Partitions | Where-Object { $_.DiskNumber -eq $disks[0].DiskNumber })
-    $windows = if ($WindowsPartitionStableId) {
-        @($own | Where-Object { [string]$_.StableId -ieq $WindowsPartitionStableId })
-    }
-    else { @($own | Where-Object { $_.PartitionRole -eq 'BasicData' -and $_.FileSystem -eq 'NTFS' }) }
-    $efi = if ($EfiPartitionStableId) {
-        @($own | Where-Object { [string]$_.StableId -ieq $EfiPartitionStableId })
-    }
-    else { @($own | Where-Object { $_.PartitionRole -eq 'EfiSystem' -and $_.FileSystem -eq 'FAT32' }) }
+    # Wrap the whole expression: a one-element result from an if-expression is
+    # unrolled to a scalar, and Windows PowerShell 5.1 under strict mode then has
+    # no .Count on it.
+    $windows = @(if ($WindowsPartitionStableId) {
+            $own | Where-Object { [string]$_.StableId -ieq $WindowsPartitionStableId }
+        }
+        else { $own | Where-Object { $_.PartitionRole -eq 'BasicData' -and $_.FileSystem -eq 'NTFS' } })
+    $efi = @(if ($EfiPartitionStableId) {
+            $own | Where-Object { [string]$_.StableId -ieq $EfiPartitionStableId }
+        }
+        else { $own | Where-Object { $_.PartitionRole -eq 'EfiSystem' -and $_.FileSystem -eq 'FAT32' } })
     if ($windows.Count -ne 1 -or $efi.Count -ne 1) {
         throw 'Exactly one NTFS Windows partition and one FAT32 EFI partition are required on the prepared disk.'
     }
