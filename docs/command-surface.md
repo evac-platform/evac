@@ -32,6 +32,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 
 | Command | Phase | Behavior |
 | --- | --- | --- |
+| `machine.capture.prepare` | Inventory | Combines fresh source assessment, native GPT metadata and exact repository UUID/path/disk/partition selection, validates aggregate estimated capacity and rejects changed bindings. No staging or capture approval. See [preparation](machine-capture-preparation.md). |
 | `storage.gpt-layout` | Inventory | Reads Windows-reported GPT GUIDs, usable bounds, names and full attributes for one explicit stable disk identity; requires matching discovery before/after the native query. No mutation authorization. See [GPT inspection](gpt-layout-inspection.md). |
 | `machine.capture.assess` | Inventory | Uses fresh protected storage and Windows discovery to assess an explicitly selected disk/Windows partition; returns every partition, content requirements and blockers. Never creates a backup or authorizes mutation. See [machine recovery](machine-recovery.md). |
 | `platform.status` | Inventory | Returns session, cached environment, and module availability. |

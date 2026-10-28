@@ -66,8 +66,10 @@ creates no backup and authorizes no mutation; multi-partition content capture,
 publication and recovery execution remain the next implementation steps.
 The next increment adds `storage.gpt-layout` for fingerprinted native GPT
 reconstruction metadata, including all attribute bits and partition names.
-Native disposable-VM qualification and integration with machine capture planning
-remain pending. See [full-machine recovery](docs/machine-recovery.md) and
+`machine.capture.prepare` now binds fresh source/GPT records to an explicitly
+selected repository on another discovered disk and checks aggregate capacity.
+Native disposable-VM qualification and capture execution remain pending.
+See [full-machine recovery](docs/machine-recovery.md) and
 [GPT inspection](docs/gpt-layout-inspection.md). Physical testing is deferred.
 
 See the canonical [project context](docs/project-context.md),

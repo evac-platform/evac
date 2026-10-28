@@ -18,6 +18,15 @@ The result is Windows-reported metadata with `AuthorizesMutation=false` and
 `ContentVerified=false`, never a backup or execution approval. Native disposable
 VM qualification is pending; see [GPT inspection](gpt-layout-inspection.md).
 
+`machine.capture.prepare` composes fresh protected source discovery, native GPT
+metadata and exact repository UUID/path/disk/partition binding. It requires a
+different discovered destination disk, known healthy writable NTFS/unencrypted
+state, aggregate estimated capacity and stable marker contents. Source geometry,
+native partition numbering and repository bindings are rechecked after native
+inspection. Its detached preparation record creates no staging, grants no
+mutation authority and cannot substitute for an operation plan or confirmation.
+See [preparation](machine-capture-preparation.md).
+
 Recovery media runs with high privilege around valuable data. Safe behavior is
 a product requirement, not merely a user-interface concern.
 

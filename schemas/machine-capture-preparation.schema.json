@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/machine-capture-preparation-1.0.json",
+  "title": "Read-only machine source, GPT metadata and repository binding; no capture authorization",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "Source", "Repository", "Partitions", "EstimatedPayloadBytes", "ScratchAndMetadataAllowanceBytes", "RequiredRepositoryBytes", "PrerequisitesBound", "AuthorizesMutation", "ReadyForCapture", "ExecutionSupported", "ContentVerified", "PreparationFingerprint"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.machine-capture-preparation" },
+    "SchemaVersion": { "const": "1.0" },
+    "Source": {
+      "type": "object",
+      "required": ["DiskStableId", "DiskGuid", "WindowsPartitionStableId", "WindowsRoot", "DiskSizeBytes", "LogicalSectorSize", "PhysicalSectorSize", "StartingUsableOffsetBytes", "UsableLengthBytes", "MaximumPartitionCount", "AssessmentFingerprint", "LayoutFingerprint"],
+      "properties": {
+        "DiskStableId": { "type": "string", "minLength": 1 },
+        "DiskGuid": { "type": "string", "format": "uuid" },
+        "WindowsPartitionStableId": { "type": "string", "minLength": 1 },
+        "WindowsRoot": { "type": "string", "minLength": 1 },
+        "DiskSizeBytes": { "type": "integer", "minimum": 1 },
+        "LogicalSectorSize": { "enum": [512, 4096] },
+        "PhysicalSectorSize": { "enum": [512, 4096] },
+        "StartingUsableOffsetBytes": { "type": "integer", "minimum": 0 },
+        "UsableLengthBytes": { "type": "integer", "minimum": 1 },
+        "MaximumPartitionCount": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "AssessmentFingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "LayoutFingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "additionalProperties": false
+    },
+    "Repository": {
+      "type": "object",
+      "required": ["RepositoryId", "RepositoryPath", "DiskStableId", "PartitionStableId", "ObservedDiskNumber", "ObservedPartitionNumber", "PartitionOffsetBytes", "PartitionSizeBytes", "AccessRoot", "PublicationMode", "MarkerSha256", "AvailableBytes"],
+      "properties": {
+        "RepositoryId": { "type": "string", "format": "uuid" },
+        "RepositoryPath": { "type": "string", "minLength": 1 },
+        "DiskStableId": { "type": "string", "minLength": 1 },
+        "PartitionStableId": { "type": "string", "minLength": 1 },
+        "ObservedDiskNumber": { "type": "integer", "minimum": 0 },
+        "ObservedPartitionNumber": { "type": "integer", "minimum": 1 },
+        "PartitionOffsetBytes": { "type": "integer", "minimum": 0 },
+        "PartitionSizeBytes": { "type": "integer", "minimum": 1 },
+        "AccessRoot": { "type": "string", "minLength": 1 },
+        "PublicationMode": { "enum": ["AtomicRename", "CommitMarker"] },
+        "MarkerSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "AvailableBytes": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "Partitions": {
+      "type": "array", "minItems": 3, "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["Order", "PartitionStableId", "NativePartitionNumber", "Role", "GptType", "OffsetBytes", "SizeBytes", "GptAttributes", "Name", "AccessPaths", "ContentAction", "EstimatedCaptureBytes", "ImageRelativePath"],
+        "properties": {
+          "Order": { "type": "integer", "minimum": 1 },
+          "PartitionStableId": { "type": "string", "minLength": 1 },
+          "NativePartitionNumber": { "type": "integer", "minimum": 1 },
+          "Role": { "enum": ["EFI", "MSR", "Windows", "WinRE"] },
+          "GptType": { "type": "string", "format": "uuid" },
+          "OffsetBytes": { "type": "integer", "minimum": 0 },
+          "SizeBytes": { "type": "integer", "minimum": 1 },
+          "GptAttributes": { "type": "string", "pattern": "^0x[0-9a-f]{16}$" },
+          "Name": { "type": "string", "maxLength": 36 },
+          "AccessPaths": { "type": "array", "items": { "type": "string" } },
+          "ContentAction": { "enum": ["CapturePartitionContents", "RecreateReservedPartition"] },
+          "EstimatedCaptureBytes": { "type": "integer", "minimum": 0 },
+          "ImageRelativePath": { "type": ["string", "null"], "pattern": "^images/partition-[0-9]{4}\\.wim$" }
+        },
+        "allOf": [{
+          "if": { "properties": { "Role": { "const": "MSR" } } },
+          "then": { "properties": { "ContentAction": { "const": "RecreateReservedPartition" }, "ImageRelativePath": { "type": "null" }, "EstimatedCaptureBytes": { "const": 0 } } },
+          "else": { "properties": { "ContentAction": { "const": "CapturePartitionContents" }, "ImageRelativePath": { "type": "string" } } }
+        }],
+        "additionalProperties": false
+      }
+    },
+    "EstimatedPayloadBytes": { "type": "integer", "minimum": 0 },
+    "ScratchAndMetadataAllowanceBytes": { "const": 1073741824 },
+    "RequiredRepositoryBytes": { "type": "integer", "minimum": 1073741824 },
+    "PrerequisitesBound": { "const": true },
+    "AuthorizesMutation": { "const": false },
+    "ReadyForCapture": { "const": false },
+    "ExecutionSupported": { "const": false },
+    "ContentVerified": { "const": false },
+    "PreparationFingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

@@ -89,7 +89,8 @@ under Windows PowerShell 5.1, with zero failed tests or containers. The native
 interop declarations compiled under both runtimes without opening a device.
 Repository policy/link checks and PowerShell syntax validation also passed.
 
-Next: bind this metadata to the [machine source assessment](machine-recovery.md),
-select and validate a repository on a different disk, then implement verified
-multi-partition capture and guarded reconstruction. Existing Windows-volume
-images remain volume-only.
+The [repository-bound preparation service](machine-capture-preparation.md) now
+binds this metadata to fresh machine assessment and an explicitly selected
+repository on a different discovered disk. Next: native disposable-VM
+qualification, verified multi-partition capture and guarded reconstruction.
+Existing Windows-volume images remain volume-only.

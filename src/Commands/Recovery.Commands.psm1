@@ -38,6 +38,7 @@ foreach ($serviceModule in @(
         'Restore/Recovery.RestoreInspection.psd1'
         'Restore/Recovery.RestorePreparation.psd1'
         'MachineRecovery/Recovery.MachineAssessment.psd1'
+        'MachineRecovery/Recovery.MachinePreparation.psd1'
         'Storage/Recovery.GptLayout.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
@@ -194,6 +195,7 @@ function Get-RecoveryCommandCatalog {
     param()
 
     return @(
+        [pscustomobject][ordered]@{ Name = 'machine.capture.prepare'; Phase = 'Inventory'; Category = 'MachineRecovery'; Description = 'Bind fresh machine assessment and native GPT metadata to an explicit repository on another disk, checking aggregate estimated capacity without creating staging or authorizing capture.'; IsMutating = $false; Parameters = @('SourceDiskStableId','WindowsPartitionStableId','RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId'); RequiredParameters = @('SourceDiskStableId','WindowsPartitionStableId','RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId') }
         [pscustomobject][ordered]@{ Name = 'storage.gpt-layout'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Read Windows-reported GPT GUIDs, bounds, names and full partition attributes for one explicit stable disk identity, binding discovery before and after the native query.'; IsMutating = $false; Parameters = @('DiskStableId'); RequiredParameters = @('DiskStableId') }
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'windows.installations'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Discover Windows roots with fresh stable disk and partition identities, marking the running environment.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
@@ -741,6 +743,24 @@ function Invoke-RecoveryCommand {
                 -OperationType $Name `
                 -Status Failed `
                 -Errors @($errorRecord)
+        }
+    }
+    if ($Name -eq 'machine.capture.prepare') {
+        try {
+            $preparation = Get-RecoveryMachineCapturePreparation `
+                -SourceDiskStableId ([string]$Parameters.SourceDiskStableId) `
+                -WindowsPartitionStableId ([string]$Parameters.WindowsPartitionStableId) `
+                -RepositoryId ([Guid]$Parameters.RepositoryId) -RepositoryPath ([string]$Parameters.RepositoryPath) `
+                -RepositoryDiskStableId ([string]$Parameters.RepositoryDiskStableId) `
+                -RepositoryPartitionStableId ([string]$Parameters.RepositoryPartitionStableId)
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name `
+                -Status Succeeded -Data (Copy-RecoveryCommandData $preparation)
+        }
+        catch {
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError -Code 'MachineRecovery.PreparationRejected' `
+                        -Category Validation -Stage $Name -Message 'Machine capture preparation failed; nothing was changed.' `
+                        -TechnicalDetails $_.Exception.Message))
         }
     }
     if ($Name -eq 'storage.gpt-layout') {

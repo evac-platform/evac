@@ -33,6 +33,16 @@ identities or malformed geometry return a normalized failure. No source is
 selected by default. Numeric native hardware IDs are accepted only when uniquely
 bound by discovery; a disk number cannot substitute for `StableId`.
 
+## Repository-bound preparation
+
+`machine.capture.prepare` now combines fresh source assessment, GPT metadata and
+an explicitly selected repository UUID/root/disk/partition. It checks complete
+native partition bindings, aggregate payload space plus 1 GiB scratch/metadata
+allowance, repository health/encryption and marker hashes, then repeats discovery
+and rejects changed bindings. The returned preparation record creates no staging
+and authorizes no capture. See [capture preparation](machine-capture-preparation.md)
+for parameters, schema and remaining execution gates.
+
 ## Source coverage and limits
 
 The next source increment adds `storage.gpt-layout`, a separate read-only native
@@ -40,7 +50,8 @@ query for reconstruction metadata: disk/partition GUIDs, usable bounds, names
 and all 64 GPT attribute bits, with discovery binding before and after the query.
 It returns a fingerprinted record and no execution authority. See
 [GPT metadata inspection](gpt-layout-inspection.md) for the contract and pending
-native qualification. Binding it into machine capture planning remains next.
+native qualification. Repository-bound preparation now consumes this metadata;
+confirmed multi-payload capture planning/execution remains next.
 
 The initial scope is an offline GPT/UEFI disk with one EFI, one MSR, one
 explicitly selected Windows partition and zero or one WinRE partition. Roles
@@ -83,11 +94,11 @@ of a machine mutation command. Storage tests cover known/unknown sector sizes.
 Schema serialization is checked under PowerShell 7. This is source-level
 validation only; no new WIM/ISO or machine backup is qualified by these tests.
 
-1. Implemented: separate read-only Windows-reported GPT metadata inspection with
-   native GUID, partition geometry and before/after discovery validation. Next:
-   native disposable-VM qualification, bind that record to the machine source
-   assessment, then bind an explicitly selected repository on a different disk
-   and check aggregate capacity. Keep secrets and recovery keys out of metadata/logs.
+1. Implemented: read-only GPT metadata inspection and repository-bound machine
+   preparation. Native GUID/type/number/geometry bind source discovery before and
+   after inspection; the exact repository, marker and aggregate capacity are
+   revalidated. Native disposable-VM qualification remains pending. Keep secrets
+   and recovery keys out of metadata/logs.
 2. Qualify capture/apply of EFI and WinRE contents behind public provider
    capabilities, separate from Windows-only imaging assumptions.
 3. Add one operation-owned multi-payload `RecoverySnapshot` staging set with

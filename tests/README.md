@@ -28,6 +28,13 @@ not the current technician capture/restore interaction.
 
 ## Isolated harnesses
 
+Machine preparation tests combine real disposable-directory repository markers
+with synthetic storage/Windows discovery and mocked native GPT results. They
+check changed identities, marker contents, aggregate capacity and path redirects
+without creating image staging or mutating storage. These are source-level
+checks, not machine capture qualification; see
+[capture preparation](../docs/machine-capture-preparation.md).
+
 The `Recovery.GptLayout` tests use synthetic Windows ABI buffers and mocked
 before/after storage snapshots. The interop declarations compile without opening
 a device. These tests qualify decoding and identity binding only; native GPT

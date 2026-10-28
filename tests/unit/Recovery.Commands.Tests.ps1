@@ -34,7 +34,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 49
+        $catalog.Count | Should -Be 50
         @($catalog | Where-Object IsMutating).Count | Should -Be 13
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -118,6 +118,32 @@ Describe 'Recovery.Commands' {
         $result.Status | Should -Be Failed
         $result.Errors[0].Code | Should -Be 'Storage.GptLayoutRejected'
         $result.Errors[0].TechnicalDetails | Should -Match 'native disk GUID changed'
+    }
+
+    It 'prepares machine capture only from explicit source and repository identities' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryMachineCapturePreparation {
+            [pscustomobject]@{PrerequisitesBound=$true;AuthorizesMutation=$false;ExecutionSupported=$false}
+        }
+        $repo=[Guid]::NewGuid()
+        $result=Invoke-RecoveryCommand -Name machine.capture.prepare -Context (New-TestPlatformContext) `
+            -Parameters @{SourceDiskStableId='source';WindowsPartitionStableId='windows';RepositoryId=$repo
+                RepositoryPath='R:\RecoveryImages';RepositoryDiskStableId='repository';RepositoryPartitionStableId='destination'}
+        $result.Status | Should -Be Succeeded
+        $result.Data.AuthorizesMutation | Should -BeFalse
+        Should -Invoke -ModuleName Recovery.Commands Get-RecoveryMachineCapturePreparation -Times 1 -ParameterFilter {
+            $SourceDiskStableId -eq 'source' -and $WindowsPartitionStableId -eq 'windows' -and $RepositoryId -eq $repo -and
+                $RepositoryPath -eq 'R:\RecoveryImages' -and $RepositoryDiskStableId -eq 'repository' -and $RepositoryPartitionStableId -eq 'destination'
+        }
+    }
+    It 'reports machine preparation failures without authorizing or falling back to volume capture' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryMachineCapturePreparation { throw 'repository capacity changed' }
+        $result=Invoke-RecoveryCommand -Name machine.capture.prepare -Context (New-TestPlatformContext) `
+            -Parameters @{SourceDiskStableId='source';WindowsPartitionStableId='windows';RepositoryId=[Guid]::NewGuid()
+                RepositoryPath='R:\RecoveryImages';RepositoryDiskStableId='repository';RepositoryPartitionStableId='destination'}
+        $result.Status | Should -Be Failed
+        $result.Errors[0].Code | Should -Be 'MachineRecovery.PreparationRejected'
+        $result.Errors[0].TechnicalDetails | Should -Match 'repository capacity changed'
+        @((Get-RecoveryCommandCatalog) | Where-Object {$_.Name -eq 'machine.capture.prepare' -and $_.IsMutating}).Count | Should -Be 0
     }
 
     It 'returns normalized status from explicit context' {

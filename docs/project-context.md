@@ -144,8 +144,11 @@ deferred by the user; see [full-machine recovery](machine-recovery.md).
 The subsequent `storage.gpt-layout` command reads Windows-reported GPT disk and
 partition GUIDs, usable bounds, Unicode names and complete 64-bit attributes.
 It binds discovery before/after the read-only native query and fingerprints the
-record. Native VM qualification and binding it into machine capture planning are
-pending; see [GPT metadata inspection](gpt-layout-inspection.md).
+record. `machine.capture.prepare` now binds that metadata and fresh source
+assessment to an explicit repository UUID/root/disk/partition, with aggregate
+capacity and before/after marker/discovery checks. It creates no staging or
+capture approval. Native VM qualification and confirmed multi-payload capture
+remain pending; see [capture preparation](machine-capture-preparation.md).
 
 The next gate is restore of a genuine Windows capture to explicitly selected
 disposable storage, successful Windows boot and expected installation identity,

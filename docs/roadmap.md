@@ -79,9 +79,12 @@ image to bypass that boundary. See the [restore contract](volume-restore.md) and
   accounting, geometry, content estimates and blockers. It does not capture or
   restore a machine. `storage.gpt-layout` now provides Windows-reported native
   GPT reconstruction fields, full attributes and a layout fingerprint after
-  before/after discovery binding; native VM qualification is pending. Next:
-  combine it with the source assessment, explicit repository binding,
-  EFI/WinRE content providers, verified multi-payload publication and
+  before/after discovery binding; native VM qualification is pending.
+  `machine.capture.prepare` now combines source/native metadata with exact
+  repository UUID/root/disk/partition binding and aggregate capacity checks,
+  rejecting changed discovery or marker contents. It creates no staging and
+  authorizes no capture. Next: EFI/WinRE content providers, confirmed multi-payload
+  capture, verified publication and
   guarded reconstruction. See [full-machine recovery](machine-recovery.md).
   Physical tests are deferred at the user's request; VM qualification and genuine
   restored-Windows boot remain separate gates. Recreating partitions does not
