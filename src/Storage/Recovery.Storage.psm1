@@ -429,6 +429,8 @@ function Get-RecoveryDisk {
             Manufacturer     = Get-RecoveryStorageProperty -InputObject $disk -Name 'Manufacturer'
             Model            = Get-RecoveryStorageProperty -InputObject $disk -Name 'Model'
             SizeBytes        = $size
+            LogicalSectorSize = Get-RecoveryStorageProperty -InputObject $disk -Name 'LogicalSectorSize'
+            PhysicalSectorSize = Get-RecoveryStorageProperty -InputObject $disk -Name 'PhysicalSectorSize'
             PartitionStyle   = Get-RecoveryStorageProperty -InputObject $disk -Name 'PartitionStyle'
             BusType          = $busType
             OperationalStatus = $operationalStatus

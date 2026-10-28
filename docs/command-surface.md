@@ -32,6 +32,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 
 | Command | Phase | Behavior |
 | --- | --- | --- |
+| `machine.capture.assess` | Inventory | Uses fresh protected storage and Windows discovery to assess an explicitly selected disk/Windows partition; returns every partition, content requirements and blockers. Never creates a backup or authorizes mutation. See [machine recovery](machine-recovery.md). |
 | `platform.status` | Inventory | Returns session, cached environment, and module availability. |
 | `windows.installations` | Inventory | Fresh Windows discovery with disk/partition identities, sizes, accessibility, and running-environment exclusion; includes its detached storage snapshot. |
 | `storage.inventory` | Inventory | Takes and returns a fresh detached disk, partition, and volume inventory. |

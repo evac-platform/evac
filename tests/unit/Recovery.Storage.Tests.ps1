@@ -36,6 +36,8 @@ Describe 'Recovery.Storage' {
                     IsSystem          = $false
                     IsOffline         = $false
                     IsReadOnly        = $true
+                    LogicalSectorSize = 512
+                    PhysicalSectorSize = 4096
                 }
             }
 
@@ -45,6 +47,8 @@ Describe 'Recovery.Storage' {
         $disk.StableId | Should -Be 'disk-unique-id'
         $disk.IdentityKind | Should -Be 'UniqueId'
         $disk.IsReadOnly | Should -BeTrue
+        $disk.LogicalSectorSize | Should -Be 512
+        $disk.PhysicalSectorSize | Should -Be 4096
     }
 
     It 'leaves stable identity empty when the provider has none' {
@@ -62,6 +66,8 @@ Describe 'Recovery.Storage' {
         $disk.DiskNumber | Should -Be 7
         $disk.StableId | Should -BeNullOrEmpty
         $disk.IdentityKind | Should -BeNullOrEmpty
+        $disk.LogicalSectorSize | Should -BeNullOrEmpty
+        $disk.PhysicalSectorSize | Should -BeNullOrEmpty
     }
 
     It 'only filters partitions when a disk number is explicit' {

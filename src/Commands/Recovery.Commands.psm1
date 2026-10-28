@@ -37,6 +37,7 @@ foreach ($serviceModule in @(
         'Repositories/Recovery.RepositoryLifecycle.psd1'
         'Restore/Recovery.RestoreInspection.psd1'
         'Restore/Recovery.RestorePreparation.psd1'
+        'MachineRecovery/Recovery.MachineAssessment.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
         'BootRepair/Recovery.BootRepairExecution.psd1'
@@ -225,6 +226,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'restore.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Restore a Windows volume capture to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.execute'; Phase = 'Execution'; Category = 'BootRepair'; Description = 'Rebuild UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'layout.execute'; Phase = 'Execution'; Category = 'Layout'; Description = 'Erase one exactly confirmed disk and reconstruct its EFI, MSR, and Windows GPT layout after fresh stable-identity revalidation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'machine.capture.assess'; Phase = 'Inventory'; Category = 'MachineRecovery'; Description = 'Assess every partition on one explicitly selected offline Windows disk for future machine backup; reports blockers and never authorizes mutation.'; IsMutating = $false; Parameters = @('SourceDiskStableId','WindowsPartitionStableId'); RequiredParameters = @('SourceDiskStableId','WindowsPartitionStableId') }
         [pscustomobject][ordered]@{ Name = 'restore.inspect'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read and hash one volume-capture image and report the free space its restore needs, so nothing is erased for an image that cannot be restored.'; IsMutating = $false; Parameters = @('RepositoryId','RepositoryPath','ImageSetId','ProviderId'); RequiredParameters = @('RepositoryId','RepositoryPath','ImageSetId','ProviderId') }
         [pscustomobject][ordered]@{ Name = 'restore.targets'; Phase = 'Inventory'; Category = 'Restore'; Description = 'List the disks that could be wiped and the Windows partitions that could be formatted for a restore, with the reason every other one is excluded. Never selects a target.'; IsMutating = $false; Parameters = @('RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId'); RequiredParameters = @('RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId') }
         [pscustomobject][ordered]@{ Name = 'restore.reformat.simulate'; Phase = 'Simulation'; Category = 'Restore'; Description = 'Validate one existing Windows partition and return an immutable plan to format it, without executing it.'; IsMutating = $false; Parameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId'); RequiredParameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId') }
@@ -737,6 +739,26 @@ function Invoke-RecoveryCommand {
                 -OperationType $Name `
                 -Status Failed `
                 -Errors @($errorRecord)
+        }
+    }
+    if ($Name -eq 'machine.capture.assess') {
+        try {
+            $inventory = Get-RecoveryFreshStorageInventory -IncludeProtectionAssessment
+            $installations = @(Recovery.Storage\Get-RecoveryWindowsInstallation -Inventory $inventory)
+            $assessment = Get-RecoveryMachineCaptureAssessment -Inventory $inventory `
+                -WindowsInstallations $installations `
+                -SourceDiskStableId ([string]$Parameters.SourceDiskStableId) `
+                -WindowsPartitionStableId ([string]$Parameters.WindowsPartitionStableId)
+            return New-RecoveryOperationResult -OperationId $operationId `
+                -OperationType $Name -Status Succeeded -Data (Copy-RecoveryCommandData $assessment)
+        }
+        catch {
+            return New-RecoveryOperationResult -OperationId $operationId `
+                -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError -Code 'MachineRecovery.AssessmentRejected' `
+                        -Category Validation -Stage $Name `
+                        -Message 'The machine backup source could not be assessed; nothing was changed.' `
+                        -TechnicalDetails $_.Exception.Message))
         }
     }
     if ($Name -eq 'restore.inspect') {

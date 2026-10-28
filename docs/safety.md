@@ -1,5 +1,15 @@
 # Safety model
 
+Full-machine development currently exposes only `machine.capture.assess`, a
+read-only source blueprint with explicit stable disk/Windows-partition selection.
+All partitions remain visible, including unsupported data/OEM content; unknown
+encryption/access/identity/geometry blocks the initial source scope. Its
+`AuthorizesMutation`, `ExecutionSupported`, `ReadyForCapture` and `BootQualified`
+flags are always false. It cannot serve as a backup, operation plan or execution
+approval. Future multi-partition capture/recovery must retain complete mutation
+review, one affirmative confirmation, verified publication and fresh identity
+checks. See [full-machine recovery](machine-recovery.md).
+
 Recovery media runs with high privilege around valuable data. Safe behavior is
 a product requirement, not merely a user-interface concern.
 

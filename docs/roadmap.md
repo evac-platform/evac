@@ -35,7 +35,7 @@ Evidence: [physical capture audit](qualification/2026-10-11-physical-capture.md)
   normalization defects found during native testing were fixed before the final
   successful runs. Inherited restore evidence is preserved under a previous
   filename before fresh evidence is written, including unreadable markers.
-- The latest pushed source `14a444f` enables manual CI dispatch; its
+- The surveyed baseline `14a444f` enables manual CI dispatch; its
   [safe repository checks passed](https://github.com/conoaks/winpe-recovery-platform/actions/runs/39624616136).
   CI covers repository policy, syntax and platform-independent mocked tests; it
   does not assemble ADK media or boot Windows.
@@ -74,9 +74,15 @@ image to bypass that boundary. See the [restore contract](volume-restore.md) and
 
 ## Later recovery and release milestones
 
-- Full-machine EFI/MSR/WinRE capture and reconstruction, distinct from Windows
-  volume recovery. Recreating boot partitions does not recover their original
-  contents or turn a volume capture into a full disk backup.
+- Full-machine development started 2026-10-28: `machine.capture.assess` now
+  returns a versioned read-only source blueprint with complete partition
+  accounting, geometry, content estimates and blockers. It does not capture or
+  restore a machine. Next: native GPT metadata/attributes, explicit repository
+  binding, EFI/WinRE content providers, verified multi-payload publication and
+  guarded reconstruction. See [full-machine recovery](machine-recovery.md).
+  Physical tests are deferred at the user's request; VM qualification and genuine
+  restored-Windows boot remain separate gates. Recreating partitions does not
+  restore original EFI/WinRE contents or turn a volume image into a machine backup.
 - Genuine generalized-image deployment and standalone boot-repair qualification,
   broader layout coverage and WinRE attribute mutation.
 - Broader physical UEFI/GPT, NVMe/SATA/USB, network, storage and encryption

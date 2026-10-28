@@ -10,6 +10,11 @@ WinPE fixture; this does not qualify restored Windows boot. See the
 [qualification record](../docs/qualification/2026-10-20-restore-overwrite-vm.md)
 and [roadmap](../docs/roadmap.md) for remaining gates.
 
+Current source also includes the read-only
+[machine capture assessment](../docs/machine-recovery.md), added 2026-10-28.
+It is not present in the recorded October 20 media. No machine-backup or
+machine-restore executor is included or qualified by that artifact record.
+
 After replacement artifact verification and boot testing, keep the current build
 plus exactly one previous fallback. Retain local WIM/ISO and checksum/provenance
 sidecars under ignored `dist/`. Desktop and Ventoy receive only ISOs, without

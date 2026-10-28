@@ -34,7 +34,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 47
+        $catalog.Count | Should -Be 48
         @($catalog | Where-Object IsMutating).Count | Should -Be 13
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -64,6 +64,40 @@ Describe 'Recovery.Commands' {
         @($catalog | Where-Object {
                 'RuntimeIdentity' -in @($_.Parameters)
             }).Count | Should -Be 0
+    }
+
+    It 'assesses an explicitly selected machine from fresh protected inventory and Windows discovery' {
+        $fresh = [pscustomobject]@{ Disks=@(); Partitions=@() }
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory { $fresh }
+        Mock -ModuleName Recovery.Commands Get-RecoveryWindowsInstallation {
+            [pscustomobject]@{PartitionStableId='selected-windows';DiskStableId='selected-source'}
+        }
+        Mock -ModuleName Recovery.Commands Get-RecoveryMachineCaptureAssessment {
+            [pscustomobject]@{AuthorizesMutation=$false;ExecutionSupported=$false;Partitions=@();Blockers=@()}
+        }
+        $result = Invoke-RecoveryCommand -Name machine.capture.assess -Context (New-TestPlatformContext) `
+            -Parameters @{SourceDiskStableId='selected-source';WindowsPartitionStableId='selected-windows'}
+        $result.Status | Should -Be Succeeded
+        $result.Data.AuthorizesMutation | Should -BeFalse
+        Should -Invoke -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory -Times 1 `
+            -ParameterFilter { $IncludeProtectionAssessment }
+        Should -Invoke -ModuleName Recovery.Commands Get-RecoveryWindowsInstallation -Times 1 `
+            -ParameterFilter { $Inventory -eq $fresh }
+        Should -Invoke -ModuleName Recovery.Commands Get-RecoveryMachineCaptureAssessment -Times 1 `
+            -ParameterFilter { $Inventory -eq $fresh -and $SourceDiskStableId -eq 'selected-source' -and
+                $WindowsPartitionStableId -eq 'selected-windows' -and $WindowsInstallations.Count -eq 1 }
+    }
+
+    It 'normalizes machine assessment rejection and exposes no machine executor' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory { throw 'fresh discovery failed' }
+        Mock -ModuleName Recovery.Commands Get-RecoveryMachineCaptureAssessment { throw 'must not assess stale data' }
+        $result = Invoke-RecoveryCommand -Name machine.capture.assess -Context (New-TestPlatformContext) `
+            -Parameters @{SourceDiskStableId='selected-source';WindowsPartitionStableId='selected-windows'}
+        $result.Status | Should -Be Failed
+        $result.Errors[0].Code | Should -Be 'MachineRecovery.AssessmentRejected'
+        $result.Errors[0].TechnicalDetails | Should -Match 'fresh discovery failed'
+        Should -Invoke -ModuleName Recovery.Commands Get-RecoveryMachineCaptureAssessment -Times 0
+        @((Get-RecoveryCommandCatalog) | Where-Object { $_.Category -eq 'MachineRecovery' -and $_.IsMutating }).Count | Should -Be 0
     }
 
     It 'returns normalized status from explicit context' {

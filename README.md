@@ -21,7 +21,7 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 
 **Physical Windows-volume capture is proven; restore integration is proven on
 disposable VM storage. Restored real-Windows boot remains unqualified.** The
-latest pushed source is `14a444f` (2026-10-21); its GitHub CI passed. The latest
+survey baseline is `14a444f` (2026-10-21); its GitHub CI passed. The latest
 recorded build is `WinPE-Recovery-OverwriteRestore-20261020-r3`, built from clean
 source `12dd4fd`. Later commits record qualification and enable manual CI.
 
@@ -58,6 +58,13 @@ and [overwrite restore qualification](docs/qualification/2026-10-20-restore-over
 The next milestone is a genuine Windows-volume restore and successful boot with
 the expected installation identity on explicitly selected disposable storage,
 followed by physical qualification and broader hardware coverage.
+
+Full-machine backup/recovery development started on 2026-10-28 with a read-only
+`machine.capture.assess` command and versioned source blueprint. It accounts for
+EFI/MSR/Windows/WinRE and reports unsupported or inaccessible partitions. It
+creates no backup and authorizes no mutation; multi-partition content capture,
+publication and recovery execution remain the next implementation steps.
+See [full-machine recovery](docs/machine-recovery.md). Physical testing is deferred.
 
 See the canonical [project context](docs/project-context.md),
 [architecture](docs/architecture.md), [build](docs/build.md),

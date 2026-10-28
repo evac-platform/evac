@@ -77,6 +77,7 @@ snapshot remains startup evidence. See [shared command surface](command-surface.
 | `src/Capture` | Bounded single-WIM capture planning/execution, read-only verification and evidence; the TUI orchestrates verified publication within one review/approval |
 | `src/Deployment` | Guarded existing-layout UEFI deployment and separate Windows-volume restore APIs, empty-target apply, evidence and offline verification |
 | `src/Restore` | Read-only volume-capture source inspection and restore preparation; partition replacement and reuse of guarded layout execution for whole-disk restore |
+| `src/MachineRecovery` | Read-only full-machine source assessment and partition-content blueprint; no capture/restore mutation or publication authority |
 | `src/BootRepair` | Bounded diagnosis, immutable planning, confirmed one-stage BCDBoot execution, and separate read-only verification |
 | `src/Layout` | Exact GPT/UEFI planning, guarded EFI/MSR/Windows execution, and read-only verification |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |

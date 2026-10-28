@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/machine-capture-assessment-1.0.json",
+  "title": "Read-only machine capture source assessment; not a backup or execution plan",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "SourceDiskStableId", "WindowsPartitionStableId", "PartitionStyle", "DiskSizeBytes", "LogicalSectorSize", "PhysicalSectorSize", "SourceLayoutSupported", "AuthorizesMutation", "ExecutionSupported", "ReadyForCapture", "BootQualified", "EstimatedCaptureBytes", "Partitions", "Blockers", "RequiredNextSteps"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.machine-capture-assessment" },
+    "SchemaVersion": { "const": "1.0" },
+    "SourceDiskStableId": { "type": "string", "minLength": 1 },
+    "WindowsPartitionStableId": { "type": "string", "minLength": 1 },
+    "PartitionStyle": { "type": "string" },
+    "DiskSizeBytes": { "type": "integer", "minimum": 0 },
+    "LogicalSectorSize": { "type": ["integer", "null"], "minimum": 0 },
+    "PhysicalSectorSize": { "type": ["integer", "null"], "minimum": 0 },
+    "SourceLayoutSupported": { "type": "boolean" },
+    "AuthorizesMutation": { "const": false },
+    "ExecutionSupported": { "const": false },
+    "ReadyForCapture": { "const": false },
+    "BootQualified": { "const": false },
+    "EstimatedCaptureBytes": { "type": "integer", "minimum": 0 },
+    "Partitions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["Order", "PartitionStableId", "Role", "GptType", "OffsetBytes", "SizeBytes", "FileSystem", "IsHidden", "NoDefaultDriveLetter", "IsReadOnly", "AccessPaths", "EncryptionState", "ContentAction", "EstimatedCaptureBytes", "EstimateBasis"],
+        "properties": {
+          "Order": { "type": "integer", "minimum": 1 },
+          "PartitionStableId": { "type": "string" },
+          "Role": { "enum": ["EFI", "MSR", "Windows", "WinRE", "Data", "Other"] },
+          "GptType": { "type": "string" },
+          "OffsetBytes": { "type": "integer", "minimum": 0 },
+          "SizeBytes": { "type": "integer", "minimum": 0 },
+          "FileSystem": { "type": "string" },
+          "IsHidden": { "type": ["boolean", "null"] },
+          "NoDefaultDriveLetter": { "type": ["boolean", "null"] },
+          "IsReadOnly": { "type": ["boolean", "null"] },
+          "AccessPaths": { "type": "array", "items": { "type": "string" } },
+          "EncryptionState": { "type": "string" },
+          "ContentAction": { "enum": ["CapturePartitionContents", "RecreateReservedPartition", "Unsupported"] },
+          "EstimatedCaptureBytes": { "type": "integer", "minimum": 0 },
+          "EstimateBasis": { "enum": ["NoContent", "PartitionCapacityFallback", "OccupiedBytesWithMargin"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "Blockers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["Code", "PartitionStableId", "Message"],
+        "properties": {
+          "Code": { "type": "string", "minLength": 1 },
+          "PartitionStableId": { "type": "string" },
+          "Message": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "RequiredNextSteps": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "SourceLayoutSupported": { "const": true } } },
+      "then": { "properties": { "Blockers": { "maxItems": 0 } } },
+      "else": { "properties": { "Blockers": { "minItems": 1 } } }
+    }
+  ],
+  "additionalProperties": false
+}

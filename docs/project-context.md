@@ -132,6 +132,15 @@ See [physical capture](qualification/2026-10-11-physical-capture.md),
 
 ## Next work and retention
 
+Full-machine development began 2026-10-28 with the read-only
+`machine.capture.assess` shared command, a source assessment schema and tests.
+It accounts for every partition on an explicitly selected GPT Windows disk,
+records EFI/MSR/Windows/WinRE content requirements and reports unsupported or
+inaccessible content. It creates no backup and offers no mutation executor.
+Native GPT metadata, repository binding, multi-partition capture/verification,
+publication and guarded recovery remain to implement. Physical testing is
+deferred by the user; see [full-machine recovery](machine-recovery.md).
+
 The next gate is restore of a genuine Windows capture to explicitly selected
 disposable storage, successful Windows boot and expected installation identity,
 then physical qualification of both overwrite modes. The Windows-Test2 VM
