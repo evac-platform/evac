@@ -38,6 +38,7 @@ foreach ($serviceModule in @(
         'Restore/Recovery.RestoreInspection.psd1'
         'Restore/Recovery.RestorePreparation.psd1'
         'MachineRecovery/Recovery.MachineAssessment.psd1'
+        'Storage/Recovery.GptLayout.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
         'BootRepair/Recovery.BootRepairExecution.psd1'
@@ -193,6 +194,7 @@ function Get-RecoveryCommandCatalog {
     param()
 
     return @(
+        [pscustomobject][ordered]@{ Name = 'storage.gpt-layout'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Read Windows-reported GPT GUIDs, bounds, names and full partition attributes for one explicit stable disk identity, binding discovery before and after the native query.'; IsMutating = $false; Parameters = @('DiskStableId'); RequiredParameters = @('DiskStableId') }
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'windows.installations'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Discover Windows roots with fresh stable disk and partition identities, marking the running environment.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'storage.inventory'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Take a fresh read-only disk, partition, and volume inventory; optionally include deeper Windows-installation and BitLocker protection assessment.'; IsMutating = $false; Parameters = @('IncludeProtectionAssessment'); RequiredParameters = @() }
@@ -739,6 +741,20 @@ function Invoke-RecoveryCommand {
                 -OperationType $Name `
                 -Status Failed `
                 -Errors @($errorRecord)
+        }
+    }
+    if ($Name -eq 'storage.gpt-layout') {
+        try {
+            $layout = Get-RecoveryGptDiskLayout -DiskStableId ([string]$Parameters.DiskStableId)
+            return New-RecoveryOperationResult -OperationId $operationId `
+                -OperationType $Name -Status Succeeded -Data (Copy-RecoveryCommandData $layout)
+        }
+        catch {
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError -Code 'Storage.GptLayoutRejected' `
+                        -Category Storage -Stage $Name `
+                        -Message 'The selected disk GPT metadata could not be read and bound; nothing was changed.' `
+                        -TechnicalDetails $_.Exception.Message))
         }
     }
     if ($Name -eq 'machine.capture.assess') {

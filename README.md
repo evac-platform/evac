@@ -64,7 +64,11 @@ Full-machine backup/recovery development started on 2026-10-28 with a read-only
 EFI/MSR/Windows/WinRE and reports unsupported or inaccessible partitions. It
 creates no backup and authorizes no mutation; multi-partition content capture,
 publication and recovery execution remain the next implementation steps.
-See [full-machine recovery](docs/machine-recovery.md). Physical testing is deferred.
+The next increment adds `storage.gpt-layout` for fingerprinted native GPT
+reconstruction metadata, including all attribute bits and partition names.
+Native disposable-VM qualification and integration with machine capture planning
+remain pending. See [full-machine recovery](docs/machine-recovery.md) and
+[GPT inspection](docs/gpt-layout-inspection.md). Physical testing is deferred.
 
 See the canonical [project context](docs/project-context.md),
 [architecture](docs/architecture.md), [build](docs/build.md),

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/gpt-disk-layout-1.0.json",
+  "title": "Read-only Windows-reported GPT metadata bound to fresh discovery",
+  "type": "object",
+  "required": ["SchemaId", "SchemaVersion", "DiskStableId", "DiskGuid", "DiskSizeBytes", "LogicalSectorSize", "PhysicalSectorSize", "StartingUsableOffsetBytes", "UsableLengthBytes", "MaximumPartitionCount", "ReportedEntryCount", "Partitions", "AuthorizesMutation", "ContentVerified", "NativeSource", "LayoutFingerprint"],
+  "properties": {
+    "SchemaId": { "const": "winpe-recovery.gpt-disk-layout" },
+    "SchemaVersion": { "const": "1.0" },
+    "DiskStableId": { "type": "string", "minLength": 1 },
+    "DiskGuid": { "type": "string", "format": "uuid" },
+    "DiskSizeBytes": { "type": "integer", "minimum": 1 },
+    "LogicalSectorSize": { "enum": [512, 4096] },
+    "PhysicalSectorSize": { "enum": [512, 4096] },
+    "StartingUsableOffsetBytes": { "type": "integer", "minimum": 0 },
+    "UsableLengthBytes": { "type": "integer", "minimum": 1 },
+    "MaximumPartitionCount": { "type": "integer", "minimum": 1, "maximum": 4096 },
+    "ReportedEntryCount": { "type": "integer", "minimum": 0, "maximum": 4096 },
+    "Partitions": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "required": ["PartitionNumber", "PartitionStableId", "GptType", "OffsetBytes", "SizeBytes", "GptAttributes", "Name"],
+        "properties": {
+          "PartitionNumber": { "type": "integer", "minimum": 1 },
+          "PartitionStableId": { "type": "string", "format": "uuid" },
+          "GptType": { "type": "string", "format": "uuid" },
+          "OffsetBytes": { "type": "integer", "minimum": 0 },
+          "SizeBytes": { "type": "integer", "minimum": 1 },
+          "GptAttributes": { "type": "string", "pattern": "^0x[0-9a-f]{16}$" },
+          "Name": { "type": "string", "maxLength": 36 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "AuthorizesMutation": { "const": false },
+    "ContentVerified": { "const": false },
+    "NativeSource": { "const": "IOCTL_DISK_GET_DRIVE_LAYOUT_EX" },
+    "LayoutFingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

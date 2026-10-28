@@ -35,6 +35,13 @@ bound by discovery; a disk number cannot substitute for `StableId`.
 
 ## Source coverage and limits
 
+The next source increment adds `storage.gpt-layout`, a separate read-only native
+query for reconstruction metadata: disk/partition GUIDs, usable bounds, names
+and all 64 GPT attribute bits, with discovery binding before and after the query.
+It returns a fingerprinted record and no execution authority. See
+[GPT metadata inspection](gpt-layout-inspection.md) for the contract and pending
+native qualification. Binding it into machine capture planning remains next.
+
 The initial scope is an offline GPT/UEFI disk with one EFI, one MSR, one
 explicitly selected Windows partition and zero or one WinRE partition. Roles
 bind native GPT types, not labels, drive letters or ordering. Every partition
@@ -76,9 +83,11 @@ of a machine mutation command. Storage tests cover known/unknown sector sizes.
 Schema serialization is checked under PowerShell 7. This is source-level
 validation only; no new WIM/ISO or machine backup is qualified by these tests.
 
-1. Read and bind complete native GPT metadata/attributes and source freshness;
-   bind an explicitly selected repository on a different disk and check aggregate
-   capacity. Keep secrets and recovery keys out of metadata/logs.
+1. Implemented: separate read-only Windows-reported GPT metadata inspection with
+   native GUID, partition geometry and before/after discovery validation. Next:
+   native disposable-VM qualification, bind that record to the machine source
+   assessment, then bind an explicitly selected repository on a different disk
+   and check aggregate capacity. Keep secrets and recovery keys out of metadata/logs.
 2. Qualify capture/apply of EFI and WinRE contents behind public provider
    capabilities, separate from Windows-only imaging assumptions.
 3. Add one operation-owned multi-payload `RecoverySnapshot` staging set with

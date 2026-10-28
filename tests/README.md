@@ -28,6 +28,12 @@ not the current technician capture/restore interaction.
 
 ## Isolated harnesses
 
+The `Recovery.GptLayout` tests use synthetic Windows ABI buffers and mocked
+before/after storage snapshots. The interop declarations compile without opening
+a device. These tests qualify decoding and identity binding only; native GPT
+device inspection still requires marked disposable VM qualification. See
+[GPT inspection](../docs/gpt-layout-inspection.md).
+
 Capture-planning tests use disposable directory fixtures. Real capture, build,
 layout, deployment, or boot tests remain opt-in, marked, and isolated. The
 layout harness uses a separately marked, newly created VHDX and requires a

@@ -1,6 +1,6 @@
 # Safety model
 
-Full-machine development currently exposes only `machine.capture.assess`, a
+Full-machine source assessment is exposed through `machine.capture.assess`, a
 read-only source blueprint with explicit stable disk/Windows-partition selection.
 All partitions remain visible, including unsupported data/OEM content; unknown
 encryption/access/identity/geometry blocks the initial source scope. Its
@@ -9,6 +9,14 @@ flags are always false. It cannot serve as a backup, operation plan or execution
 approval. Future multi-partition capture/recovery must retain complete mutation
 review, one affirmative confirmation, verified publication and fresh identity
 checks. See [full-machine recovery](machine-recovery.md).
+
+`storage.gpt-layout` adds a separate read-only metadata query. Only an explicitly
+selected stable disk identity can resolve to the private native device number;
+native disk/partition GUIDs and geometry must match discovery before and after
+the query. No write access, mount, unlock or mutating control code is exposed.
+The result is Windows-reported metadata with `AuthorizesMutation=false` and
+`ContentVerified=false`, never a backup or execution approval. Native disposable
+VM qualification is pending; see [GPT inspection](gpt-layout-inspection.md).
 
 Recovery media runs with high privilege around valuable data. Safe behavior is
 a product requirement, not merely a user-interface concern.

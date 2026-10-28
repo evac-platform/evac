@@ -77,8 +77,11 @@ image to bypass that boundary. See the [restore contract](volume-restore.md) and
 - Full-machine development started 2026-10-28: `machine.capture.assess` now
   returns a versioned read-only source blueprint with complete partition
   accounting, geometry, content estimates and blockers. It does not capture or
-  restore a machine. Next: native GPT metadata/attributes, explicit repository
-  binding, EFI/WinRE content providers, verified multi-payload publication and
+  restore a machine. `storage.gpt-layout` now provides Windows-reported native
+  GPT reconstruction fields, full attributes and a layout fingerprint after
+  before/after discovery binding; native VM qualification is pending. Next:
+  combine it with the source assessment, explicit repository binding,
+  EFI/WinRE content providers, verified multi-payload publication and
   guarded reconstruction. See [full-machine recovery](machine-recovery.md).
   Physical tests are deferred at the user's request; VM qualification and genuine
   restored-Windows boot remain separate gates. Recreating partitions does not

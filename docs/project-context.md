@@ -141,6 +141,12 @@ Native GPT metadata, repository binding, multi-partition capture/verification,
 publication and guarded recovery remain to implement. Physical testing is
 deferred by the user; see [full-machine recovery](machine-recovery.md).
 
+The subsequent `storage.gpt-layout` command reads Windows-reported GPT disk and
+partition GUIDs, usable bounds, Unicode names and complete 64-bit attributes.
+It binds discovery before/after the read-only native query and fingerprints the
+record. Native VM qualification and binding it into machine capture planning are
+pending; see [GPT metadata inspection](gpt-layout-inspection.md).
+
 The next gate is restore of a genuine Windows capture to explicitly selected
 disposable storage, successful Windows boot and expected installation identity,
 then physical qualification of both overwrite modes. The Windows-Test2 VM

@@ -34,7 +34,7 @@ Describe 'Recovery.Commands' {
 
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 48
+        $catalog.Count | Should -Be 49
         @($catalog | Where-Object IsMutating).Count | Should -Be 13
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -98,6 +98,26 @@ Describe 'Recovery.Commands' {
         $result.Errors[0].TechnicalDetails | Should -Match 'fresh discovery failed'
         Should -Invoke -ModuleName Recovery.Commands Get-RecoveryMachineCaptureAssessment -Times 0
         @((Get-RecoveryCommandCatalog) | Where-Object { $_.Category -eq 'MachineRecovery' -and $_.IsMutating }).Count | Should -Be 0
+    }
+
+    It 'delegates GPT metadata inspection using only the explicit stable identity' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryGptDiskLayout {
+            [pscustomobject]@{SchemaId='winpe-recovery.gpt-disk-layout';AuthorizesMutation=$false;Partitions=@()}
+        }
+        $result=Invoke-RecoveryCommand -Name storage.gpt-layout -Context (New-TestPlatformContext) `
+            -Parameters @{DiskStableId='explicit-disk'}
+        $result.Status | Should -Be Succeeded
+        $result.Data.AuthorizesMutation | Should -BeFalse
+        Should -Invoke -ModuleName Recovery.Commands Get-RecoveryGptDiskLayout -Times 1 `
+            -ParameterFilter {$DiskStableId -eq 'explicit-disk'}
+    }
+    It 'normalizes native GPT query rejection without substituting cached inventory' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryGptDiskLayout { throw 'native disk GUID changed' }
+        $result=Invoke-RecoveryCommand -Name storage.gpt-layout -Context (New-TestPlatformContext) `
+            -Parameters @{DiskStableId='explicit-disk'}
+        $result.Status | Should -Be Failed
+        $result.Errors[0].Code | Should -Be 'Storage.GptLayoutRejected'
+        $result.Errors[0].TechnicalDetails | Should -Match 'native disk GUID changed'
     }
 
     It 'returns normalized status from explicit context' {

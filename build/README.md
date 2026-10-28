@@ -14,6 +14,9 @@ Current source also includes the read-only
 [machine capture assessment](../docs/machine-recovery.md), added 2026-10-28.
 It is not present in the recorded October 20 media. No machine-backup or
 machine-restore executor is included or qualified by that artifact record.
+The subsequent `storage.gpt-layout` metadata query is also source-only pending
+native disposable-VM qualification; see
+[GPT inspection](../docs/gpt-layout-inspection.md).
 
 After replacement artifact verification and boot testing, keep the current build
 plus exactly one previous fallback. Retain local WIM/ISO and checksum/provenance
