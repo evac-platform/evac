@@ -16,13 +16,13 @@ Describe 'Repository safety conventions' {
         $gitIgnore | Should -Match '(?m)^\*\.iso$'
     }
 
-    It 'limits boot claims to the exact qualified candidate' {
+    It 'distinguishes exact WinPE boot evidence from unqualified restored Windows boot' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $readme = Get-Content -LiteralPath (Join-Path $root 'README.md') -Raw
 
-        $readme | Should -Match 'One exact\s+candidate has passed'
-        $readme | Should -Match 'not a general hardware-support claim'
-        $readme | Should -Match 'Broader VM, hardware, and workflow\s+qualification remain future work'
+        $readme | Should -Match 'Exact candidates have booted'
+        $readme | Should -Match 'Restored real-Windows boot remains unqualified'
+        $readme | Should -Match '(?s)synthetic WinPE fixture;.*BootTested.*false'
     }
 
     It 'uses src as the only runtime implementation tree' {
