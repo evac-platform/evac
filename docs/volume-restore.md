@@ -45,9 +45,9 @@ The technician reviews all mutations and answers Y once. Service-level content
 confirmation remains bound to the exact plan internally. No disk is selected by
 default and blank input cancels. Manual repository paths remain available.
 
-Initial scope requires an already prepared GPT/UEFI disk, an empty NTFS basic
+The original prepared-target mode requires an already prepared GPT/UEFI disk, an empty NTFS basic
 data Windows partition, and a FAT32 EFI partition with an accessible drive
-letter. This workflow does not mount, format, erase or repartition. Existing
+letter. This mode does not mount, format, erase or repartition. Existing
 Windows/data partitions are excluded. Use a separate disposable target for
 qualification; the successful capture does not authorize replacing live Windows.
 
@@ -83,7 +83,9 @@ The TUI runs this verification automatically and includes outcomes in analytics.
 
 ## Preparing an empty target (2026-10-20)
 
-Restore never creates the target, so a technician prepares it first. From the
+For option 1, Restore does not create the target, so a technician prepares it
+first. Options 2 and 3 below automate the explicitly approved target preparation.
+The following manual procedure records the earlier disposable VM test. From the
 TUI's Command Prompt, with the target disk number confirmed against `list disk`
 (never the repository disk or the boot USB), this destructive diskpart script
 produced a target the TUI accepted in the disposable VM:
@@ -136,6 +138,7 @@ asks one `y`. Drive letters are assigned automatically, then the restore runs fr
 that same approval and is planned, verified and checked again by the existing
 services. If anything fails after the erase, the message says the disk was erased,
 that the image is untouched in the repository, and to retry with option 1.
+
 ## Capturing a volume that was itself restored
 
 A restored volume carries `RecoveryPlatform\restore-evidence.json`. Capturing
@@ -143,19 +146,32 @@ that volume and restoring the image used to fail after the image was applied,
 because the evidence writer refused to replace an existing file, leaving the
 target populated and unusable.
 
-The target is verified empty before the image is applied, so a file found at that\npath afterwards can only have come from the image. The writer now renames it to\n`restore-evidence.previous-<earlier operation ID>.json` (or a timestamp when the\nfile is not readable evidence, for example zero-filled after a power-off) and\nwrites the new marker; the TUI says so. It never deletes or trusts the old file.\nIt still refuses, and stops, when the path is a directory or reparse point or the\nmarker was written by the same operation. The same rule applies to generalized\ndeployment evidence. Verified in WinPE with the image from the 2026-10-20\nrehearsal, whose inherited marker was 960 zero bytes.\n\n## When no target or EFI partition is eligible
+The target is verified empty before the image is applied, so a file found at that
+path afterwards can only have come from the image. The writer now renames it to
+`restore-evidence.previous-<earlier operation ID>.json` (or a timestamp when the
+file is not readable evidence, for example zero-filled after a power-off) and
+writes the new marker; the TUI says so. It never deletes or trusts the old file.
+It still refuses, and stops, when the path is a directory or reparse point or the
+marker was written by the same operation. The same rule applies to generalized
+deployment evidence. Verified in WinPE with the image from the 2026-10-20
+rehearsal, whose inherited marker was 960 zero bytes.
+
+## When no target or EFI partition is eligible
 
 Instead of one generic line, Restore now lists why each NTFS data partition was
 left out (holds the repository, disk is not GPT, a safety flag, no single drive
 letter, not empty), at most six lines. For the EFI partition it explains the
 missing drive letter and shows the `Add-PartitionAccessPath` command above.
+
 ## Remaining acceptance gates
 
-Native apply/boot provisioning must pass on marked disposable VM storage. A
-Windows PE fixture can qualify provider integration, but cannot establish that
-the user's captured Windows installation boots. A successful restored Windows
+Native apply/boot provisioning passed on marked disposable VM storage for the
+prepared-target candidate and both overwrite modes; see the
+[October 20 qualification](qualification/2026-10-20-restore-overwrite-vm.md).
+The WinPE fixture qualifies provider integration but cannot establish that the
+user's captured Windows installation boots. A successful genuine restored Windows
 boot with expected installation identity and separate physical disposable-target
-qualification remain required before release qualification.
+qualification of the overwrite modes remain required before release qualification.
 
 Later: original EFI/MSR/WinRE capture and reconstruction for full-machine recovery,
 broader hardware/storage/encryption coverage and an explicit resume policy.

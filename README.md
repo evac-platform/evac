@@ -2,8 +2,9 @@
 
 An open-source, portable Windows PE platform for deployment, native WIM imaging,
 recovery, diagnostics, repair, networking, driver loading, and technician tools.
-The primary planned release artifact is `dist/WinPE-Recovery.wim`, suitable for
-direct boot with Ventoy. An ISO may be produced as an optional output later.
+The primary artifact is a WIM under `dist/`; bootable ISO generation is
+implemented as an explicit opt-in output. Exact candidates have booted through
+Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 
 ## Vision and goals
 
@@ -16,52 +17,47 @@ direct boot with Ventoy. An ISO may be produced as an optional output later.
 - Prefer Windows PowerShell 5.1 compatibility unless a component documents a
   different runtime.
 
-## Development status
+## Development status -- surveyed 2026-10-28
 
-**Read-only foundation in progress:** bootstrap, logging, environment, storage,
-networking, diagnostics, and installed-driver inventory now have tested initial
-implementations. Read-only WIM inspection, hashing, and build-plan generation
-are also available. Bounded Image Set catalogs and confirmation-gated
-repository publication/trash/restoration lifecycle operations are implemented.
-A guarded staged-WIM executor, read-only
-preflight checks, artifact verification, and an explicitly marked Windows
-integration harness have mocked tests. A versioned AMD64 build profile now
-enforces PowerShell and all dependency/language components, verifies installed
-package state and offline runtime files before commit, and embeds their
-provenance. A booted PowerShell self-test harness is included. The pipeline has
-passed its first Windows/ADK integration build and the exact candidate has
-booted through Ventoy on physical hardware with all runtime self-tests passing.
-This is bounded qualification evidence, not a general hardware-support claim.
+**Physical Windows-volume capture is proven; restore integration is proven on
+disposable VM storage. Restored real-Windows boot remains unqualified.** The
+latest pushed source is `14a444f` (2026-10-21); its GitHub CI passed. The latest
+recorded build is `WinPE-Recovery-OverwriteRestore-20261020-r3`, built from clean
+source `12dd4fd`. Later commits record qualification and enable manual CI.
 
-Provider-bound offline capture and separate verification plans cover the three
-Image Set capture modes. A guarded service can execute confirmed single-WIM
-Windows-volume captures, and the shared command surface can read-only verify
-their staged WIM, separately persist confirmed verification evidence, and hand
-the verified staging to separately confirmed repository publication. These
-mutating commands are now connected through the shared framework-neutral
-dispatcher but remain unqualified on disposable Windows integration
-infrastructure. Existing-layout
-GPT/UEFI deployment and offline verification plans bind exact generalized-image
-and stable target identities. Bounded GPT/UEFI boot diagnosis, repair planning,
-and separate verification planning are also implemented. Exact bare-metal
-GPT/UEFI layout planning and immutable checkpoint-journal snapshots cover the
-remaining shared safety contracts. Confirmation challenges bind exact plan
-content, mutation summaries, and case-sensitive target phrases. Deployment,
-boot repair, and disk-layout execution remain intentionally absent from the
-technician TUI.
+The PowerShell 5.1 console TUI provides storage, networking, driver recovery,
+diagnostics, image catalogs, capture, deployment, restore, time controls and
+analytics. Repository selectors search connected storage on entry, retain manual
+paths and cancellation, and always require explicit numbered selection. A
+PowerShell/CLI path remains available with `-NoTui` and if TUI initialization fails.
 
-The executor can produce a staged WIM on a suitable Windows host. One exact
-candidate has passed Windows/ADK integration, physical Ventoy boot, bootstrap,
-and runtime PowerShell qualification. Broader VM, hardware, and workflow
-qualification remain future work. The technician launcher now has a minimal
-PowerShell-driven, console-hosted TUI shell. Its platform, storage, network,
-diagnostics, imaging-provider, explicit image-repository catalog,
-simulation-only capture/deployment-plan, and read-only boot-diagnosis/repair-
-plan pages consume the shared commands. A bare-metal layout page renders the
-complete destructive plan without retaining, confirming, or executing it;
-workflow execution remains unavailable from the TUI. WinPE runtime qualification
-of this implementation remains pending. A basic PowerShell/CLI path remains
-available with `-NoTui` and automatically if TUI initialization fails.
+- **Capture:** explicit source/repository selection, one review and one Y/N
+  approval cover capture, verification, evidence and gated publication. The
+  physical Framework/Ventoy `Windows-Test2` capture passed a full retained-WIM
+  checksum audit. This is a Windows-volume image, not a complete disk backup.
+- **Restore:** a separate WindowsVolumeCapture workflow offers an empty prepared
+  target, replacement of one Windows partition, or whole-disk wipe followed by
+  EFI/MSR/Windows reconstruction. One review and affirmative confirmation cover
+  the selected mutations. Source integrity, expanded capacity and fresh stable
+  identities are checked; native logs and journals are retained.
+- **Qualification:** the October 20 candidate passed 18 artifact checks and
+  native UEFI VM tests of both overwrite modes, with image apply, BCDBoot,
+  structural verification and canary recovery. The record reports 707 unit
+  tests passing under both PowerShell 7 and Windows PowerShell 5.1. The source
+  image was a synthetic WinPE fixture; `BootTested` remains false for restored
+  Windows. Physical testing of the overwrite modes remains outstanding.
+- **Other workflows:** generalized-image deployment has guarded empty-target TUI
+  execution, but genuine generalized-Windows application/boot remains
+  unqualified. Boot Repair and the standalone Bare-Metal Layout page remain
+  diagnosis/planning surfaces; their shared executors are separate. Restore
+  reuses the guarded layout executor for its explicitly approved wipe mode.
+
+See the [physical capture audit](docs/qualification/2026-10-11-physical-capture.md),
+[capture/restore rehearsal](docs/qualification/2026-10-20-vm-capture-restore-rehearsal.md),
+and [overwrite restore qualification](docs/qualification/2026-10-20-restore-overwrite-vm.md).
+The next milestone is a genuine Windows-volume restore and successful boot with
+the expected installation identity on explicitly selected disposable storage,
+followed by physical qualification and broader hardware coverage.
 
 See the canonical [project context](docs/project-context.md),
 [architecture](docs/architecture.md), [build](docs/build.md),
@@ -76,18 +72,19 @@ See the canonical [project context](docs/project-context.md),
 [safety](docs/safety.md),
 [technician TUI interaction model](docs/tui-interaction-model.md),
 [testing and qualification](docs/testing-and-qualification.md),
+the [Windows volume restore contract](docs/volume-restore.md),
 and the [roadmap](docs/roadmap.md).
 
 ## Prerequisites
 
 Cross-platform documentation and source checks run on Linux. Actual image
-assembly will require a supported Windows build machine with a locally installed
+assembly requires a supported Windows build machine with a locally installed
 Windows ADK and Windows PE add-on. The project will not download those products.
 
 Operators supply their own licensed `boot.wim` (or another `.wim`) explicitly.
 The repository copy is never selected automatically or modified in place.
-Confirmed builds also require an explicit local WinPE optional-component root;
-the repository neither discovers nor supplies ADK packages.
+Build commands resolve the canonical local ADK/WinPE tree; explicit root overrides
+support nonstandard installations. The repository supplies no ADK packages.
 
 ```powershell
 # Read-only validation; does not produce or copy an image.
@@ -104,9 +101,14 @@ resolves the canonical ADK/WinPE tree itself; `copype.cmd` and
 `MakeWinPEMedia.cmd` do not need to be on `PATH`. Supply `-AdkRoot` only for a
 nonstandard ADK installation.
 
-Generated artifacts belong under `dist/` and are never committed. The eventual
+Generated artifacts belong under `dist/` and are never committed. The canonical
 defaults are `dist/WinPE-Recovery.wim` and, only when requested,
-`dist/WinPE-Recovery.iso`.
+`dist/WinPE-Recovery.iso`. Qualification builds use versioned filenames. After
+replacement artifact verification and boot testing, retain the current build and
+exactly one previous fallback. Keep WIM/checksum/provenance locally; deliver only
+ISOs to Desktop and Ventoy, comparing their hashes against `dist/`. Verify USB
+identity and the replacement hash before removing older platform builds;
+preserve captured images, analytics, qualification records and other rescue tools.
 
 ## Legal limitations
 

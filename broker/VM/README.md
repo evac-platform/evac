@@ -20,6 +20,16 @@ either can be installed or uninstalled without touching the other.
 
 ## Prerequisites
 
+Current retained results include the
+[October 20 capture/restore rehearsal](../../docs/qualification/2026-10-20-vm-capture-restore-rehearsal.md)
+and [overwrite restore qualification](../../docs/qualification/2026-10-20-restore-overwrite-vm.md).
+Both used broker-owned disposable VM storage and synthetic WinPE content.
+Neither proves restored real Windows boot. The Windows-Test2 rehearsal was
+limited by host capacity, and this broker cannot attach a physical drive; the
+[roadmap](../../docs/roadmap.md) retains genuine Windows boot and physical
+overwrite testing as outstanding gates. These records do not authorize new
+disk mutations or expand the broker allowlist.
+
 - The Hyper-V role must already be installed on this host.
 - A virtual machine named exactly `WinPE-Qualification` must already exist,
   provisioned out of band (Hyper-V Manager or your own script), with:

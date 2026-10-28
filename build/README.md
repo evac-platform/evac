@@ -1,5 +1,25 @@
 # Build layer
 
+## Recorded candidate -- surveyed 2026-10-28
+
+The latest recorded candidate is `WinPE-Recovery-OverwriteRestore-20261020-r3`,
+built from clean source `12dd4fd`. It passed all 18 artifact checks and booted as
+an ISO in the disposable Generation 2 qualification VM, where both overwrite
+restore modes passed native integration. The restored source was a synthetic
+WinPE fixture; this does not qualify restored Windows boot. See the
+[qualification record](../docs/qualification/2026-10-20-restore-overwrite-vm.md)
+and [roadmap](../docs/roadmap.md) for remaining gates.
+
+After replacement artifact verification and boot testing, keep the current build
+plus exactly one previous fallback. Retain local WIM/ISO and checksum/provenance
+sidecars under ignored `dist/`. Desktop and Ventoy receive only ISOs, without
+checksum sidecars; compare each copy's hash with `dist/`. Verify USB identity and
+the replacement hash before cleaning older builds, preserving captures,
+analytics, qualification records and other rescue tools. Test only the latest
+build; disconnected USB delivery/cleanup remains pending reconnection.
+
+## Assembly surface
+
 Windows-only image assembly belongs here. The current build surface includes a
 read-only plan, a guarded staged-WIM executor, read-only preflight and artifact
 verification scripts, and an opt-in integration harness. Every entry requires

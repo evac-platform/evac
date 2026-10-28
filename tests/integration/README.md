@@ -4,6 +4,23 @@ Windows-only tests requiring ADK, WinPE, DISM, or storage fixtures belong here.
 They must use disposable, isolated resources and remain disabled unless the
 environment carries an explicit marker.
 
+## Current workflow evidence
+
+The [October 20 rehearsal](../../docs/qualification/2026-10-20-vm-capture-restore-rehearsal.md)
+exercised TUI capture, wipe, restore and canary recovery. The subsequent
+[overwrite qualification](../../docs/qualification/2026-10-20-restore-overwrite-vm.md)
+tested automatic whole-disk preparation and single-partition replacement with
+one review/Y approval in the disposable WinPE VM. Both used a synthetic WinPE
+source. They do not establish genuine restored Windows boot or physical
+overwrite qualification; those remain the next gates in the
+[roadmap](../../docs/roadmap.md).
+
+The prepare/execute/verify harnesses below retain their explicit marker,
+identity and exact-confirmation contracts. Their multi-invocation approvals are
+distinct from the simplified technician TUI capture/restore sequence. Use the
+[VM broker](../../broker/VM/README.md) only for its fixed disposable VM and
+broker-owned VHDX fixtures; it cannot attach a physical drive.
+
 ## Staged WIM build integration
 
 `Invoke-RecoveryImageBuildIntegration.ps1` accepts any operator-supplied WIM;

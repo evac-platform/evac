@@ -247,9 +247,30 @@ execution begins can leave partial changes. Separate read-only structural
 verification does not establish that Windows boots.
 
 
-## Combined capture and restore candidate (2026-10-12)
+## Windows volume restore (updated 2026-10-20)
 
-Windows volume restore requires an explicitly selected empty prepared NTFS target and accessible FAT32 EFI partition on the selected GPT disk. Fresh source hashes, native WIM requirements, stable identities and safety state are checked before apply; target identities are checked again before boot/evidence writes. One review covers all mutations and retained diagnostics; no erase/format/repartition is implicit.
+The default Windows volume restore uses an explicitly selected empty prepared
+NTFS target and accessible FAT32 EFI partition on the selected GPT disk. Optional
+partition replacement formats only the selected Windows partition; optional
+whole-disk wipe rebuilds EFI/MSR/Windows through the guarded layout executor.
+Neither destructive mode is selected implicitly. Image hashing/native inspection
+and expanded-capacity checks precede erase. Target discovery explains exclusions
+and never selects a target; repository disks, detected Ventoy boot media and
+unsafe or unknown-state disks are excluded from overwrite candidates.
+
+One review names the target, every partition affected, the replacement layout
+when applicable, image checksum and retained diagnostics. One affirmative Y
+approves the displayed preparation and restore sequence. Content-bound service
+challenges remain internal and source/target identities are freshly revalidated
+before apply and later boot/evidence writes. Access-path assignment is checked
+separately. Failure after erase explicitly reports the changed disk and directs
+inspection before retry. Inherited evidence is preserved rather than trusted or
+deleted. See [ADR 0010](decisions/0010-restore-target-preparation.md) and the
+[restore contract](volume-restore.md).
+
+The [October 20 VM result](qualification/2026-10-20-restore-overwrite-vm.md)
+qualifies bounded native integration with synthetic WinPE content only. Genuine
+restored Windows boot and physical overwrite qualification remain outstanding.
 
 
 Mounted EFI read-only assessment: WinPE can omit the partition IsReadOnly value

@@ -5,6 +5,29 @@ not require ADK. `integration/` is reserved for explicitly provisioned Windows
 and boot-test infrastructure. The repository does not automatically operate on
 real disks.
 
+## Recorded results and remaining gates -- 2026-10-28
+
+The [October 20 overwrite-restore qualification](../docs/qualification/2026-10-20-restore-overwrite-vm.md)
+reports 707 unit tests passing under PowerShell 7 and Windows PowerShell 5.1.
+The exact candidate also passed 18 artifact checks, UEFI WinPE VM boot and native
+partition-replacement/whole-disk restore tests with a synthetic WinPE image and
+canary. These are retained results, not a claim that this documentation update
+reran the unit suite. Genuine restored Windows boot and physical overwrite-mode
+qualification remain outstanding.
+
+Linux CI runs repository policy/link checks, PowerShell syntax and mocked tests;
+it can also be started manually with `workflow_dispatch`. It never assembles
+ADK media or runs disk/boot tests. Check both failed tests and failed containers
+under Windows PowerShell 5.1: strict mode can reject a scalar `.Count` even when
+PowerShell 7 tests pass. Real Windows native parameter binding needs its own run.
+
+The capture/restore TUI uses one combined review and simple affirmative approval.
+The integration harnesses below deliberately retain separate explicit plan and
+execution invocations; their exact-phrase inputs are harness/service contracts,
+not the current technician capture/restore interaction.
+
+## Isolated harnesses
+
 Capture-planning tests use disposable directory fixtures. Real capture, build,
 layout, deployment, or boot tests remain opt-in, marked, and isolated. The
 layout harness uses a separately marked, newly created VHDX and requires a
@@ -29,6 +52,17 @@ if ((Get-Module Pester).Version -ne [version]'6.1.0') {
     throw 'Pester 6.1.0 is required on WS01.'
 }
 Invoke-Pester -Path ./tests/unit -CI
+```
+
+Alternatively, replace the Invoke-Pester line above with an inspectable
+result that checks container failures as well:
+
+```powershell
+$result = Invoke-Pester -Path ./tests/unit -PassThru
+$result | Select-Object Result, PassedCount, FailedCount, FailedContainersCount, SkippedCount
+if ($result.FailedCount -gt 0 -or $result.FailedContainersCount -gt 0) {
+    throw 'Unit tests or test containers failed.'
+}
 ```
 
 Windows Storage provider tests use client-only `MSFT_Partition` CIM fixtures

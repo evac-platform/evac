@@ -1,82 +1,105 @@
 # Roadmap
 
-## Current qualified capture baseline -- 2026-10-11
+Surveyed 2026-10-28 against pushed `main` at `14a444f` (2026-10-21), runtime
+source, build provenance and retained qualification records. Implementation,
+artifact checks, WinPE boot, offline verification and restored-Windows boot are
+separate milestones.
 
-- Modular PowerShell 5.1 runtime, shared provider and safety contracts, TUI,
-  stable storage discovery, repository search, staged ADK WIM/ISO assembly and
-  provenance verification are implemented. Keep runtime/build/plugin boundaries.
-- Physical offline Windows capture completed on the user's Framework through
-  Ventoy using CaptureSimple. Windows-Test2 is published, catalog Available,
-  verification Passed, and an independent full-file SHA-256 matches its recorded
-  checksum. All 48 runtime checks passed. See
-  [physical capture audit](qualification/2026-10-11-physical-capture.md).
-- Capture uses explicit source/repository selection, one combined review and
-  simple Y/N approval. Capture, verification, evidence and publication then run
-  automatically with bound identities and fail-closed transitions. Failed
-  staging and native diagnostics are preserved.
-- CaptureReady is built, artifact-verified, boot-tested in the disposable UEFI
-  VM, and checksum-verified on Ventoy. Superseded local/USB builds were removed.
-  It adds automatic network time sync during module initialization without a
-  discovery wait, Eastern timezone with offline Windows correction, Speed as the
-  TUI capture default with compression choices, inspection heartbeats and real
-  hash-byte progress. See [qualification](qualification/2026-10-11-capture-ready.md).
-- 588 unit tests passed before this build. Native tests corrected an eleven-day
-  VM clock error automatically and completed one-confirmation Speed capture,
-  verification and publication. Physical CaptureReady testing remains pending.
-- This establishes capture and retained-image integrity, not restored-Windows
-  bootability or full-machine backup. Captured scope is the Windows volume only.
+## Implemented and qualified within recorded scope
 
-## Combined CaptureRestore test candidate -- 2026-10-12
+| Capability | Current evidence | Remaining boundary |
+| --- | --- | --- |
+| Modular PowerShell 5.1 runtime and console TUI | Windows/ADK builds, physical Ventoy runtime tests and disposable UEFI VM ISO boots | Exact candidates only; broader hardware coverage remains |
+| Offline Windows-volume capture | Physical Framework/Ventoy Windows-Test2 capture published and Available; full WIM hash matched; 48 runtime checks passed | Windows NTFS volume only; no original EFI/MSR/WinRE backup |
+| Capture interaction | One review/Y approval runs capture, verification, evidence and publication; CaptureReady native VM test passed | Newer builds require their own physical workflow qualification |
+| Repository selection | Automatic search on entry, explicit numbered choice, manual paths and cancellation | No automatic selection; creation remains outside the TUI |
+| Prepared-target volume restore | CaptureRestore-20261012-r2 passed native apply, BCDBoot and structural/BCD verification in the disposable VM | Synthetic WinPE fixture; restored real Windows not boot-tested |
+| Partition replacement and whole-disk restore | OverwriteRestore-20261020-r3 passed native VM tests of both modes, structural checks and canary recovery | Physical qualification and genuine restored Windows boot outstanding |
+| Generalized deployment | Guarded empty-target execution and separate verification; TUI cancellation/boot checks and dedicated harness exist | Genuine generalized-image application and Windows boot unqualified |
+| Boot repair and layout | Guarded shared services and marked harnesses; host VHDX layout test and Restore wipe-mode VM layout execution recorded | Standalone TUI pages remain planning-only; broader repair/layout qualification outstanding |
 
-CaptureRestore-20261012-r2 is built and passes 18 artifact checks, native UEFI
-boot and a full prepared-target native Restore/BCDBoot/structural verification
-run on a fresh disposable VM disk. All 640 Windows PowerShell 5.1 unit tests
-passed. Automatic repository search replaces S-to-search. Desktop delivery is
-checksum verified; superseded local builds were removed. Ventoy is unplugged.
-See [qualification](qualification/2026-10-12-capture-restore.md).
+Evidence: [physical capture audit](qualification/2026-10-11-physical-capture.md),
+[CaptureReady](qualification/2026-10-11-capture-ready.md),
+[prepared-target restore](qualification/2026-10-12-capture-restore.md),
+[capture/wipe/restore rehearsal](qualification/2026-10-20-vm-capture-restore-rehearsal.md),
+[overwrite restore](qualification/2026-10-20-restore-overwrite-vm.md), and
+[deployment TUI](qualification/2026-10-06-deployment-tui-vm.md).
 
-The native Restore source is a labeled WinPE fixture. A genuine restored Windows
-boot with expected installation identity remains outstanding; the fixture does
-not satisfy that gate. Capture and retained-image integrity remain qualified
-within the scope above.
+## Latest build and validation
 
-## Next milestone -- Windows volume restore and boot qualification
+- Latest recorded candidate: `WinPE-Recovery-OverwriteRestore-20261020-r3`,
+  built from clean source `12dd4fd`. All 18 artifact checks passed and the exact
+  ISO booted in the fixed Generation 2 qualification VM.
+- The qualification record reports 707 unit tests passing under PowerShell 7
+  and Windows PowerShell 5.1. Strict-mode scalar `.Count` handling and empty-disk
+  normalization defects found during native testing were fixed before the final
+  successful runs. Inherited restore evidence is preserved under a previous
+  filename before fresh evidence is written, including unreadable markers.
+- The latest pushed source `14a444f` enables manual CI dispatch; its
+  [safe repository checks passed](https://github.com/conoaks/winpe-recovery-platform/actions/runs/39624616136).
+  CI covers repository policy, syntax and platform-independent mocked tests; it
+  does not assemble ADK media or boot Windows.
+- At survey time local `dist/` and Desktop contain the latest candidate and
+  `RestoreGuide-20261020-r2` fallback. Presence is not a fresh delivery checksum
+  audit. Ventoy delivery/cleanup for the latest candidate is not established by
+  the retained October 20 record and must be checked on reconnection.
 
-1. Implemented for the combined CaptureRestore candidate: source integrity and
-   native WIM inspection; expanded-capacity checks; separate guarded restore
-   planning/execution/verification; automatic repository search; numbered source
-   and prepared Windows/EFI target selection; one Y/N approval; retained native
-   diagnostics and journal snapshots; automatic structural and BCD verification.
-2. Initial restore scope is an empty prepared NTFS target and accessible FAT32
-   EFI partition on a GPT/UEFI disk. No erase, format or repartition is included.
-3. Qualify native integration on disposable VM storage, then restore a genuine
-   captured Windows installation and verify its boot and installation identity.
-   Physical testing must use a separately selected disposable target. Synthetic
-   fixtures do not prove restored Windows bootability.
+## Next milestone -- genuine Windows restore and boot
 
-See [volume restore contract and acceptance gates](volume-restore.md).
-Existing GeneralizedDeployment planning/execution remains a separate workflow
-and deliberately rejects the user's WindowsVolumeCapture. Do not relabel images
-or weaken that boundary to enable restore.
+1. Select a genuine captured Windows installation and an explicitly identified,
+   marked disposable target with sufficient expanded capacity. Windows-Test2 is
+   an available audited capture; its earlier VM rehearsal was blocked by host
+   capacity, and the VM broker cannot attach a physical drive. Resolve that
+   infrastructure constraint without treating a synthetic fixture as proof.
+2. Use the latest build to restore, retaining exact build/image hashes, reviewed
+   target identities, native logs, journals, evidence and structural/BCD results.
+   Any erase requires a complete mutation review and affirmative confirmation
+   immediately before execution.
+3. Boot the restored Windows installation and verify expected installation
+   identity and canary/content. Record an actual boot result; successful image
+   application or BCDBoot alone cannot satisfy this gate.
+4. Qualify partition-replacement and whole-disk restore on separately selected
+   disposable physical storage. Verify repository/boot-media exclusions,
+   preservation of other partitions in replacement mode, cancellation and
+   actionable failure reporting. No live Windows disk is implicitly authorized.
+
+Restore already implements image inspection, expanded-size checks, target
+discovery with exclusion reasons, preparation, drive-letter assignment, guarded
+apply/boot/evidence stages and automatic offline verification. Its three choices
+are an empty prepared target (default), replacement of one Windows partition,
+or whole-disk EFI 260 MiB/MSR 16 MiB/Windows reconstruction. Keep
+`WindowsVolumeCapture` separate from `GeneralizedDeployment`; never relabel an
+image to bypass that boundary. See the [restore contract](volume-restore.md) and
+[accepted target-preparation decision](decisions/0010-restore-target-preparation.md).
 
 ## Later recovery and release milestones
 
-- Full-machine EFI/MSR/WinRE capture and reconstruction, distinguishing volume
-  recovery from complete disk recovery. Windows-only captures cannot supply
-  missing boot/recovery partitions or their original contents.
-- Complete broader layout, boot-repair and generalized deployment qualification.
-  Existing guarded providers, plans, journals and structural verifiers are
-  implemented; consult individual qualification records for exact tested scope.
-  Structural verification alone never proves Windows booted.
-- Broaden physical hardware, storage, network and encryption coverage; retain
-  exact build identity and diagnostics. Define resume/reinspect policy before
-  implementing any automatic continuation of interrupted writes.
-- Signed reproducible release qualification, dependency provenance and licensing
-  review. Preserve independent runtime, build and plugin ownership.
+- Full-machine EFI/MSR/WinRE capture and reconstruction, distinct from Windows
+  volume recovery. Recreating boot partitions does not recover their original
+  contents or turn a volume capture into a full disk backup.
+- Genuine generalized-image deployment and standalone boot-repair qualification,
+  broader layout coverage and WinRE attribute mutation.
+- Broader physical UEFI/GPT, NVMe/SATA/USB, network, storage and encryption
+  coverage. Exercise interactive time controls and analytics on the next physical
+  boot; network-derived timezone behavior needs its own retained evidence.
+- Define an explicit resume/reinspect policy before implementing automatic
+  continuation of interrupted writes. Reduce repeated image hashing only if
+  source-integrity and fresh-identity guarantees can be preserved.
+- Signed reproducible release qualification, dependency provenance/licensing
+  review and future public plugin contracts. Keep bootstrap, launcher, runtime,
+  build and plugin boundaries independent.
 
-## Retention
+## Retention and delivery
 
-After replacement artifact verification, native boot testing and identity-checked
-USB checksum verification, keep only the current platform WIM/ISO and sidecars in
-local dist and on Ventoy. Preserve analytics, captured images, failed staging,
-other rescue tools and qualification records.
+Test only the latest build. After a replacement passes artifact verification and
+boot testing, retain the current build plus exactly one immediately preceding
+fallback locally, on Desktop and on the connected Ventoy USB. Keep local WIM/ISO
+artifacts and their checksum/provenance sidecars under ignored `dist/`. Copy only
+ISOs to Desktop and Ventoy, without `.sha256` sidecars, and compare each copy's
+hash against `dist/` before reporting delivery.
+
+Verify USB identity and the replacement hash before cleaning older platform
+builds. If disconnected, report delivery/cleanup as pending until reconnection.
+Preserve other rescue tools, captured recovery images, analytics, qualification
+records and failed staging. These are retention instructions, not evidence that
+any destination was freshly verified during this documentation survey.

@@ -1,5 +1,26 @@
 # Build design
 
+## Latest recorded candidate -- surveyed 2026-10-28
+
+`WinPE-Recovery-OverwriteRestore-20261020-r3` was built from clean `12dd4fd`,
+passed 18 artifact checks and booted in the disposable UEFI VM. Both overwrite
+restore modes passed native integration using a synthetic WinPE fixture;
+restored real-Windows boot remains outstanding. See the
+[qualification record](qualification/2026-10-20-restore-overwrite-vm.md).
+The October 6/12 records below describe earlier candidates, not the latest
+implementation or delivery status.
+
+Test only the latest build and retain exactly one previous fallback after
+replacement artifact verification and boot testing. Local `dist/` retains
+WIM/ISO and checksum/provenance sidecars. Desktop and Ventoy receive only ISO
+files, hash-compared against `dist/`; no `.sha256` sidecars are copied there.
+Verify USB identity and replacement hash before older-platform cleanup. Preserve
+captures, analytics, qualification records and other rescue tools. See
+[retention and delivery](roadmap.md#retention-and-delivery); a disconnected USB
+remains pending rather than assumed delivered.
+
+## Earlier candidate evidence
+
 The Deployment TUI candidate built on 2026-10-06 adds guarded empty-target
 execution and separate structural verification. Unit tests, artifact checks,
 WinPE confirmation cancellation, and standard ISO boot are recorded in its
@@ -278,7 +299,8 @@ Priority is offline Windows, then network location, then the Eastern default, wh
 also applies when the lookup is disabled (`NetworkTimeZoneLookupEnabled`), fails, or
 reports an unmapped zone. Home shows `Zone source`. Timezone selection never derives or
 sets UTC. Included and native-qualified in CaptureReady (offline and default rules);
-the network lookup requires a new build and VM qualification.
+the network lookup is included in later NetZone/OverwriteRestore builds,
+but its distinct timezone-selection behavior still needs retained evidence.
 
 CaptureReady includes capture priority selection with Speed as the TUI default. See docs/capture-priority.md.
 CaptureReady includes inspection elapsed-time heartbeats and measured hash progress. See docs/capture-progress.md; Native WinPE qualification passed.

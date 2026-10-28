@@ -74,8 +74,9 @@ snapshot remains startup evidence. See [shared command surface](command-surface.
 | `src/Imaging/Engine` | Capability checks, provider choice, fallback, and normalized results/errors |
 | `src/Imaging/Providers/Dism` | Native WIM inspection plus bounded single-WIM capture and empty-target apply; no repository or workflow ownership |
 | `src/ImageManagement` | Image-source validation, file hashes, and external WIM facade |
-| `src/Capture` | Bounded single-WIM capture planning/execution, read-only verification, and separately confirmed evidence persistence; broader modes remain deferred |
-| `src/Deployment` | Guarded existing-layout UEFI planning, empty-target execution, evidence, and separate offline verification |
+| `src/Capture` | Bounded single-WIM capture planning/execution, read-only verification and evidence; the TUI orchestrates verified publication within one review/approval |
+| `src/Deployment` | Guarded existing-layout UEFI deployment and separate Windows-volume restore APIs, empty-target apply, evidence and offline verification |
+| `src/Restore` | Read-only volume-capture source inspection and restore preparation; partition replacement and reuse of guarded layout execution for whole-disk restore |
 | `src/BootRepair` | Bounded diagnosis, immutable planning, confirmed one-stage BCDBoot execution, and separate read-only verification |
 | `src/Layout` | Exact GPT/UEFI planning, guarded EFI/MSR/Windows execution, and read-only verification |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
@@ -198,17 +199,15 @@ Windows PowerShell 5.1-compatible baseline, WMI/CIM, Storage cmdlets, and DISM
 cmdlets. Runtime code remains Windows PowerShell 5.1 compatible unless an
 accepted architecture decision changes that baseline.
 
-Broader capture modes, existing-Windows replacement, WinRE layout mutation,
-BitLocker handling, permanent deletion, plugins, and the full TUI implementation
-are not part of this foundation. Initial capture, deployment, boot-repair, and
-layout execution are exposed only through confirmation-gated shared commands.
-The Capture TUI consumes those commands for opt-in staged capture and separate
-read-only verification. Plan-only use remains the default; plan and challenge
-custody is local to one interaction, and the presentation layer invokes no native
-storage or imaging tool. Evidence persistence and publication each have an
-additional opt-in review and separately prepared content-bound confirmation.
-The complete verification result is passed to evidence planning; publication
-uses the plan returned by successful evidence persistence.
+Broader capture modes, WinRE layout mutation, expanded BitLocker support,
+permanent deletion and public plugin contracts remain deferred. Capture,
+deployment, restore, boot-repair and layout executors are confirmation-gated
+shared commands. The Capture TUI orchestrates staged capture, read-only
+verification, evidence and publication within one reviewed approval, as detailed
+below. Plans/challenges remain local to the interaction; the presentation layer
+invokes no native storage or imaging tool. The complete verification result is
+passed to evidence planning; publication uses the plan returned by successful
+evidence persistence.
 The Deployment TUI consumes the same local confirmation-review helper,
 delegates mutation to `deployment.execute`, and passes the returned plan to
 `deployment.verify`. The presentation layer neither clears target content nor
@@ -262,7 +261,8 @@ Priority is offline Windows, then network location, then the Eastern default, wh
 also applies when the lookup is disabled (`NetworkTimeZoneLookupEnabled`), fails, or
 reports an unmapped zone. Home shows `Zone source`. Timezone selection never derives or
 sets UTC. Included and native-qualified in CaptureReady (offline and default rules);
-the network lookup requires a new build and VM qualification.
+the network lookup is included in later NetZone/OverwriteRestore builds,
+but its distinct timezone-selection behavior still needs retained evidence.
 
 Capture priority (2026-10-11): the TUI defaults to Speed (DISM None), with Balanced (Fast) and Maximum (Max) options bound into the capture plan. See docs/capture-priority.md. Included in CaptureReady.
 Capture progress (2026-10-11): shared Core/Progress helpers display inspection heartbeats and measured SHA-256 byte progress while operations and confirmations remain on the calling thread. See docs/capture-progress.md.
@@ -270,17 +270,18 @@ Capture progress (2026-10-11): shared Core/Progress helpers display inspection h
 Restore source inspection is isolated under src/Restore and consumes public
 repository, progress, storage and imaging services. Separate public Restore APIs
 share private application machinery in Deployment modules, preserving operation
-and capture-type boundaries. The TUI offers numbered prepared-target choices and
-one Y/N confirmation. Diagnostics and journals remain outside published images.
-See docs/volume-restore.md for contracts and outstanding boot qualification.
-
-
-Mounted EFI read-only assessment: WinPE can omit the partition IsReadOnly value
-for a mounted FAT32 EFI volume. Storage then reads GetVolumeInformationW flags
-through the native volume GUID path; FILE_READ_ONLY_VOLUME supplies the boolean.
-Missing or failed native results remain unknown and block Restore. Disk-level
-read-only checks are independent. Discovery performs no test writes.
-Reference: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw
+and capture-type boundaries. The TUI offers numbered target choices and one Y/N
+review. In addition to the default empty prepared target, Restore can format one
+selected Windows partition or wipe/rebuild a selected disk before restore.
+`Recovery.RestorePreparation` checks image integrity/capacity before erase,
+plans/journals partition formatting, delegates whole-disk mutation to the
+existing layout executor and assigns checked access paths. Internal service
+challenges preserve exact plan/identity binding within the approved sequence.
+The standalone Boot Repair and Bare-Metal Layout TUI pages remain planning-only.
+Diagnostics and journals remain outside published images. See
+[ADR 0010](decisions/0010-restore-target-preparation.md) and the
+[restore contract](volume-restore.md) for boundaries and outstanding boot
+qualification.
 
 
 Mounted EFI read-only assessment: WinPE can omit the partition IsReadOnly value
