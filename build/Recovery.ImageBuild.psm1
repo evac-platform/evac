@@ -356,19 +356,27 @@ function Invoke-RecoveryMakeWinPEMedia {
 
     $previousOscdImgRoot = $env:OSCDImgRoot
     $previousPath = $env:Path
+    $previousErrorPreference = $ErrorActionPreference
     try {
         $env:OSCDImgRoot = $IsoStaging.OscdImgRoot
         $env:Path = $IsoStaging.OscdImgRoot + `
             [IO.Path]::PathSeparator + $previousPath
+        # Oscdimg writes ordinary percentage progress to stderr. Windows
+        # PowerShell converts redirected stderr to ErrorRecords; use the
+        # native exit code to distinguish progress from a failed ISO build.
+        $ErrorActionPreference = 'Continue'
         & $IsoStaging.MakeWinPEMediaPath `
             /ISO `
             $IsoStaging.Root `
-            $IsoStaging.CandidateIso
-        if ($LASTEXITCODE -ne 0) {
-            throw "MakeWinPEMedia failed with exit code $LASTEXITCODE."
+            $IsoStaging.CandidateIso 2>&1 | ForEach-Object { Write-Host ([string]$_) }
+        $nativeExitCode = $LASTEXITCODE
+        $ErrorActionPreference = $previousErrorPreference
+        if ($nativeExitCode -ne 0) {
+            throw "MakeWinPEMedia failed with exit code $nativeExitCode."
         }
     }
     finally {
+        $ErrorActionPreference = $previousErrorPreference
         $env:OSCDImgRoot = $previousOscdImgRoot
         $env:Path = $previousPath
     }

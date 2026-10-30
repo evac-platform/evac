@@ -38,6 +38,21 @@ Describe 'Recovery.ImageBuild' {
         Remove-Module Recovery.BuildPlanning -ErrorAction SilentlyContinue
     }
 
+    It 'handles native ISO stderr progress and still rejects failure exit codes' -Skip:($env:OS -ne 'Windows_NT') {
+        $fixture=Join-Path $TestDrive 'make-media.cmd'
+        $candidate=Join-Path $TestDrive 'fixture.iso'
+        [IO.File]::WriteAllText($fixture, "@echo off`r`necho 0%% complete 1>&2`r`necho fixture> %3`r`nexit /b 0`r`n")
+        InModuleScope Recovery.ImageBuild -Parameters @{Fixture=$fixture;Candidate=$candidate;Root=$TestDrive} {
+            param($Fixture,$Candidate,$Root)
+            $staging=[pscustomobject]@{MakeWinPEMediaPath=$Fixture;Root=$Root;CandidateIso=$Candidate;OscdImgRoot=$Root}
+            $oldPath=$env:Path
+            {Invoke-RecoveryMakeWinPEMedia -IsoStaging $staging} | Should -Not -Throw
+            $env:Path | Should -Be $oldPath
+            [IO.File]::WriteAllText($Fixture, "@echo off`r`necho native failure 1>&2`r`nexit /b 9`r`n")
+            {Invoke-RecoveryMakeWinPEMedia -IsoStaging $staging} | Should -Throw '*exit code 9*'
+            $env:Path | Should -Be $oldPath
+        }
+    }
     It 'generates startup content without a fixed drive letter' {
         InModuleScope Recovery.ImageBuild {
             $content = New-RecoveryStartnetContent `
