@@ -124,4 +124,9 @@ The browser uses a separate temporary recovery profile and retains sandbox/TLS
 protections. The October 30 candidate passed artifact checks and booted, but
 Chromium exited 255 during graphics startup; CPU/SwiftShader probes also failed.
 Resolve graphics/runtime compatibility before a replacement image is promoted.
+Follow-up native probes proved headless HTML/pixel output but not desktop
+presentation, and confirmed missing Direct3D/DXGI/WARP/DirectComposition support.
+Capture the first GPU-child failure before choosing a licensed runtime addition
+or a targeted software-output compatibility patch; see the
+[graphics investigation](qualification/2026-10-30-chromium-graphics-investigation.md).
 Network/TLS and physical testing remain outstanding. See [browser status](portable-chromium.md).

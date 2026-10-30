@@ -83,6 +83,13 @@ The candidate is archived under ignored `work/` and was not promoted to Desktop
 or USB. Existing qualified builds remain retained. The TUI now displays the
 specific browser failure reason; analytics rejects this interactive command.
 
+Follow-up [graphics investigation](qualification/2026-10-30-chromium-graphics-investigation.md)
+proved headless HTML output and a correctly coloured 64 x 64 PNG with the sandbox
+enabled. Native loading confirmed absent D3D11/DXGI/WARP/DirectComposition and
+OpenGL support. Desktop output remains unqualified; disabling sandboxing did
+not fix it. The investigation distinguishes missing runtime components from
+the still-uncaptured first GPU-child crash site and records the next steps.
+
 
 Package preparation and host execution do not establish WinPE compatibility.
 The exact WIM must be assembled, verified and booted, then the browser must render
