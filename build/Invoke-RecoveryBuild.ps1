@@ -20,6 +20,8 @@ param (
 
     [string]$OutputIso,
 
+    [string]$ChromiumRoot,
+
     [string]$AdkRoot,
 
     [ValidateNotNullOrEmpty()]
@@ -101,15 +103,12 @@ if ($PSBoundParameters.ContainsKey('OutputWim')) {
 if ($PSBoundParameters.ContainsKey('OutputIso')) {
     $planParameters.OutputIso = $OutputIso
 }
+if ($PSBoundParameters.ContainsKey('ChromiumRoot')) { $planParameters.ChromiumRoot = $ChromiumRoot }
 
 $plan = New-RecoveryImageBuildPlan @planParameters
 $payloadBytes = [UInt64]0
-foreach ($payloadFile in @(Get-ChildItem `
-            -LiteralPath $plan.LauncherPayload, (Join-Path $plan.PlatformRoot 'src') `
-            -File `
-            -Recurse `
-            -ErrorAction Stop)) {
-    $payloadBytes += [UInt64]$payloadFile.Length
+foreach ($payloadFile in @($plan.PayloadFiles)) {
+    $payloadBytes += [UInt64]$payloadFile.SizeBytes
 }
 foreach ($component in @($plan.OptionalComponents)) {
     $payloadBytes += [UInt64]$component.SizeBytes

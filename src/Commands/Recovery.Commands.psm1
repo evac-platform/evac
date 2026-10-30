@@ -39,6 +39,7 @@ foreach ($serviceModule in @(
         'Restore/Recovery.RestorePreparation.psd1'
         'MachineRecovery/Recovery.MachineAssessment.psd1'
         'MachineRecovery/Recovery.MachinePreparation.psd1'
+        'Browser/Recovery.Browser.psd1'
         'Storage/Recovery.GptLayout.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
@@ -195,6 +196,7 @@ function Get-RecoveryCommandCatalog {
     param()
 
     return @(
+        [pscustomobject][ordered]@{ Name = 'tools.browser'; Phase = 'Tool'; Category = 'Tools'; Description = 'Open the prepared portable Chromium browser with an isolated temporary recovery profile, then return to the TUI.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'machine.capture.prepare'; Phase = 'Inventory'; Category = 'MachineRecovery'; Description = 'Bind fresh machine assessment and native GPT metadata to an explicit repository on another disk, checking aggregate estimated capacity without creating staging or authorizing capture.'; IsMutating = $false; Parameters = @('SourceDiskStableId','WindowsPartitionStableId','RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId'); RequiredParameters = @('SourceDiskStableId','WindowsPartitionStableId','RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId') }
         [pscustomobject][ordered]@{ Name = 'storage.gpt-layout'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Read Windows-reported GPT GUIDs, bounds, names and full partition attributes for one explicit stable disk identity, binding discovery before and after the native query.'; IsMutating = $false; Parameters = @('DiskStableId'); RequiredParameters = @('DiskStableId') }
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
@@ -374,6 +376,18 @@ function Invoke-RecoveryCommand {
                         -Message 'The selected GPT/UEFI boot pairing could not be diagnosed.' `
                         -TechnicalDetails $_.Exception.Message `
                         -SuggestedAction 'Use fresh storage inventory and provide one disk plus distinct Windows and EFI system partitions with stable identities.'))
+        }
+    }
+    if ($Name -eq 'tools.browser') {
+        try {
+            $browser = Start-RecoveryChromium -PlatformContext $Context
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $browser)
+        }
+        catch {
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError -Code 'Browser.LaunchFailed' -Category Configuration -Stage $Name `
+                        -Message 'The portable browser could not be opened.' -TechnicalDetails $_.Exception.Message))
         }
     }
     if ($Name -in @('platform.diagnostic-shell', 'platform.command-shell')) {

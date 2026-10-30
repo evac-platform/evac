@@ -115,3 +115,11 @@ builds. If disconnected, report delivery/cleanup as pending until reconnection.
 Preserve other rescue tools, captured recovery images, analytics, qualification
 records and failed staging. These are retention instructions, not evidence that
 any destination was freshly verified during this documentation survey.
+
+## Portable Chromium -- 2026-10-30
+
+Optional package preparation, pinned provenance, runtime integrity checks,
+build payload inclusion and the console browser action are implemented.
+The browser uses a separate temporary recovery profile and retains sandbox/TLS
+protections. Next gate: exact-image WinPE rendering, followed by network/TLS
+and physical testing. See [browser status](portable-chromium.md).

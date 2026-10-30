@@ -1,0 +1,77 @@
+# Portable Chromium
+
+The console menu's **Open Web Browser (Chromium)** action opens an optional
+portable browser and returns when its window closes. It starts at `about:blank`
+with an isolated, incognito profile under the active WinPE runtime's temporary
+directory. The profile is removed on exit when possible; cleanup failure is
+reported. No installed Windows browser or user profile is discovered or reused.
+Browser navigation and downloads are user actions; downloads can write to storage.
+
+## Package and license review -- 2026-10-30
+
+The pinned package is ungoogled-chromium Windows x64 portable ZIP
+`156.0.8078.47-1.1`, Chromium version `156.0.8078.47`. Its upstream release asset
+SHA-256 is `e8ed1486a88146bf72bfe3d22e198808560e16803a9a1ef62e6e3fc17c979800`.
+The acquisition profile is [Chromium.amd64.json](../build/profiles/Chromium.amd64.json).
+The upstream Windows packaging source revision is
+`258d663c6ee6dd3d4cfe2e05eb8e863627e3a5af`.
+
+Chromium and the Windows packaging use BSD-style licenses permitting binary
+redistribution with copyright, conditions and disclaimers retained. Chromium's
+other components retain their own licenses. Preparation includes the exact
+Chromium and packaging license texts and complete generated `chrome://credits`
+HTML. Integration code is Apache-2.0; this does not relicense browser components.
+The package importer extracts a fixed runtime allowlist, excluding installers,
+Microsoft Direct3D/system DLLs and proprietary extensions. Browser binaries,
+archives, profiles and generated notices stay outside Git under ignored paths.
+
+- [Pinned portable release](https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/tag/156.0.8078.47-1.1)
+- [Packaging license](https://raw.githubusercontent.com/ungoogled-software/ungoogled-chromium-windows/156.0.8078.47-1.1/LICENSE)
+- [Chromium license](https://raw.githubusercontent.com/chromium/chromium/156.0.8078.47/LICENSE)
+- [Chromium license tooling](https://chromium.googlesource.com/chromium/src/+/main/tools/licenses/)
+- [User data directories](https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md)
+- [WinPE application customization](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/winpe-mount-and-customize)
+
+The official Chromium snapshot 1731424 was rejected: its generated credits were
+a sample placeholder and its archive included `D3DCompiler_47.dll`. No Windows
+DLLs may be borrowed or bundled to bypass missing WinPE dependencies. The
+integration preserves sandbox and TLS validation; it has no insecure fallback.
+The portable browser has no automatic updater. Updating the pinned version
+requires a fresh checksum, license review, bundle preparation and qualification.
+
+## Prepare and include
+
+Acquire the pinned upstream ZIP and exact license texts into ignored `work/`.
+Export the exact binary's complete `chrome://credits` HTML on an ordinary Windows
+host; reject placeholder pages. Preparation never downloads or executes a browser:
+
+```powershell
+.\tools\Prepare-RecoveryChromium.ps1 `
+  -ArchivePath .\work\browser.zip `
+  -ChromiumLicensePath .\work\LICENSE.chromium `
+  -PackagingLicensePath .\work\LICENSE.packaging `
+  -ThirdPartyNoticesPath .\work\THIRD_PARTY_NOTICES.html `
+  -Destination .\work\portable-chromium\bundle
+```
+
+The destination must be new. Preparation verifies the pinned ZIP hash, checks
+notices, extracts permitted files and writes `chromium-package.json` containing
+source identity and per-file hashes. Failed staging is preserved for inspection.
+Build planning, mounted-payload validation and launch each verify that manifest;
+unlisted files and reparse points are rejected.
+
+Pass `-ChromiumRoot .\work\portable-chromium\bundle` to
+`build/New-RecoveryBuildPlan.ps1` or `build/Invoke-RecoveryBuild.ps1` along with
+the usual source WIM, index and output arguments. The explicit review includes
+copying the package to `tools/chromium` inside the platform payload. Its bytes
+and hashes participate in normal payload capacity/provenance checks. Omit the
+argument for the ordinary browser-free image. ISO remains opt-in.
+
+## Qualification
+
+Package preparation and host execution do not establish WinPE compatibility.
+The exact WIM must be assembled, verified and booted, then the browser must render
+with its sandbox intact. Networking, TLS navigation, downloads and physical
+hardware require their own observed checks. Until recorded, these remain
+unqualified. An absent bundle produces a clear menu error and leaves the console
+available.

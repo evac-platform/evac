@@ -137,3 +137,10 @@ with or endorsed by Microsoft or Ventoy.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. Report
 vulnerabilities according to [SECURITY.md](SECURITY.md), not in a public issue.
+
+## Portable browser
+
+An optional portable Chromium package can be included with `-ChromiumRoot`.
+The console menu opens it with a temporary isolated profile. Source integration
+is implemented; WinPE rendering remains subject to exact-image qualification.
+See [browser preparation, licensing and status](docs/portable-chromium.md).

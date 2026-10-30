@@ -306,3 +306,14 @@ through the native volume GUID path; FILE_READ_ONLY_VOLUME supplies the boolean.
 Missing or failed native results remain unknown and block Restore. Disk-level
 read-only checks are independent. Discovery performs no test writes.
 Reference: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw
+
+## Portable browser
+
+Browser package integrity is checked before launch. The action starts blank,
+uses an isolated temporary WinPE profile and preserves sandbox/TLS validation.
+Navigation and downloads are user-controlled and can write files; the browser
+is not a read-only storage inspection tool. No installed user profile is reused
+and no URLs or browser contents are copied into platform analytics. Cleanup
+failure is reported; temporary state can remain until the recovery runtime exits.
+No Windows DLLs or proprietary browser dependencies are bundled. See
+[package licensing and qualification](portable-chromium.md).

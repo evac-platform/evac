@@ -27,18 +27,32 @@ Describe 'Recovery.Tui' {
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics', 'restore'
+            'command-prompt', 'time', 'analytics', 'restore', 'browser'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics', 'restore'
+            'command-prompt', 'time', 'analytics', 'restore', 'browser'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
         $state.PSObject.Properties.Name | Should -Not -Contain 'ConfirmationText'
     }
 
+    It 'opens the browser only on selection and does not relaunch on refresh' {
+        InModuleScope Recovery.Tui {
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true};Errors=@()}
+            }
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
+            $state.SelectedIndex=16
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+            $state.CurrentPageId | Should -Be browser
+            $state.CurrentViewModel.Status | Should -Be Succeeded
+            [void](Invoke-RecoveryTuiAction -State $state -Action Refresh)
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter {$Name -eq 'tools.browser'}
+        }
+    }
     It 'returns home and quits without adding workflow custody' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
         [void](Invoke-RecoveryTuiAction -State $state -Action Home)
@@ -1747,7 +1761,7 @@ Describe 'Recovery.Tui' {
             -Width 60
 
         $result.Initialized | Should -BeTrue
-        $result.PageCount | Should -Be 16
+        $result.PageCount | Should -Be 17
         $result.PageIds | Should -Contain 'tools'
         $result.PageIds | Should -Contain 'command-prompt'
         $result.RenderWidth | Should -Be 60

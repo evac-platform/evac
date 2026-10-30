@@ -293,3 +293,11 @@ through the native volume GUID path; FILE_READ_ONLY_VOLUME supplies the boolean.
 Missing or failed native results remain unknown and block Restore. Disk-level
 read-only checks are independent. Discovery performs no test writes.
 Reference: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw
+
+## Optional browser capability
+
+`src/Browser` owns explicit package verification and native Chromium launch.
+The command layer exposes `tools.browser`; the console TUI remains the launcher.
+Build planning accepts an optional bundle without coupling bootstrap to browser
+state. Profiles live outside the immutable package in runtime temporary storage.
+See [portable Chromium](portable-chromium.md).

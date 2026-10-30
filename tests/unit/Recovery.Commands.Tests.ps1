@@ -32,9 +32,22 @@ Describe 'Recovery.Commands' {
         }
     }
 
+    It 'opens the browser through its independent capability boundary' {
+        Mock -ModuleName Recovery.Commands Start-RecoveryChromium {[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true}}
+        $result=Invoke-RecoveryCommand -Name tools.browser -Context (New-TestPlatformContext)
+        $result.Status | Should -Be Succeeded
+        $result.Data.ReturnedToTui | Should -BeTrue
+        Should -Invoke -ModuleName Recovery.Commands Start-RecoveryChromium -Times 1
+    }
+    It 'reports browser failures without affecting storage workflows' {
+        Mock -ModuleName Recovery.Commands Start-RecoveryChromium {throw 'No optional browser package.'}
+        $result=Invoke-RecoveryCommand -Name tools.browser -Context (New-TestPlatformContext)
+        $result.Status | Should -Be Failed
+        $result.Errors[0].Code | Should -Be Browser.LaunchFailed
+    }
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 50
+        $catalog.Count | Should -Be 51
         @($catalog | Where-Object IsMutating).Count | Should -Be 13
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'

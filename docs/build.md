@@ -309,3 +309,10 @@ CaptureReady includes inspection elapsed-time heartbeats and measured hash progr
 ## Combined capture and restore candidate (2026-10-12)
 
 The 2026-10-12 CaptureRestore candidate combines CaptureReady improvements with automatic repository discovery and prepared-target Windows volume restore. It is intended for joint capture/restore qualification. Desktop delivery is requested while Ventoy is disconnected; USB copy and old USB artifact cleanup remain pending.
+
+## Optional portable Chromium
+
+Build planning and assembly accept `-ChromiumRoot` for an explicitly prepared,
+hash-verified portable package. Its files are included in payload capacity and
+provenance checks; default images remain browser-free. See
+[browser preparation and qualification](portable-chromium.md).

@@ -20,6 +20,8 @@ param (
 
     [string]$OutputIso,
 
+    [string]$ChromiumRoot,
+
     [ValidateNotNullOrEmpty()]
     [string]$PayloadRelativePath = 'RecoveryPlatform',
 
@@ -66,6 +68,7 @@ $parameters = @{
     PayloadRelativePath = $PayloadRelativePath
     OptionalComponentPath = $OptionalComponentPath
     BuildProfile = $buildProfile
+    ChromiumRoot = $ChromiumRoot
 }
 if ($PSBoundParameters.ContainsKey('WorkRoot')) {
     $parameters.WorkRoot = $WorkRoot

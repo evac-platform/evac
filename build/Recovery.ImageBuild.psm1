@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $imageManagementModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'src/ImageManagement/Recovery.ImageManagement.psd1'
 Import-Module $imageManagementModule -ErrorAction Stop
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Browser/Recovery.Browser.psd1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildElevationBroker.psm1') -Force -ErrorAction Stop
 
 
@@ -1475,6 +1476,14 @@ function Invoke-RecoveryImageBuild {
                 -Destination (Join-Path `
                     (Join-Path $Plan.MountedPayloadPath 'src') `
                     ([System.IO.Path]::GetFileName($modulePath)))
+        }
+
+        $chromiumRoot = [string](Get-RecoveryBuildProperty $Plan 'ChromiumRoot')
+        if ($chromiumRoot) {
+            [void](Get-RecoveryChromiumPackage -Root $chromiumRoot)
+            $mountedBrowser = Join-Path $Plan.MountedPayloadPath 'tools/chromium'
+            Copy-RecoveryBuildDirectory -Source $chromiumRoot -Destination $mountedBrowser
+            [void](Get-RecoveryChromiumPackage -Root $mountedBrowser)
         }
 
         $startnet = New-RecoveryStartnetContent `

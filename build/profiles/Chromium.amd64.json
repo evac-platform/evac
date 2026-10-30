@@ -1,0 +1,9 @@
+{
+  "Version": "156.0.8078.47",
+  "PackageRelease": "156.0.8078.47-1.1",
+  "Architecture": "amd64",
+  "SourceUri": "https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/download/156.0.8078.47-1.1/ungoogled-chromium_156.0.8078.47-1.1_windows_x64.zip",
+  "ArchiveSha256": "e8ed1486a88146bf72bfe3d22e198808560e16803a9a1ef62e6e3fc17c979800",
+  "PackagingLicenseUri": "https://raw.githubusercontent.com/ungoogled-software/ungoogled-chromium-windows/156.0.8078.47-1.1/LICENSE",
+  "ChromiumLicenseUri": "https://raw.githubusercontent.com/chromium/chromium/156.0.8078.47/LICENSE"
+}

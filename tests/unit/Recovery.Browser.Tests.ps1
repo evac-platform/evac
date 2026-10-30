@@ -1,0 +1,158 @@
+#Requires -Version 5.1
+Describe 'Portable recovery browser' {
+    BeforeAll {
+        $root=Resolve-Path (Join-Path $PSScriptRoot '../..')
+        Import-Module (Join-Path $root 'src/Browser/Recovery.Browser.psd1') -Force
+        function Update-TestBrowserManifest {
+            $records=@(Get-ChildItem -LiteralPath $script:bundle -File -Recurse | Where-Object Name -ne 'chromium-package.json' | Sort-Object FullName | ForEach-Object {
+                [pscustomobject]@{Path=($_.FullName.Substring($script:bundle.Length).TrimStart('\','/') -replace '\\','/')
+                    SizeBytes=[UInt64]$_.Length;Sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
+            })
+            $script:manifest=[pscustomobject]@{SchemaId='winpe-recovery.chromium-package';SchemaVersion='1.0';Architecture='amd64'
+                Version='156.0.8078.47';SourceUri='https://example.invalid/browser.zip';ArchiveSha256=('a'*64);Files=$records}
+            $script:manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $script:bundle 'chromium-package.json') -Encoding UTF8
+        }
+    }
+    BeforeEach {
+        $script:platform=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $script:bundle=Join-Path $script:platform 'tools/chromium'
+        [void](New-Item -ItemType Directory -Path (Join-Path $script:bundle 'locales') -Force)
+        foreach($name in @('chrome.dll','chrome_elf.dll','icudtl.dat','resources.pak','locales/en-US.pak')) {
+            Set-Content -LiteralPath (Join-Path $script:bundle $name) -Value 'test data'
+        }
+        $pe=New-Object byte[] 512;$pe[0]=0x4d;$pe[1]=0x5a
+        [BitConverter]::GetBytes([int]128).CopyTo($pe,60)
+        $pe[128]=0x50;$pe[129]=0x45;$pe[132]=0x64;$pe[133]=0x86
+        [IO.File]::WriteAllBytes((Join-Path $script:bundle 'chrome.exe'),$pe)
+        foreach($name in @('LICENSE.chromium.txt','LICENSE.packaging.txt')) {Set-Content -LiteralPath (Join-Path $script:bundle $name) -Value 'Copyright test. Redistribution conditions.'}
+        Set-Content -LiteralPath (Join-Path $script:bundle 'THIRD_PARTY_NOTICES.html') -Value ('Copyright notices. '*1500)
+        Update-TestBrowserManifest
+        $script:runtimeRoot=Join-Path $script:platform 'runtime'
+        [void](New-Item -ItemType Directory -Path $script:runtimeRoot -Force)
+        Mock -ModuleName Recovery.Browser Get-RecoveryBrowserRuntimeRoot {$script:runtimeRoot}
+        $script:context=[pscustomobject]@{PlatformRoot=$script:platform;Environment=[pscustomobject]@{IsWinPE=$true}}
+        Mock -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess {[pscustomobject]@{Id=123;ExitCode=0}}
+    }
+    It 'verifies package provenance, notices, complete file hashes and AMD64 image' {
+        $package=Get-RecoveryChromiumPackage -Root $script:bundle
+        $package.Version | Should -Be '156.0.8078.47'
+        $package.ManifestSha256 | Should -Match '^[a-f0-9]{64}$'
+        $package.ExecutablePath | Should -Be (Join-Path $script:bundle 'chrome.exe')
+    }
+    It 'includes only an explicitly selected package in build planning and hashes its payload' {
+        Import-Module (Join-Path $root 'build/Recovery.BuildPlanning.psd1') -Force
+        [void](New-Item -ItemType Directory -Path (Join-Path $script:platform 'launcher') -Force)
+        [void](New-Item -ItemType Directory -Path (Join-Path $script:platform 'src') -Force)
+        $source=Join-Path $TestDrive 'source.wim'
+        Set-Content -LiteralPath $source -Value 'test source'
+        $plain=New-RecoveryImageBuildPlan -SourceWim $source -ImageIndex 1 -PlatformRoot $script:platform
+        $plain.ChromiumRoot | Should -BeNullOrEmpty
+        @($plain.PayloadFiles | Where-Object RelativePath -like 'tools/chromium/*').Count | Should -Be 0
+        $plan=New-RecoveryImageBuildPlan -SourceWim $source -ImageIndex 1 -PlatformRoot $script:platform -ChromiumRoot $script:bundle
+        $files=@($plan.PayloadFiles | Where-Object RelativePath -like 'tools/chromium/*')
+        $files.Count | Should -Be ($script:manifest.Files.Count+1)
+        $files.Sha256 | ForEach-Object {$_ | Should -Match '^[a-f0-9]{64}$'}
+        $plan.PlannedMutations.Action | Should -Contain 'CopyChromiumPackage'
+    }
+    It 'prepares a pinned runtime archive while excluding installers and Microsoft DLLs' {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        Set-Content -LiteralPath (Join-Path $script:bundle 'D3DCompiler_47.dll') -Value 'must not ship'
+        Set-Content -LiteralPath (Join-Path $script:bundle 'setup.exe') -Value 'must not ship'
+        $archive=Join-Path $TestDrive ([guid]::NewGuid().ToString() + '.zip')
+        [IO.Compression.ZipFile]::CreateFromDirectory($script:bundle,$archive)
+        $profile=Join-Path $TestDrive ([guid]::NewGuid().ToString() + '.json')
+        @{Architecture='amd64';Version='156.0.8078.47';PackageRelease='fixture';SourceUri='https://example.invalid/browser.zip'
+          ArchiveSha256=(Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()} |
+            ConvertTo-Json | Set-Content -LiteralPath $profile
+        $arguments=@{ArchivePath=$archive;ProfilePath=$profile;Destination=(Join-Path $TestDrive ([guid]::NewGuid().ToString()))
+            ChromiumLicensePath=(Join-Path $script:bundle 'LICENSE.chromium.txt')
+            PackagingLicensePath=(Join-Path $script:bundle 'LICENSE.packaging.txt')
+            ThirdPartyNoticesPath=(Join-Path $script:bundle 'THIRD_PARTY_NOTICES.html')}
+        $prepared=& (Join-Path $root 'tools/Prepare-RecoveryChromium.ps1') @arguments
+        $prepared.Version | Should -Be '156.0.8078.47'
+        Test-Path (Join-Path $prepared.Root 'D3DCompiler_47.dll') | Should -BeFalse
+        Test-Path (Join-Path $prepared.Root 'setup.exe') | Should -BeFalse
+        {& (Join-Path $root 'tools/Prepare-RecoveryChromium.ps1') @arguments} | Should -Throw '*already exists*'
+        Add-Content -LiteralPath $archive -Value 'tamper'
+        {& (Join-Path $root 'tools/Prepare-RecoveryChromium.ps1') @arguments} | Should -Throw '*SHA-256*'
+    }
+    It 'rejects changed runtime files before launching' {
+        Add-Content -LiteralPath (Join-Path $script:bundle 'chrome.dll') -Value 'changed'
+        {Start-RecoveryChromium -PlatformContext $script:context} | Should -Throw '*verification*'
+        Should -Invoke -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess -Times 0
+    }
+    It 'rejects unlisted profile or other files inside the immutable bundle' {
+        Set-Content -LiteralPath (Join-Path $script:bundle 'cookies') -Value 'not a package file'
+        {Get-RecoveryChromiumPackage -Root $script:bundle} | Should -Throw '*unlisted files*'
+    }
+    It 'rejects missing runtime files and placeholder credits' -ForEach @(@{Change='Missing'},@{Change='Placeholder'}) {
+        if($Change -eq 'Missing') {
+            $script:manifest.Files=@($script:manifest.Files | Where-Object Path -ne 'chrome.dll')
+            $script:manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $script:bundle 'chromium-package.json')
+        } else {
+            Set-Content -LiteralPath (Join-Path $script:bundle 'THIRD_PARTY_NOTICES.html') -Value ('Copyright sample credits page '*1500)
+            Update-TestBrowserManifest
+        }
+        {Get-RecoveryChromiumPackage -Root $script:bundle} | Should -Throw
+    }
+    It 'rejects non-AMD64 executables even if their manifest hash matches' {
+        $bytes=[IO.File]::ReadAllBytes((Join-Path $script:bundle 'chrome.exe'));$bytes[132]=0x4c;$bytes[133]=0x01
+        [IO.File]::WriteAllBytes((Join-Path $script:bundle 'chrome.exe'),$bytes);Update-TestBrowserManifest
+        {Get-RecoveryChromiumPackage -Root $script:bundle} | Should -Throw '*AMD64*'
+    }
+    It 'rejects duplicate or traversing manifest paths' -ForEach @(@{Change='Duplicate'},@{Change='Traversal'}) {
+        if($Change -eq 'Duplicate') {$script:manifest.Files+= $script:manifest.Files[0]}
+        else {$script:manifest.Files[0].Path='../outside.dll'}
+        $script:manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $script:bundle 'chromium-package.json')
+        {Get-RecoveryChromiumPackage -Root $script:bundle} | Should -Throw '*unsafe, duplicate or invalid*'
+    }
+    It 'rejects included Windows DLLs' {
+        Set-Content -LiteralPath (Join-Path $script:bundle 'D3DCompiler_47.dll') -Value 'excluded'
+        Update-TestBrowserManifest
+        {Get-RecoveryChromiumPackage -Root $script:bundle} | Should -Throw '*excluded*dependency*'
+    }
+    It 'does not launch on the installed Windows host' {
+        $script:context.Environment.IsWinPE=$false
+        {Start-RecoveryChromium -PlatformContext $script:context} | Should -Throw '*active WinPE*'
+        Should -Invoke -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess -Times 0
+    }
+    It 'uses a unique runtime-only profile and removes it after return' {
+        $script:profiles=New-Object 'System.Collections.Generic.List[string]'
+        Mock -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess {
+            $script:profiles.Add($ProfilePath)
+            Test-Path -LiteralPath $ProfilePath | Should -BeTrue
+            Set-Content -LiteralPath (Join-Path $ProfilePath 'cookies') -Value 'temporary fixture'
+            [pscustomobject]@{Id=123;ExitCode=0}
+        }
+        $result=Start-RecoveryChromium -PlatformContext $script:context
+        $result.ReturnedToTui | Should -BeTrue
+        $result.ProfileCleanupSucceeded | Should -BeTrue
+        [void](Start-RecoveryChromium -PlatformContext $script:context)
+        $script:profiles[0] | Should -Not -Be $script:profiles[1]
+        foreach($profile in $script:profiles) {
+            $profile.StartsWith($script:runtimeRoot,[StringComparison]::OrdinalIgnoreCase) | Should -BeTrue
+            Test-Path -LiteralPath $profile | Should -BeFalse
+        }
+    }
+    It 'reports a native launch failure and still cleans its isolated profile' {
+        Mock -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess {[pscustomobject]@{Id=123;ExitCode=-1073741515}}
+        {Start-RecoveryChromium -PlatformContext $script:context} | Should -Throw '*compatibility is not qualified*'
+        @(Get-ChildItem -LiteralPath (Join-Path $script:runtimeRoot 'Temp/RecoveryChromium') -Directory).Count | Should -Be 0
+    }
+}
+
+Describe 'Browser native process arguments' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '../../src/Browser/Recovery.Browser.psd1') -Force }
+    It 'keeps sandbox and TLS protections in the actual process arguments' {
+        InModuleScope Recovery.Browser {
+            Mock Start-Process {[pscustomobject]@{Id=123;ExitCode=0}}
+            [void](Invoke-RecoveryChromiumProcess -Executable 'browser.exe' -ProfilePath 'R:\runtime profile' -WorkingDirectory 'R:\browser')
+            Should -Invoke Start-Process -Times 1 -ParameterFilter {
+                $Wait -and $PassThru -and $WindowStyle -eq 'Normal' -and
+                    '--user-data-dir="R:\runtime profile"' -in $ArgumentList -and
+                    '--no-sandbox' -notin $ArgumentList -and '--ignore-certificate-errors' -notin $ArgumentList -and
+                    '--incognito' -in $ArgumentList -and 'about:blank' -in $ArgumentList
+            }
+        }
+    }
+}

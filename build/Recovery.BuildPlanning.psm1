@@ -19,6 +19,7 @@ $script:RecoveryMandatoryWinPEComponents = @(
 $imageManagementModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'src/ImageManagement/Recovery.ImageManagement.psd1'
 Import-Module $imageManagementModule -ErrorAction Stop
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Browser/Recovery.Browser.psd1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildElevationBroker.psm1') `
     -Force -ErrorAction Stop
 
@@ -103,14 +104,17 @@ function Get-RecoveryBuildPayloadFiles {
         [string]$LauncherPath,
 
         [Parameter(Mandatory)]
-        [string]$RuntimeSourcePath
+        [string]$RuntimeSourcePath,
+        [string]$ChromiumRoot
     )
 
     $records = New-Object System.Collections.Generic.List[object]
-    foreach ($root in @(
+    $roots = @(
             [pscustomobject]@{ Prefix = 'launcher'; Path = $LauncherPath }
             [pscustomobject]@{ Prefix = 'src'; Path = $RuntimeSourcePath }
-        )) {
+        )
+    if ($ChromiumRoot) { $roots += [pscustomobject]@{Prefix='tools/chromium';Path=$ChromiumRoot} }
+    foreach ($root in $roots) {
         $rootPath = [System.IO.Path]::GetFullPath($root.Path).TrimEnd(
             [System.IO.Path]::DirectorySeparatorChar,
             [System.IO.Path]::AltDirectorySeparatorChar
@@ -636,6 +640,8 @@ function New-RecoveryImageBuildPlan {
 
         [string]$OutputIso,
 
+        [string]$ChromiumRoot,
+
         [ValidateNotNullOrEmpty()]
         [string]$PayloadRelativePath = 'RecoveryPlatform',
 
@@ -851,9 +857,17 @@ function New-RecoveryImageBuildPlan {
             Sort-Object -Property Name |
             ForEach-Object { $_.FullName }
     )
+    $chromiumPath = $null
+    if (-not [string]::IsNullOrWhiteSpace($ChromiumRoot)) {
+        $browser = Get-RecoveryChromiumPackage -Root (Resolve-RecoveryImagePath -Path $ChromiumRoot -BasePath $platformPath)
+        $chromiumPath = $browser.Root
+        if (Test-RecoveryImagePathWithin -Path $chromiumPath -Directory $workPath) {
+            throw 'The prepared browser must be outside the disposable build workspace.'
+        }
+    }
     $payloadFiles = @(Get-RecoveryBuildPayloadFiles `
             -LauncherPath $launcherPath `
-            -RuntimeSourcePath $modulesPath)
+            -RuntimeSourcePath $modulesPath -ChromiumRoot $chromiumPath)
     $buildIdentity = Get-RecoveryBuildIdentity `
         -PlatformPath $platformPath `
         -PlatformVersion $PlatformVersion `
@@ -978,6 +992,11 @@ function New-RecoveryImageBuildPlan {
             Source   = $platformPath
             Target   = $mountedPayloadPath
         })
+    if ($chromiumPath) {
+        $sequence++
+        $mutations.Add([pscustomobject]@{Sequence=$sequence;Action='CopyChromiumPackage'
+            Source=$chromiumPath;Target=(Join-Path $mountedPayloadPath 'tools/chromium')})
+    }
     $sequence++
     $mutations.Add([pscustomobject]@{
             Sequence = $sequence
@@ -1104,6 +1123,7 @@ function New-RecoveryImageBuildPlan {
         LauncherPayload         = $launcherPath
         ModulePayloads          = $modulePayloads
         PayloadFiles            = $payloadFiles
+        ChromiumRoot            = $chromiumPath
         BuildIdentity           = $buildIdentity
         PayloadRelativePath     = $normalizedPayloadPath
         MountedPayloadPath      = $mountedPayloadPath
