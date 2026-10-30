@@ -53,6 +53,20 @@ Describe 'Recovery.Tui' {
             Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter {$Name -eq 'tools.browser'}
         }
     }
+    It 'shows the actionable browser failure reason' {
+        InModuleScope Recovery.Tui {
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{Status='Failed';Data=$null;Errors=@([pscustomobject]@{
+                    Code='Browser.LaunchFailed';Message='The browser could not be opened.'
+                    TechnicalDetails='Chromium is not included in this recovery image.';SuggestedAction=''
+                })}
+            }
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
+            $state.SelectedIndex=16
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'Reason: Chromium is not included'
+        }
+    }
     It 'returns home and quits without adding workflow custody' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
         [void](Invoke-RecoveryTuiAction -State $state -Action Home)

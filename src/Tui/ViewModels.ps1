@@ -338,7 +338,7 @@ function Get-RecoveryTuiViewModel {
         @($errors | ForEach-Object {
                 $detail = 'ERROR [{0}]: {1}' -f $_.Code, $_.Message
                 $reason = $null
-                if ([string]$_.Code -eq 'Simulation.InputRejected') {
+                if ([string]$_.Code -in @('Simulation.InputRejected', 'Browser.LaunchFailed')) {
                     $technical = Get-RecoveryTuiPropertyValue $_ 'TechnicalDetails' ''
                     if (-not [string]::IsNullOrWhiteSpace([string]$technical)) {
                         $reason = 'Reason: ' + [string]$technical

@@ -1,5 +1,8 @@
 # Portable Chromium
 
+**Status: experimental. The Chromium 156 WinPE candidate failed graphics
+startup and is not yet a usable browser.** See the qualification section below.
+
 The console menu's **Open Web Browser (Chromium)** action opens an optional
 portable browser and returns when its window closes. It starts at `about:blank`
 with an isolated, incognito profile under the active WinPE runtime's temporary
@@ -68,6 +71,18 @@ and hashes participate in normal payload capacity/provenance checks. Omit the
 argument for the ordinary browser-free image. ISO remains opt-in.
 
 ## Qualification
+
+**WinPE startup failed on 2026-10-30.** The assembled candidate passed all 18
+artifact checks and booted, but Chromium exited 255 before displaying a window.
+Graphics-disabled and SwiftShader probes also failed. Logs report repeated GPU
+process crashes and unavailable graphics/media services. The precise underlying
+compatibility defect is unresolved. This is an experimental integration, not a
+working WinPE browser. See the [qualification record](qualification/2026-10-30-portable-chromium.md).
+
+The candidate is archived under ignored `work/` and was not promoted to Desktop
+or USB. Existing qualified builds remain retained. The TUI now displays the
+specific browser failure reason; analytics rejects this interactive command.
+
 
 Package preparation and host execution do not establish WinPE compatibility.
 The exact WIM must be assembled, verified and booted, then the browser must render

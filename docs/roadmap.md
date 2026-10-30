@@ -121,5 +121,7 @@ any destination was freshly verified during this documentation survey.
 Optional package preparation, pinned provenance, runtime integrity checks,
 build payload inclusion and the console browser action are implemented.
 The browser uses a separate temporary recovery profile and retains sandbox/TLS
-protections. Next gate: exact-image WinPE rendering, followed by network/TLS
-and physical testing. See [browser status](portable-chromium.md).
+protections. The October 30 candidate passed artifact checks and booted, but
+Chromium exited 255 during graphics startup; CPU/SwiftShader probes also failed.
+Resolve graphics/runtime compatibility before a replacement image is promoted.
+Network/TLS and physical testing remain outstanding. See [browser status](portable-chromium.md).

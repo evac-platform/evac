@@ -62,7 +62,7 @@ foreach ($name in $requestedNames) {
         throw "Analytics command '$name' requires workflow parameters and cannot be collected automatically."
     }
     if ($name -like 'analytics.*' -or
-            $name -in @('platform.diagnostic-shell', 'platform.command-shell')) {
+            $name -in @('platform.diagnostic-shell', 'platform.command-shell', 'tools.browser')) {
         throw "Analytics command '$name' cannot be included in an analytics dump."
     }
 }

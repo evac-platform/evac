@@ -116,6 +116,11 @@ Describe 'Portable recovery browser' {
         {Start-RecoveryChromium -PlatformContext $script:context} | Should -Throw '*active WinPE*'
         Should -Invoke -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess -Times 0
     }
+    It 'rejects the interactive browser from automatic analytics collection' {
+        Import-Module (Join-Path $root 'src/Commands/Recovery.Commands.psd1') -Force
+        { & (Join-Path $root 'src/Qualification/Invoke-RecoveryAnalyticsDump.ps1') -PlatformContext $script:context -PlatformRoot $root -EvidenceDirectory $TestDrive -CommandName tools.browser } |
+            Should -Throw '*cannot be included in an analytics dump*'
+    }
     It 'uses a unique runtime-only profile and removes it after return' {
         $script:profiles=New-Object 'System.Collections.Generic.List[string]'
         Mock -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess {
