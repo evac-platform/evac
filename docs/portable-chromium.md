@@ -74,10 +74,12 @@ argument for the ordinary browser-free image. ISO remains opt-in.
 
 **WinPE startup failed on 2026-10-30.** The assembled candidate passed all 18
 artifact checks and booted, but Chromium exited 255 before displaying a window.
-Graphics-disabled and SwiftShader probes also failed. Logs report repeated GPU
-process crashes and unavailable graphics/media services. The precise underlying
-compatibility defect is unresolved. This is an experimental integration, not a
-working WinPE browser. See the [qualification record](qualification/2026-10-30-portable-chromium.md).
+Graphics-disabled and SwiftShader probes also failed. The November 2
+[first-chance trace](qualification/2026-11-02-chromium-first-chance-trace.md)
+identified fatal delayed loads of missing `dxgi.dll` in GPU children and
+`pdh.dll` in the browser parent, both with error 126. A compatible runtime or
+browser patch remains unqualified. This is an experimental integration, not a
+working WinPE browser. See the [initial qualification record](qualification/2026-10-30-portable-chromium.md).
 
 The candidate is archived under ignored `work/` and was not promoted to Desktop
 or USB. Existing qualified builds remain retained. The TUI now displays the
@@ -87,8 +89,8 @@ Follow-up [graphics investigation](qualification/2026-10-30-chromium-graphics-in
 proved headless HTML output and a correctly coloured 64 x 64 PNG with the sandbox
 enabled. Native loading confirmed absent D3D11/DXGI/WARP/DirectComposition and
 OpenGL support. Desktop output remains unqualified; disabling sandboxing did
-not fix it. The investigation distinguishes missing runtime components from
-the still-uncaptured first GPU-child crash site and records the next steps.
+not fix it. The later first-chance trace confirms the failed DLL loads; exact
+importing callers and a complete sufficient dependency set remain unresolved.
 
 
 Package preparation and host execution do not establish WinPE compatibility.

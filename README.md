@@ -144,4 +144,7 @@ An optional portable Chromium package can be included with `-ChromiumRoot`.
 The console menu provides a launch action with an isolated temporary profile. Integration
 is implemented, but the Chromium 156 candidate failed WinPE graphics startup
 and is not yet a usable browser in this image.
+The [November 2 crash trace](docs/qualification/2026-11-02-chromium-first-chance-trace.md)
+identified missing `dxgi.dll` in GPU children and `pdh.dll` in the browser parent;
+a compatible runtime or browser patch is still needed.
 See [browser preparation, licensing and status](docs/portable-chromium.md).

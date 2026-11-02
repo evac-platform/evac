@@ -8,9 +8,12 @@ showing a window. The image lacks the normal Direct3D/DXGI/WARP/DirectCompositio
 runtime, and the tested switches did not yield a working desktop software-output
 path. This is more specific than saying that Chromium cannot render in WinPE.
 
-The first crashing instruction has not been captured. Missing libraries are
-confirmed; a complete sufficient replacement dependency set is not. Do not treat
-the inventory below as a tested recipe for copying Windows DLLs.
+At the end of this October 30 investigation, the first crashing instruction had
+not been captured. The [November 2 first-chance trace](2026-11-02-chromium-first-chance-trace.md)
+has since identified fatal delayed loads of `dxgi.dll` in GPU children and
+`pdh.dll` in the browser parent, both with error 126. A complete sufficient
+replacement dependency set remains unverified. Do not treat the inventory below
+as a tested recipe for copying Windows DLLs.
 
 ## Scope and method
 

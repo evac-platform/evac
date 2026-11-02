@@ -116,7 +116,7 @@ Preserve other rescue tools, captured recovery images, analytics, qualification
 records and failed staging. These are retention instructions, not evidence that
 any destination was freshly verified during this documentation survey.
 
-## Portable Chromium -- 2026-10-30
+## Portable Chromium -- updated 2026-11-02
 
 Optional package preparation, pinned provenance, runtime integrity checks,
 build payload inclusion and the console browser action are implemented.
@@ -126,7 +126,11 @@ Chromium exited 255 during graphics startup; CPU/SwiftShader probes also failed.
 Resolve graphics/runtime compatibility before a replacement image is promoted.
 Follow-up native probes proved headless HTML/pixel output but not desktop
 presentation, and confirmed missing Direct3D/DXGI/WARP/DirectComposition support.
-Capture the first GPU-child failure before choosing a licensed runtime addition
-or a targeted software-output compatibility patch; see the
+The [first-chance trace](qualification/2026-11-02-chromium-first-chance-trace.md)
+now identifies fatal delayed loads of `dxgi.dll` in GPU children and `pdh.dll`
+in the browser parent, both with error 126. Resolve their importing callers,
+then evaluate guarded missing-capability handling and a verified software
+desktop-output path, or a licensed and serviceable runtime addition. Neither
+route is implemented or qualified. See the earlier
 [graphics investigation](qualification/2026-10-30-chromium-graphics-investigation.md).
 Network/TLS and physical testing remain outstanding. See [browser status](portable-chromium.md).
