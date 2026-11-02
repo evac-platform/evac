@@ -2,6 +2,14 @@
 
 ## Latest recorded candidate -- surveyed 2026-10-28
 
+Updated 2026-11-02: `WinPE-Recovery-Chromium-20261102-r1`, from clean `766a101`,
+passed 18 artifact checks and native VM boot/browser-menu/profile-cleanup checks.
+Its Desktop ISO is hash-verified. OverwriteRestore-20261020-r3 is the fallback;
+USB delivery is pending reconnection. Downloads and physical browser testing
+remain unqualified. See the
+[browser qualification record](qualification/2026-11-02-chromium-software-compatibility.md).
+The paragraph below preserves the previous candidate's restore evidence.
+
 `WinPE-Recovery-OverwriteRestore-20261020-r3` was built from clean `12dd4fd`,
 passed 18 artifact checks and booted in the disposable UEFI VM. Both overwrite
 restore modes passed native integration using a synthetic WinPE fixture;

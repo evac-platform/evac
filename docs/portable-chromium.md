@@ -95,8 +95,10 @@ ordinary relaunch, HTTPS navigation and rejection of an invalid certificate
 were observed. Renderer/GPU sandboxing remained active; the network service was
 unsandboxed under this package's defaults. See the
 [software compatibility record](qualification/2026-11-02-chromium-software-compatibility.md).
-Fresh integrated-WIM/menu verification, downloads and physical testing remain
-pending. The observations below describe the earlier unmodified package.
+The integrated November 2 image passed all 18 artifact checks, booted, launched
+from option 17, rendered HTTPS and returned with successful profile cleanup.
+Downloads and physical testing remain pending. The observations below describe
+the earlier unmodified package.
 
 **WinPE startup failed on 2026-10-30.** The assembled candidate passed all 18
 artifact checks and booted, but Chromium exited 255 before displaying a window.

@@ -27,6 +27,16 @@ Evidence: [physical capture audit](qualification/2026-10-11-physical-capture.md)
 
 ## Latest build and validation
 
+Updated 2026-11-02: current is `WinPE-Recovery-Chromium-20261102-r1`, built from
+clean `766a101`. All 18 artifact checks passed; the exact ISO booted, opened
+Chromium through option 17, rendered HTTPS and returned with profile cleanup
+successful. All 869 Windows unit tests passed. The Desktop ISO copy is
+hash-verified, and OverwriteRestore-20261020-r3 is the retained fallback.
+RestoreGuide-20261020-r2 was removed from `dist/` and Desktop. USB delivery and
+cleanup are pending reconnection. See the
+[qualification record](qualification/2026-11-02-chromium-software-compatibility.md).
+The following bullets preserve the earlier survey evidence.
+
 - Latest recorded candidate: `WinPE-Recovery-OverwriteRestore-20261020-r3`,
   built from clean source `12dd4fd`. All 18 artifact checks passed and the exact
   ISO booted in the fixed Generation 2 qualification VM.
@@ -133,7 +143,7 @@ in the browser parent, both with error 126. The
 identified the importing calls and rendered an interactive browser with explicit
 GL-disabled software output and an independent PDH adapter reporting unsupported
 counters. Source integration, pinned preparation and regression tests are
-implemented. Fresh integrated-image/menu qualification, download verification
-and physical testing remain. See the earlier
+implemented. The integrated image passed artifact, boot, menu and cleanup
+qualification. Download verification and physical testing remain. See the earlier
 [graphics investigation](qualification/2026-10-30-chromium-graphics-investigation.md).
 Network/TLS and physical testing remain outstanding. See [browser status](portable-chromium.md).

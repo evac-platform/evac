@@ -17,13 +17,15 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 - Prefer Windows PowerShell 5.1 compatibility unless a component documents a
   different runtime.
 
-## Development status -- surveyed 2026-10-28
+## Development status -- updated 2026-11-02
 
 **Physical Windows-volume capture is proven; restore integration is proven on
 disposable VM storage. Restored real-Windows boot remains unqualified.** The
 survey baseline is `14a444f` (2026-10-21); its GitHub CI passed. The latest
-recorded build is `WinPE-Recovery-OverwriteRestore-20261020-r3`, built from clean
-source `12dd4fd`. Later commits record qualification and enable manual CI.
+recorded build is `WinPE-Recovery-Chromium-20261102-r1`, built from clean
+`766a101`, with 18 artifact checks and native VM browser/menu testing passed.
+The Desktop ISO is hash-verified; Ventoy delivery is pending USB reconnection.
+`OverwriteRestore-20261020-r3` is retained as fallback.
 
 The PowerShell 5.1 console TUI provides storage, networking, driver recovery,
 diagnostics, image catalogs, capture, deployment, restore, time controls and
@@ -144,7 +146,8 @@ An optional portable Chromium package can be included with `-ChromiumRoot`.
 The console menu provides a launch action with an isolated temporary profile. Integration
 is implemented. An optional source-built PDH adapter and explicit software
 output now render a working browser window in the WinPE VM, including local
-HTML/JavaScript and bounded HTTPS checks. Fresh integrated-image verification,
-downloads and physical qualification remain pending; see the
+HTML/JavaScript and bounded HTTPS checks. The integrated image passed artifact,
+boot, browser-menu and profile-cleanup checks. Downloads and physical
+qualification remain pending; see the
 [November 2 compatibility record](docs/qualification/2026-11-02-chromium-software-compatibility.md).
 See [browser preparation, licensing and status](docs/portable-chromium.md).

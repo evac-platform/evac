@@ -5,8 +5,8 @@
 **An ordinary, untraced Chromium launch rendered an interactive window in the
 disposable WinPE qualification VM.** Local HTML, JavaScript interaction and
 HTTPS navigation worked. The implementation is now integrated in source;
-fresh integrated WIM verification and boot testing are pending at this record's
-initial commit. Physical hardware and downloads remain unqualified.
+the integrated WIM passed artifact verification and boot/menu testing. Physical
+hardware and downloads remain unqualified.
 
 This extends the [first-chance investigation](2026-11-02-chromium-first-chance-trace.md).
 The original October 30 WIM remains incompatible without the added adapter and
@@ -96,5 +96,31 @@ Other PDH DLLs and borrowed Windows graphics libraries are rejected.
 
 Windows PowerShell 5.1 passed all 28 focused browser tests. The full Windows
 PowerShell 7 suite passed 869 tests. Fresh-image artifact checks, launch through
-the normal browser menu, successful return/profile cleanup and physical testing
-must be recorded separately. No browser image was promoted at this stage.
+the normal browser menu and successful return/profile cleanup are recorded
+below. Physical testing remains outstanding.
+
+## Integrated image and delivery
+
+`WinPE-Recovery-Chromium-20261102-r1` was built from clean
+`766a1011e4fa08883782367533d67295af3401ef`, plan
+`ddcf551e-d2c5-4c36-a5f5-c9438190ab69`. All 18 independent artifact checks passed.
+The source WIM was unchanged. The exact ISO booted in the disposable VM;
+option 17 opened Chromium, `https://example.com` rendered, and `chrome://quit`
+returned to the TUI with `ReturnedToTui: True`,
+`ProfileCleanupSucceeded: True` and `SandboxDisabled: False`.
+Keyboard injection was intermittent on one boot; restarting and allowing input
+to settle completed the test. Screenshots include
+`work/chromium-integrated-r1-https-ready.png` and
+`work/chromium-integrated-r1-return-ready.png`.
+
+- WIM SHA-256: `987fe43d4bcb71ea3f39ad628148c9e47950d7ef72f59dd3a26f033ddb195aec`.
+- ISO SHA-256: `bc0d70cc217ee5b38487675a7247f3cbb94f56d4c74cb9776f66304a4caa5c0f`.
+- ISO size: 738,084,864 bytes. WIM size: 679,730,331 bytes.
+- Source [CI passed](https://github.com/conoaks/winpe-recovery-platform/actions/runs/41483042249).
+
+The Desktop ISO copy was hash-compared against `dist/`. Current and fallback
+are now Chromium-20261102-r1 and OverwriteRestore-20261020-r3; the older
+RestoreGuide-20261020-r2 artifact set was removed from `dist/` and Desktop.
+No USB disk was connected; Ventoy delivery/cleanup remains pending. The VM was
+left off with the current ISO selected. A controlled download retry still did
+not establish verified downloaded-file evidence; downloads remain unqualified.
