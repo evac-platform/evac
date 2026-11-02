@@ -29,16 +29,21 @@ function Get-RecoveryTuiTimeZoneAbbreviation {
 
 function Get-RecoveryTuiClockText {
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$State)
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Nullable[DateTime]]$Now
+    )
 
-    $now = [DateTime]::Now
+    # Minute resolution: the header (and the redraw it triggers) changes once
+    # per minute instead of every second.
+    $now = if ($null -ne $Now) { [DateTime]$Now } else { [DateTime]::Now }
     $trusted = $false
     $timeProperty = $State.PlatformContext.PSObject.Properties['Time']
     if ($null -ne $timeProperty -and $null -ne $timeProperty.Value) {
         $trustedProperty = $timeProperty.Value.PSObject.Properties['TimestampsTrusted']
         if ($null -ne $trustedProperty) { $trusted = [bool]$trustedProperty.Value }
     }
-    $text = '{0} {1}' -f $now.ToString('h:mm:ss tt'),
+    $text = '{0} {1}' -f $now.ToString('h:mm tt'),
         (Get-RecoveryTuiTimeZoneAbbreviation -LocalTime $now)
     if (-not $trusted) { $text += ' [UNVERIFIED]' }
     return $text

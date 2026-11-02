@@ -143,8 +143,12 @@ vulnerabilities according to [SECURITY.md](SECURITY.md), not in a public issue.
 ## Portable browser
 
 An optional portable Chromium package can be included with `-ChromiumRoot`.
-The console menu provides a launch action with an isolated temporary profile. Integration
-is implemented. An optional source-built PDH adapter and explicit software
+The console menu provides a launch action with an isolated temporary profile,
+or an explicitly selected saved profile on a drive (created only on request;
+bookmarks, history and settings persist, while sign-ins are expected to be lost
+each boot and remain unconfirmed on hardware). The package is fully verified
+once per session. Integration is implemented, but these newer changes are not
+yet in a built or boot-tested image. An optional source-built PDH adapter and explicit software
 output now render a working browser window in the WinPE VM, including local
 HTML/JavaScript and bounded HTTPS checks. The integrated image passed artifact,
 boot, browser-menu and profile-cleanup checks. Downloads and physical

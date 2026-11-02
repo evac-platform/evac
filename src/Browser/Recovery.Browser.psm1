@@ -2,6 +2,13 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 
+# Packages fully verified (every file hashed) in this session, keyed by root.
+# The WinPE payload is read-only for the session, so later launches only
+# re-check the manifest hash, file sizes and the unlisted-file rule.
+$script:VerifiedChromiumPackages=@{}
+$script:BrowserProfileFolder='RecoveryBrowser'
+$script:BrowserProfileSchemaId='winpe-recovery.browser-profile'
+
 function Assert-BrowserPlainPath {
     param([string]$Path)
     $cursor=[IO.Path]::GetFullPath($Path)
@@ -39,11 +46,35 @@ function Test-BrowserAmd64Executable {
     finally {$stream.Dispose()}
 }
 
+function Test-RecoveryChromiumPackageUnchanged {
+    param([object]$Package)
+    try {
+        $manifestPath=Join-Path $Package.Root 'chromium-package.json'
+        Assert-BrowserPlainPath $manifestPath
+        if((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash -ine $Package.ManifestSha256) {return $false}
+        foreach($file in @($Package.Files)) {
+            $path=Join-Path $Package.Root (([string]$file.Path) -replace '/', [IO.Path]::DirectorySeparatorChar)
+            $item=Get-Item -LiteralPath $path -Force -ErrorAction Stop
+            if($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
+                    [UInt64]$item.Length -ne [UInt64]$file.SizeBytes) {return $false}
+        }
+        return (@(Get-BrowserFiles $Package.Root).Count -eq (@($Package.Files).Count+1))
+    }
+    catch {return $false}
+}
+
 function Get-RecoveryChromiumPackage {
-    <# Validates an explicitly prepared bundle; never discovers an installed browser. #>
+    <# Validates an explicitly prepared bundle; never discovers an installed browser.
+       -UseSessionVerification reuses a full verification from earlier in this
+       session when the manifest hash, file sizes and file set are unchanged. #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Root)
+    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Root,[switch]$UseSessionVerification)
     $rootPath=[IO.Path]::GetFullPath($Root).TrimEnd('\','/')
+    if($UseSessionVerification -and $script:VerifiedChromiumPackages.ContainsKey($rootPath)) {
+        $cached=$script:VerifiedChromiumPackages[$rootPath]
+        if(Test-RecoveryChromiumPackageUnchanged $cached) {return $cached}
+        [void]$script:VerifiedChromiumPackages.Remove($rootPath)
+    }
     if(-not (Test-Path -LiteralPath (Join-Path $rootPath 'chromium-package.json') -PathType Leaf)) {
         throw 'Chromium is not included in this recovery image. Include the optional browser package when rebuilding.'
     }
@@ -105,13 +136,18 @@ function Get-RecoveryChromiumPackage {
     }
     $executable=Join-Path $rootPath 'chrome.exe'
     Test-BrowserAmd64Executable $executable
-    return [pscustomobject]@{Root=$rootPath;ExecutablePath=$executable;Version=[string]$manifest.Version
+    $package=[pscustomobject]@{Root=$rootPath;ExecutablePath=$executable;Version=[string]$manifest.Version
         ArchiveSha256=[string]$manifest.ArchiveSha256;Files=@($manifest.Files);CompatibilityId=$compatibilityId;ManifestSha256=(Get-FileHash $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()}
+    $script:VerifiedChromiumPackages[$rootPath]=$package
+    return $package
 }
 
 function Invoke-RecoveryChromiumProcess {
-    param([string]$Executable,[string]$ProfilePath,[string]$WorkingDirectory,[switch]$WinPeSoftware)
-    $arguments=@(( '--user-data-dir="{0}"' -f $ProfilePath),'--incognito','--no-first-run',
+    param([string]$Executable,[string]$ProfilePath,[string]$WorkingDirectory,[switch]$WinPeSoftware,
+        [ValidateRange(1MB,1GB)][long]$DiskCacheBytes=8MB)
+    # No --incognito: temporary profiles are deleted on return, and saved
+    # profiles need ordinary storage. The disk cache is capped either way.
+    $arguments=@(( '--user-data-dir="{0}"' -f $ProfilePath),('--disk-cache-size={0}' -f $DiskCacheBytes),'--no-first-run',
         '--no-default-browser-check','--disable-background-networking','--disable-component-update',
         '--disable-sync','--disable-extensions')
     if($WinPeSoftware){
@@ -129,14 +165,110 @@ function Get-RecoveryBrowserRuntimeRoot {
     [Environment]::GetEnvironmentVariable('SystemRoot')
 }
 
-function Start-RecoveryChromium {
-    <# Launches only the bundled browser, with an isolated recovery-runtime profile. #>
+function Get-RecoveryBrowserRuntimeDrive {
+    $systemRoot=Get-RecoveryBrowserRuntimeRoot
+    if([string]::IsNullOrWhiteSpace($systemRoot)) {return $null}
+    return [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($systemRoot))
+}
+
+function Read-RecoveryBrowserProfileMarker {
+    param([string]$MarkerPath)
+    $item=Get-Item -LiteralPath $MarkerPath -Force -ErrorAction Stop
+    if($item.PSIsContainer -or $item.Length -gt 64KB) {throw 'Browser profile marker is not a small file.'}
+    $document=Get-Content -LiteralPath $MarkerPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    $id=[Guid]::Empty
+    $created=[DateTimeOffset]::MinValue
+    if($document.SchemaId -ne $script:BrowserProfileSchemaId -or $document.SchemaVersion -ne '1.0' -or
+            -not [Guid]::TryParse([string]$document.ProfileId,[ref]$id) -or
+            [string]$document.FriendlyName -notmatch '^[A-Za-z0-9 _.-]{1,64}$' -or
+            -not [DateTimeOffset]::TryParse([string]$document.CreatedAtUtc,[ref]$created)) {
+        throw 'Browser profile marker is invalid or unsupported.'
+    }
+    return $document
+}
+
+function Find-RecoveryBrowserProfile {
+    <# Checks only <root>\RecoveryBrowser\profile.json beneath each explicit root;
+       never crawls a volume and never selects a profile. #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object]$PlatformContext)
+    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$SearchRoot)
+    $runtimeDrive=Get-RecoveryBrowserRuntimeDrive
+    foreach($root in $SearchRoot) {
+        $profileRoot=Join-Path ([IO.Path]::GetFullPath($root)) $script:BrowserProfileFolder
+        $markerPath=Join-Path $profileRoot 'profile.json'
+        if(-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) {continue}
+        $state='Corrupt';$reason=$null;$document=$null
+        try {
+            Assert-BrowserPlainPath $markerPath
+            $document=Read-RecoveryBrowserProfileMarker $markerPath
+            $state='Available'
+            if($runtimeDrive -and [IO.Path]::GetPathRoot($profileRoot) -ieq $runtimeDrive) {
+                $state='Unavailable';$reason='Profiles on the temporary recovery runtime drive are lost at shutdown.'
+            }
+        }
+        catch {$reason=$_.Exception.Message}
+        [pscustomobject][ordered]@{
+            ProfileRoot=$profileRoot;MarkerPath=$markerPath;State=$state;Reason=$reason
+            ProfileId=if($document){[string]$document.ProfileId}else{$null}
+            FriendlyName=if($document){[string]$document.FriendlyName}else{$null}
+        }
+    }
+}
+
+function New-RecoveryBrowserProfile {
+    <# Creates <Root>\RecoveryBrowser with a marker and empty user-data folder.
+       Refuses existing folders and the temporary recovery runtime drive. #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Root,
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9 _.-]{1,64}$')][string]$FriendlyName
+    )
+    $rootPath=[IO.Path]::GetFullPath($Root)
+    if(-not (Test-Path -LiteralPath $rootPath -PathType Container)) {throw 'The selected drive is not available.'}
+    $runtimeDrive=Get-RecoveryBrowserRuntimeDrive
+    if($runtimeDrive -and [IO.Path]::GetPathRoot($rootPath) -ieq $runtimeDrive) {
+        throw 'Saved browser profiles cannot be created on the temporary recovery runtime drive.'
+    }
+    Assert-BrowserPlainPath $rootPath
+    $profileRoot=Join-Path $rootPath $script:BrowserProfileFolder
+    if(Test-Path -LiteralPath $profileRoot) {throw 'A RecoveryBrowser folder already exists on this drive; select it instead of creating a new one.'}
+    [void][IO.Directory]::CreateDirectory($profileRoot)
+    [void][IO.Directory]::CreateDirectory((Join-Path $profileRoot 'UserData'))
+    [pscustomobject][ordered]@{
+        SchemaId=$script:BrowserProfileSchemaId;SchemaVersion='1.0';ProfileId=[Guid]::NewGuid().ToString('D')
+        FriendlyName=$FriendlyName;CreatedAtUtc=[DateTimeOffset]::UtcNow.ToString('o')
+    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $profileRoot 'profile.json') -Encoding UTF8
+    return @(Find-RecoveryBrowserProfile -SearchRoot @($rootPath))[0]
+}
+
+function Start-RecoveryChromium {
+    <# Launches only the bundled browser. Without -ProfileRoot it uses an isolated
+       temporary profile that is removed on return; with -ProfileRoot it uses an
+       explicitly selected saved profile from Find-RecoveryBrowserProfile. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$PlatformContext,[string]$ProfileRoot)
     if($null -eq $PlatformContext.Environment -or $PlatformContext.Environment.IsWinPE -ne $true) {
         throw 'This browser action requires an active WinPE session.'
     }
-    $package=Get-RecoveryChromiumPackage -Root (Join-Path $PlatformContext.PlatformRoot 'tools/chromium')
+    $package=Get-RecoveryChromiumPackage -Root (Join-Path $PlatformContext.PlatformRoot 'tools/chromium') -UseSessionVerification
+    $software=($package.CompatibilityId -eq 'winpe-software-pdh-unavailable-v1')
+    if(-not [string]::IsNullOrWhiteSpace($ProfileRoot)) {
+        $profileRootPath=[IO.Path]::GetFullPath($ProfileRoot).TrimEnd('\','/')
+        if([IO.Path]::GetFileName($profileRootPath) -ine $script:BrowserProfileFolder) {throw 'Select a RecoveryBrowser profile folder.'}
+        $found=@(Find-RecoveryBrowserProfile -SearchRoot @((Split-Path -Parent $profileRootPath)))
+        if($found.Count -ne 1 -or $found[0].State -ne 'Available') {
+            throw ('The selected browser profile is not available. {0}' -f $(if($found.Count -eq 1){$found[0].Reason}else{''}))
+        }
+        $userData=Join-Path $profileRootPath 'UserData'
+        [void][IO.Directory]::CreateDirectory($userData)
+        Assert-BrowserPlainPath $userData
+        $process=Invoke-RecoveryChromiumProcess -Executable $package.ExecutablePath -ProfilePath $userData -WorkingDirectory $package.Root `
+            -WinPeSoftware:$software -DiskCacheBytes 256MB
+        if($process.ExitCode -ne 0) {throw ('Chromium exited with code {0}; WinPE browser compatibility is not qualified for this package.' -f $process.ExitCode)}
+        return [pscustomobject]@{Tool='Chromium';Version=$package.Version;ProcessId=$process.Id
+            ReturnedToTui=$true;TemporaryProfile=$false;ProfileId=$found[0].ProfileId;ProfileName=$found[0].FriendlyName
+            ProfilePath=$profileRootPath;ProfileCleanupSucceeded=$null;SandboxDisabled=$false;CompatibilityId=$package.CompatibilityId}
+    }
     $systemRoot=Get-RecoveryBrowserRuntimeRoot
     if([string]::IsNullOrWhiteSpace($systemRoot)) {throw 'The recovery runtime directory is unavailable.'}
     $profileParent=[IO.Path]::GetFullPath((Join-Path $systemRoot 'Temp/RecoveryChromium'))
@@ -149,7 +281,7 @@ function Start-RecoveryChromium {
     $cleaned=$false
     try {
         $process=Invoke-RecoveryChromiumProcess -Executable $package.ExecutablePath -ProfilePath $profile -WorkingDirectory $package.Root `
-            -WinPeSoftware:($package.CompatibilityId -eq 'winpe-software-pdh-unavailable-v1')
+            -WinPeSoftware:$software
         if($process.ExitCode -ne 0) {throw ('Chromium exited with code {0}; WinPE browser compatibility is not qualified for this package.' -f $process.ExitCode)}
     }
     finally {
@@ -169,4 +301,4 @@ function Start-RecoveryChromium {
         ReturnedToTui=$true;TemporaryProfile=$true;ProfileCleanupSucceeded=$cleaned;SandboxDisabled=$false;CompatibilityId=$package.CompatibilityId}
 }
 
-Export-ModuleMember -Function @('Get-RecoveryChromiumPackage','Start-RecoveryChromium')
+Export-ModuleMember -Function @('Get-RecoveryChromiumPackage','Start-RecoveryChromium','Find-RecoveryBrowserProfile','New-RecoveryBrowserProfile')

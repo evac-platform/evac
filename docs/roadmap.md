@@ -130,8 +130,10 @@ any destination was freshly verified during this documentation survey.
 
 Optional package preparation, pinned provenance, runtime integrity checks,
 build payload inclusion and the console browser action are implemented.
-The browser uses a separate temporary recovery profile and retains sandbox/TLS
-protections. The October 30 candidate passed artifact checks and booted, but
+The browser uses a separate temporary recovery profile, or an explicitly
+selected saved profile (unbuilt and unqualified), and retains sandbox/TLS
+protections. Pending: rebuild and VM boot test, saved-profile persistence and
+DPAPI behavior on hardware, and a decision on WinPE scratch space. The October 30 candidate passed artifact checks and booted, but
 Chromium exited 255 during graphics startup; CPU/SwiftShader probes also failed.
 Resolve graphics/runtime compatibility before a replacement image is promoted.
 Follow-up native probes proved headless HTML/pixel output but not desktop

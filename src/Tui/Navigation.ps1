@@ -88,6 +88,7 @@ function Invoke-RecoveryTuiAction {
                 deploy = 'Invoke-RecoveryTuiDeploymentPlan'
                 'boot-repair' = 'Invoke-RecoveryTuiBootRepairPlan'
                 layout = 'Invoke-RecoveryTuiLayoutPlan'
+                browser = 'Invoke-RecoveryTuiBrowser'
             }
             if ($workflows.ContainsKey([string]$page.Id)) {
                 try { return & $workflows[[string]$page.Id] -State $State }

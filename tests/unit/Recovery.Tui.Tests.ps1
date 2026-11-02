@@ -41,6 +41,8 @@ Describe 'Recovery.Tui' {
 
     It 'opens the browser only on selection and does not relaunch on refresh' {
         InModuleScope Recovery.Tui {
+            Mock Write-Host {}
+            Mock Read-Host {'1'}
             Mock Invoke-RecoveryCommand {
                 [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true};Errors=@()}
             }
@@ -53,8 +55,67 @@ Describe 'Recovery.Tui' {
             Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter {$Name -eq 'tools.browser'}
         }
     }
+    It 'launches an explicitly selected saved browser profile and never one on its own' {
+        InModuleScope Recovery.Tui {
+            Mock Write-Host {}
+            $script:answers=New-Object 'System.Collections.Generic.Queue[string]'
+            foreach($answer in @('2','1')) {$script:answers.Enqueue($answer)}
+            Mock Read-Host {$script:answers.Dequeue()}
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{SearchWarnings=@();Drives=@()
+                    Profiles=@([pscustomobject]@{ProfileRoot='E:\RecoveryBrowser';FriendlyName='Tech';CanSelect=$true;DiskNumber=1;PartitionNumber=1})}}
+            } -ParameterFilter {$Name -eq 'tools.browser.profiles'}
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true};Errors=@()}
+            } -ParameterFilter {$Name -eq 'tools.browser'}
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
+            $state.SelectedIndex=16
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter {
+                $Name -eq 'tools.browser' -and $Parameters.ProfileRoot -eq 'E:\RecoveryBrowser'
+            }
+
+            $script:answers.Clear();foreach($answer in @('2','')) {$script:answers.Enqueue($answer)}
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter {$Name -eq 'tools.browser'}
+        }
+    }
+    It 'creates a saved browser profile only after drive, name and Y confirmation' {
+        InModuleScope Recovery.Tui {
+            Mock Write-Host {}
+            $script:answers=New-Object 'System.Collections.Generic.Queue[string]'
+            foreach($answer in @('2','N','1','Tech USB','N')) {$script:answers.Enqueue($answer)}
+            Mock Read-Host {$script:answers.Dequeue()}
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{SearchWarnings=@();Profiles=@()
+                    Drives=@([pscustomobject]@{Root='E:\';Label='VENTOY';FileSystem='exFAT';FreeBytes=8GB;DiskNumber=1;PartitionNumber=1;CanCreate=$true})}}
+            } -ParameterFilter {$Name -eq 'tools.browser.profiles'}
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{ProfileRoot='E:\RecoveryBrowser'}}
+            } -ParameterFilter {$Name -eq 'tools.browser.profile.create'}
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true};Errors=@()}
+            } -ParameterFilter {$Name -eq 'tools.browser'}
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
+            $state.SelectedIndex=16
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {$Name -eq 'tools.browser.profile.create'}
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {$Name -eq 'tools.browser'}
+
+            $script:answers.Clear();foreach($answer in @('2','N','1','Tech USB','Y')) {$script:answers.Enqueue($answer)}
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter {
+                $Name -eq 'tools.browser.profile.create' -and $Parameters.Root -eq 'E:\' -and $Parameters.FriendlyName -eq 'Tech USB'
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter {
+                $Name -eq 'tools.browser' -and $Parameters.ProfileRoot -eq 'E:\RecoveryBrowser'
+            }
+        }
+    }
     It 'shows the actionable browser failure reason' {
         InModuleScope Recovery.Tui {
+            Mock Write-Host {}
+            Mock Read-Host {'1'}
             Mock Invoke-RecoveryCommand {
                 [pscustomobject]@{Status='Failed';Data=$null;Errors=@([pscustomobject]@{
                     Code='Browser.LaunchFailed';Message='The browser could not be opened.'
@@ -1486,23 +1547,27 @@ Describe 'Recovery.Tui' {
         $text = (Format-RecoveryTuiScreen -State $state -Width 100) -join "`n"
 
         $text | Should -Match 'NET: INTERNET \| WIRED \| 10\.0\.0\.17'
-        $text | Should -Match '\d{1,2}:\d{2}:\d{2} [AP]M .+ \[UNVERIFIED\]'
+        $text | Should -Match '\d{1,2}:\d{2} [AP]M .+ \[UNVERIFIED\]'
         $text | Should -Match 'LAST: LastRecovery \[FAIL\] PnPCode=37'
     }
 
-    It 'derives the live clock on each render without a manual refresh' {
+    It 'derives the live clock at minute resolution so it repaints once per minute' {
         InModuleScope Recovery.Tui {
             $context = [pscustomobject]@{
                 ContextVersion='1.0';SessionId=[Guid]::NewGuid()
                 Time=[pscustomobject]@{TimestampsTrusted=$true}
             }
             $state = New-RecoveryTuiState -PlatformContext $context
-            $first = Get-RecoveryTuiClockText -State $state
-            Start-Sleep -Milliseconds 1100
-            $second = Get-RecoveryTuiClockText -State $state
+            $base = [DateTime]::new(2026, 11, 2, 12, 30, 5)
+            $first = Get-RecoveryTuiClockText -State $state -Now $base
+            $sameMinute = Get-RecoveryTuiClockText -State $state -Now $base.AddSeconds(50)
+            $nextMinute = Get-RecoveryTuiClockText -State $state -Now $base.AddSeconds(60)
 
-            $second | Should -Not -Be $first
-            $second | Should -Not -Match 'UNVERIFIED'
+            $first | Should -Match '^12:30 PM '
+            $first | Should -Not -Match '\d:\d{2}:\d{2}'
+            $sameMinute | Should -Be $first
+            $nextMinute | Should -Not -Be $first
+            $nextMinute | Should -Not -Match 'UNVERIFIED'
         }
     }
 

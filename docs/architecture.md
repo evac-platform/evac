@@ -297,9 +297,9 @@ Reference: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileap
 ## Optional browser capability
 
 `src/Browser` owns explicit package verification and native Chromium launch.
-The command layer exposes `tools.browser`; the console TUI remains the launcher.
+The command layer exposes `tools.browser` (optional explicit `ProfileRoot`), read-only `tools.browser.profiles` and mutating `tools.browser.profile.create`; the console TUI remains the launcher.
 Build planning accepts an optional bundle without coupling bootstrap to browser
-state. Profiles live outside the immutable package in runtime temporary storage.
+state. Profiles live outside the immutable package, in runtime temporary storage or an explicitly selected `RecoveryBrowser` folder on another drive.
 The optional, source-built PDH adapter is local to the browser package and
 reports performance counters unavailable. A pinned compatibility profile binds
 it to the reviewed Chromium DLL and selects software desktop-output arguments.

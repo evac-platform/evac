@@ -45,10 +45,36 @@ Describe 'Recovery.Commands' {
         $result.Status | Should -Be Failed
         $result.Errors[0].Code | Should -Be Browser.LaunchFailed
     }
+    It 'passes only an explicit saved profile to the browser' {
+        Mock -ModuleName Recovery.Commands Start-RecoveryChromium {[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true}}
+        $result=Invoke-RecoveryCommand -Name tools.browser -Context (New-TestPlatformContext) -Parameters @{ProfileRoot='E:\RecoveryBrowser'}
+        $result.Status | Should -Be Succeeded
+        Should -Invoke -ModuleName Recovery.Commands Start-RecoveryChromium -Times 1 -ParameterFilter {$ProfileRoot -eq 'E:\RecoveryBrowser'}
+    }
+    It 'creates browser profiles only on a freshly listed eligible drive' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory {
+            [pscustomobject]@{Disks=@();Partitions=@(
+                [pscustomobject]@{AccessPaths=@('E:\');DiskNumber=1;PartitionNumber=1;IsReadOnly=$false;IsSystem=$false;IsBoot=$false
+                    FileSystem='exFAT';FileSystemLabel='VENTOY';SizeRemainingBytes=8GB},
+                [pscustomobject]@{AccessPaths=@('F:\');DiskNumber=2;PartitionNumber=1;IsReadOnly=$null;IsSystem=$false;IsBoot=$false
+                    FileSystem='NTFS';FileSystemLabel='DATA';SizeRemainingBytes=8GB})}
+        }
+        Mock -ModuleName Recovery.Commands Find-RecoveryBrowserProfile {}
+        Mock -ModuleName Recovery.Commands New-RecoveryBrowserProfile {[pscustomobject]@{ProfileRoot='E:\RecoveryBrowser';State='Available'}}
+        $listing=Invoke-RecoveryCommand -Name tools.browser.profiles -Context (New-TestPlatformContext)
+        @($listing.Data.Drives | Where-Object CanCreate).Root | Should -Be 'E:\'
+        $rejected=Invoke-RecoveryCommand -Name tools.browser.profile.create -Context (New-TestPlatformContext) -Parameters @{Root='F:\';FriendlyName='Data'}
+        $rejected.Status | Should -Be Failed
+        $rejected.Errors[0].Code | Should -Be Browser.ProfileCreateFailed
+        Should -Invoke -ModuleName Recovery.Commands New-RecoveryBrowserProfile -Times 0
+        $created=Invoke-RecoveryCommand -Name tools.browser.profile.create -Context (New-TestPlatformContext) -Parameters @{Root='E:\';FriendlyName='Tech'}
+        $created.Status | Should -Be Succeeded
+        Should -Invoke -ModuleName Recovery.Commands New-RecoveryBrowserProfile -Times 1 -ParameterFilter {$Root -eq 'E:\' -and $FriendlyName -eq 'Tech'}
+    }
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 51
-        @($catalog | Where-Object IsMutating).Count | Should -Be 13
+        $catalog.Count | Should -Be 53
+        @($catalog | Where-Object IsMutating).Count | Should -Be 14
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'

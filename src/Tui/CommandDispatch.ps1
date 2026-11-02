@@ -1344,3 +1344,125 @@ function Update-RecoveryTuiViewModel {
     }
     return $State
 }
+
+function Format-RecoveryTuiBytes {
+    param([object]$Bytes)
+    if ($null -eq $Bytes) { return 'free space unknown' }
+    return ('{0:N1} GB free' -f ([double]$Bytes / 1GB))
+}
+
+function Select-RecoveryTuiBrowserProfile {
+    <#
+    .SYNOPSIS
+    Lists saved browser profiles found on connected drives and returns the
+    explicitly selected profile root, or '' when cancelled. Offers creating a
+    new profile on an explicitly selected drive after a Y/N confirmation.
+    Never selects or creates a profile on its own.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+    Write-Host 'Finding saved browser profiles on connected drives...'
+    $result = Recovery.Commands\Invoke-RecoveryCommand -Name 'tools.browser.profiles' -Context $State.PlatformContext
+    if ($result.Status -ne 'Succeeded') { throw 'Saved browser profiles could not be listed.' }
+    foreach ($warning in @(Get-RecoveryTuiPropertyValue $result.Data 'SearchWarnings' @())) { Write-Host $warning }
+    $profiles = @($result.Data.Profiles | Where-Object CanSelect -eq $true)
+    foreach ($entry in @($result.Data.Profiles | Where-Object CanSelect -ne $true)) {
+        Write-Host ('Unavailable: {0} - {1} {2}' -f $entry.ProfileRoot, $entry.State, $entry.Reason)
+    }
+    for ($i = 0; $i -lt $profiles.Count; $i++) {
+        $entry = $profiles[$i]
+        Write-Host ('{0}. {1} - {2} (Disk {3}, Partition {4})' -f ($i + 1), $entry.FriendlyName,
+            $entry.ProfileRoot, $entry.DiskNumber, $entry.PartitionNumber)
+    }
+    if ($profiles.Count -eq 0) { Write-Host 'No saved browser profiles were found.' }
+    $answer = ([string](Read-Host 'Profile number, N to create a new profile, or blank to cancel')).Trim()
+    if ([string]::IsNullOrWhiteSpace($answer)) { return '' }
+    if ($answer -ieq 'N') { return (New-RecoveryTuiBrowserProfile -State $State -Listing $result.Data) }
+    [int]$number = 0
+    if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $profiles.Count) {
+        throw 'Select a displayed profile number.'
+    }
+    return [string]$profiles[$number - 1].ProfileRoot
+}
+
+function New-RecoveryTuiBrowserProfile {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State, [Parameter(Mandatory)][object]$Listing)
+    $drives = @($Listing.Drives | Where-Object CanCreate -eq $true)
+    foreach ($drive in @($Listing.Drives | Where-Object CanCreate -ne $true)) {
+        Write-Host ('Not eligible: {0} {1} - {2}' -f $drive.Root, $drive.Label, $drive.Reason)
+    }
+    if ($drives.Count -eq 0) { throw 'No connected drive can hold a new browser profile.' }
+    for ($i = 0; $i -lt $drives.Count; $i++) {
+        $drive = $drives[$i]
+        Write-Host ('{0}. {1} {2} [{3}] {4} (Disk {5}, Partition {6})' -f ($i + 1), $drive.Root, $drive.Label,
+            $drive.FileSystem, (Format-RecoveryTuiBytes $drive.FreeBytes), $drive.DiskNumber, $drive.PartitionNumber)
+    }
+    $answer = ([string](Read-Host 'Drive number for the new profile (blank to cancel)')).Trim()
+    if ([string]::IsNullOrWhiteSpace($answer)) { return '' }
+    [int]$number = 0
+    if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $drives.Count) {
+        throw 'Select a displayed drive number.'
+    }
+    $drive = $drives[$number - 1]
+    $name = ([string](Read-Host 'Profile name (letters, numbers, spaces, . _ -; blank to cancel)')).Trim()
+    if ([string]::IsNullOrWhiteSpace($name)) { return '' }
+    if ($name -notmatch '^[A-Za-z0-9 _.-]{1,64}$') { throw 'Profile names may use letters, numbers, spaces, . _ and - (up to 64 characters).' }
+    Write-Host ('This creates {0}RecoveryBrowser on Disk {1}, Partition {2}. Browsing history, bookmarks and settings saved there are readable by anyone with the drive.' -f
+        $drive.Root, $drive.DiskNumber, $drive.PartitionNumber)
+    $confirm = ([string](Read-Host 'Create this profile? (Y/N)')).Trim()
+    if ($confirm -ine 'Y') { return '' }
+    $created = Recovery.Commands\Invoke-RecoveryCommand -Name 'tools.browser.profile.create' `
+        -Context $State.PlatformContext -Parameters @{ Root = [string]$drive.Root; FriendlyName = $name }
+    if ($created.Status -ne 'Succeeded') {
+        $detail = @($created.Errors | ForEach-Object { Get-RecoveryTuiPropertyValue $_ 'TechnicalDetails' '' }) -join ' '
+        throw ('The browser profile could not be created. {0}' -f $detail)
+    }
+    return [string]$created.Data.ProfileRoot
+}
+
+function Set-RecoveryTuiBrowserCancelled {
+    param([object]$State, [object]$Page)
+    $State.CurrentViewModel = [pscustomobject][ordered]@{
+        PageId = 'browser'; Title = $Page.Title; Status = 'Cancelled'
+        Lines = @('Browser launch cancelled. Nothing was opened or created.')
+    }
+    return $State
+}
+
+function Invoke-RecoveryTuiBrowser {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $page = @($State.Pages | Where-Object Id -eq 'browser')[0]
+    $State.CurrentPageId = 'browser'
+    $parameters = @{}
+    try {
+        Write-Host '1. Temporary session (nothing is kept after the browser closes)'
+        Write-Host '2. Saved profile on a drive (bookmarks, history and settings are kept)'
+        $mode = ([string](Read-Host 'Browser session number (blank to cancel)')).Trim()
+        switch ($mode) {
+            '' { return (Set-RecoveryTuiBrowserCancelled -State $State -Page $page) }
+            '1' { }
+            '2' {
+                $profileRoot = Select-RecoveryTuiBrowserProfile -State $State
+                if ([string]::IsNullOrWhiteSpace($profileRoot)) {
+                    return (Set-RecoveryTuiBrowserCancelled -State $State -Page $page)
+                }
+                $parameters.ProfileRoot = $profileRoot
+                Write-Host 'Close the browser before shutting down so the profile is saved cleanly.'
+            }
+            default { throw 'Select 1 or 2.' }
+        }
+        $result = Recovery.Commands\Invoke-RecoveryCommand -Name 'tools.browser' `
+            -Context $State.PlatformContext -Parameters $parameters
+        $State.CurrentViewModel = Get-RecoveryTuiViewModel -Page $page -CommandResult $result
+    }
+    catch {
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId = 'browser'; Title = $page.Title; Status = 'Failed'
+            Lines = @('The browser was not opened.', $_.Exception.Message)
+        }
+    }
+    return $State
+}

@@ -196,7 +196,9 @@ function Get-RecoveryCommandCatalog {
     param()
 
     return @(
-        [pscustomobject][ordered]@{ Name = 'tools.browser'; Phase = 'Tool'; Category = 'Tools'; Description = 'Open the prepared portable Chromium browser with an isolated temporary recovery profile, then return to the TUI.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'tools.browser'; Phase = 'Tool'; Category = 'Tools'; Description = 'Open the prepared portable Chromium browser with an isolated temporary recovery profile, or an explicitly selected saved profile, then return to the TUI.'; IsMutating = $false; Parameters = @('ProfileRoot'); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'tools.browser.profiles'; Phase = 'Inventory'; Category = 'Tools'; Description = 'Find saved browser profile markers at RecoveryBrowser\profile.json on freshly inventoried drives and list drives that can hold a new profile, without recursive scanning or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'tools.browser.profile.create'; Phase = 'Tool'; Category = 'Tools'; Description = 'Create a saved browser profile folder on one explicitly selected drive from tools.browser.profiles.'; IsMutating = $true; Parameters = @('Root','FriendlyName'); RequiredParameters = @('Root','FriendlyName') }
         [pscustomobject][ordered]@{ Name = 'machine.capture.prepare'; Phase = 'Inventory'; Category = 'MachineRecovery'; Description = 'Bind fresh machine assessment and native GPT metadata to an explicit repository on another disk, checking aggregate estimated capacity without creating staging or authorizing capture.'; IsMutating = $false; Parameters = @('SourceDiskStableId','WindowsPartitionStableId','RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId'); RequiredParameters = @('SourceDiskStableId','WindowsPartitionStableId','RepositoryId','RepositoryPath','RepositoryDiskStableId','RepositoryPartitionStableId') }
         [pscustomobject][ordered]@{ Name = 'storage.gpt-layout'; Phase = 'Inventory'; Category = 'Storage'; Description = 'Read Windows-reported GPT GUIDs, bounds, names and full partition attributes for one explicit stable disk identity, binding discovery before and after the native query.'; IsMutating = $false; Parameters = @('DiskStableId'); RequiredParameters = @('DiskStableId') }
         [pscustomobject][ordered]@{ Name = 'platform.status'; Phase = 'Inventory'; Category = 'Platform'; Description = 'Show the retained platform session and module state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
@@ -273,6 +275,45 @@ function Get-RecoveryCommandCatalog {
             RequiredParameters = @('TargetDiskStableId','TargetDiskSnapshot','ImageSetId','DesiredLayout','ProviderId')
         }
     )
+}
+
+function Get-RecoveryCommandBrowserProfileListing {
+    <# Read-only: fresh inventory, then marker checks at each lettered drive root. #>
+    [CmdletBinding()]
+    param()
+    $inventory = Get-RecoveryFreshStorageInventory
+    $runtimeRoot = if ([string]::IsNullOrWhiteSpace([string]$env:SystemRoot)) { $null }
+        else { Get-RecoveryCommandAccessRoot -Path ([string]$env:SystemRoot) }
+    $profiles = New-Object System.Collections.Generic.List[object]
+    $drives = New-Object System.Collections.Generic.List[object]
+    $warnings = New-Object System.Collections.Generic.List[string]
+    foreach ($partition in @($inventory.Partitions)) {
+        $root = @($partition.AccessPaths | Where-Object { [string]$_ -match '^[A-Za-z]:\\$' } | Select-Object -First 1)
+        if ($root.Count -ne 1) { continue }
+        $root = [string]$root[0]
+        $isRuntime = $runtimeRoot -and $root.TrimEnd('\') -ieq $runtimeRoot.TrimEnd('\')
+        $found = @()
+        try { $found = @(Find-RecoveryBrowserProfile -SearchRoot @($root)) }
+        catch { $warnings.Add(('Could not inspect browser profile marker at {0}.' -f $root)); continue }
+        foreach ($entry in $found) {
+            $profiles.Add([pscustomobject][ordered]@{
+                ProfileRoot=$entry.ProfileRoot; ProfileId=$entry.ProfileId; FriendlyName=$entry.FriendlyName
+                State=$entry.State; Reason=$entry.Reason; CanSelect=($entry.State -eq 'Available')
+                DiskNumber=$partition.DiskNumber; PartitionNumber=$partition.PartitionNumber
+            })
+        }
+        $blocker = if ($isRuntime) { 'Temporary recovery runtime drive.' }
+            elseif ($partition.IsReadOnly -ne $false) { 'Read-only or unknown write state.' }
+            elseif ($partition.IsSystem -eq $true -or $partition.IsBoot -eq $true) { 'System or boot partition.' }
+            elseif ($found.Count -ne 0) { 'Already has a RecoveryBrowser folder.' }
+            else { $null }
+        $drives.Add([pscustomobject][ordered]@{
+            Root=$root; Label=$partition.FileSystemLabel; FileSystem=$partition.FileSystem
+            FreeBytes=$partition.SizeRemainingBytes; DiskNumber=$partition.DiskNumber
+            PartitionNumber=$partition.PartitionNumber; CanCreate=($null -eq $blocker); Reason=$blocker
+        })
+    }
+    [pscustomobject]@{ Profiles=$profiles.ToArray(); Drives=$drives.ToArray(); SearchWarnings=$warnings.ToArray() }
 }
 
 function Invoke-RecoveryCommand {
@@ -378,9 +419,43 @@ function Invoke-RecoveryCommand {
                         -SuggestedAction 'Use fresh storage inventory and provide one disk plus distinct Windows and EFI system partitions with stable identities.'))
         }
     }
+    if ($Name -eq 'tools.browser.profiles') {
+        try {
+            $listing = Get-RecoveryCommandBrowserProfileListing
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $listing)
+        }
+        catch {
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError -Code 'Browser.ProfileDiscoveryFailed' -Category Configuration -Stage $Name `
+                        -Message 'Saved browser profiles could not be listed.' -TechnicalDetails $_.Exception.Message))
+        }
+    }
+    if ($Name -eq 'tools.browser.profile.create') {
+        try {
+            $root = Get-RecoveryCommandAccessRoot -Path ([string]$Parameters.Root)
+            $candidates = @((Get-RecoveryCommandBrowserProfileListing).Drives | Where-Object CanCreate -eq $true)
+            if (@($candidates | Where-Object { [string]$_.Root -ieq $root }).Count -ne 1) {
+                throw 'Select a drive listed as able to hold a new browser profile.'
+            }
+            $created = New-RecoveryBrowserProfile -Root $root -FriendlyName ([string]$Parameters.FriendlyName)
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded `
+                -Data (Copy-RecoveryCommandData $created)
+        }
+        catch {
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed `
+                -Errors @((New-RecoveryOperationError -Code 'Browser.ProfileCreateFailed' -Category Validation -Stage $Name `
+                        -Message 'The saved browser profile could not be created.' -TechnicalDetails $_.Exception.Message))
+        }
+    }
     if ($Name -eq 'tools.browser') {
         try {
-            $browser = Start-RecoveryChromium -PlatformContext $Context
+            $browserParameters = @{ PlatformContext = $Context }
+            if ($Parameters.ContainsKey('ProfileRoot') -and
+                -not [string]::IsNullOrWhiteSpace([string]$Parameters['ProfileRoot'])) {
+                $browserParameters.ProfileRoot = [string]$Parameters['ProfileRoot']
+            }
+            $browser = Start-RecoveryChromium @browserParameters
             return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded `
                 -Data (Copy-RecoveryCommandData $browser)
         }

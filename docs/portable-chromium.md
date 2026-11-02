@@ -5,9 +5,33 @@ startup and is not yet a usable browser.** See the qualification section below.
 
 The console menu's **Open Web Browser (Chromium)** action opens an optional
 portable browser and returns when its window closes. It starts at `about:blank`
-with an isolated, incognito profile under the active WinPE runtime's temporary
-directory. The profile is removed on exit when possible; cleanup failure is
-reported. No installed Windows browser or user profile is discovered or reused.
+and first asks for a session type:
+
+1. **Temporary session:** an isolated profile under the active WinPE runtime's
+   temporary directory, removed on exit when possible; cleanup failure is
+   reported. The disk cache is capped at 8 MB because that directory lives in
+   the small WinPE scratch space.
+2. **Saved profile:** an explicitly selected `RecoveryBrowser` folder on a
+   connected drive. Discovery checks only `<drive>:\RecoveryBrowser\profile.json`
+   and never crawls a volume or selects a profile on its own. A new profile can
+   be created on an explicitly selected eligible drive (not the runtime drive,
+   read-only, system or boot partitions) after a name and Y/N confirmation.
+   Browser data lives in `RecoveryBrowser\UserData`, the disk cache is capped at
+   256 MB, and the folder is never deleted automatically.
+
+Neither mode uses `--incognito` any more. Saved profiles keep bookmarks,
+history and settings across boots. Cookies, sign-ins and saved passwords are
+encrypted by Chromium with a Windows DPAPI-protected key; WinPE's DPAPI state is
+expected to reset each boot, so those are expected to be lost on reboot (not
+yet observed). Saved-profile data is readable by anyone with the drive. Close
+the browser before shutting down so the profile is written cleanly.
+
+The package is fully hash-verified on the first launch of a session. Later
+launches in the same session re-check the manifest hash, file sizes and the
+unlisted-file rule, and fall back to full verification on any difference.
+Build planning and mounted-payload validation always verify fully.
+
+No installed Windows browser or user profile is discovered or reused.
 Browser navigation and downloads are user actions; downloads can write to storage.
 
 ## Package and license review -- 2026-10-30

@@ -5,7 +5,7 @@
     Author = 'WinPE Recovery Platform contributors'
     Copyright = 'Copyright contributors. Licensed under Apache-2.0.'
     PowerShellVersion = '5.1'
-    FunctionsToExport = @('Get-RecoveryChromiumPackage','Start-RecoveryChromium')
+    FunctionsToExport = @('Get-RecoveryChromiumPackage','Start-RecoveryChromium','Find-RecoveryBrowserProfile','New-RecoveryBrowserProfile')
     CmdletsToExport = @()
     VariablesToExport = @()
     AliasesToExport = @()

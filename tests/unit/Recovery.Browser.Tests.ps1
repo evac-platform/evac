@@ -194,6 +194,59 @@ Describe 'Portable recovery browser' {
             Test-Path -LiteralPath $profile | Should -BeFalse
         }
     }
+    It 'fully verifies the package once per session and only re-checks sizes on later launches' {
+        [void](Start-RecoveryChromium -PlatformContext $script:context)
+        Mock -ModuleName Recovery.Browser Get-FileHash {
+            if($LiteralPath){Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256}
+            else{Microsoft.PowerShell.Utility\Get-FileHash -Path $Path -Algorithm SHA256}
+        }
+        [void](Start-RecoveryChromium -PlatformContext $script:context)
+        Should -Invoke -ModuleName Recovery.Browser Get-FileHash -Times 0 -ParameterFilter {
+            [IO.Path]::GetFileName($LiteralPath) -eq 'chrome.dll'
+        }
+        Should -Invoke -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess -Times 2
+    }
+    It 'falls back to full verification when a file changes after the first launch' {
+        [void](Start-RecoveryChromium -PlatformContext $script:context)
+        Add-Content -LiteralPath (Join-Path $script:bundle 'chrome.dll') -Value 'changed'
+        {Start-RecoveryChromium -PlatformContext $script:context} | Should -Throw '*verification*'
+        Should -Invoke -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess -Times 1
+    }
+    It 'creates, finds and launches an explicitly selected saved profile without deleting it' {
+        Mock -ModuleName Recovery.Browser Get-RecoveryBrowserRuntimeDrive {'Q:\'}
+        $drive=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        [void](New-Item -ItemType Directory -Path $drive)
+        $created=New-RecoveryBrowserProfile -Root $drive -FriendlyName 'Tech USB'
+        $created.State | Should -Be Available
+        $created.FriendlyName | Should -Be 'Tech USB'
+        {New-RecoveryBrowserProfile -Root $drive -FriendlyName 'Again'} | Should -Throw '*already exists*'
+        $script:launched=$null
+        Mock -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess {
+            $script:launched=[pscustomobject]@{Profile=$ProfilePath;Cache=$DiskCacheBytes}
+            Set-Content -LiteralPath (Join-Path $ProfilePath 'Bookmarks') -Value 'kept'
+            [pscustomobject]@{Id=123;ExitCode=0}
+        }
+        $result=Start-RecoveryChromium -PlatformContext $script:context -ProfileRoot $created.ProfileRoot
+        $result.TemporaryProfile | Should -BeFalse
+        $result.ProfileName | Should -Be 'Tech USB'
+        $script:launched.Profile | Should -Be (Join-Path $created.ProfileRoot 'UserData')
+        $script:launched.Cache | Should -Be 256MB
+        Test-Path -LiteralPath (Join-Path $created.ProfileRoot 'UserData/Bookmarks') | Should -BeTrue
+    }
+    It 'refuses saved profiles on the temporary runtime drive and unmarked folders' {
+        $drive=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        [void](New-Item -ItemType Directory -Path $drive)
+        Mock -ModuleName Recovery.Browser Get-RecoveryBrowserRuntimeDrive {[IO.Path]::GetPathRoot($drive)}
+        {New-RecoveryBrowserProfile -Root $drive -FriendlyName 'Ram'} | Should -Throw '*runtime drive*'
+        Mock -ModuleName Recovery.Browser Get-RecoveryBrowserRuntimeDrive {'Q:\'}
+        $unmarked=Join-Path $drive 'RecoveryBrowser'
+        [void](New-Item -ItemType Directory -Path $unmarked)
+        {Start-RecoveryChromium -PlatformContext $script:context -ProfileRoot $unmarked} | Should -Throw '*not available*'
+        Set-Content -LiteralPath (Join-Path $unmarked 'profile.json') -Value '{"SchemaId":"other"}'
+        @(Find-RecoveryBrowserProfile -SearchRoot @($drive))[0].State | Should -Be Corrupt
+        {Start-RecoveryChromium -PlatformContext $script:context -ProfileRoot $unmarked} | Should -Throw '*not available*'
+        Should -Invoke -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess -Times 0
+    }
     It 'reports a native launch failure and still cleans its isolated profile' {
         Mock -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess {[pscustomobject]@{Id=123;ExitCode=-1073741515}}
         {Start-RecoveryChromium -PlatformContext $script:context} | Should -Throw '*compatibility is not qualified*'
@@ -211,7 +264,8 @@ Describe 'Browser native process arguments' {
                 $Wait -and $PassThru -and $WindowStyle -eq 'Normal' -and
                     '--user-data-dir="R:\runtime profile"' -in $ArgumentList -and
                     '--no-sandbox' -notin $ArgumentList -and '--ignore-certificate-errors' -notin $ArgumentList -and
-                    '--incognito' -in $ArgumentList -and 'about:blank' -in $ArgumentList
+                    '--incognito' -notin $ArgumentList -and '--disk-cache-size=8388608' -in $ArgumentList -and
+                    'about:blank' -in $ArgumentList
             }
         }
     }
