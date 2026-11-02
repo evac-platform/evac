@@ -1,0 +1,13 @@
+{
+  "Id": "winpe-software-pdh-unavailable-v1",
+  "ChromiumVersion": "156.0.8078.47",
+  "ChromiumDllSha256": "f6eafdd30e2633b06f628a0577c189b9be47a4938218aecf55bfad1040af73f3",
+  "BinarySha256": "4e93ae55914ff0c09ef18b69a795f899ffafbf48e54526dd101a05296162ab30",
+  "SourceSha256": "66c62bdf7e1198df02cf01d5762bbd1ae9db2b7c3823434a6f7588ed76ebf76a",
+  "LicenseSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+  "License": "Apache-2.0",
+  "CompilerVersion": "0.14.1",
+  "CompilerSha256": "1ddf230367e07738c4a769eae66c1db7469e37bd520e81c86356453d0db2b9fd",
+  "CompilerArchiveSha256": "554f5378228923ffd558eac35e21af020c73789d87afeabf4bfd16f2e6feed2c",
+  "CompilerSourceUri": "https://ziglang.org/download/0.14.1/zig-x86_64-windows-0.14.1.zip"
+}

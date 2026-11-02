@@ -315,5 +315,11 @@ Navigation and downloads are user-controlled and can write files; the browser
 is not a read-only storage inspection tool. No installed user profile is reused
 and no URLs or browser contents are copied into platform analytics. Cleanup
 failure is reported; temporary state can remain until the recovery runtime exits.
-No Windows DLLs or proprietary browser dependencies are bundled. See
+No Windows DLLs or proprietary browser dependencies are bundled. The optional
+Apache-2.0 PDH adapter is an independent unavailable-capability implementation,
+not a Microsoft DLL: it never reports successful performance-counter readings
+and remains inside the browser package. Its exact binary, source, notice and
+Chromium DLL are pinned. Software mode preserves renderer/GPU sandboxing and
+TLS validation; the qualification record separately reports sandbox features
+that are disabled in the browser package's defaults. See
 [package licensing and qualification](portable-chromium.md).

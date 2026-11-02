@@ -65,3 +65,12 @@ WIM in bootable ADK media and atomically publishes the requested ISO after the
 primary WIM, provenance, and checksum. ISO generation uses only the resolved
 local ADK and the candidate's own EFI boot files; it remains explicit and
 opt-in.
+
+The optional Chromium package can include the project's experimental PDH
+unavailable-counter adapter. Build it with
+`tools/Build-RecoveryChromiumPdhFallback.ps1` and an explicitly supplied, pinned
+Windows Zig compiler, then pass its output directory as `-PdhFallbackRoot` to
+`tools/Prepare-RecoveryChromium.ps1`. No compiler is downloaded by either tool;
+no native compiler or Windows DLL is bundled. The resulting package includes
+the adapter's own source and Apache notice and participates in normal payload
+hashes. See [compatibility preparation](../src/Browser/Compatibility/README.md).

@@ -300,4 +300,9 @@ Reference: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileap
 The command layer exposes `tools.browser`; the console TUI remains the launcher.
 Build planning accepts an optional bundle without coupling bootstrap to browser
 state. Profiles live outside the immutable package in runtime temporary storage.
+The optional, source-built PDH adapter is local to the browser package and
+reports performance counters unavailable. A pinned compatibility profile binds
+it to the reviewed Chromium DLL and selects software desktop-output arguments.
+It changes no System32 files or bootstrap state. Its Windows-only C compilation
+is separate from cross-platform repository and PowerShell validation.
 See [portable Chromium](portable-chromium.md).

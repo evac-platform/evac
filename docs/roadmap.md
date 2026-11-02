@@ -128,9 +128,12 @@ Follow-up native probes proved headless HTML/pixel output but not desktop
 presentation, and confirmed missing Direct3D/DXGI/WARP/DirectComposition support.
 The [first-chance trace](qualification/2026-11-02-chromium-first-chance-trace.md)
 now identifies fatal delayed loads of `dxgi.dll` in GPU children and `pdh.dll`
-in the browser parent, both with error 126. Resolve their importing callers,
-then evaluate guarded missing-capability handling and a verified software
-desktop-output path, or a licensed and serviceable runtime addition. Neither
-route is implemented or qualified. See the earlier
+in the browser parent, both with error 126. The
+[software compatibility follow-up](qualification/2026-11-02-chromium-software-compatibility.md)
+identified the importing calls and rendered an interactive browser with explicit
+GL-disabled software output and an independent PDH adapter reporting unsupported
+counters. Source integration, pinned preparation and regression tests are
+implemented. Fresh integrated-image/menu qualification, download verification
+and physical testing remain. See the earlier
 [graphics investigation](qualification/2026-10-30-chromium-graphics-investigation.md).
 Network/TLS and physical testing remain outstanding. See [browser status](portable-chromium.md).

@@ -142,9 +142,9 @@ vulnerabilities according to [SECURITY.md](SECURITY.md), not in a public issue.
 
 An optional portable Chromium package can be included with `-ChromiumRoot`.
 The console menu provides a launch action with an isolated temporary profile. Integration
-is implemented, but the Chromium 156 candidate failed WinPE graphics startup
-and is not yet a usable browser in this image.
-The [November 2 crash trace](docs/qualification/2026-11-02-chromium-first-chance-trace.md)
-identified missing `dxgi.dll` in GPU children and `pdh.dll` in the browser parent;
-a compatible runtime or browser patch is still needed.
+is implemented. An optional source-built PDH adapter and explicit software
+output now render a working browser window in the WinPE VM, including local
+HTML/JavaScript and bounded HTTPS checks. Fresh integrated-image verification,
+downloads and physical qualification remain pending; see the
+[November 2 compatibility record](docs/qualification/2026-11-02-chromium-software-compatibility.md).
 See [browser preparation, licensing and status](docs/portable-chromium.md).

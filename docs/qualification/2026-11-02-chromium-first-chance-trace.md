@@ -1,5 +1,10 @@
 # Chromium first-chance crash trace -- 2026-11-02
 
+Follow-up: the [software compatibility record](2026-11-02-chromium-software-compatibility.md)
+documents identified callers and a working interactive VM prototype. Older
+diagnostic ISOs 1-3 were subsequently removed after source/checksum archival;
+the ISO hashes below identify those experiments rather than retained media.
+
 ## Finding
 
 The first fatal GPU-child failure is a delayed load of **`dxgi.dll`**, with

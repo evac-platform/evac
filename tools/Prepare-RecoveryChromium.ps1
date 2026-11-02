@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)][string]$PackagingLicensePath,
     [Parameter(Mandatory)][string]$ThirdPartyNoticesPath,
     [string]$Destination,
-    [string]$ProfilePath
+    [string]$ProfilePath,
+    [string]$PdhFallbackRoot
 )
 $ErrorActionPreference='Stop'
 $repositoryRoot=Split-Path -Parent $PSScriptRoot
@@ -23,6 +24,18 @@ if($credits.Length -lt 20000 -or $credits -notmatch '(?i)copyright' -or $credits
 foreach($license in @($ChromiumLicensePath,$PackagingLicensePath)) {
     $text=Get-Content -LiteralPath $license -Raw
     if($text -notmatch '(?i)copyright' -or $text -notmatch '(?i)redistribution') {throw 'The exact upstream BSD notices are required.'}
+}
+$compatibility=$null
+if($PdhFallbackRoot){
+    $expected=Get-Content (Join-Path $repositoryRoot 'src/Browser/Compatibility/pdh-profile.json') -Raw | ConvertFrom-Json
+    $fallback=Get-Content (Join-Path $PdhFallbackRoot 'pdh-fallback.json') -Raw | ConvertFrom-Json
+    if($profile.Version -ne $expected.ChromiumVersion -or $fallback.Id -ne $expected.Id){throw 'Unsupported Chromium PDH fallback.'}
+    foreach($entry in @(@{Name='pdh.dll';Hash=$expected.BinarySha256},@{Name='SOURCE.recovery-pdh.c';Hash=$expected.SourceSha256},@{Name='LICENSE.recovery-pdh.txt';Hash=$expected.LicenseSha256})){
+        $candidate=Get-Item -LiteralPath (Join-Path $PdhFallbackRoot $entry.Name) -Force
+        if(($candidate.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
+                (Get-FileHash -LiteralPath $candidate.FullName).Hash -ine $entry.Hash){throw 'PDH fallback files do not match the reviewed project implementation.'}
+    }
+    $compatibility=[pscustomobject]@{Id=$expected.Id;License=$expected.License;BinarySha256=$expected.BinarySha256;SourceSha256=$expected.SourceSha256}
 }
 $destinationPath=[IO.Path]::GetFullPath($Destination).TrimEnd('\','/')
 if(Test-Path -LiteralPath $destinationPath) {throw 'Browser package destination already exists; select a new destination.'}
@@ -66,6 +79,11 @@ finally {$zip.Dispose()}
 Copy-Item -LiteralPath $ChromiumLicensePath -Destination (Join-Path $destinationPath 'LICENSE.chromium.txt')
 Copy-Item -LiteralPath $PackagingLicensePath -Destination (Join-Path $destinationPath 'LICENSE.packaging.txt')
 Copy-Item -LiteralPath $ThirdPartyNoticesPath -Destination (Join-Path $destinationPath 'THIRD_PARTY_NOTICES.html')
+if($null -ne $compatibility){
+    foreach($name in @('pdh.dll','SOURCE.recovery-pdh.c','LICENSE.recovery-pdh.txt')){
+        Copy-Item -LiteralPath (Join-Path $PdhFallbackRoot $name) -Destination (Join-Path $destinationPath $name)
+    }
+}
 $records=@(Get-ChildItem -LiteralPath $destinationPath -File -Recurse | Sort-Object FullName | ForEach-Object {
     [pscustomobject][ordered]@{Path=($_.FullName.Substring($destinationPath.Length).TrimStart('\','/') -replace '\\','/')
         SizeBytes=[UInt64]$_.Length;Sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
@@ -75,6 +93,7 @@ $manifest=[pscustomobject][ordered]@{
     PackageRelease=$profile.PackageRelease;SourceUri=$profile.SourceUri;ArchiveSha256=$profile.ArchiveSha256
     Files=$records
 }
+if($null -ne $compatibility){$manifest | Add-Member -NotePropertyName Compatibility -NotePropertyValue $compatibility}
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $destinationPath 'chromium-package.json') -Encoding UTF8
 Import-Module (Join-Path $repositoryRoot 'src/Browser/Recovery.Browser.psd1') -Force
 Get-RecoveryChromiumPackage -Root $destinationPath

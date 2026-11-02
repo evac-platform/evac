@@ -68,7 +68,8 @@ function Get-RecoveryChromiumPackage {
                 $file.Sha256 -notmatch '^[a-f0-9]{64}$' -or $relative -ieq 'chromium-package.json') {
             throw 'Browser manifest contains an unsafe, duplicate or invalid file record.'
         }
-        if($relative -match '(?i)(^|/)(d3dcompiler_.*|widevine.*|kernel32|kernelbase|ntdll|user32|ole32|oleacc|avrt|mmdevapi)\.dll$') {
+        if($relative -match '(?i)(^|/)(d3dcompiler_.*|widevine.*|kernel32|kernelbase|ntdll|user32|ole32|oleacc|avrt|mmdevapi|dxgi|d3d11|d3d10warp|dcomp)\.dll$' -or
+                ($relative -match '(?i)(^|/)pdh\.dll$' -and $relative -ine 'pdh.dll')) {
             throw 'Browser package contains an excluded proprietary or Windows dependency.'
         }
         $path=Join-Path $rootPath ($relative -replace '/', [IO.Path]::DirectorySeparatorChar)
@@ -80,6 +81,22 @@ function Get-RecoveryChromiumPackage {
         }
     }
     if(@($required | Where-Object {-not $seen.Contains($_)}).Count -ne 0) {throw 'Chromium runtime files or license notices are incomplete.'}
+    $compatibilityId=$null
+    $compatibilityProperty=$manifest.PSObject.Properties['Compatibility']
+    if($seen.Contains('pdh.dll') -or $null -ne $compatibilityProperty){
+        $expected=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Compatibility/pdh-profile.json') -Raw | ConvertFrom-Json
+        if($null -eq $compatibilityProperty -or $null -eq $compatibilityProperty.Value){throw 'PDH DLL requires reviewed project compatibility provenance.'}
+        $compatibility=$compatibilityProperty.Value
+        if($manifest.Version -ne $expected.ChromiumVersion -or $compatibility.Id -ne $expected.Id -or
+                $compatibility.License -ne $expected.License -or $compatibility.BinarySha256 -ne $expected.BinarySha256 -or
+                $compatibility.SourceSha256 -ne $expected.SourceSha256){throw 'Unsupported browser compatibility provenance.'}
+        foreach($entry in @(@{Name='pdh.dll';Hash=$expected.BinarySha256},@{Name='chrome.dll';Hash=$expected.ChromiumDllSha256},
+                @{Name='SOURCE.recovery-pdh.c';Hash=$expected.SourceSha256},@{Name='LICENSE.recovery-pdh.txt';Hash=$expected.LicenseSha256})){
+            $record=@($manifest.Files | Where-Object {$_.Path -ieq $entry.Name})
+            if($record.Count -ne 1 -or $record[0].Sha256 -ine $entry.Hash){throw 'Browser compatibility files differ from the reviewed implementation.'}
+        }
+        $compatibilityId=[string]$expected.Id
+    }
     $actual=@(Get-BrowserFiles $rootPath)
     if($actual.Count -ne ($seen.Count+1)) {throw 'Browser package contains unlisted files; profiles must remain outside the package.'}
     $credits=Get-Content -LiteralPath (Join-Path $rootPath 'THIRD_PARTY_NOTICES.html') -Raw
@@ -89,15 +106,22 @@ function Get-RecoveryChromiumPackage {
     $executable=Join-Path $rootPath 'chrome.exe'
     Test-BrowserAmd64Executable $executable
     return [pscustomobject]@{Root=$rootPath;ExecutablePath=$executable;Version=[string]$manifest.Version
-        ArchiveSha256=[string]$manifest.ArchiveSha256;Files=@($manifest.Files);ManifestSha256=(Get-FileHash $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()}
+        ArchiveSha256=[string]$manifest.ArchiveSha256;Files=@($manifest.Files);CompatibilityId=$compatibilityId;ManifestSha256=(Get-FileHash $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()}
 }
 
 function Invoke-RecoveryChromiumProcess {
-    param([string]$Executable,[string]$ProfilePath,[string]$WorkingDirectory)
+    param([string]$Executable,[string]$ProfilePath,[string]$WorkingDirectory,[switch]$WinPeSoftware)
+    $arguments=@(( '--user-data-dir="{0}"' -f $ProfilePath),'--incognito','--no-first-run',
+        '--no-default-browser-check','--disable-background-networking','--disable-component-update',
+        '--disable-sync','--disable-extensions')
+    if($WinPeSoftware){
+        $arguments+=@('--use-gl=disabled','--disable-gpu','--disable-gpu-compositing','--disable-software-rasterizer',
+            '--disable-direct-composition','--disable-skia-graphite','--disable-features=RemoveRedirectionBitmap,SkiaGraphite,Vulkan',
+            '--disable-gpu-process-for-dx12-info-collection')
+    }
+    $arguments+=@('--new-window','about:blank')
     Start-Process -FilePath $Executable -WorkingDirectory $WorkingDirectory -WindowStyle Normal `
-        -ArgumentList @(( '--user-data-dir="{0}"' -f $ProfilePath),'--incognito','--no-first-run',
-            '--no-default-browser-check','--disable-background-networking','--disable-component-update',
-            '--disable-sync','--disable-extensions','--new-window','about:blank') `
+        -ArgumentList $arguments `
         -Wait -PassThru -ErrorAction Stop
 }
 
@@ -124,7 +148,8 @@ function Start-RecoveryChromium {
     [void][IO.Directory]::CreateDirectory($profile)
     $cleaned=$false
     try {
-        $process=Invoke-RecoveryChromiumProcess -Executable $package.ExecutablePath -ProfilePath $profile -WorkingDirectory $package.Root
+        $process=Invoke-RecoveryChromiumProcess -Executable $package.ExecutablePath -ProfilePath $profile -WorkingDirectory $package.Root `
+            -WinPeSoftware:($package.CompatibilityId -eq 'winpe-software-pdh-unavailable-v1')
         if($process.ExitCode -ne 0) {throw ('Chromium exited with code {0}; WinPE browser compatibility is not qualified for this package.' -f $process.ExitCode)}
     }
     finally {
@@ -141,7 +166,7 @@ function Start-RecoveryChromium {
         }
     }
     return [pscustomobject]@{Tool='Chromium';Version=$package.Version;ProcessId=$process.Id
-        ReturnedToTui=$true;TemporaryProfile=$true;ProfileCleanupSucceeded=$cleaned;SandboxDisabled=$false}
+        ReturnedToTui=$true;TemporaryProfile=$true;ProfileCleanupSucceeded=$cleaned;SandboxDisabled=$false;CompatibilityId=$package.CompatibilityId}
 }
 
 Export-ModuleMember -Function @('Get-RecoveryChromiumPackage','Start-RecoveryChromium')

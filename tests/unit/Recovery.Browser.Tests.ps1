@@ -12,6 +12,28 @@ Describe 'Portable recovery browser' {
                 Version='156.0.8078.47';SourceUri='https://example.invalid/browser.zip';ArchiveSha256=('a'*64);Files=$records}
             $script:manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $script:bundle 'chromium-package.json') -Encoding UTF8
         }
+        function Add-TestBrowserCompatibility {
+            $expected=Get-Content (Join-Path $root 'src/Browser/Compatibility/pdh-profile.json') -Raw | ConvertFrom-Json
+            Copy-Item -LiteralPath (Join-Path $root 'src/Browser/Compatibility/pdh_unavailable.c') -Destination (Join-Path $script:bundle 'SOURCE.recovery-pdh.c')
+            Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $script:bundle 'LICENSE.recovery-pdh.txt')
+            Set-Content -LiteralPath (Join-Path $script:bundle 'pdh.dll') -Value 'mock native adapter; never executed'
+            Update-TestBrowserManifest
+            ($script:manifest.Files | Where-Object Path -eq 'pdh.dll').Sha256=$expected.BinarySha256
+            ($script:manifest.Files | Where-Object Path -eq 'chrome.dll').Sha256=$expected.ChromiumDllSha256
+            $script:manifest | Add-Member -NotePropertyName Compatibility -NotePropertyValue ([pscustomobject]@{
+                Id=$expected.Id;License=$expected.License;BinarySha256=$expected.BinarySha256;SourceSha256=$expected.SourceSha256})
+            $script:manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $script:bundle 'chromium-package.json') -Encoding UTF8
+            Mock -ModuleName Recovery.Browser Get-FileHash {
+                if($LiteralPath){Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256}
+                else{Microsoft.PowerShell.Utility\Get-FileHash -Path $Path -Algorithm SHA256}
+            }
+            Mock -ModuleName Recovery.Browser Get-FileHash {[pscustomobject]@{Hash='4e93ae55914ff0c09ef18b69a795f899ffafbf48e54526dd101a05296162ab30'}} -ParameterFilter {
+                [IO.Path]::GetFileName($LiteralPath) -eq 'pdh.dll'
+            }
+            Mock -ModuleName Recovery.Browser Get-FileHash {[pscustomobject]@{Hash='f6eafdd30e2633b06f628a0577c189b9be47a4938218aecf55bfad1040af73f3'}} -ParameterFilter {
+                [IO.Path]::GetFileName($LiteralPath) -eq 'chrome.dll'
+            }
+        }
     }
     BeforeEach {
         $script:platform=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
@@ -85,6 +107,39 @@ Describe 'Portable recovery browser' {
         Set-Content -LiteralPath (Join-Path $script:bundle 'cookies') -Value 'not a package file'
         {Get-RecoveryChromiumPackage -Root $script:bundle} | Should -Throw '*unlisted files*'
     }
+    It 'rejects a PDH DLL without project provenance even if its file hash matches' {
+        Set-Content -LiteralPath (Join-Path $script:bundle 'pdh.dll') -Value 'not a reviewed adapter'
+        Update-TestBrowserManifest
+        {Get-RecoveryChromiumPackage -Root $script:bundle} | Should -Throw '*compatibility provenance*'
+    }
+    It 'selects software mode only for the pinned browser and reviewed adapter' {
+        Add-TestBrowserCompatibility
+        $package=Get-RecoveryChromiumPackage -Root $script:bundle
+        $package.CompatibilityId | Should -Be 'winpe-software-pdh-unavailable-v1'
+        $result=Start-RecoveryChromium -PlatformContext $script:context
+        $result.CompatibilityId | Should -Be 'winpe-software-pdh-unavailable-v1'
+        Should -Invoke -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess -Times 1 -ParameterFilter {$WinPeSoftware}
+    }
+    It 'rejects incomplete or altered compatibility provenance' -ForEach @(
+        @{Change='License'},@{Change='Id'},@{Change='Version'},@{Change='Source'},@{Change='Binary'},@{Change='Browser'}) {
+        Add-TestBrowserCompatibility
+        switch($Change){
+            'License' {$script:manifest.Compatibility.License='unknown'}
+            'Id' {$script:manifest.Compatibility.Id='unreviewed'}
+            'Version' {$script:manifest.Version='157.0.0.0'}
+            'Source' {($script:manifest.Files | Where-Object Path -eq 'SOURCE.recovery-pdh.c').Sha256=('b'*64)}
+            'Binary' {($script:manifest.Files | Where-Object Path -eq 'pdh.dll').Sha256=('b'*64)}
+            'Browser' {($script:manifest.Files | Where-Object Path -eq 'chrome.dll').Sha256=('b'*64)}
+        }
+        $script:manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $script:bundle 'chromium-package.json')
+        {Start-RecoveryChromium -PlatformContext $script:context} | Should -Throw
+        Should -Invoke -ModuleName Recovery.Browser Invoke-RecoveryChromiumProcess -Times 0
+    }
+    It 'rejects borrowed Windows graphics DLLs even when listed and hashed' -ForEach @(@{DllName='dxgi.dll'},@{DllName='d3d11.dll'},@{DllName='dcomp.dll'}) {
+        Set-Content -LiteralPath (Join-Path $script:bundle $DllName) -Value 'not redistributable'
+        Update-TestBrowserManifest
+        {Get-RecoveryChromiumPackage -Root $script:bundle} | Should -Throw '*excluded*'
+    }
     It 'rejects missing runtime files and placeholder credits' -ForEach @(@{Change='Missing'},@{Change='Placeholder'}) {
         if($Change -eq 'Missing') {
             $script:manifest.Files=@($script:manifest.Files | Where-Object Path -ne 'chrome.dll')
@@ -157,6 +212,18 @@ Describe 'Browser native process arguments' {
                     '--user-data-dir="R:\runtime profile"' -in $ArgumentList -and
                     '--no-sandbox' -notin $ArgumentList -and '--ignore-certificate-errors' -notin $ArgumentList -and
                     '--incognito' -in $ArgumentList -and 'about:blank' -in $ArgumentList
+            }
+        }
+    }
+    It 'uses the verified software-output flags without reducing sandbox or TLS protection' {
+        InModuleScope Recovery.Browser {
+            Mock Start-Process {[pscustomobject]@{Id=123;ExitCode=0}}
+            [void](Invoke-RecoveryChromiumProcess -Executable 'browser.exe' -ProfilePath 'R:\profile' -WorkingDirectory 'R:\browser' -WinPeSoftware)
+            Should -Invoke Start-Process -Times 1 -ParameterFilter {
+                '--use-gl=disabled' -in $ArgumentList -and '--disable-direct-composition' -in $ArgumentList -and
+                    '--disable-gpu-compositing' -in $ArgumentList -and '--disable-gpu-process-for-dx12-info-collection' -in $ArgumentList -and
+                    '--no-sandbox' -notin $ArgumentList -and '--disable-gpu-sandbox' -notin $ArgumentList -and
+                    '--ignore-certificate-errors' -notin $ArgumentList
             }
         }
     }

@@ -70,7 +70,33 @@ copying the package to `tools/chromium` inside the platform payload. Its bytes
 and hashes participate in normal payload capacity/provenance checks. Omit the
 argument for the ordinary browser-free image. ISO remains opt-in.
 
+For the experimental WinPE software-output mode, first build the independent
+PDH unavailable-counter adapter using an explicitly supplied, reviewed compiler:
+
+```powershell
+.\tools\Build-RecoveryChromiumPdhFallback.ps1 `
+  -ZigPath C:\Tools\zig-x86_64-windows-0.14.1\zig.exe `
+  -Destination .\work\pdh-fallback
+```
+
+Then add `-PdhFallbackRoot .\work\pdh-fallback` to the preparation command above,
+using a new destination. The [adapter instructions](../src/Browser/Compatibility/README.md)
+record compiler provenance, licensing and scope. The adapter is Apache-2.0
+project code, not a Windows DLL; its source and full license ship with the
+package. It supplies no counter readings. Exact source/binary/browser hashes
+gate the software-mode arguments. Do not install it in System32 or use this
+WinPE-only bundle as an ordinary Windows browser installation.
+
 ## Qualification
+
+**November 2 follow-up:** the software-mode/PDH-adapter combination displayed
+an interactive window in the WinPE VM. Local rendering, JavaScript interaction,
+ordinary relaunch, HTTPS navigation and rejection of an invalid certificate
+were observed. Renderer/GPU sandboxing remained active; the network service was
+unsandboxed under this package's defaults. See the
+[software compatibility record](qualification/2026-11-02-chromium-software-compatibility.md).
+Fresh integrated-WIM/menu verification, downloads and physical testing remain
+pending. The observations below describe the earlier unmodified package.
 
 **WinPE startup failed on 2026-10-30.** The assembled candidate passed all 18
 artifact checks and booted, but Chromium exited 255 before displaying a window.
