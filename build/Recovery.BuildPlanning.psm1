@@ -20,6 +20,7 @@ $imageManagementModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'src/ImageManagement/Recovery.ImageManagement.psd1'
 Import-Module $imageManagementModule -ErrorAction Stop
 Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Browser/Recovery.Browser.psd1') -ErrorAction Stop
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Wlan/Recovery.Wlan.psd1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildElevationBroker.psm1') `
     -Force -ErrorAction Stop
 
@@ -105,7 +106,8 @@ function Get-RecoveryBuildPayloadFiles {
 
         [Parameter(Mandatory)]
         [string]$RuntimeSourcePath,
-        [string]$ChromiumRoot
+        [string]$ChromiumRoot,
+        [string]$WlanRoot
     )
 
     $records = New-Object System.Collections.Generic.List[object]
@@ -114,6 +116,7 @@ function Get-RecoveryBuildPayloadFiles {
             [pscustomobject]@{ Prefix = 'src'; Path = $RuntimeSourcePath }
         )
     if ($ChromiumRoot) { $roots += [pscustomobject]@{Prefix='tools/chromium';Path=$ChromiumRoot} }
+    if ($WlanRoot) { $roots += [pscustomobject]@{Prefix='tools/wlan';Path=$WlanRoot} }
     foreach ($root in $roots) {
         $rootPath = [System.IO.Path]::GetFullPath($root.Path).TrimEnd(
             [System.IO.Path]::DirectorySeparatorChar,
@@ -642,6 +645,8 @@ function New-RecoveryImageBuildPlan {
 
         [string]$ChromiumRoot,
 
+        [string]$WlanRoot,
+
         [ValidateNotNullOrEmpty()]
         [string]$PayloadRelativePath = 'RecoveryPlatform',
 
@@ -865,9 +870,17 @@ function New-RecoveryImageBuildPlan {
             throw 'The prepared browser must be outside the disposable build workspace.'
         }
     }
+    $wlanPath = $null
+    if (-not [string]::IsNullOrWhiteSpace($WlanRoot)) {
+        $wlan = Get-RecoveryWlanPackage -Root (Resolve-RecoveryImagePath -Path $WlanRoot -BasePath $platformPath)
+        $wlanPath = $wlan.Root
+        if (Test-RecoveryImagePathWithin -Path $wlanPath -Directory $workPath) {
+            throw 'The prepared WLAN package must be outside the disposable build workspace.'
+        }
+    }
     $payloadFiles = @(Get-RecoveryBuildPayloadFiles `
             -LauncherPath $launcherPath `
-            -RuntimeSourcePath $modulesPath -ChromiumRoot $chromiumPath)
+            -RuntimeSourcePath $modulesPath -ChromiumRoot $chromiumPath -WlanRoot $wlanPath)
     $buildIdentity = Get-RecoveryBuildIdentity `
         -PlatformPath $platformPath `
         -PlatformVersion $PlatformVersion `
@@ -997,6 +1010,11 @@ function New-RecoveryImageBuildPlan {
         $mutations.Add([pscustomobject]@{Sequence=$sequence;Action='CopyChromiumPackage'
             Source=$chromiumPath;Target=(Join-Path $mountedPayloadPath 'tools/chromium')})
     }
+    if ($wlanPath) {
+        $sequence++
+        $mutations.Add([pscustomobject]@{Sequence=$sequence;Action='CopyWlanPackage'
+            Source=$wlanPath;Target=(Join-Path $mountedPayloadPath 'tools/wlan')})
+    }
     $sequence++
     $mutations.Add([pscustomobject]@{
             Sequence = $sequence
@@ -1124,6 +1142,7 @@ function New-RecoveryImageBuildPlan {
         ModulePayloads          = $modulePayloads
         PayloadFiles            = $payloadFiles
         ChromiumRoot            = $chromiumPath
+        WlanRoot                = $wlanPath
         BuildIdentity           = $buildIdentity
         PayloadRelativePath     = $normalizedPayloadPath
         MountedPayloadPath      = $mountedPayloadPath

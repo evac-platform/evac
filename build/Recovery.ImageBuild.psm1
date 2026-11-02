@@ -7,6 +7,7 @@ $imageManagementModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'src/ImageManagement/Recovery.ImageManagement.psd1'
 Import-Module $imageManagementModule -ErrorAction Stop
 Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Browser/Recovery.Browser.psd1') -ErrorAction Stop
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Wlan/Recovery.Wlan.psd1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'Recovery.BuildElevationBroker.psm1') -Force -ErrorAction Stop
 
 
@@ -1492,6 +1493,14 @@ function Invoke-RecoveryImageBuild {
             $mountedBrowser = Join-Path $Plan.MountedPayloadPath 'tools/chromium'
             Copy-RecoveryBuildDirectory -Source $chromiumRoot -Destination $mountedBrowser
             [void](Get-RecoveryChromiumPackage -Root $mountedBrowser)
+        }
+
+        $wlanRoot = [string](Get-RecoveryBuildProperty $Plan 'WlanRoot')
+        if ($wlanRoot) {
+            [void](Get-RecoveryWlanPackage -Root $wlanRoot)
+            $mountedWlan = Join-Path $Plan.MountedPayloadPath 'tools/wlan'
+            Copy-RecoveryBuildDirectory -Source $wlanRoot -Destination $mountedWlan
+            [void](Get-RecoveryWlanPackage -Root $mountedWlan)
         }
 
         $startnet = New-RecoveryStartnetContent `

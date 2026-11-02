@@ -22,6 +22,8 @@ param (
 
     [string]$ChromiumRoot,
 
+    [string]$WlanRoot,
+
     [string]$AdkRoot,
 
     [ValidateNotNullOrEmpty()]
@@ -104,6 +106,7 @@ if ($PSBoundParameters.ContainsKey('OutputIso')) {
     $planParameters.OutputIso = $OutputIso
 }
 if ($PSBoundParameters.ContainsKey('ChromiumRoot')) { $planParameters.ChromiumRoot = $ChromiumRoot }
+if ($PSBoundParameters.ContainsKey('WlanRoot')) { $planParameters.WlanRoot = $WlanRoot }
 
 $plan = New-RecoveryImageBuildPlan @planParameters
 $payloadBytes = [UInt64]0

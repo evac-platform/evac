@@ -22,6 +22,8 @@ param (
 
     [string]$ChromiumRoot,
 
+    [string]$WlanRoot,
+
     [ValidateNotNullOrEmpty()]
     [string]$PayloadRelativePath = 'RecoveryPlatform',
 
@@ -69,6 +71,7 @@ $parameters = @{
     OptionalComponentPath = $OptionalComponentPath
     BuildProfile = $buildProfile
     ChromiumRoot = $ChromiumRoot
+    WlanRoot = $WlanRoot
 }
 if ($PSBoundParameters.ContainsKey('WorkRoot')) {
     $parameters.WorkRoot = $WorkRoot

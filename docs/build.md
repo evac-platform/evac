@@ -318,6 +318,12 @@ CaptureReady includes inspection elapsed-time heartbeats and measured hash progr
 
 The 2026-10-12 CaptureRestore candidate combines CaptureReady improvements with automatic repository discovery and prepared-target Windows volume restore. It is intended for joint capture/restore qualification. Desktop delivery is requested while Ventoy is disconnected; USB copy and old USB artifact cleanup remain pending.
 
+## Optional experimental Wi-Fi package
+
+`-WlanRoot` accepts a package prepared by `tools/Prepare-RecoveryWlan.ps1` from
+a licensed Windows install (ignored `work/` only; not redistributable). It is
+hashed into the payload like the browser. See [Wi-Fi support](wlan-support.md).
+
 ## Optional portable Chromium
 
 Build planning and assembly accept `-ChromiumRoot` for an explicitly prepared,

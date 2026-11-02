@@ -40,6 +40,7 @@ foreach ($serviceModule in @(
         'MachineRecovery/Recovery.MachineAssessment.psd1'
         'MachineRecovery/Recovery.MachinePreparation.psd1'
         'Browser/Recovery.Browser.psd1'
+        'Wlan/Recovery.Wlan.psd1'
         'Storage/Recovery.GptLayout.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
@@ -683,6 +684,7 @@ function Invoke-RecoveryCommand {
                 DnsName = $Parameters.DnsName
             }
             if ($Parameters.ContainsKey('WifiSsid')) {
+                [void](Install-RecoveryWlanStack -PlatformContext $Context)
                 $recoveryParameters.WifiSsid = $Parameters.WifiSsid
                 $recoveryParameters.WifiPassphrase = $Parameters.WifiPassphrase
             }
@@ -726,7 +728,9 @@ function Invoke-RecoveryCommand {
     }
     if ($Name -eq 'network.wifi.discover') {
         try {
+            $wlan = Install-RecoveryWlanStack -PlatformContext $Context
             $result = Recovery.Networking\Invoke-RecoveryWifiDiscovery
+            Add-Member -InputObject $result -NotePropertyName WlanSupport -NotePropertyValue $wlan -Force
             return New-RecoveryOperationResult `
                 -OperationId $operationId `
                 -OperationType $Name `

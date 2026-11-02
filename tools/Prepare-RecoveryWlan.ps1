@@ -1,0 +1,102 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+Prepares an experimental WLAN package from a licensed Windows install you operate.
+
+.DESCRIPTION
+Copies the Wi-Fi service files that stock WinPE lacks from a Windows installation
+(this machine by default), exports the matching service registrations as data,
+and writes wlan-package.json with SHA-256 hashes. The output is Microsoft
+binaries for local use only: keep it under the ignored work/ tree, never commit
+or redistribute it. It is not part of any build until passed as -WlanRoot, and
+is unqualified until booted with a real Wi-Fi adapter.
+#>
+[CmdletBinding()]
+param(
+    [string]$WindowsRoot = $env:SystemRoot,
+    [string]$Destination
+)
+$ErrorActionPreference='Stop'
+$repositoryRoot=Split-Path -Parent $PSScriptRoot
+if(-not $Destination) {$Destination=Join-Path $repositoryRoot 'work/wlan-package/bundle'}
+$workRoot=[IO.Path]::GetFullPath((Join-Path $repositoryRoot 'work')).TrimEnd('\')+'\'
+$destinationPath=[IO.Path]::GetFullPath($Destination)
+if(-not $destinationPath.StartsWith($workRoot,[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The WLAN package contains Windows binaries and must be written under the ignored work/ directory.'
+}
+if((Test-Path -LiteralPath $destinationPath) -and @(Get-ChildItem -LiteralPath $destinationPath -Force).Count -gt 0) {
+    throw "Destination is not empty: $destinationPath"
+}
+$system32=Join-Path $WindowsRoot 'System32'
+if(-not (Test-Path -LiteralPath (Join-Path $system32 'wlansvc.dll'))) {throw "No WLAN service found under $system32."}
+
+$required=@('System32/wlansvc.dll','System32/wlanapi.dll','System32/wlanmsm.dll','System32/drivers/nwifi.sys')
+$candidates=@(
+    'wlansvc.dll','wlanapi.dll','wlanmsm.dll','wlanext.exe','wlancfg.dll','wlanhlp.dll','wlansec.dll',
+    'l2nacp.dll','onex.dll','eappcfg.dll','eappprxy.dll','eapphost.dll','drivers/nwifi.sys',
+    'en-US/wlansvc.dll.mui','en-US/wlanapi.dll.mui','en-US/wlancfg.dll.mui','en-US/wlanext.exe.mui')
+$files=New-Object System.Collections.Generic.List[object]
+foreach($relative in $candidates) {
+    $source=Join-Path $system32 ($relative -replace '/', '\')
+    $target='System32/'+$relative
+    if(-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+        if($required -contains $target) {throw "Required file not found: $source"}
+        Write-Warning "Skipping missing optional file: $source"
+        continue
+    }
+    $packagePath='files/'+$target
+    $copy=Join-Path $destinationPath ($packagePath -replace '/', '\')
+    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $copy))
+    Copy-Item -LiteralPath $source -Destination $copy
+    $files.Add([ordered]@{Path=$packagePath;Target=$target;SizeBytes=(Get-Item -LiteralPath $copy).Length
+            Sha256=(Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant()})
+}
+
+function Export-ServiceKey {
+    param([Microsoft.Win32.RegistryKey]$Key,[string]$SubKey)
+    $values=foreach($name in $Key.GetValueNames()) {
+        $kind=$Key.GetValueKind($name)
+        $data=$Key.GetValue($name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        switch($kind) {
+            'String' {[ordered]@{Name=$name;Kind='String';Data=[string]$data}}
+            'ExpandString' {[ordered]@{Name=$name;Kind='ExpandString';Data=[string]$data}}
+            'MultiString' {[ordered]@{Name=$name;Kind='MultiString';Data=@($data)}}
+            'DWord' {[ordered]@{Name=$name;Kind='DWord';Data=[Int64][UInt32][BitConverter]::ToUInt32([BitConverter]::GetBytes([Int32]$data),0)}}
+            'QWord' {[ordered]@{Name=$name;Kind='QWord';Data=([UInt64][BitConverter]::ToUInt64([BitConverter]::GetBytes([Int64]$data),0)).ToString()}}
+            'Binary' {[ordered]@{Name=$name;Kind='Binary';Data=[Convert]::ToBase64String([byte[]]$data)}}
+            default {Write-Warning "Skipping unsupported registry value kind $kind in $SubKey\$name."}
+        }
+    }
+    [ordered]@{SubKey=$SubKey;Values=@($values)}
+    foreach($child in $Key.GetSubKeyNames()) {
+        $handle=$Key.OpenSubKey($child)
+        try {Export-ServiceKey -Key $handle -SubKey $(if($SubKey){$SubKey+'\'+$child}else{$child})} finally {$handle.Dispose()}
+    }
+}
+
+$services=New-Object System.Collections.Generic.List[object]
+$groups=New-Object System.Collections.Generic.List[object]
+foreach($name in @('NativeWifiP','EapHost','WlanSvc')) {
+    $key=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\$name")
+    if($null -eq $key) {throw "Service $name is not registered on this host."}
+    try {
+        $type=[int]$key.GetValue('Type')
+        $kind=if(($type -band 3) -ne 0) {'Driver'} else {'Service'}
+        $services.Add([ordered]@{Name=$name;Kind=$kind;Keys=@(Export-ServiceKey -Key $key -SubKey '')})
+        $imagePath=[string]$key.GetValue('ImagePath',$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if($imagePath -match '(?i)svchost\.exe\s+-k\s+(\S+)') {$groups.Add([ordered]@{Group=$Matches[1];Service=$name})}
+    }
+    finally {$key.Dispose()}
+}
+
+$build=(Get-Item -LiteralPath (Join-Path $system32 'wlansvc.dll')).VersionInfo.ProductVersion
+$manifest=[ordered]@{
+    SchemaId='winpe-recovery.wlan-package';SchemaVersion='1.0';Architecture='amd64'
+    SourceBuild=($build -replace '[^\d.].*$','')
+    PreparedAtUtc=[DateTime]::UtcNow.ToString('o')
+    Notice='Microsoft binaries from a licensed Windows install. Local use only; do not commit or redistribute.'
+    Files=$files.ToArray();Services=$services.ToArray();SvchostGroups=$groups.ToArray()
+    StartOrder=@('NativeWifiP','EapHost','WlanSvc')
+}
+$manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $destinationPath 'wlan-package.json') -Encoding UTF8
+Write-Host ("Prepared {0} files and {1} services (source build {2}) at {3}" -f $files.Count,$services.Count,$manifest.SourceBuild,$destinationPath)
