@@ -478,6 +478,169 @@ function Get-RecoveryDriverRecoveryTarget {
     return @($targets.ToArray() | Sort-Object Priority, FriendlyName, InstanceId)
 }
 
+function Get-RecoveryDriverMatchCandidate {
+    <# .SYNOPSIS Scores one INF's metadata against one device target; $null when it does not match. #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$Metadata,
+        [Parameter(Mandatory)][object]$Target,
+        [Parameter(Mandatory)][string]$Architecture,
+        [Parameter(Mandatory)][string]$SourcePath
+    )
+    $infArchitectures = @($Metadata.Architectures)
+    $hardwareIds = @((Get-RecoveryDriverProperty $Target 'HardwareIds') |
+        ForEach-Object { ConvertTo-RecoveryDriverId $_ } |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -Unique)
+    $compatibleIds = @((Get-RecoveryDriverProperty $Target 'CompatibleIds') |
+        ForEach-Object { ConvertTo-RecoveryDriverId $_ } |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -Unique)
+    $bestScore=0; $kind=$null; $matchedDeviceId=$null; $matchedInfId=$null
+    foreach ($infId in @($Metadata.HardwareIds)) {
+        foreach ($id in $hardwareIds) {
+            if ($infId -eq $id -and $bestScore -lt 1000) {
+                $bestScore=1000; $kind='ExactHardwareId'
+                $matchedDeviceId=$id; $matchedInfId=$infId
+            }
+            elseif (($id.StartsWith($infId + '&') -or
+                    $infId.StartsWith($id + '&')) -and $bestScore -lt 400) {
+                $bestScore=400; $kind='CompatibleHardwarePrefix'
+                $matchedDeviceId=$id; $matchedInfId=$infId
+            }
+        }
+        foreach ($id in $compatibleIds) {
+            if ($infId -eq $id -and $bestScore -lt 700) {
+                $bestScore=700; $kind='ExactCompatibleId'
+                $matchedDeviceId=$id; $matchedInfId=$infId
+            }
+        }
+    }
+    if ($bestScore -eq 0) { return $null }
+    $expectedClass = [string](Get-RecoveryDriverProperty $Target 'ExpectedInfClass')
+    $classMatch = -not [string]::IsNullOrWhiteSpace($expectedClass) -and
+        [string]::Equals($expectedClass, [string]$Metadata.Class,
+            [StringComparison]::OrdinalIgnoreCase)
+    $classScore = $(if ($classMatch) { 100 } else { 0 })
+    $architectureScore = $(if ($infArchitectures -contains $Architecture) { 50 } else { 25 })
+    return [pscustomobject][ordered]@{
+        TargetInstanceId = Get-RecoveryDriverProperty $Target 'InstanceId'
+        TargetName = Get-RecoveryDriverProperty $Target 'FriendlyName'
+        TargetCategory = Get-RecoveryDriverProperty $Target 'Category'
+        TargetPriority = Get-RecoveryDriverProperty $Target 'Priority'
+        Path=$Metadata.Path; WindowsPath=$SourcePath
+        Score=$bestScore + $classScore + $architectureScore
+        MatchScore=$bestScore; ClassScore=$classScore
+        ArchitectureScore=$architectureScore; MatchKind=$kind
+        MatchedDeviceId=$matchedDeviceId; MatchedInfId=$matchedInfId
+        InfClass=$Metadata.Class; ClassMatch=$classMatch
+        Architecture=$Architecture; InfArchitectures=$infArchitectures
+        Provider=$Metadata.Provider; DriverVersion=$Metadata.DriverVersion
+        DriverDate=$Metadata.DriverDate
+        RankingReason=('{0}; class={1}; architecture={2}; date={3}' -f
+            $kind, $(if ($classMatch) {'match'} else {'neutral'}),
+            $(if ($infArchitectures.Count) {$Architecture} else {'neutral'}),
+            $Metadata.DriverDate)
+        Sha256=(Get-FileHash -LiteralPath $Metadata.Path `
+                -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+    }
+}
+
+function Find-RecoveryExternalDriver {
+    <#
+    .SYNOPSIS Recursively finds and ranks compatible INFs beneath explicit external roots.
+
+    .DESCRIPTION
+    Read-only. Searches only the supplied roots (for example a technician-selected
+    USB drive), never follows reparse points, and is bounded by depth and INF count.
+    It returns candidates only; it never loads a driver.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$SearchRoot,
+        [Parameter(Mandatory)][object[]]$DeviceTarget,
+        [ValidateSet('amd64','arm64','x86')][string]$Architecture = 'amd64',
+        [ValidateRange(1, 100000)][int]$MaximumInfFiles = 5000,
+        [ValidateRange(1, 32)][int]$MaximumDepth = 10
+    )
+    $skipDirectories = @('$RECYCLE.BIN', 'System Volume Information')
+    $candidateResults = New-Object System.Collections.Generic.List[object]
+    $warnings = New-Object System.Collections.Generic.List[string]
+    $roots = New-Object System.Collections.Generic.List[object]
+    $scanned = 0
+    $truncated = $false
+    foreach ($root in @($SearchRoot)) {
+        $rootPath = [IO.Path]::GetFullPath($root)
+        $record = [pscustomobject][ordered]@{ Root=$rootPath; IsAccessible=$false; InfCount=0 }
+        $roots.Add($record)
+        if (-not [IO.Directory]::Exists($rootPath)) {
+            $warnings.Add("Search root was not found and was skipped: $rootPath")
+            continue
+        }
+        $record.IsAccessible = $true
+        $files = New-Object System.Collections.Generic.List[string]
+        $pending = New-Object 'System.Collections.Generic.Queue[object]'
+        $pending.Enqueue([pscustomobject]@{ Path=$rootPath; Depth=0 })
+        while ($pending.Count -gt 0 -and -not $truncated) {
+            $current = $pending.Dequeue()
+            try {
+                foreach ($item in @(Get-ChildItem -LiteralPath $current.Path -Force -ErrorAction Stop)) {
+                    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                    if ($item.PSIsContainer) {
+                        if ($current.Depth -lt $MaximumDepth -and $skipDirectories -notcontains $item.Name) {
+                            $pending.Enqueue([pscustomobject]@{ Path=$item.FullName; Depth=$current.Depth + 1 })
+                        }
+                    }
+                    elseif ($item.Extension -ieq '.inf') {
+                        if ($files.Count -ge $MaximumInfFiles) { $truncated = $true; break }
+                        $files.Add($item.FullName)
+                    }
+                }
+            }
+            catch {
+                $warnings.Add("Directory could not be enumerated: $($current.Path) ($($_.Exception.Message))")
+            }
+        }
+        $record.InfCount = $files.Count
+        $scanned += $files.Count
+        foreach ($file in ($files | Sort-Object)) {
+            try {
+                $metadata = Get-RecoveryOfflineDriverInfMetadata -Path $file
+                $infArchitectures = @($metadata.Architectures)
+                if ($infArchitectures.Count -gt 0 -and $infArchitectures -notcontains $Architecture) { continue }
+                foreach ($target in @($DeviceTarget)) {
+                    $candidate = Get-RecoveryDriverMatchCandidate -Metadata $metadata `
+                        -Target $target -Architecture $Architecture -SourcePath $rootPath
+                    if ($null -ne $candidate) { $candidateResults.Add($candidate) }
+                }
+            }
+            catch {
+                $warnings.Add("INF could not be inspected and was skipped: $file ($($_.Exception.Message))")
+            }
+        }
+    }
+    if ($truncated) {
+        $warnings.Add("The search stopped after $MaximumInfFiles INF files; narrow the source folder to search the rest.")
+    }
+    $ranked = @($candidateResults.ToArray() | Sort-Object `
+            @{Expression='TargetPriority';Descending=$false}, `
+            @{Expression='Score';Descending=$true}, `
+            @{Expression='DriverDate';Descending=$true}, `
+            @{Expression='Path';Descending=$false})
+    return [pscustomobject][ordered]@{
+        SearchedAtUtc = Get-RecoveryUtcNow
+        DeviceTargets = @($DeviceTarget)
+        SearchRoots = $roots.ToArray()
+        InfFilesScanned = $scanned
+        Truncated = $truncated
+        Matches = $ranked
+        Recommended = $(if ($ranked.Count -gt 0) { $ranked[0] } else { $null })
+        MatchCount = $ranked.Count
+        FallbackRecommended = $ranked.Count -eq 0
+        Warnings = $warnings.ToArray()
+    }
+}
+
 function Find-RecoveryOfflineDriver {
     <#
     .SYNOPSIS Finds and ranks compatible INFs for explicit recovery targets.
@@ -534,62 +697,9 @@ function Find-RecoveryOfflineDriver {
                 if ($infArchitectures.Count -gt 0 -and
                         $infArchitectures -notcontains $Architecture) { continue }
                 foreach ($target in @($DeviceTarget)) {
-                    $hardwareIds = @((Get-RecoveryDriverProperty $target 'HardwareIds') |
-                        ForEach-Object { ConvertTo-RecoveryDriverId $_ } |
-                        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
-                        Select-Object -Unique)
-                    $compatibleIds = @((Get-RecoveryDriverProperty $target 'CompatibleIds') |
-                        ForEach-Object { ConvertTo-RecoveryDriverId $_ } |
-                        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
-                        Select-Object -Unique)
-                    $bestScore=0; $kind=$null; $matchedDeviceId=$null; $matchedInfId=$null
-                    foreach ($infId in @($metadata.HardwareIds)) {
-                        foreach ($id in $hardwareIds) {
-                            if ($infId -eq $id -and $bestScore -lt 1000) {
-                                $bestScore=1000; $kind='ExactHardwareId'
-                                $matchedDeviceId=$id; $matchedInfId=$infId
-                            }
-                            elseif (($id.StartsWith($infId + '&') -or
-                                    $infId.StartsWith($id + '&')) -and $bestScore -lt 400) {
-                                $bestScore=400; $kind='CompatibleHardwarePrefix'
-                                $matchedDeviceId=$id; $matchedInfId=$infId
-                            }
-                        }
-                        foreach ($id in $compatibleIds) {
-                            if ($infId -eq $id -and $bestScore -lt 700) {
-                                $bestScore=700; $kind='ExactCompatibleId'
-                                $matchedDeviceId=$id; $matchedInfId=$infId
-                            }
-                        }
-                    }
-                    if ($bestScore -eq 0) { continue }
-                    $expectedClass = [string](Get-RecoveryDriverProperty $target 'ExpectedInfClass')
-                    $classMatch = -not [string]::IsNullOrWhiteSpace($expectedClass) -and
-                        [string]::Equals($expectedClass, [string]$metadata.Class,
-                            [StringComparison]::OrdinalIgnoreCase)
-                    $classScore = $(if ($classMatch) { 100 } else { 0 })
-                    $architectureScore = $(if ($infArchitectures -contains $Architecture) { 50 } else { 25 })
-                    $candidateResults.Add([pscustomobject][ordered]@{
-                            TargetInstanceId = Get-RecoveryDriverProperty $target 'InstanceId'
-                            TargetName = Get-RecoveryDriverProperty $target 'FriendlyName'
-                            TargetCategory = Get-RecoveryDriverProperty $target 'Category'
-                            TargetPriority = Get-RecoveryDriverProperty $target 'Priority'
-                            Path=$metadata.Path; WindowsPath=$windowsPath
-                            Score=$bestScore + $classScore + $architectureScore
-                            MatchScore=$bestScore; ClassScore=$classScore
-                            ArchitectureScore=$architectureScore; MatchKind=$kind
-                            MatchedDeviceId=$matchedDeviceId; MatchedInfId=$matchedInfId
-                            InfClass=$metadata.Class; ClassMatch=$classMatch
-                            Architecture=$Architecture; InfArchitectures=$infArchitectures
-                            Provider=$metadata.Provider; DriverVersion=$metadata.DriverVersion
-                            DriverDate=$metadata.DriverDate
-                            RankingReason=('{0}; class={1}; architecture={2}; date={3}' -f
-                                $kind, $(if ($classMatch) {'match'} else {'neutral'}),
-                                $(if ($infArchitectures.Count) {$Architecture} else {'neutral'}),
-                                $metadata.DriverDate)
-                            Sha256=(Get-FileHash -LiteralPath $metadata.Path `
-                                    -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
-                        })
+                    $candidate = Get-RecoveryDriverMatchCandidate -Metadata $metadata `
+                        -Target $target -Architecture $Architecture -SourcePath $windowsPath
+                    if ($null -ne $candidate) { $candidateResults.Add($candidate) }
                 }
             }
             catch {
@@ -763,9 +873,12 @@ function Invoke-RecoveryAutomaticDriverRecovery {
     .DESCRIPTION This runtime-only workflow revalidates every INF hash, never
     loads an unranked package, and never changes disks.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName='OfflineWindows')]
     param (
-        [Parameter(Mandatory)][object[]]$WindowsInstallation,
+        [Parameter(Mandatory, ParameterSetName='OfflineWindows')][object[]]$WindowsInstallation,
+        # Explicit external roots (for example a technician-selected USB drive),
+        # searched recursively instead of an offline Windows Driver Store.
+        [Parameter(Mandatory, ParameterSetName='ExternalMedia')][ValidateNotNullOrEmpty()][string[]]$SearchRoot,
         [object[]]$DeviceTarget = @(),
         [ValidateSet('amd64','arm64','x86')][string]$Architecture = 'amd64',
         [ValidateRange(1, 50)][int]$MaximumCandidatesPerDevice = 10,
@@ -790,8 +903,14 @@ function Invoke-RecoveryAutomaticDriverRecovery {
             Devices=@()
         }
     }
-    $search = Find-RecoveryOfflineDriver -WindowsInstallation $WindowsInstallation `
-        -DeviceTarget $targets -Architecture $Architecture
+    $search = if ($PSCmdlet.ParameterSetName -eq 'ExternalMedia') {
+        Find-RecoveryExternalDriver -SearchRoot $SearchRoot `
+            -DeviceTarget $targets -Architecture $Architecture
+    }
+    else {
+        Find-RecoveryOfflineDriver -WindowsInstallation $WindowsInstallation `
+            -DeviceTarget $targets -Architecture $Architecture
+    }
     $deviceResults = New-Object System.Collections.Generic.List[object]
     foreach ($target in $targets) {
         $instanceId = [string](Get-RecoveryDriverProperty $target 'InstanceId')
@@ -968,6 +1087,7 @@ function Initialize-RecoveryDriverLoading {
 
 
 Export-ModuleMember -Function @(
+    'Find-RecoveryExternalDriver'
     'Find-RecoveryOfflineDriver'
     'Find-RecoveryOfflineNetworkDriver'
     'Get-RecoveryDetectedDevice'

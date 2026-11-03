@@ -356,15 +356,24 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
     Invoke-RecoveryTuiDriverLoad flow for any target that remains unresolved.
     #>
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$State)
+    param ([Parameter(Mandatory)][object]$State, [string]$SearchRoot)
 
     $State.RenderInitialized = $false
     $State.CurrentPageId = 'drivers'
-    $start = Read-Host 'Automatically find and load recovery-relevant drivers? (y/N)'
-    if ($start -notmatch '^(?i)y(?:es)?$') { return $State }
-    Write-Host '[WORKING] Search offline Windows for compatible drivers'
+    $recoverParameters = @{}
+    if (-not [string]::IsNullOrWhiteSpace($SearchRoot)) {
+        $recoverParameters.SearchRoot = $SearchRoot
+        Write-Host "[WORKING] Load matching drivers from $SearchRoot"
+    }
+    else {
+        $start = Read-Host 'Find and load recovery-relevant drivers? (y = offline Windows, u = USB/external drive, N = cancel)'
+        if ($start -match '^(?i)u(?:sb)?$') { return Invoke-RecoveryTuiExternalDriverRecovery -State $State }
+        if ($start -notmatch '^(?i)y(?:es)?$') { return $State }
+        Write-Host '[WORKING] Search offline Windows for compatible drivers'
+    }
     $result = Recovery.Commands\Invoke-RecoveryCommand `
-        -Name 'drivers.auto.recover' -Context $State.PlatformContext
+        -Name 'drivers.auto.recover' -Context $State.PlatformContext `
+        -Parameters $recoverParameters
     if ($result.Status -eq 'Failed' -and $null -eq $result.Data) {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
             PageId='drivers'; Title='Automatic Driver Recovery'; Status='Failed'
@@ -405,10 +414,18 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
     }
     if ([int]$result.Data.FailedCount -gt 0) {
         $fallback = Read-Host `
-            'Some targets remain unresolved. Use an explicit external INF fallback? (y/N)'
+            'Some targets remain unresolved. y = enter an INF path, u = search a USB/external drive, N = stop'
+        if ($fallback -match '^(?i)u(?:sb)?$') {
+            return Invoke-RecoveryTuiExternalDriverRecovery -State $State
+        }
         if ($fallback -match '^(?i)y(?:es)?$') {
             return Invoke-RecoveryTuiDriverLoad -State $State
         }
+    }
+    if (@($result.Data.Devices | Where-Object {
+                $_.State -eq 'Recovered' -and $_.Target.Category -eq 'Storage'
+            }).Count -gt 0) {
+        $lines.Add('Storage driver loaded: reopen the Storage or Windows pages to rescan disks.')
     }
     $networkRecovered = @($result.Data.Devices | Where-Object {
             $_.State -eq 'Recovered' -and $_.Target.Category -eq 'Network'
@@ -453,6 +470,86 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
         Status=[string]$result.Status; Lines=$lines.ToArray()
     }
     return $State
+}
+
+function Invoke-RecoveryTuiExternalDriverRecovery {
+    <#
+    .SYNOPSIS
+    Recursively searches one technician-selected drive (for example a USB stick)
+    for drivers matching devices that are missing drivers, previews the matches,
+    and loads them only after an explicit yes. Never picks a drive on its own.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $State.RenderInitialized = $false
+    $State.CurrentPageId = 'drivers'
+    Write-Host '[WORKING] List drives that can be searched'
+    $listing = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'drivers.external.sources' -Context $State.PlatformContext
+    $sources = @(if ($listing.Status -eq 'Succeeded' -and $null -ne $listing.Data) { @($listing.Data.Sources) })
+    $failure = {
+        param($Lines)
+        $State.CurrentViewModel = [pscustomobject][ordered]@{
+            PageId='drivers'; Title='Drivers From External Drive'; Status='Failed'; Lines=@($Lines)
+        }
+        return $State
+    }
+    if ($sources.Count -eq 0) {
+        return (& $failure @('No searchable drives were found. Connect the USB drive and try again.'))
+    }
+    Write-Host ''
+    for ($index = 0; $index -lt $sources.Count; $index++) {
+        $drive = $sources[$index]
+        $kind = if ($drive.IsExternal) { 'USB/external' } else { 'internal' }
+        Write-Host ('{0}. {1} [{2}] {3} {4}, {5:N1} GB' -f ($index + 1), $drive.Root, $kind,
+            $drive.Label, $drive.FileSystem, ([double]$drive.SizeBytes / 1GB))
+    }
+    $selection = Read-Host 'Drive number to search (blank cancels)'
+    $number = 0
+    if ([string]::IsNullOrWhiteSpace($selection)) { return $State }
+    if (-not [int]::TryParse($selection, [ref]$number) -or $number -lt 1 -or $number -gt $sources.Count) {
+        return (& $failure @('That is not a listed drive number.'))
+    }
+    $searchRoot = [string]$sources[$number - 1].Root
+    $folder = Read-Host 'Folder on that drive (blank searches the whole drive)'
+    if (-not [string]::IsNullOrWhiteSpace($folder)) {
+        $searchRoot = [IO.Path]::Combine($searchRoot, $folder.Trim().TrimStart('\', '/'))
+    }
+    Write-Host "[WORKING] Search $searchRoot recursively for matching drivers"
+    $search = Recovery.Commands\Invoke-RecoveryCommand `
+        -Name 'drivers.external.search' -Context $State.PlatformContext `
+        -Parameters @{ SearchRoot = $searchRoot }
+    if ($search.Status -ne 'Succeeded') {
+        return (& $failure @($search.Errors | ForEach-Object { '{0} {1}' -f $_.Message, $_.TechnicalDetails }))
+    }
+    $data = $search.Data
+    if ([string]$data.Status -eq 'NothingToDo') {
+        return (& $failure @('No recovery-relevant device currently has a missing driver (problem code 28).'))
+    }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add(('Scanned {0} INF files under {1}' -f $data.InfFilesScanned, $searchRoot))
+    foreach ($target in @($data.DeviceTargets)) {
+        $forTarget = @($data.Matches | Where-Object {
+                [string]::Equals([string]$_.TargetInstanceId, [string]$target.InstanceId, [StringComparison]::OrdinalIgnoreCase)
+            })
+        $name = [string]$target.FriendlyName
+        if ([string]::IsNullOrWhiteSpace($name)) { $name = [string]$target.InstanceId }
+        $best = if ($forTarget.Count -gt 0) { ' best: ' + (Split-Path -Leaf (Split-Path -Parent $forTarget[0].Path)) + '\' + (Split-Path -Leaf $forTarget[0].Path) + ' (' + $forTarget[0].MatchKind + ')' } else { '' }
+        $lines.Add(('{0}: {1} - {2} candidate(s){3}' -f $target.Category, $name, $forTarget.Count, $best))
+    }
+    foreach ($warning in @($data.Warnings)) { $lines.Add("[WARN] $warning") }
+    if ([int]$data.MatchCount -eq 0) {
+        $lines.Add('No matching driver was found on this drive.')
+        return (& $failure $lines.ToArray())
+    }
+    $State.CurrentViewModel = [pscustomobject][ordered]@{
+        PageId='drivers'; Title='Drivers From External Drive'; Status='Succeeded'; Lines=$lines.ToArray()
+    }
+    foreach ($line in $lines) { Write-Host $line }
+    $go = Read-Host 'Load the best matching drivers from this drive and verify each device? (y/N)'
+    if ($go -notmatch '^(?i)y(?:es)?$') { return $State }
+    return Invoke-RecoveryTuiAutomaticDriverRecovery -State $State -SearchRoot $searchRoot
 }
 
 function Invoke-RecoveryTuiDriverLoad {

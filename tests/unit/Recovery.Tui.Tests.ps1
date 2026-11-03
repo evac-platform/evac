@@ -1418,6 +1418,91 @@ Describe 'Recovery.Tui' {
         }
     }
 
+    It 'previews a USB drive search and loads drivers only after the technician confirms' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @('u', '1', 'Drivers', 'y')
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Write-Host {}
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'drivers.external.sources') {
+                    return [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{Sources=@(
+                        [pscustomobject]@{Root='E:\';Label='VENTOY';FileSystem='exFAT';SizeBytes=32GB;IsExternal=$true})}}
+                }
+                if ($Name -eq 'drivers.external.search') {
+                    return [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{
+                        Status='Searched';InfFilesScanned=40;MatchCount=1;Warnings=@()
+                        DeviceTargets=@([pscustomobject]@{InstanceId='PCI\STORAGE';FriendlyName='Intel RST Controller';Category='Storage'})
+                        Matches=@([pscustomobject]@{TargetInstanceId='PCI\STORAGE';Path='E:\Drivers\RST\iaStorVD.inf';MatchKind='ExactHardwareId'})}}
+                }
+                if ($Name -eq 'drivers.auto.recover') {
+                    return [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{
+                        Status='Succeeded';TargetCount=1;RecoveredCount=1;FailedCount=0
+                        Devices=@([pscustomobject]@{State='Recovered';Target=[pscustomobject]@{
+                            FriendlyName='Intel RST Controller';InstanceId='PCI\STORAGE';Category='Storage'}
+                            Candidates=@([pscustomobject]@{Path='E:\Drivers\RST\iaStorVD.inf'})
+                            Attempts=@([pscustomobject]@{AttemptNumber=1;VerificationSucceeded=$true;DrvloadSucceeded=$true})})}}
+                }
+                throw "Unexpected command $Name"
+            }
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[Guid]::NewGuid()})
+            [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'Storage driver loaded'
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'drivers.external.search' -and $Parameters.SearchRoot -eq 'E:\Drivers'
+            }
+            Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+                $Name -eq 'drivers.auto.recover' -and $Parameters.SearchRoot -eq 'E:\Drivers'
+            }
+        }
+    }
+
+    It 'loads nothing from a USB drive when the technician declines the preview' {
+        InModuleScope Recovery.Tui {
+            $script:readValues = @('u', '1', '', 'n')
+            Mock Read-Host {
+                $value = $script:readValues[0]
+                $script:readValues = @($script:readValues | Select-Object -Skip 1)
+                return $value
+            }
+            Mock Write-Host {}
+            Mock Invoke-RecoveryCommand {
+                if ($Name -eq 'drivers.external.sources') {
+                    return [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{Sources=@(
+                        [pscustomobject]@{Root='E:\';Label='USB';FileSystem='FAT32';SizeBytes=8GB;IsExternal=$true})}}
+                }
+                if ($Name -eq 'drivers.external.search') {
+                    return [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{
+                        Status='Searched';InfFilesScanned=5;MatchCount=1;Warnings=@()
+                        DeviceTargets=@([pscustomobject]@{InstanceId='PCI\S';FriendlyName='Storage';Category='Storage'})
+                        Matches=@([pscustomobject]@{TargetInstanceId='PCI\S';Path='E:\a\b.inf';MatchKind='ExactHardwareId'})}}
+                }
+                throw "Unexpected command $Name"
+            }
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[Guid]::NewGuid()})
+            [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {$Name -eq 'drivers.auto.recover'}
+        }
+    }
+
+    It 'reports when no drive can be searched' {
+        InModuleScope Recovery.Tui {
+            Mock Read-Host { 'u' }
+            Mock Write-Host {}
+            Mock Invoke-RecoveryCommand {
+                [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{Sources=@()}}
+            }
+            $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[Guid]::NewGuid()})
+            [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)
+            $state.CurrentViewModel.Status | Should -Be 'Failed'
+            $state.CurrentViewModel.Lines -join ' ' | Should -Match 'No searchable drives'
+        }
+    }
+
     It 'offers Wi-Fi association before recovering a driver-loaded wireless adapter' {
         InModuleScope Recovery.Tui {
             $script:readValues = @('E:\NIC', '1', 'fixture-only')

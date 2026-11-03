@@ -386,4 +386,70 @@ DriverVer=09/01/2026,1.0.0.0
         $result.Devices[0].SuccessfulDriver.Path | Should -Be $second
         Should -Invoke -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad -Times 2
     }
+
+    Context 'external media search' {
+        BeforeEach {
+            $script:usb = Join-Path $TestDrive ('usb-' + [guid]::NewGuid().ToString('N'))
+            $script:storageTarget = [pscustomobject]@{
+                InstanceId='PCI\STORAGE'; FriendlyName='Intel RST Controller'; Category='Storage'; Priority=2
+                ExpectedInfClass='SCSIAdapter'; HardwareIds=@('PCI\VEN_8086&DEV_9A0B'); CompatibleIds=@()
+            }
+        }
+        It 'recursively finds and ranks a storage driver nested in subfolders' {
+            $deep = Join-Path $script:usb 'Drivers\Intel\RST\f6flpy-x64'
+            $other = Join-Path $script:usb 'Docs'
+            foreach ($d in $deep, $other) { [void](New-Item $d -ItemType Directory -Force) }
+            Set-Content (Join-Path $deep 'iaStorVD.inf') "[Version]`nClass=SCSIAdapter`nDriverVer=02/02/2025,19.0.0.0`n[M.NTamd64]`nX=I, PCI\VEN_8086&DEV_9A0B"
+            Set-Content (Join-Path $deep 'unrelated.inf') "[Version]`nClass=Net`n[M.NTamd64]`nX=I, PCI\VEN_10EC&DEV_8168"
+            Set-Content (Join-Path $other 'readme.txt') 'not an inf'
+            $result = Find-RecoveryExternalDriver -SearchRoot $script:usb -DeviceTarget $script:storageTarget
+            $result.InfFilesScanned | Should -Be 2
+            $result.MatchCount | Should -Be 1
+            $result.Recommended.Path | Should -Match 'iaStorVD\.inf$'
+            $result.Recommended.MatchKind | Should -Be 'ExactHardwareId'
+            $result.Recommended.TargetCategory | Should -Be 'Storage'
+            $result.Truncated | Should -BeFalse
+        }
+        It 'honors the depth and file limits and reports a missing root without throwing' {
+            $deep = Join-Path $script:usb 'a\b\c'
+            [void](New-Item $deep -ItemType Directory -Force)
+            Set-Content (Join-Path $deep 'deep.inf') "[Version]`nClass=SCSIAdapter`n[M.NTamd64]`nX=I, PCI\VEN_8086&DEV_9A0B"
+            (Find-RecoveryExternalDriver -SearchRoot $script:usb -DeviceTarget $script:storageTarget -MaximumDepth 1).MatchCount | Should -Be 0
+            Set-Content (Join-Path $script:usb 'one.inf') '[Version]'
+            Set-Content (Join-Path $script:usb 'two.inf') '[Version]'
+            $limited = Find-RecoveryExternalDriver -SearchRoot $script:usb -DeviceTarget $script:storageTarget -MaximumInfFiles 1
+            $limited.Truncated | Should -BeTrue
+            ($limited.Warnings -join ' ') | Should -Match 'stopped after 1 INF'
+            $missing = Find-RecoveryExternalDriver -SearchRoot (Join-Path $TestDrive 'nope') -DeviceTarget $script:storageTarget
+            $missing.SearchRoots[0].IsAccessible | Should -BeFalse
+            $missing.MatchCount | Should -Be 0
+        }
+        It 'ignores wrong-architecture drivers' {
+            [void](New-Item $script:usb -ItemType Directory -Force)
+            Set-Content (Join-Path $script:usb 'arm.inf') "[Version]`nClass=SCSIAdapter`n[M.NTarm64]`nX=I, PCI\VEN_8086&DEV_9A0B"
+            (Find-RecoveryExternalDriver -SearchRoot $script:usb -DeviceTarget $script:storageTarget).MatchCount | Should -Be 0
+        }
+        It 'recovers a device from an external root using the same verification path' {
+            [void](New-Item $script:usb -ItemType Directory -Force)
+            $inf = Join-Path $script:usb 'stor.inf'
+            Set-Content $inf '[Version]'
+            $candidate = [pscustomobject]@{TargetInstanceId='PCI\STORAGE';Path=$inf;Score=1100;Sha256=(Get-FileHash $inf -Algorithm SHA256).Hash.ToLowerInvariant()}
+            Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverLoader {[pscustomobject]@{Source='drvload.exe'}}
+            Mock -ModuleName Recovery.DriverLoading Find-RecoveryExternalDriver {[pscustomobject]@{Matches=@($candidate)}}
+            Mock -ModuleName Recovery.DriverLoading Find-RecoveryOfflineDriver {throw 'must not search offline Windows'}
+            Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad {[pscustomobject]@{ExitCode=0;Output=@('ok')}}
+            Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryDriverPnpRediscovery {[pscustomobject]@{Attempted=$true;Succeeded=$true;Detail='scan'}}
+            InModuleScope Recovery.DriverLoading { $script:extCalls = 0 }
+            Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverTargetState {
+                $script:extCalls++
+                $ok = $script:extCalls -ge 2
+                [pscustomobject]@{State=$(if ($ok) {'DeviceStarted'} else {'MissingDriver'});Functional=$ok;ProblemCode=$(if ($ok) {0} else {28});Status=$(if ($ok) {'OK'} else {'Error'})}
+            }
+            $result = Invoke-RecoveryAutomaticDriverRecovery -SearchRoot $script:usb -DeviceTarget $script:storageTarget
+            $result.Status | Should -Be 'Succeeded'
+            $result.Devices[0].State | Should -Be 'Recovered'
+            Should -Invoke -ModuleName Recovery.DriverLoading Find-RecoveryExternalDriver -Times 1
+            Should -Invoke -ModuleName Recovery.DriverLoading Find-RecoveryOfflineDriver -Times 0
+        }
+    }
 }

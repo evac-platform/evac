@@ -73,7 +73,7 @@ Describe 'Recovery.Commands' {
     }
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 53
+        $catalog.Count | Should -Be 55
         @($catalog | Where-Object IsMutating).Count | Should -Be 14
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
@@ -402,6 +402,70 @@ Describe 'Recovery.Commands' {
         $result.Data.RecoveredCount | Should -Be 1
         Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery -Times 1 -ParameterFilter {
             $Architecture -eq 'amd64' -and $WindowsInstallation[0] -eq $windows
+        }
+    }
+
+    Context 'external driver sources' {
+        BeforeEach {
+            $script:usbRoot=Join-Path $TestDrive 'usb'
+            [void](New-Item (Join-Path $script:usbRoot 'Drivers') -ItemType Directory -Force)
+            Mock -ModuleName Recovery.Commands Get-RecoveryCommandAccessRoot {'X:\'}
+            Mock -ModuleName Recovery.Commands Get-RecoveryCommandAccessRoot {'E:\'} -ParameterFilter {$Path -like '*usb*'}
+            Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory {
+                [pscustomobject]@{
+                    Disks=@(
+                        [pscustomobject]@{DiskNumber=0;BusType='NVMe';IsExternal=$false},
+                        [pscustomobject]@{DiskNumber=1;BusType='USB';IsExternal=$true})
+                    Partitions=@(
+                        [pscustomobject]@{AccessPaths=@('C:\');DiskNumber=0;PartitionNumber=1;FileSystem='NTFS';FileSystemLabel='OS';Size=100GB},
+                        [pscustomobject]@{AccessPaths=@('E:\');DiskNumber=1;PartitionNumber=1;FileSystem='exFAT';FileSystemLabel='VENTOY';Size=32GB})
+                }
+            }
+        }
+        It 'lists lettered drives with external media first and never selects one' {
+            $result=Invoke-RecoveryCommand -Name drivers.external.sources -Context (New-TestPlatformContext)
+            $result.Status | Should -Be Succeeded
+            $result.Data.Sources[0].Root | Should -Be 'E:\'
+            $result.Data.Sources[0].IsExternal | Should -BeTrue
+            $result.Data.Sources[1].IsExternal | Should -BeFalse
+        }
+        It 'searches only a freshly listed drive and returns ranked matches without loading' {
+            Mock -ModuleName Recovery.Commands Get-RecoveryDriverRecoveryTarget {
+                [pscustomobject]@{InstanceId='PCI\STORAGE';FriendlyName='Storage Controller';Category='Storage';Priority=2;HardwareIds=@('PCI\X');CompatibleIds=@()}
+            }
+            Mock -ModuleName Recovery.Commands Find-RecoveryExternalDriver {
+                [pscustomobject]@{DeviceTargets=@();Matches=@();MatchCount=0;SearchRoots=@();InfFilesScanned=3;Truncated=$false;Warnings=@()}
+            }
+            Mock -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery {}
+            $result=Invoke-RecoveryCommand -Name drivers.external.search -Context (New-TestPlatformContext) `
+                -Parameters @{SearchRoot=(Join-Path $script:usbRoot 'Drivers')}
+            $result.Status | Should -Be Succeeded
+            $result.Data.InfFilesScanned | Should -Be 3
+            Should -Invoke -ModuleName Recovery.Commands Find-RecoveryExternalDriver -Times 1
+            Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery -Times 0
+            $rejected=Invoke-RecoveryCommand -Name drivers.external.search -Context (New-TestPlatformContext) `
+                -Parameters @{SearchRoot='Z:\Drivers'}
+            $rejected.Status | Should -Be Failed
+            $rejected.Errors[0].Code | Should -Be Drivers.ExternalSearchFailed
+        }
+        It 'recovers drivers from an external root without touching offline Windows discovery' {
+            $context=New-TestPlatformContext
+            $context.ModuleStates.DriverLoading=[pscustomobject]@{State='Available';Reason='Initialized'}
+            $context.RuntimeIdentity | Add-Member -NotePropertyName ProcessArchitecture -NotePropertyValue x64
+            $context.Networking=[pscustomobject]@{Adapters=@();IPConfigurations=@()}
+            Mock -ModuleName Recovery.Commands Get-RecoveryDriverRecoveryTarget {
+                [pscustomobject]@{InstanceId='PCI\STORAGE';FriendlyName='Storage Controller';Category='Storage';Priority=2;HardwareIds=@('PCI\X');CompatibleIds=@()}
+            }
+            Mock -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery {
+                [pscustomobject]@{Status='Succeeded';TargetCount=1;RecoveredCount=1;FailedCount=0;Devices=@()}
+            }
+            $drivers=Join-Path $script:usbRoot 'Drivers'
+            $result=Invoke-RecoveryCommand -Name drivers.auto.recover -Context $context -Parameters @{SearchRoot=$drivers}
+            ($result.Errors | ForEach-Object { $_.TechnicalDetails }) -join ' ' | Should -BeNullOrEmpty
+            $result.Status | Should -Be Succeeded
+            Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery -Times 1 -ParameterFilter {
+                $SearchRoot[0] -eq $drivers -and -not $WindowsInstallation
+            }
         }
     }
 
