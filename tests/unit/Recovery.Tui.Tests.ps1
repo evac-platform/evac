@@ -1418,9 +1418,9 @@ Describe 'Recovery.Tui' {
         }
     }
 
-    It 'previews a USB drive search and loads drivers only after the technician confirms' {
+    It 'previews an all-drives search and loads drivers only after the technician confirms' {
         InModuleScope Recovery.Tui {
-            $script:readValues = @('u', '1', 'Drivers', 'y')
+            $script:readValues = @('u', 'y')
             Mock Read-Host {
                 $value = $script:readValues[0]
                 $script:readValues = @($script:readValues | Select-Object -Skip 1)
@@ -1434,7 +1434,7 @@ Describe 'Recovery.Tui' {
                 }
                 if ($Name -eq 'drivers.external.search') {
                     return [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{
-                        Status='Searched';InfFilesScanned=40;MatchCount=1;Warnings=@()
+                        Status='Searched';InfFilesScanned=40;MatchCount=1;Warnings=@();SearchRoots=@('E:')
                         DeviceTargets=@([pscustomobject]@{InstanceId='PCI\STORAGE';FriendlyName='Intel RST Controller';Category='Storage'})
                         Matches=@([pscustomobject]@{TargetInstanceId='PCI\STORAGE';Path='E:\Drivers\RST\iaStorVD.inf';MatchKind='ExactHardwareId'})}}
                 }
@@ -1453,17 +1453,17 @@ Describe 'Recovery.Tui' {
             $state.CurrentViewModel.Status | Should -Be 'Succeeded'
             $state.CurrentViewModel.Lines -join ' ' | Should -Match 'Storage driver loaded'
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
-                $Name -eq 'drivers.external.search' -and $Parameters.SearchRoot -eq 'E:\Drivers'
+                $Name -eq 'drivers.external.search' -and $Parameters.SearchAllDrives -eq $true
             }
             Should -Invoke Invoke-RecoveryCommand -Times 1 -ParameterFilter {
-                $Name -eq 'drivers.auto.recover' -and $Parameters.SearchRoot -eq 'E:\Drivers'
+                $Name -eq 'drivers.auto.recover' -and $Parameters.SearchAllDrives -eq $true
             }
         }
     }
 
-    It 'loads nothing from a USB drive when the technician declines the preview' {
+    It 'loads nothing from the all-drives search when the technician declines the preview' {
         InModuleScope Recovery.Tui {
-            $script:readValues = @('u', '1', '', 'n')
+            $script:readValues = @('u', 'n')
             Mock Read-Host {
                 $value = $script:readValues[0]
                 $script:readValues = @($script:readValues | Select-Object -Skip 1)
@@ -1477,7 +1477,7 @@ Describe 'Recovery.Tui' {
                 }
                 if ($Name -eq 'drivers.external.search') {
                     return [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{
-                        Status='Searched';InfFilesScanned=5;MatchCount=1;Warnings=@()
+                        Status='Searched';InfFilesScanned=5;MatchCount=1;Warnings=@();SearchRoots=@('E:')
                         DeviceTargets=@([pscustomobject]@{InstanceId='PCI\S';FriendlyName='Storage';Category='Storage'})
                         Matches=@([pscustomobject]@{TargetInstanceId='PCI\S';Path='E:\a\b.inf';MatchKind='ExactHardwareId'})}}
                 }
@@ -1494,7 +1494,7 @@ Describe 'Recovery.Tui' {
             Mock Read-Host { 'u' }
             Mock Write-Host {}
             Mock Invoke-RecoveryCommand {
-                [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{Sources=@()}}
+                [pscustomobject]@{Status='Failed';Data=$null;Errors=@([pscustomobject]@{Message='No searchable drives were found.';TechnicalDetails=''})}
             }
             $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[Guid]::NewGuid()})
             [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)

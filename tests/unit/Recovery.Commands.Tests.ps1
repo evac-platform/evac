@@ -448,6 +448,20 @@ Describe 'Recovery.Commands' {
             $rejected.Status | Should -Be Failed
             $rejected.Errors[0].Code | Should -Be Drivers.ExternalSearchFailed
         }
+        It 'searches every listed drive when SearchAllDrives is requested' {
+            Mock -ModuleName Recovery.Commands Get-RecoveryDriverRecoveryTarget {
+                [pscustomobject]@{InstanceId='PCI\STORAGE';FriendlyName='Storage Controller';Category='Storage';Priority=2;HardwareIds=@('PCI\X');CompatibleIds=@()}
+            }
+            Mock -ModuleName Recovery.Commands Find-RecoveryExternalDriver {
+                [pscustomobject]@{DeviceTargets=@();Matches=@();MatchCount=0;SearchRoots=@();InfFilesScanned=3;Truncated=$false;Warnings=@()}
+            }
+            $result=Invoke-RecoveryCommand -Name drivers.external.search -Context (New-TestPlatformContext) `
+                -Parameters @{SearchAllDrives=$true}
+            $result.Status | Should -Be Succeeded
+            Should -Invoke -ModuleName Recovery.Commands Find-RecoveryExternalDriver -Times 1 -ParameterFilter {
+                @($SearchRoot).Count -eq 2 -and $SearchRoot -contains 'E:\' -and $SearchRoot -contains 'C:\'
+            }
+        }
         It 'recovers drivers from an external root without touching offline Windows discovery' {
             $context=New-TestPlatformContext
             $context.ModuleStates.DriverLoading=[pscustomobject]@{State='Available';Reason='Initialized'}

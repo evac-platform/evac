@@ -5,14 +5,14 @@ offline Windows install are not visible and the Driver Store cannot be searched.
 
 ## Technician flow
 
-1. Open the Drivers page and answer **u** (USB/external drive) at the first
-   prompt. The same **u** choice is offered if offline recovery leaves targets
-   unresolved.
-2. The platform lists every lettered drive except the WinPE runtime drive,
-   with USB and other external media first. Choose a drive by number. You may
-   enter a folder on that drive to narrow the search; blank searches the whole drive.
-3. The drive is searched **recursively** (read-only). The preview shows, for each
-   device missing a driver, how many matching INFs were found and the best one.
+1. Open the Drivers page and answer **u** (search all connected drives) at the
+   first prompt. The same **u** choice is offered if offline recovery leaves
+   targets unresolved.
+2. The platform automatically searches **every** lettered drive except the WinPE
+   runtime drive (USB sticks and other internal volumes) **recursively**
+   (read-only). No drive or folder needs to be picked.
+3. The preview shows, for each device missing a driver, how many matching INFs
+   were found and the best one.
 4. Answer **y** to load. Nothing loads before that.
 
 Each candidate is loaded one at a time with `drvload`, PnP is rescanned, and the
@@ -22,9 +22,8 @@ or Windows pages, because disks only appear after the rescan.
 
 ## Boundaries
 
-- The drive is always chosen by the technician from a fresh list; it is never
-  inferred from a letter, label or order, and the command rejects any drive
-  that was not in that fresh list.
+- The drives searched come from a fresh storage listing taken at search time.
+  An explicit `SearchRoot` is rejected unless it is on that fresh list.
 - The search is bounded (10 folder levels, 5,000 INF files) and reports when it
   stops early. It skips reparse points, `$RECYCLE.BIN` and
   `System Volume Information`.
@@ -38,8 +37,8 @@ or Windows pages, because disks only appear after the rescan.
 | Command | Mutating | Purpose |
 | --- | --- | --- |
 | `drivers.external.sources` | No | List drives that can be searched. |
-| `drivers.external.search` | No | Recursively search one listed drive and rank matches. |
-| `drivers.auto.recover` with `SearchRoot` | Yes (session only) | Load and verify candidates from that drive. |
+| `drivers.external.search` | No | Recursively search all listed drives (`SearchAllDrives`) or given `SearchRoot` drives and rank matches. |
+| `drivers.auto.recover` with `SearchAllDrives` or `SearchRoot` | Yes (session only) | Load and verify candidates from those drives. |
 
 ## Preparing the USB drive
 

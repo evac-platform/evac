@@ -209,9 +209,9 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'network.wifi.discover'; Phase = 'Execution'; Category = 'Network'; Description = 'After driver load, rescan PnP, initialize WinPE networking, identify wireless adapters, and discover visible SSIDs without associating.'; IsMutating = $true; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.inventory'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Show driver inventory and explicit driver-loading capability state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.offline.discover'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Discover offline Windows installations and rank only compatible NIC INFs from their Driver Stores.'; IsMutating = $false; Parameters = @('HardwareCandidate','WindowsInstallation'); RequiredParameters = @('HardwareCandidate') }
-        [pscustomobject][ordered]@{ Name = 'drivers.auto.recover'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Find prioritized devices missing drivers, rank compatible offline Driver Store packages, try each candidate once, and verify resulting PnP state.'; IsMutating = $true; Parameters = @('DeviceTarget','WindowsInstallation','SearchRoot','IncludeOther','MaximumCandidatesPerDevice'); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'drivers.auto.recover'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Find prioritized devices missing drivers, rank compatible offline Driver Store packages, try each candidate once, and verify resulting PnP state.'; IsMutating = $true; Parameters = @('DeviceTarget','WindowsInstallation','SearchRoot','SearchAllDrives','IncludeOther','MaximumCandidatesPerDevice'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.external.sources'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'List lettered drives that can be searched for drivers, marking USB and other external media. Read-only; never selects a drive.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
-        [pscustomobject][ordered]@{ Name = 'drivers.external.search'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Recursively search one explicitly selected drive for INFs matching devices that are missing drivers (including storage controllers) and rank them. Read-only; loads nothing.'; IsMutating = $false; Parameters = @('SearchRoot','IncludeOther'); RequiredParameters = @('SearchRoot') }
+        [pscustomobject][ordered]@{ Name = 'drivers.external.search'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Recursively search every listed drive (SearchAllDrives) or explicitly selected drive roots (SearchRoot) for INFs matching devices that are missing drivers (including storage controllers) and rank them. Read-only; loads nothing.'; IsMutating = $false; Parameters = @('SearchRoot','SearchAllDrives','IncludeOther'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan an explicit INF file or the top-level INF files in a technician-selected directory, with optional hardware-ID matching.'; IsMutating = $false; Parameters = @('Path','HardwareId'); RequiredParameters = @('Path') }
         [pscustomobject][ordered]@{ Name = 'drivers.load.execute'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Load a technician-selected, content-revalidated INF set into the active WinPE session without a destructive-operation confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan') }
         [pscustomobject][ordered]@{ Name = 'network.recover'; Phase = 'Execution'; Category = 'Network'; Description = 'After a verified automatic or confirmed explicit driver load, rescan PnP, verify the device, optionally associate Wi-Fi, renew DHCP, classify actual connectivity, and attempt trusted time synchronization.'; IsMutating = $true; Parameters = @('DriverLoadResult','ConnectivityTarget','DnsName','WifiSsid','WifiPassphrase'); RequiredParameters = @('DriverLoadResult','ConnectivityTarget','DnsName') }
@@ -353,6 +353,19 @@ function Assert-RecoveryCommandExternalDriverSource {
     if ($match.Count -ne 1) { throw 'Select a drive from the freshly listed driver sources.' }
     if (-not [IO.Directory]::Exists($full)) { throw "The driver source folder was not found: $full" }
     return $full
+}
+
+function Resolve-RecoveryCommandExternalDriverRoot {
+    <# SearchAllDrives expands to every freshly listed drive; SearchRoot entries must each be a listed drive. #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][hashtable]$Parameters)
+    if ($Parameters.ContainsKey('SearchAllDrives') -and [bool]$Parameters.SearchAllDrives) {
+        $roots = @(Get-RecoveryCommandExternalDriverSource | ForEach-Object { [string]$_.Root })
+        if ($roots.Count -eq 0) { throw 'No searchable drives were found.' }
+        return $roots
+    }
+    if (-not $Parameters.ContainsKey('SearchRoot')) { return @() }
+    return @(@($Parameters.SearchRoot) | ForEach-Object { Assert-RecoveryCommandExternalDriverSource -Path ([string]$_) })
 }
 
 function Invoke-RecoveryCommand {
@@ -630,14 +643,15 @@ function Invoke-RecoveryCommand {
     }
     if ($Name -eq 'drivers.external.search') {
         try {
-            $searchRoot = Assert-RecoveryCommandExternalDriverSource -Path ([string]$Parameters.SearchRoot)
+            $searchRoots = @(Resolve-RecoveryCommandExternalDriverRoot -Parameters $Parameters)
+            if ($searchRoots.Count -eq 0) { throw 'Specify SearchRoot or SearchAllDrives.' }
             $includeOther = $Parameters.ContainsKey('IncludeOther') -and [bool]$Parameters.IncludeOther
             $targets = @(Recovery.DriverLoading\Get-RecoveryDriverRecoveryTarget -IncludeOther:$includeOther)
             if ($targets.Count -eq 0) {
                 $data = [pscustomobject][ordered]@{ Status = 'NothingToDo'; DeviceTargets = @(); Matches = @(); MatchCount = 0; SearchRoots = @(); InfFilesScanned = 0; Truncated = $false; Warnings = @() }
             }
             else {
-                $data = Recovery.DriverLoading\Find-RecoveryExternalDriver -SearchRoot @($searchRoot) -DeviceTarget $targets
+                $data = Recovery.DriverLoading\Find-RecoveryExternalDriver -SearchRoot $searchRoots -DeviceTarget $targets
                 $data | Add-Member -NotePropertyName Status -NotePropertyValue 'Searched' -Force
             }
             return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded `
@@ -656,11 +670,8 @@ function Invoke-RecoveryCommand {
             if ([string]$moduleState.State -ne 'Available') {
                 throw "Driver loading is not available: $($moduleState.State) / $($moduleState.Reason)."
             }
-            $externalRoot = $null
-            if ($Parameters.ContainsKey('SearchRoot')) {
-                $externalRoot = Assert-RecoveryCommandExternalDriverSource -Path ([string]$Parameters.SearchRoot)
-            }
-            $installations = if ($null -ne $externalRoot) { @() }
+            $externalRoot = @(Resolve-RecoveryCommandExternalDriverRoot -Parameters $Parameters)
+            $installations = if ($externalRoot.Count -gt 0) { @() }
             elseif ($Parameters.ContainsKey('WindowsInstallation')) {
                 @($Parameters.WindowsInstallation)
             }
@@ -682,7 +693,7 @@ function Invoke-RecoveryCommand {
                 IncludeOther=$Parameters.ContainsKey('IncludeOther') -and
                     [bool]$Parameters.IncludeOther
             }
-            if ($null -ne $externalRoot) { $recoveryParameters.SearchRoot=@($externalRoot) }
+            if ($externalRoot.Count -gt 0) { $recoveryParameters.SearchRoot=$externalRoot }
             else { $recoveryParameters.WindowsInstallation=$installations }
             if ($Parameters.ContainsKey('DeviceTarget')) {
                 $recoveryParameters.DeviceTarget=@($Parameters.DeviceTarget)
