@@ -462,6 +462,79 @@ Describe 'Recovery.Commands' {
                 @($SearchRoot).Count -eq 2 -and $SearchRoot -contains 'E:\' -and $SearchRoot -contains 'C:\'
             }
         }
+        It 'tries the computer first, then every other connected drive for what remains unresolved' {
+            $context=New-TestPlatformContext
+            $context.ModuleStates.DriverLoading=[pscustomobject]@{State='Available';Reason='Initialized'}
+            $context.Networking=[pscustomobject]@{Adapters=@();IPConfigurations=@()}
+            $target=[pscustomobject]@{InstanceId='PCI\STORAGE';FriendlyName='Storage Controller';Category='Storage';Priority=2;HardwareIds=@('PCI\X');CompatibleIds=@()}
+            Mock -ModuleName Recovery.Commands Get-RecoveryDriverRecoveryTarget { $target }.GetNewClosure()
+            Mock -ModuleName Recovery.Commands Get-RecoveryWindowsInstallation {
+                [pscustomobject]@{WindowsPath='C:\Windows';IsAccessible=$true}
+            }
+            Mock -ModuleName Recovery.Commands Get-RecoveryCommandAccessRoot {'C:\'} -ParameterFilter {$Path -like 'C:*'}
+            $script:passCount=0
+            Mock -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery {
+                $script:passCount++
+                $state=if ($SearchRoot) {'Recovered'} else {'NoCompatibleDriver'}
+                [pscustomobject]@{SchemaId='s';SchemaVersion='1.0';StartedAtUtc=1;CompletedAtUtc=2;Status='x'
+                    TargetCount=1;RecoveredCount=0;AlreadyFunctionalCount=0;FailedCount=0;Search=$null
+                    Devices=@([pscustomobject]@{State=$state;Target=@($DeviceTarget)[0]})}
+            }
+            $result=Invoke-RecoveryCommand -Name drivers.auto.recover -Context $context -Parameters @{IncludeConnectedDrives=$true}
+            ($result.Errors | ForEach-Object { $_.TechnicalDetails }) -join ' ' | Should -BeNullOrEmpty
+            $result.Status | Should -Be Succeeded
+            $result.Data.RecoveredCount | Should -Be 1
+            $result.Data.FailedCount | Should -Be 0
+            Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery -Times 1 -ParameterFilter {
+                @($WindowsInstallation).Count -eq 1 -and -not $SearchRoot
+            }
+            Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery -Times 1 -ParameterFilter {
+                $SearchRoot -contains 'E:\' -and $SearchRoot -notcontains 'C:\'
+            }
+        }
+        It 'goes straight to connected drives when no offline Windows can be read' {
+            $context=New-TestPlatformContext
+            $context.ModuleStates.DriverLoading=[pscustomobject]@{State='Available';Reason='Initialized'}
+            $context.Networking=[pscustomobject]@{Adapters=@();IPConfigurations=@()}
+            Mock -ModuleName Recovery.Commands Get-RecoveryDriverRecoveryTarget {
+                [pscustomobject]@{InstanceId='PCI\STORAGE';FriendlyName='Storage Controller';Category='Storage';Priority=2;HardwareIds=@('PCI\X');CompatibleIds=@()}
+            }
+            Mock -ModuleName Recovery.Commands Get-RecoveryWindowsInstallation { throw 'storage unavailable' }
+            Mock -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery {
+                [pscustomobject]@{Status='Succeeded';TargetCount=1;RecoveredCount=1;FailedCount=0;Devices=@()}
+            }
+            $result=Invoke-RecoveryCommand -Name drivers.auto.recover -Context $context -Parameters @{IncludeConnectedDrives=$true}
+            ($result.Errors | ForEach-Object { $_.TechnicalDetails }) -join ' ' | Should -BeNullOrEmpty
+            $result.Status | Should -Be Succeeded
+            Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery -Times 1 -ParameterFilter {
+                $SearchRoot.Count -eq 2 -and -not $WindowsInstallation
+            }
+        }
+        It 'falls back to the OS drive list when the storage inventory fails' {
+            Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory { throw 'inventory failed' }
+            Mock -ModuleName Recovery.Commands Get-RecoveryCommandDriveInfo {
+                [pscustomobject]@{Root='E:\';Label='USB';FileSystem='FAT32';SizeBytes=8GB;IsExternal=$true}
+            }
+            $result=Invoke-RecoveryCommand -Name drivers.external.sources -Context (New-TestPlatformContext)
+            $result.Status | Should -Be Succeeded
+            @($result.Data.Sources).Count | Should -Be 1
+            $result.Data.Sources[0].Root | Should -Be 'E:\'
+        }
+        It 'prepares the optional Wi-Fi stack before loading drivers for a network target' {
+            $context=New-TestPlatformContext
+            $context.ModuleStates.DriverLoading=[pscustomobject]@{State='Available';Reason='Initialized'}
+            $context.Networking=[pscustomobject]@{Adapters=@();IPConfigurations=@()}
+            Mock -ModuleName Recovery.Commands Get-RecoveryDriverRecoveryTarget {
+                [pscustomobject]@{InstanceId='PCI\NET';FriendlyName='Network Controller';Category='Network';Priority=1;HardwareIds=@('PCI\X');CompatibleIds=@()}
+            }
+            Mock -ModuleName Recovery.Commands Install-RecoveryWlanStack {[pscustomobject]@{State='Installed'}}
+            Mock -ModuleName Recovery.Commands Invoke-RecoveryAutomaticDriverRecovery {
+                [pscustomobject]@{Status='Succeeded';TargetCount=1;RecoveredCount=1;FailedCount=0;Devices=@()}
+            }
+            $result=Invoke-RecoveryCommand -Name drivers.auto.recover -Context $context -Parameters @{SearchRoot=(Join-Path $script:usbRoot 'Drivers')}
+            $result.Status | Should -Be Succeeded
+            Should -Invoke -ModuleName Recovery.Commands Install-RecoveryWlanStack -Times 1
+        }
         It 'recovers drivers from an external root without touching offline Windows discovery' {
             $context=New-TestPlatformContext
             $context.ModuleStates.DriverLoading=[pscustomobject]@{State='Available';Reason='Initialized'}

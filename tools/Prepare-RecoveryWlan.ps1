@@ -34,6 +34,7 @@ $required=@('System32/wlansvc.dll','System32/wlanapi.dll','System32/wlanmsm.dll'
 $candidates=@(
     'wlansvc.dll','wlanapi.dll','wlanmsm.dll','wlanext.exe','wlancfg.dll','wlanhlp.dll','wlansec.dll',
     'l2nacp.dll','onex.dll','eappcfg.dll','eappprxy.dll','eapphost.dll','drivers/nwifi.sys',
+    'drivers/WifiCx.sys','drivers/WdiWiFi.sys','drivers/NetAdapterCx.sys',
     'en-US/wlansvc.dll.mui','en-US/wlanapi.dll.mui','en-US/wlancfg.dll.mui','en-US/wlanext.exe.mui')
 $files=New-Object System.Collections.Generic.List[object]
 foreach($relative in $candidates) {
@@ -76,7 +77,7 @@ function Export-ServiceKey {
 
 $services=New-Object System.Collections.Generic.List[object]
 $groups=New-Object System.Collections.Generic.List[object]
-foreach($name in @('NativeWifiP','EapHost','WlanSvc')) {
+foreach($name in @('NativeWifiP','EapHost','WlanSvc','NetAdapterCx','WifiCx','WdiWiFi')) {
     $key=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\$name")
     if($null -eq $key) {throw "Service $name is not registered on this host."}
     try {

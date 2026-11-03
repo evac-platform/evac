@@ -356,28 +356,21 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
     Invoke-RecoveryTuiDriverLoad flow for any target that remains unresolved.
     #>
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$State, [switch]$SearchAllDrives)
+    param ([Parameter(Mandatory)][object]$State)
 
     $State.RenderInitialized = $false
     $State.CurrentPageId = 'drivers'
-    $recoverParameters = @{}
-    if ($SearchAllDrives) {
-        $recoverParameters.SearchAllDrives = $true
-        Write-Host '[WORKING] Load matching drivers found on connected drives'
-    }
-    else {
-        $start = Read-Host 'Find and load recovery-relevant drivers? (y = offline Windows, u = search all connected drives, N = cancel)'
-        if ($start -match '^(?i)u(?:sb)?$') { return Invoke-RecoveryTuiExternalDriverRecovery -State $State }
-        if ($start -notmatch '^(?i)y(?:es)?$') { return $State }
-        Write-Host '[WORKING] Search offline Windows for compatible drivers'
-    }
+    $start = Read-Host 'Find and load drivers from this computer, then all connected drives? (Y/n)'
+    if ($start -match '^(?i)n(?:o)?$') { return $State }
+    Write-Host '[WORKING] Search this computer, then every connected drive, for compatible drivers'
+    $recoverParameters = @{ IncludeConnectedDrives = $true }
     $result = Recovery.Commands\Invoke-RecoveryCommand `
         -Name 'drivers.auto.recover' -Context $State.PlatformContext `
         -Parameters $recoverParameters
     if ($result.Status -eq 'Failed' -and $null -eq $result.Data) {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
             PageId='drivers'; Title='Automatic Driver Recovery'; Status='Failed'
-            Lines=@($result.Errors | ForEach-Object { $_.Message })
+            Lines=@($result.Errors | ForEach-Object { '{0} {1}' -f $_.Message, $_.TechnicalDetails })
         }
         $State.LastOperationResult = [pscustomobject]@{
             Name='LastRecovery'; Status='FAIL'; Detail='Automatic driver recovery did not complete.'
@@ -414,10 +407,7 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
     }
     if ([int]$result.Data.FailedCount -gt 0) {
         $fallback = Read-Host `
-            'Some targets remain unresolved. y = enter an INF path, u = search all connected drives, N = stop'
-        if ($fallback -match '^(?i)u(?:sb)?$') {
-            return Invoke-RecoveryTuiExternalDriverRecovery -State $State
-        }
+            'Some targets remain unresolved. y = enter an INF path, N = stop'
         if ($fallback -match '^(?i)y(?:es)?$') {
             return Invoke-RecoveryTuiDriverLoad -State $State
         }
@@ -470,61 +460,6 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
         Status=[string]$result.Status; Lines=$lines.ToArray()
     }
     return $State
-}
-
-function Invoke-RecoveryTuiExternalDriverRecovery {
-    <#
-    .SYNOPSIS
-    Automatically searches every connected, lettered drive (USB sticks, other
-    internal volumes) recursively and read-only for drivers matching devices that
-    are missing drivers, previews the matches, and loads them only after a yes.
-    #>
-    [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$State)
-
-    $State.RenderInitialized = $false
-    $State.CurrentPageId = 'drivers'
-    $failure = {
-        param($Lines)
-        $State.CurrentViewModel = [pscustomobject][ordered]@{
-            PageId='drivers'; Title='Drivers From Connected Drives'; Status='Failed'; Lines=@($Lines)
-        }
-        return $State
-    }
-    Write-Host '[WORKING] Search all connected drives recursively for matching drivers'
-    $search = Recovery.Commands\Invoke-RecoveryCommand `
-        -Name 'drivers.external.search' -Context $State.PlatformContext `
-        -Parameters @{ SearchAllDrives = $true }
-    if ($search.Status -ne 'Succeeded') {
-        return (& $failure @($search.Errors | ForEach-Object { '{0} {1}' -f $_.Message, $_.TechnicalDetails }))
-    }
-    $data = $search.Data
-    if ([string]$data.Status -eq 'NothingToDo') {
-        return (& $failure @('No recovery-relevant device currently has a missing driver (problem code 28).'))
-    }
-    $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add(('Scanned {0} INF files on: {1}' -f $data.InfFilesScanned, (@($data.SearchRoots) -join ', ')))
-    foreach ($target in @($data.DeviceTargets)) {
-        $forTarget = @($data.Matches | Where-Object {
-                [string]::Equals([string]$_.TargetInstanceId, [string]$target.InstanceId, [StringComparison]::OrdinalIgnoreCase)
-            })
-        $name = [string]$target.FriendlyName
-        if ([string]::IsNullOrWhiteSpace($name)) { $name = [string]$target.InstanceId }
-        $best = if ($forTarget.Count -gt 0) { ' best: ' + $forTarget[0].Path + ' (' + $forTarget[0].MatchKind + ')' } else { '' }
-        $lines.Add(('{0}: {1} - {2} candidate(s){3}' -f $target.Category, $name, $forTarget.Count, $best))
-    }
-    foreach ($warning in @($data.Warnings)) { $lines.Add("[WARN] $warning") }
-    if ([int]$data.MatchCount -eq 0) {
-        $lines.Add('No matching driver was found on any connected drive.')
-        return (& $failure $lines.ToArray())
-    }
-    $State.CurrentViewModel = [pscustomobject][ordered]@{
-        PageId='drivers'; Title='Drivers From Connected Drives'; Status='Succeeded'; Lines=$lines.ToArray()
-    }
-    foreach ($line in $lines) { Write-Host $line }
-    $go = Read-Host 'Load the best matching drivers found and verify each device? (y/N)'
-    if ($go -notmatch '^(?i)y(?:es)?$') { return $State }
-    return Invoke-RecoveryTuiAutomaticDriverRecovery -State $State -SearchAllDrives
 }
 
 function Invoke-RecoveryTuiDriverLoad {

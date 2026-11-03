@@ -653,7 +653,7 @@ function Find-RecoveryOfflineDriver {
     #>
     [CmdletBinding()]
     param (
-        [Parameter(Mandatory)][object[]]$WindowsInstallation,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$WindowsInstallation,
         [Parameter(Mandatory)][object[]]$DeviceTarget,
         [ValidateSet('amd64','arm64','x86')][string]$Architecture = 'amd64'
     )
@@ -839,6 +839,16 @@ function Invoke-RecoveryDriverPnpRediscovery {
         Detail=(@($output | ForEach-Object { [string]$_ }) -join ' ').Trim() }
 }
 
+function Invoke-RecoveryDriverDeviceRestart {
+    <# Session-only: restarts one device so a freshly registered dependency is picked up. #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$InstanceId)
+    $pnputil = Get-Command pnputil.exe -ErrorAction SilentlyContinue
+    if ($null -eq $pnputil) { return [pscustomobject]@{ Attempted=$false; Succeeded=$false } }
+    [void](@(& $pnputil.Source '/restart-device' $InstanceId 2>&1))
+    return [pscustomobject]@{ Attempted=$true; Succeeded=$LASTEXITCODE -eq 0 }
+}
+
 function Get-RecoveryDriverTargetState {
     [CmdletBinding()]
     param (
@@ -875,7 +885,7 @@ function Invoke-RecoveryAutomaticDriverRecovery {
     #>
     [CmdletBinding(DefaultParameterSetName='OfflineWindows')]
     param (
-        [Parameter(Mandatory, ParameterSetName='OfflineWindows')][object[]]$WindowsInstallation,
+        [Parameter(Mandatory, ParameterSetName='OfflineWindows')][AllowEmptyCollection()][object[]]$WindowsInstallation,
         # Explicit external roots (for example a technician-selected USB drive),
         # searched recursively instead of an offline Windows Driver Store.
         [Parameter(Mandatory, ParameterSetName='ExternalMedia')][ValidateNotNullOrEmpty()][string[]]$SearchRoot,
@@ -947,6 +957,10 @@ function Invoke-RecoveryAutomaticDriverRecovery {
             catch { $loadError = $_.Exception.Message }
             $rescan = Invoke-RecoveryDriverPnpRediscovery
             $after = Get-RecoveryDriverTargetState -InstanceId $instanceId
+            if (-not $after.Functional -and $null -ne $native -and [int]$native.ExitCode -eq 0) {
+                [void](Invoke-RecoveryDriverDeviceRestart -InstanceId $instanceId)
+                $after = Get-RecoveryDriverTargetState -InstanceId $instanceId
+            }
             $verified = [bool]$after.Functional
             $attempts.Add([pscustomobject][ordered]@{
                     AttemptNumber=$index + 1; Candidate=$candidate

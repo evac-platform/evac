@@ -58,6 +58,10 @@ Describe 'Experimental WLAN support package' {
         Update-TestWlanManifest { $script:manifest.Services[0].Name = 'RpcSs' }
         { Get-RecoveryWlanPackage -Root $script:bundle } | Should -Throw '*allowlist*'
     }
+    It 'accepts the WifiCx dependency driver services' {
+        Update-TestWlanManifest { $script:manifest.Services = @($script:manifest.Services) + @([pscustomobject]@{ Name = 'WifiCx'; Kind = 'Driver'; Keys = @() }, [pscustomobject]@{ Name = 'NetAdapterCx'; Kind = 'Driver'; Keys = @() }) }
+        { Get-RecoveryWlanPackage -Root $script:bundle } | Should -Not -Throw
+    }
     It 'requires the core Wi-Fi components' {
         Update-TestWlanManifest { $script:manifest.Files = @($script:manifest.Files | Where-Object Target -ne 'System32/drivers/nwifi.sys') }
         Remove-Item -LiteralPath (Join-Path $script:bundle 'files/System32/drivers/nwifi.sys')

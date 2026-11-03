@@ -372,10 +372,11 @@ DriverVer=09/01/2026,1.0.0.0
         Mock -ModuleName Recovery.DriverLoading Find-RecoveryOfflineDriver {[pscustomobject]@{Matches=@($candidate1,$candidate2)}}
         Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad {[pscustomobject]@{ExitCode=0;Output=@('accepted')}}
         Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryDriverPnpRediscovery {[pscustomobject]@{Attempted=$true;Succeeded=$true;Detail='rescanned'}}
+        Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryDriverDeviceRestart {[pscustomobject]@{Attempted=$true;Succeeded=$true}}
         InModuleScope Recovery.DriverLoading { $script:autoStateCalls=0 }
         Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverTargetState {
             $script:autoStateCalls++
-            [pscustomobject]@{State=$(if ($script:autoStateCalls -ge 3) {'DeviceStarted'} else {'MissingDriver'});Functional=$script:autoStateCalls -ge 3;ProblemCode=$(if ($script:autoStateCalls -ge 3) {0} else {28});Status=$(if ($script:autoStateCalls -ge 3) {'OK'} else {'Error'})}
+            [pscustomobject]@{State=$(if ($script:autoStateCalls -ge 5) {'DeviceStarted'} else {'MissingDriver'});Functional=$script:autoStateCalls -ge 5;ProblemCode=$(if ($script:autoStateCalls -ge 5) {0} else {28});Status=$(if ($script:autoStateCalls -ge 5) {'OK'} else {'Error'})}
         }
         $target=[pscustomobject]@{InstanceId='PCI\TARGET';FriendlyName='Network Controller';Category='Network';Priority=1;ExpectedInfClass='Net';HardwareIds=@('PCI\VEN_1');CompatibleIds=@()}
         $result=Invoke-RecoveryAutomaticDriverRecovery -WindowsInstallation ([pscustomobject]@{WindowsPath='C:\Windows';IsAccessible=$true}) -DeviceTarget $target
@@ -439,6 +440,7 @@ DriverVer=09/01/2026,1.0.0.0
             Mock -ModuleName Recovery.DriverLoading Find-RecoveryOfflineDriver {throw 'must not search offline Windows'}
             Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryNativeDriverLoad {[pscustomobject]@{ExitCode=0;Output=@('ok')}}
             Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryDriverPnpRediscovery {[pscustomobject]@{Attempted=$true;Succeeded=$true;Detail='scan'}}
+            Mock -ModuleName Recovery.DriverLoading Invoke-RecoveryDriverDeviceRestart {[pscustomobject]@{Attempted=$true;Succeeded=$true}}
             InModuleScope Recovery.DriverLoading { $script:extCalls = 0 }
             Mock -ModuleName Recovery.DriverLoading Get-RecoveryDriverTargetState {
                 $script:extCalls++

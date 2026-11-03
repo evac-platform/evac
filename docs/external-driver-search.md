@@ -5,24 +5,26 @@ offline Windows install are not visible and the Driver Store cannot be searched.
 
 ## Technician flow
 
-1. Open the Drivers page and answer **u** (search all connected drives) at the
-   first prompt. The same **u** choice is offered if offline recovery leaves
-   targets unresolved.
-2. The platform automatically searches **every** lettered drive except the WinPE
-   runtime drive (USB sticks and other internal volumes) **recursively**
-   (read-only). No drive or folder needs to be picked.
-3. The preview shows, for each device missing a driver, how many matching INFs
-   were found and the best one.
-4. Answer **y** to load. Nothing loads before that.
+1. Open the Drivers page and press Enter (or **y**) at the single start prompt.
+   **n** cancels.
+2. The platform first searches **this computer** (the offline Windows Driver
+   Store, when a Windows install is readable). If no install can be read, for
+   example because the storage driver is missing, it moves straight on.
+3. For every device still unresolved it then searches **every connected,
+   lettered drive** (USB sticks and other volumes, except the runtime drive and
+   the Windows volumes already searched) recursively and read-only.
+4. Each candidate is loaded one at a time with `drvload`, PnP is rescanned, and
+   the device is checked. The first candidate that makes the device start wins;
+   failures move to the next one. A loaded storage driver adds a note to reopen
+   the Storage or Windows pages, because disks only appear after the rescan.
 
-Each candidate is loaded one at a time with `drvload`, PnP is rescanned, and the
-device is checked. The first candidate that makes the device start wins; failures
-move to the next one. A loaded storage driver adds a note to reopen the Storage
-or Windows pages, because disks only appear after the rescan.
+There are no drive pickers, folder prompts or preview confirmations. If anything
+remains unresolved the console still offers the manual INF-path fallback.
 
 ## Boundaries
 
-- The drives searched come from a fresh storage listing taken at search time.
+- The drives searched come from a fresh storage listing taken at search time
+  (falling back to the OS drive list if the storage inventory fails).
   An explicit `SearchRoot` is rejected unless it is on that fresh list.
 - The search is bounded (10 folder levels, 5,000 INF files) and reports when it
   stops early. It skips reparse points, `$RECYCLE.BIN` and
@@ -38,7 +40,7 @@ or Windows pages, because disks only appear after the rescan.
 | --- | --- | --- |
 | `drivers.external.sources` | No | List drives that can be searched. |
 | `drivers.external.search` | No | Recursively search all listed drives (`SearchAllDrives`) or given `SearchRoot` drives and rank matches. |
-| `drivers.auto.recover` with `SearchAllDrives` or `SearchRoot` | Yes (session only) | Load and verify candidates from those drives. |
+| `drivers.auto.recover` with `IncludeConnectedDrives` (computer, then drives), `SearchAllDrives` or `SearchRoot` | Yes (session only) | Load and verify candidates from those drives. |
 
 ## Preparing the USB drive
 

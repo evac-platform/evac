@@ -209,7 +209,7 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'network.wifi.discover'; Phase = 'Execution'; Category = 'Network'; Description = 'After driver load, rescan PnP, initialize WinPE networking, identify wireless adapters, and discover visible SSIDs without associating.'; IsMutating = $true; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.inventory'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Show driver inventory and explicit driver-loading capability state.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.offline.discover'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Discover offline Windows installations and rank only compatible NIC INFs from their Driver Stores.'; IsMutating = $false; Parameters = @('HardwareCandidate','WindowsInstallation'); RequiredParameters = @('HardwareCandidate') }
-        [pscustomobject][ordered]@{ Name = 'drivers.auto.recover'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Find prioritized devices missing drivers, rank compatible offline Driver Store packages, try each candidate once, and verify resulting PnP state.'; IsMutating = $true; Parameters = @('DeviceTarget','WindowsInstallation','SearchRoot','SearchAllDrives','IncludeOther','MaximumCandidatesPerDevice'); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'drivers.auto.recover'; Phase = 'Execution'; Category = 'Drivers'; Description = 'Find prioritized devices missing drivers, rank compatible offline Driver Store packages, try each candidate once, and verify resulting PnP state.'; IsMutating = $true; Parameters = @('DeviceTarget','WindowsInstallation','SearchRoot','SearchAllDrives','IncludeConnectedDrives','IncludeOther','MaximumCandidatesPerDevice'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.external.sources'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'List lettered drives that can be searched for drivers, marking USB and other external media. Read-only; never selects a drive.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.external.search'; Phase = 'Inventory'; Category = 'Drivers'; Description = 'Recursively search every listed drive (SearchAllDrives) or explicitly selected drive roots (SearchRoot) for INFs matching devices that are missing drivers (including storage controllers) and rank them. Read-only; loads nothing.'; IsMutating = $false; Parameters = @('SearchRoot','SearchAllDrives','IncludeOther'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'drivers.load.simulate'; Phase = 'Simulation'; Category = 'Drivers'; Description = 'Plan an explicit INF file or the top-level INF files in a technician-selected directory, with optional hardware-ID matching.'; IsMutating = $false; Parameters = @('Path','HardwareId'); RequiredParameters = @('Path') }
@@ -319,26 +319,58 @@ function Get-RecoveryCommandBrowserProfileListing {
     [pscustomobject]@{ Profiles=$profiles.ToArray(); Drives=$drives.ToArray(); SearchWarnings=$warnings.ToArray() }
 }
 
-function Get-RecoveryCommandExternalDriverSource {
-    <# Read-only: fresh inventory, then every lettered drive other than the runtime drive. #>
+function Get-RecoveryCommandDriveInfo {
+    <# Mockable fallback listing of ready fixed and removable lettered drives. #>
     [CmdletBinding()]
     param()
-    $inventory = Get-RecoveryFreshStorageInventory
+    return @([IO.DriveInfo]::GetDrives() | Where-Object {
+            $_.IsReady -and $_.DriveType -in @([IO.DriveType]::Fixed, [IO.DriveType]::Removable)
+        } | ForEach-Object {
+            [pscustomobject][ordered]@{
+                Root=[string]$_.RootDirectory.FullName; Label=[string]$_.VolumeLabel
+                FileSystem=[string]$_.DriveFormat; SizeBytes=[int64]$_.TotalSize
+                IsExternal=$_.DriveType -eq [IO.DriveType]::Removable
+            }
+        })
+}
+
+function Get-RecoveryCommandExternalDriverSource {
+    <#
+    Read-only: fresh inventory, then every lettered drive other than the runtime
+    drive. If the inventory is unavailable or lists nothing, fall back to the
+    ready lettered drives the OS reports.
+    #>
+    [CmdletBinding()]
+    param()
     $runtimeRoot = if ([string]::IsNullOrWhiteSpace([string]$env:SystemRoot)) { $null }
         else { Get-RecoveryCommandAccessRoot -Path ([string]$env:SystemRoot) }
     $sources = New-Object System.Collections.Generic.List[object]
-    foreach ($partition in @($inventory.Partitions)) {
-        $root = @($partition.AccessPaths | Where-Object { [string]$_ -match '^[A-Za-z]:\\$' } | Select-Object -First 1)
-        if ($root.Count -ne 1) { continue }
-        $root = [string]$root[0]
-        if ($runtimeRoot -and $root.TrimEnd('\') -ieq $runtimeRoot.TrimEnd('\')) { continue }
-        $disk = @($inventory.Disks | Where-Object { $_.DiskNumber -eq $partition.DiskNumber } | Select-Object -First 1)
-        $sources.Add([pscustomobject][ordered]@{
-            Root=$root; Label=$partition.FileSystemLabel; FileSystem=$partition.FileSystem
-            SizeBytes=$partition.Size; DiskNumber=$partition.DiskNumber; PartitionNumber=$partition.PartitionNumber
-            BusType=$(if ($disk.Count -eq 1) { $disk[0].BusType } else { $null })
-            IsExternal=$(if ($disk.Count -eq 1) { $disk[0].IsExternal -eq $true } else { $false })
-        })
+    try {
+        $inventory = Get-RecoveryFreshStorageInventory
+        foreach ($partition in @($inventory.Partitions)) {
+            $root = @($partition.AccessPaths | Where-Object { [string]$_ -match '^[A-Za-z]:\\$' } | Select-Object -First 1)
+            if ($root.Count -ne 1) { continue }
+            $root = [string]$root[0]
+            if ($runtimeRoot -and $root.TrimEnd('\') -ieq $runtimeRoot.TrimEnd('\')) { continue }
+            $disk = @($inventory.Disks | Where-Object { $_.DiskNumber -eq $partition.DiskNumber } | Select-Object -First 1)
+            $sources.Add([pscustomobject][ordered]@{
+                Root=$root; Label=$partition.FileSystemLabel; FileSystem=$partition.FileSystem
+                SizeBytes=$partition.Size; DiskNumber=$partition.DiskNumber; PartitionNumber=$partition.PartitionNumber
+                BusType=$(if ($disk.Count -eq 1) { $disk[0].BusType } else { $null })
+                IsExternal=$(if ($disk.Count -eq 1) { $disk[0].IsExternal -eq $true } else { $false })
+            })
+        }
+    }
+    catch { Write-Verbose "Storage inventory unavailable for driver sources: $($_.Exception.Message)" }
+    if ($sources.Count -eq 0) {
+        foreach ($drive in @(Get-RecoveryCommandDriveInfo)) {
+            if ($runtimeRoot -and ([string]$drive.Root).TrimEnd('\') -ieq $runtimeRoot.TrimEnd('\')) { continue }
+            $sources.Add([pscustomobject][ordered]@{
+                Root=[string]$drive.Root; Label=$drive.Label; FileSystem=$drive.FileSystem
+                SizeBytes=$drive.SizeBytes; DiskNumber=$null; PartitionNumber=$null
+                BusType=$null; IsExternal=[bool]$drive.IsExternal
+            })
+        }
     }
     return @($sources.ToArray() | Sort-Object @{Expression='IsExternal';Descending=$true}, Root)
 }
@@ -366,6 +398,67 @@ function Resolve-RecoveryCommandExternalDriverRoot {
     }
     if (-not $Parameters.ContainsKey('SearchRoot')) { return @() }
     return @(@($Parameters.SearchRoot) | ForEach-Object { Assert-RecoveryCommandExternalDriverSource -Path ([string]$_) })
+}
+
+function Invoke-RecoveryCommandComputerThenDrivers {
+    <#
+    Runs the offline-Windows driver search first, then searches every connected
+    drive (other than the Windows volumes already searched) for the targets that
+    remain unresolved. Session-only driver loading, verified per device.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][hashtable]$RecoveryParameters,
+        [AllowEmptyCollection()][object[]]$Installation = @()
+    )
+    $unresolvedStates = @('NoCompatibleDriver', 'CandidatesExhausted')
+    $first = $null
+    $remaining = @($RecoveryParameters.DeviceTarget)
+    if ($Installation.Count -gt 0) {
+        $computerParameters = $RecoveryParameters.Clone()
+        $computerParameters.WindowsInstallation = $Installation
+        $first = Recovery.DriverLoading\Invoke-RecoveryAutomaticDriverRecovery @computerParameters
+        $remaining = @($first.Devices | Where-Object { $_.State -in $unresolvedStates } |
+                ForEach-Object { $_.Target })
+    }
+    if ($remaining.Count -eq 0) {
+        if ($null -eq $first) { throw 'No Windows installation or searchable drive was found.' }
+        return $first
+    }
+    $searchedRoots = @($Installation | ForEach-Object {
+            $path = [string]$_.WindowsPath
+            if (-not [string]::IsNullOrWhiteSpace($path)) { (Get-RecoveryCommandAccessRoot -Path $path).TrimEnd('\') }
+        })
+    $roots = @(Get-RecoveryCommandExternalDriverSource | ForEach-Object { [string]$_.Root } |
+            Where-Object { $searchedRoots -notcontains $_.TrimEnd('\') })
+    if ($roots.Count -eq 0) {
+        if ($null -eq $first) { throw 'No Windows installation or searchable drive was found.' }
+        return $first
+    }
+    $driveParameters = @{
+        Architecture = $RecoveryParameters.Architecture
+        IncludeOther = $RecoveryParameters.IncludeOther
+        DeviceTarget = $remaining
+        SearchRoot   = $roots
+    }
+    if ($RecoveryParameters.ContainsKey('MaximumCandidatesPerDevice')) {
+        $driveParameters.MaximumCandidatesPerDevice = $RecoveryParameters.MaximumCandidatesPerDevice
+    }
+    $second = Recovery.DriverLoading\Invoke-RecoveryAutomaticDriverRecovery @driveParameters
+    if ($null -eq $first) { return $second }
+    $devices = @(@($first.Devices | Where-Object { $_.State -notin $unresolvedStates }) + @($second.Devices))
+    $failed = @($devices | Where-Object { $_.State -in $unresolvedStates }).Count
+    $recovered = @($devices | Where-Object State -eq 'Recovered').Count
+    return [pscustomobject][ordered]@{
+        SchemaId = $first.SchemaId; SchemaVersion = $first.SchemaVersion
+        StartedAtUtc = $first.StartedAtUtc; CompletedAtUtc = $second.CompletedAtUtc
+        Status = $(if ($failed -eq 0) { 'Succeeded' } elseif ($recovered -gt 0) { 'SucceededWithWarnings' } else { 'Failed' })
+        TargetCount = $first.TargetCount; RecoveredCount = $recovered
+        AlreadyFunctionalCount = @($devices | Where-Object State -eq 'AlreadyFunctional').Count
+        FailedCount = $failed
+        Search = [pscustomobject][ordered]@{ Computer = $first.Search; ConnectedDrives = $second.Search }
+        Devices = $devices
+    }
 }
 
 function Invoke-RecoveryCommand {
@@ -660,7 +753,7 @@ function Invoke-RecoveryCommand {
         catch {
             return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed `
                 -Errors @((New-RecoveryOperationError -Code 'Drivers.ExternalSearchFailed' -Category Configuration -Stage $Name `
-                        -Message 'The selected drive could not be searched for drivers.' -TechnicalDetails $_.Exception.Message))
+                        -Message 'The connected drives could not be searched for drivers.' -TechnicalDetails $_.Exception.Message))
         }
     }
     if ($Name -eq 'drivers.auto.recover') {
@@ -671,16 +764,29 @@ function Invoke-RecoveryCommand {
                 throw "Driver loading is not available: $($moduleState.State) / $($moduleState.Reason)."
             }
             $externalRoot = @(Resolve-RecoveryCommandExternalDriverRoot -Parameters $Parameters)
-            $installations = if ($externalRoot.Count -gt 0) { @() }
+            $includeDrives = $Parameters.ContainsKey('IncludeConnectedDrives') -and
+                [bool]$Parameters.IncludeConnectedDrives -and $externalRoot.Count -eq 0
+            $installations = @(if ($externalRoot.Count -gt 0) { @() }
             elseif ($Parameters.ContainsKey('WindowsInstallation')) {
                 @($Parameters.WindowsInstallation)
+            }
+            elseif ($includeDrives) {
+                # Computer first; an unreadable or missing Windows install (for
+                # example no storage driver yet) simply moves on to the drives.
+                try {
+                    $storage = Get-RecoveryFreshStorageInventory `
+                        -IncludeProtectionAssessment
+                    @(Recovery.Storage\Get-RecoveryWindowsInstallation `
+                        -Inventory $storage)
+                }
+                catch { @() }
             }
             else {
                 $storage = Get-RecoveryFreshStorageInventory `
                     -IncludeProtectionAssessment
                 @(Recovery.Storage\Get-RecoveryWindowsInstallation `
                     -Inventory $storage)
-            }
+            })
             $runtimeIdentity = Get-RecoveryCommandContextProperty $Context 'RuntimeIdentity'
             $architecture = if ($null -eq $runtimeIdentity) { $null } else {
                 [string](Get-RecoveryCommandContextProperty `
@@ -742,8 +848,22 @@ function Invoke-RecoveryCommand {
                 $recoveryParameters.MaximumCandidatesPerDevice=
                     [int]$Parameters.MaximumCandidatesPerDevice
             }
-            $result = Recovery.DriverLoading\Invoke-RecoveryAutomaticDriverRecovery `
-                @recoveryParameters
+            # Wireless adapter drivers (WifiCx/WDI) fail DriverEntry unless the
+            # supporting services are registered first, so prepare the optional
+            # Wi-Fi stack before any network driver is loaded.
+            if (@($recoveryParameters.DeviceTarget | Where-Object {
+                        [string]$_.Category -eq 'Network' }).Count -gt 0) {
+                try { [void](Install-RecoveryWlanStack -PlatformContext $Context) }
+                catch { Write-Verbose "Wi-Fi support was not prepared: $($_.Exception.Message)" }
+            }
+            if ($includeDrives) {
+                $result = Invoke-RecoveryCommandComputerThenDrivers `
+                    -RecoveryParameters $recoveryParameters -Installation $installations
+            }
+            else {
+                $result = Recovery.DriverLoading\Invoke-RecoveryAutomaticDriverRecovery `
+                    @recoveryParameters
+            }
             if ($null -ne (Get-Variable excluded -ErrorAction SilentlyContinue)) {
                 $result | Add-Member -NotePropertyName ExcludedTargets `
                     -NotePropertyValue $excluded.ToArray()

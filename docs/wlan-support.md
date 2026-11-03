@@ -21,9 +21,10 @@ From Windows PowerShell 5.1 on the Windows install to copy from:
 # optional: -WindowsRoot D:\Windows  -Destination work\wlan-package\bundle
 ```
 
-It copies 17 files (WLAN service, API, media-specific module, netsh helper, 802.1X
-and EAP libraries, `nwifi.sys`, and English MUI files), exports the `WlanSvc`,
-`NativeWifiP` and `EapHost` registrations as data, and writes `wlan-package.json`
+It copies 20 files (WLAN service, API, media-specific module, netsh helper, 802.1X
+and EAP libraries, `nwifi.sys`, the WifiCx stack `WifiCx.sys`, `WdiWiFi.sys` and
+`NetAdapterCx.sys`, and English MUI files), exports the `WlanSvc`, `NativeWifiP`,
+`EapHost`, `NetAdapterCx`, `WifiCx` and `WdiWiFi` registrations as data, and writes `wlan-package.json`
 with SHA-256 hashes. The source build is recorded; WinPE is 10.0.26100.1, so a
 newer host build is a version-skew risk to confirm on hardware.
 
@@ -55,6 +56,8 @@ entries and the `netsh wlan` helper, then starts `NativeWifiP`, `EapHost` and
 1. Build, then boot in the VM and confirm `WlanSvc` registers and starts.
 2. On hardware with a real Wi-Fi adapter: load its driver, discover SSIDs and
    associate. VM boots cannot show this.
-3. Confirm adapter driver families: NDIS native Wi-Fi works with this stack;
-   WifiCx-based drivers also need `WifiCx.sys`, which is not yet packaged.
+3. WifiCx-based adapters (for example Intel AX210) failed with problem code 37
+   (`0xC00000BB`) when the dependency services were missing. The stack is now
+   prepared before any network driver loads and the device is restarted after a
+   load; confirm on hardware that the AX210 starts.
 4. Record build skew effects between WinPE 26100.1 and the host build.

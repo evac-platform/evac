@@ -8,7 +8,9 @@ $ErrorActionPreference='Stop'
 # and, only when a technician starts Wi-Fi discovery or association, copied into
 # the WinPE RAM disk and registered there. Nothing is written to a disk volume.
 $script:WlanManifestName='wlan-package.json'
-$script:WlanAllowedServices=@('WlanSvc','NativeWifiP','EapHost')
+# WifiCx, NetAdapterCx and WdiWiFi are demand-start driver services that
+# WifiCx/WDI Wi-Fi adapter drivers (for example Intel AX210) depend on.
+$script:WlanAllowedServices=@('WlanSvc','NativeWifiP','EapHost','WifiCx','NetAdapterCx','WdiWiFi')
 $script:WlanTargetPattern='^(System32|System32/drivers|System32/en-US)/[A-Za-z0-9_.-]+$'
 
 function Assert-WlanPlainPath {
