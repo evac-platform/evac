@@ -959,7 +959,7 @@ Describe 'Recovery.BuildValidation' {
             Should -BeFalse
     }
 
-    It 'requires complete resolved package provenance in schema 1.3' {
+    It 'requires the complete resolved baseline and validates appended package provenance in schema 1.3' {
         $outputWim = Join-Path $TestDrive 'baseline-output.wim'
         [System.IO.File]::WriteAllText($outputWim, 'generated image')
         $outputHash = (Get-FileHash `
@@ -978,6 +978,8 @@ Describe 'Recovery.BuildValidation' {
             'WinPE-DismCmdlets-en-US'
             'WinPE-StorageWMI'
             'WinPE-StorageWMI-en-US'
+            'WinPE-SecureStartup'
+            'WinPE-SecureStartup-en-US'
         )
         $required = @($names | ForEach-Object {
                 $baseName = $_ -replace '-en-US$', ''

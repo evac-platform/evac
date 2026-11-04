@@ -1378,16 +1378,20 @@ function Test-RecoveryBuildArtifact {
                 $baselineNames.Add(('{0}-{1}' -f $baseName, $baselineLanguage))
             }
             $baselineValid = $schemaId -eq 'winpe-recovery.build-provenance' -and
-                $requiredNames.Count -eq $baselineNames.Count
+                $requiredNames.Count -ge $baselineNames.Count -and
+                @($requiredNames | Select-Object -Unique).Count -eq $requiredNames.Count
             for ($index = 0;
-                    $baselineValid -and $index -lt $baselineNames.Count;
+                    $baselineValid -and $index -lt $requiredNames.Count;
                     $index++) {
                 $record = $requiredComponents[$index]
                 $identity = [string](Get-RecoveryBuildValidationProperty `
                     -InputObject $record -Name 'PackageIdentity')
                 $hash = [string](Get-RecoveryBuildValidationProperty `
                     -InputObject $record -Name 'Sha256')
-                $baselineValid = $requiredNames[$index] -eq $baselineNames[$index] -and
+                $nameValid = if ($index -lt $baselineNames.Count) {
+                    $requiredNames[$index] -eq $baselineNames[$index]
+                } else { $requiredNames[$index] -match '^WinPE-[A-Za-z0-9-]+$' }
+                $baselineValid = $nameValid -and
                     $identity -match '^.+~.+~(?:amd64|arm64|x86)~.*~\d+\.\d+\.\d+\.\d+$' -and
                     $hash -match '^[a-fA-F0-9]{64}$'
             }

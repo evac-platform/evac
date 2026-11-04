@@ -100,7 +100,16 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         @{State='EncryptedLocked'},@{State='ProtectionSuspended'},@{State='Unknown'},@{State='AssessmentFailed'},@{State='Unsupported'}
     ) {
         $storage.Partitions[0].BitLockerAssessment.Status=$State
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw
+    }
+    It 'rejects encrypted and unknown FAT data while retaining unencrypted EFI support' {
+        $storage.Partitions[0].FileSystem='FAT32'
+        $storage.Partitions[0].BitLockerAssessment.Status='EncryptedUnlocked'
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*Encrypted source*'
+        $storage.Partitions[0].BitLockerAssessment.Status='Unknown'
         {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*NotEncrypted*'
+        $storage.Partitions[0].PartitionRole='EfiSystem'
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Not -Throw
     }
     It 'rejects insufficient space and paths owned by another partition' {
         $storage.Partitions[1].SizeRemainingBytes=128MB

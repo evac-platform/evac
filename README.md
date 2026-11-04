@@ -24,12 +24,14 @@ Windows Server 2022 Pathfinder server to a VM. Menu option 18 supports explicit
 multi-disk selection, one review/Y, native cloning, full logical read-back,
 source flag restoration and verified publication. Genuine server boot and
 Pathfinder checks remain required; WIM volume capture/restore remains separate.
+The candidate is `WinPE-Recovery-VHDX-20261104-r1`; native VM testing is blocked
+by host storage. See its [qualification record](docs/qualification/2026-11-04-vhdx-capture.md).
 The earlier qualification evidence below applies to its named builds.
 
 **Physical Windows-volume capture is proven; restore integration is proven on
 disposable VM storage. Restored real-Windows boot remains unqualified.** The
 survey baseline is `14a444f` (2026-10-21); its GitHub CI passed. The latest
-recorded build is `WinPE-Recovery-Chromium-20261102-r1`, built from clean
+recorded qualified browser build is `WinPE-Recovery-Chromium-20261102-r1`, built from clean
 `766a101`, with 18 artifact checks and native VM browser/menu testing passed.
 The Desktop ISO is hash-verified; Ventoy delivery is pending USB reconnection.
 `OverwriteRestore-20261020-r3` is retained as fallback.
@@ -64,9 +66,10 @@ PowerShell/CLI path remains available with `-NoTui` and if TUI initialization fa
 See the [physical capture audit](docs/qualification/2026-10-11-physical-capture.md),
 [capture/restore rehearsal](docs/qualification/2026-10-20-vm-capture-restore-rehearsal.md),
 and [overwrite restore qualification](docs/qualification/2026-10-20-restore-overwrite-vm.md).
-The next milestone is a genuine Windows-volume restore and successful boot with
-the expected installation identity on explicitly selected disposable storage,
-followed by physical qualification and broader hardware coverage.
+The immediate priority is native VHDX qualification followed by real Server 2022
+VM boot and Pathfinder validation. A genuine Windows-volume WIM restore and boot
+on explicitly selected disposable storage follows, then physical qualification
+and broader hardware coverage.
 
 Full-machine backup/recovery development started on 2026-10-28 with a read-only
 `machine.capture.assess` command and versioned source blueprint. It accounts for

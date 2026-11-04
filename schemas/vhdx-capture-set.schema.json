@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://winpe-recovery.example/schemas/vhdx-capture-set.schema.json",
+  "title": "Verified offline whole-disk VHDX capture set",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["SchemaId", "SchemaVersion", "OperationId", "Name", "CapturedAtUtc", "CaptureType", "Status", "CleanShutdownAcknowledged", "SourceFlagsRestored", "BootTested", "ApplicationTested", "RuntimeIdentity", "ProviderId", "Disks"],
+  "properties": {
+    "SchemaId": {"const": "winpe-recovery.vhdx-capture-set"},
+    "SchemaVersion": {"const": "1.0"},
+    "OperationId": {"type": "string", "format": "uuid"},
+    "Name": {"type": "string", "minLength": 1, "maxLength": 120},
+    "CapturedAtUtc": {"type": "string", "format": "date-time"},
+    "CaptureType": {"const": "OfflineWholeDiskVhdx"},
+    "Status": {"const": "Verified"},
+    "CleanShutdownAcknowledged": {"const": true},
+    "SourceFlagsRestored": {"const": true},
+    "BootTested": {"type": "boolean"},
+    "ApplicationTested": {"type": "boolean"},
+    "RuntimeIdentity": {
+      "type": "object",
+      "required": ["SchemaId", "PlatformVersion"],
+      "properties": {
+        "SchemaId": {"const": "winpe-recovery.runtime-build"},
+        "PlatformVersion": {"type": "string", "minLength": 1}
+      }
+    },
+    "ProviderId": {"const": "microsoft.virtdisk"},
+    "Disks": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/disk"}}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "disk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Source", "FileName", "Verification", "FileSha256"],
+      "properties": {
+        "FileName": {"type": "string", "pattern": "^disk-[0-9]{3}\\.vhdx$"},
+        "FileSha256": {"$ref": "#/$defs/sha256"},
+        "Source": {
+          "type": "object",
+          "required": ["StableId", "SizeBytes", "LogicalSectorSize", "PhysicalSectorSize", "PartitionStyle", "OriginalIsOffline", "OriginalIsReadOnly", "BootRecommendation", "Partitions", "FileName"],
+          "properties": {
+            "StableId": {"type": "string", "minLength": 1},
+            "SizeBytes": {"type": "integer", "minimum": 3145728, "maximum": 70368744177664},
+            "LogicalSectorSize": {"enum": [512, 4096]},
+            "PhysicalSectorSize": {"enum": [512, 4096]},
+            "PartitionStyle": {"enum": ["GPT", "MBR"]},
+            "OriginalIsOffline": {"type": "boolean"},
+            "OriginalIsReadOnly": {"type": "boolean"},
+            "BootRecommendation": {"enum": ["UEFI-Generation2", "BIOS-Generation1", "DataOrUnknown"]},
+            "Partitions": {"type": "array", "minItems": 1, "items": {"type": "object"}},
+            "FileName": {"type": "string", "pattern": "^disk-[0-9]{3}\\.vhdx$"}
+          }
+        },
+        "Verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Verified", "VerifiedBytes", "SourceLogicalSha256", "ImageLogicalSha256", "Method"],
+          "properties": {
+            "Verified": {"const": true},
+            "VerifiedBytes": {"type": "integer", "minimum": 3145728},
+            "SourceLogicalSha256": {"$ref": "#/$defs/sha256"},
+            "ImageLogicalSha256": {"$ref": "#/$defs/sha256"},
+            "Method": {"const": "FullLogicalByteComparisonAndSha256"}
+          }
+        }
+      }
+    }
+  }
+}

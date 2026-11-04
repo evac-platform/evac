@@ -27,7 +27,18 @@ Evidence: [physical capture audit](qualification/2026-10-11-physical-capture.md)
 
 ## Latest build and validation
 
-Updated 2026-11-02: current is `WinPE-Recovery-Chromium-20261102-r1`, built from
+Updated 2026-11-04: latest candidate is `WinPE-Recovery-VHDX-20261104-r1`.
+Its initial build passed all 18 artifact checks; a rebuild incorporates startup
+cancellation and FAT-data encryption guards. The Windows PowerShell 5.1 full
+suite passed 931 tests before that hardening, with focused checks following.
+Native VM start is blocked by insufficient C: space for the 6144 MiB runtime
+file; scratch cleanup was rejected by automatic approval review and manual
+removal was requested. Boot/native capture and Desktop/Ventoy delivery are
+pending. No older release cleanup has run because the replacement boot gate is
+not satisfied. See the [VHDX qualification record](qualification/2026-11-04-vhdx-capture.md).
+The paragraphs below preserve earlier qualified-browser and restore evidence.
+
+Updated 2026-11-02: qualified browser candidate is `WinPE-Recovery-Chromium-20261102-r1`, built from
 clean `766a101`. All 18 artifact checks passed; the exact ISO booted, opened
 Chromium through option 17, rendered HTTPS and returned with profile cleanup
 successful. All 869 Windows unit tests passed. The Desktop ISO copy is

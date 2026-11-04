@@ -143,9 +143,14 @@ function New-RecoveryVhdxCapturePlan {
                     ([string]$partition.GptType).Trim('{}') -in @('5808c8aa-7e8f-42e0-85d2-e1e90434cfb3','af9b60a0-1431-4f62-bc68-3311714a69ad','e75caf8f-f680-4cee-afa3-b001e56efc2d')) {
                 throw 'Dynamic, Storage Spaces, and technician-protected partitions are unsupported.'
             }
-            if ($partition.FileSystem -in @('NTFS','ReFS') -and
+            if ($null -ne $partition.BitLockerAssessment -and $partition.BitLockerAssessment.Status -in @('EncryptedLocked','EncryptedUnlocked','ProtectionSuspended')) {
+                throw 'Encrypted source partitions are unsupported, including FAT data and suspended protection.'
+            }
+            $needsEncryptionAssessment = $partition.FileSystem -in @('NTFS','ReFS') -or
+                ($partition.FileSystem -in @('FAT','FAT32') -and $partition.PartitionRole -ne 'EfiSystem')
+            if ($needsEncryptionAssessment -and
                     ($null -eq $partition.BitLockerAssessment -or $partition.BitLockerAssessment.Status -ne 'NotEncrypted')) {
-                throw 'Every source NTFS/ReFS volume needs a successful NotEncrypted BitLocker assessment; suspended protection is still encrypted.'
+                throw 'Every source data/recovery volume needs a successful NotEncrypted BitLocker assessment; suspended protection is still encrypted.'
             }
             if ($partition.FileSystem -notin @('NTFS','ReFS','FAT','FAT32') -and $partition.PartitionRole -ne 'MicrosoftReserved') {
                 throw 'Unknown, inaccessible, or unsupported source filesystem; encrypted sources are unsupported.'
@@ -237,7 +242,10 @@ function Invoke-RecoveryVhdxNativeCapture {
     $path = '\\.\PhysicalDrive'+$disk.DiskNumber
     $job = $null; $readback = $null
     try {
-        $job = [Recovery.Vhdx.CloneJob]::new($path, $OutputPath, $Source.LogicalSectorSize, $Source.PhysicalSectorSize)
+        # Retain each disposable object BEFORE starting native work, so Ctrl+C
+        # during startup still reaches its cancellation/detach cleanup.
+        $job = [Recovery.Vhdx.CloneJob]::new()
+        $job.Start($path, $OutputPath, $Source.LogicalSectorSize, $Source.PhysicalSectorSize)
         while (-not $job.IsComplete) {
             $job.Refresh()
             Write-Progress -Id 71 -Activity ('Capturing '+$Source.FileName) -Status 'Whole-disk native clone; Ctrl+C cancels and retains staging' -PercentComplete $job.Percent
@@ -247,7 +255,8 @@ function Invoke-RecoveryVhdxNativeCapture {
         $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
         if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source state changed before verification.' }
         $path = '\\.\PhysicalDrive'+$disk.DiskNumber
-        $readback = [Recovery.Vhdx.ReadbackJob]::new($path, $OutputPath, [long]$Source.SizeBytes, $Source.LogicalSectorSize)
+        $readback = [Recovery.Vhdx.ReadbackJob]::new()
+        $readback.Start($path, $OutputPath, [long]$Source.SizeBytes, $Source.LogicalSectorSize)
         while (-not $readback.IsComplete) {
             Write-Progress -Id 71 -Activity ('Verifying '+$Source.FileName) -Status 'Comparing every logical byte against read-only VHDX' -PercentComplete ([int](100.0*$readback.VerifiedBytes/$Source.SizeBytes))
             Start-Sleep -Milliseconds 250

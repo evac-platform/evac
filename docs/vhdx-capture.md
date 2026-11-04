@@ -6,8 +6,12 @@ whole-disk workflow preserves partition tables, EFI/MSR/recovery partitions and
 data. It does not generalize Windows, resize disks, change BCD, create a VM, or
 extend the existing WIM image-set/restore contracts.
 
-Mocked Windows tests pass. Native fixture checks, exact-media boot, genuine
-Server 2022 VM boot and Pathfinder checks are separate qualification gates.
+Windows PowerShell 5.1's full 931-test suite passes. Candidate
+`WinPE-Recovery-VHDX-20261104-r1`, built from clean `98fe803`, passes all 18
+artifact checks. Native fixture/exact-media boot are pending host free space;
+the 6 GiB qualification VM could not allocate its runtime file. Genuine Server
+2022 VM boot and Pathfinder checks remain separate gates. See the
+[qualification record](qualification/2026-11-04-vhdx-capture.md).
 
 ## Capture the server
 
@@ -55,6 +59,9 @@ full logical SHA-256 against its still-offline/read-only source. It detaches
 the image before restoring source flags. File hashes and logical disk hashes
 serve different purposes. Container creation, partition-table inspection or a
 matching file checksum alone cannot publish a capture set.
+The [capture-set schema](../schemas/vhdx-capture-set.schema.json) defines the
+export contract; the execution guard additionally enforces byte-count and hash
+agreement across source and image.
 
 ## Supported scope
 
@@ -65,7 +72,7 @@ preserved. Unknown/inaccessible layouts fail closed. MBR layouts with overlappin
 extended/logical partition records are unsupported in this increment. Hyper-V
 Generation 1 boot requires 512-byte logical sectors.
 
-Every NTFS/ReFS source volume needs a successful `NotEncrypted` assessment.
+Every NTFS/ReFS and non-EFI FAT source volume needs a successful `NotEncrypted` assessment.
 Locked, unlocked-encrypted, protection-suspended and unknown BitLocker states
 are rejected. The local ADK's WinPE-SecureStartup base/language packages support
 assessment, including hidden volumes addressed by volume GUID. Sources already

@@ -93,7 +93,8 @@ namespace Recovery.Vhdx {
         private bool pending;
         public bool IsComplete { get; private set; }
         public int Percent { get; private set; }
-        public CloneJob(string sourcePath, string outputPath, uint logicalSector, uint physicalSector) {
+        public void Start(string sourcePath, string outputPath, uint logicalSector, uint physicalSector) {
+            if (parameters!=IntPtr.Zero || handle!=null) throw new InvalidOperationException("Clone job already started.");
             if (IntPtr.Size != 8) throw new PlatformNotSupportedException("VHDX capture requires amd64 WinPE.");
             try {
                 source=Marshal.StringToHGlobalUni(sourcePath);
@@ -142,18 +143,19 @@ namespace Recovery.Vhdx {
     }
 
     public sealed class ReadbackJob : IDisposable {
-        private readonly Thread worker;
+        private Thread worker;
         private volatile bool cancel, complete;
         private long verifiedBytes;
         private Exception failure;
-        private readonly string sourcePath, imagePath;
-        private readonly long length;
-        private readonly uint sector;
+        private string sourcePath, imagePath;
+        private long length;
+        private uint sector;
         public bool IsComplete { get { return complete; } }
         public long VerifiedBytes { get { return Interlocked.Read(ref verifiedBytes); } }
         public string SourceSha256 { get; private set; }
         public string ImageSha256 { get; private set; }
-        public ReadbackJob(string source, string image, long size, uint logicalSector) {
+        public void Start(string source, string image, long size, uint logicalSector) {
+            if (worker!=null) throw new InvalidOperationException("Read-back job already started.");
             sourcePath=source; imagePath=image; length=size; sector=logicalSector;
             worker=new Thread(Run); worker.IsBackground=true; worker.Start();
         }
@@ -217,6 +219,6 @@ namespace Recovery.Vhdx {
                 finally { if (handle!=null) handle.Dispose(); complete=true; }
             }
         }
-        public void Dispose() { cancel=true; worker.Join(); }
+        public void Dispose() { cancel=true; if (worker!=null) worker.Join(); }
     }
 }
