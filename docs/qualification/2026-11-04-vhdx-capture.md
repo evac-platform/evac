@@ -5,31 +5,29 @@ No real server or physical source disk was captured or modified.
 
 ## Implementation and automated checks
 
-- Source implementation: `c48251c`; additional WinPE package build guard:
-  `98fe803`. Native interop compiles under Windows PowerShell 5.1 and PowerShell 7.
+- Final runtime source: `38530ba`, including native-job startup cleanup,
+  FAT-data encryption checks and exact-volume BitLocker assessment. Native
+  interop compiles under Windows PowerShell 5.1 and PowerShell 7.
 - PowerShell 7 full run: 930 passed, zero failed; the subsequently added build
   baseline regression also passed (931 total checked). Windows PowerShell 5.1
-  full run: 931 passed, zero failed. New whole-disk behavior has 20 mocked tests,
-  plus TUI/command and BitLocker-provider tests. No unit test mutates storage.
+  full run: 931 passed, zero failed before hardening. The latest focused run
+  passed 28 tests (21 whole-disk, 3 BitLocker-provider and 4 TUI); the revised
+  build-validator suite passed all 30 tests. No unit test mutates storage.
 - Source-only repository/link policy, PowerShell syntax and diff checks passed.
-- [GitHub safe checks for 98fe803](https://github.com/conoaks/winpe-recovery-platform/actions/runs/41910593602)
+- [GitHub safe checks for 38530ba](https://github.com/conoaks/winpe-recovery-platform/actions/runs/41915868123)
   passed. CI does not assemble or boot WinPE.
 
 ## Built artifact
 
-The initial artifact below is being replaced with a rebuild of the same
-unqualified candidate to include native-job startup cleanup and FAT-data
-encryption guards. Final hashes/source identity will be recorded after rebuild.
-
-Candidate: `WinPE-Recovery-VHDX-20261104-r1`, clean source `98fe803`.
+Candidate: `WinPE-Recovery-VHDX-20261104-r1`, clean source `38530ba`.
 The build used the locally installed ADK and 14 base/language CABs, including
 WinPE-SecureStartup, with the existing prepared Chromium and WLAN bundles.
 The input WIM remained unchanged; the marked build workspace was removed.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| WIM | `deb8beff7a0022c23e48a5407e36100a10946c8bac34ce595b3e1504247c6828` |
-| ISO | `29b9e40e13935b95cf443cf184d72e6e1496b7b827aaad0bb1db8b99df014e55` |
+| WIM | `dd2e983c05e606ec414ee325e56d76e950d0491b8be23a564a289f91d83693e6` |
+| ISO | `7bde8496755bd253e796d565ea5822b9da279abcdd0115ae41def6d1be20eddf` |
 
 All 18 artifact checks pass. Artifact validation was updated to accept declared
 packages after the full ordered PowerShell baseline while still checking their
@@ -49,7 +47,7 @@ locations; neither was initialized:
 
 VM start failed with `0x80070070`: Hyper-V could not allocate its 6144 MiB
 VMRS runtime file on C:. The release ISO is now attached for the next attempt.
-An earlier diagnostic ISO used the exact candidate WIM plus the qualification
+An earlier diagnostic ISO used the initial candidate WIM plus the qualification
 script; it never booted. Automatic approval review blocked removal of its two
 generated scratch copies with `blocked by policy`; manual removal was requested:
 

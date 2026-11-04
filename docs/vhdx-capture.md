@@ -6,8 +6,9 @@ whole-disk workflow preserves partition tables, EFI/MSR/recovery partitions and
 data. It does not generalize Windows, resize disks, change BCD, create a VM, or
 extend the existing WIM image-set/restore contracts.
 
-Windows PowerShell 5.1's full 931-test suite passes. Candidate
-`WinPE-Recovery-VHDX-20261104-r1`, built from clean `98fe803`, passes all 18
+The Windows PowerShell 5.1 full run passed 931 tests; subsequent focused
+hardening checks also pass. Candidate `WinPE-Recovery-VHDX-20261104-r1`,
+built from clean `38530ba`, passes all 18
 artifact checks. Native fixture/exact-media boot are pending host free space;
 the 6 GiB qualification VM could not allocate its runtime file. Genuine Server
 2022 VM boot and Pathfinder checks remain separate gates. See the

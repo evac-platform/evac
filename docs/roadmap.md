@@ -28,9 +28,9 @@ Evidence: [physical capture audit](qualification/2026-10-11-physical-capture.md)
 ## Latest build and validation
 
 Updated 2026-11-04: latest candidate is `WinPE-Recovery-VHDX-20261104-r1`.
-Its initial build passed all 18 artifact checks; a rebuild incorporates startup
-cancellation and FAT-data encryption guards. The Windows PowerShell 5.1 full
-suite passed 931 tests before that hardening, with focused checks following.
+Its final build from clean `38530ba` passes all 18 artifact checks and includes
+startup cancellation, FAT-data encryption and exact-volume assessment guards. The Windows PowerShell 5.1 full
+suite passed 931 tests before that hardening; all 28 focused checks then passed.
 Native VM start is blocked by insufficient C: space for the 6144 MiB runtime
 file; scratch cleanup was rejected by automatic approval review and manual
 removal was requested. Boot/native capture and Desktop/Ventoy delivery are

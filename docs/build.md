@@ -9,8 +9,9 @@ by WinPE's .NET. WIM remains primary and ISO remains opt-in.
 ## Latest recorded candidate -- surveyed 2026-10-28
 
 Updated 2026-11-04: the latest candidate is `WinPE-Recovery-VHDX-20261104-r1`.
-Artifact checks pass, but native boot/capture is blocked by host VM runtime-file
-space. Startup-cancellation/FAT-encryption hardening is included in its rebuild.
+The final build from clean `38530ba` passes 18 artifact checks, but native
+boot/capture is blocked by host VM runtime-file space. Startup-cancellation,
+FAT-encryption and exact-volume assessment guards are included.
 See the [current qualification record](qualification/2026-11-04-vhdx-capture.md);
 the following paragraphs retain earlier browser/restore qualification evidence.
 
