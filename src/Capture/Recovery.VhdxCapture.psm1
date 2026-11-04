@@ -1,0 +1,354 @@
+#Requires -Version 5.1
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+foreach ($module in @('Storage/Recovery.Storage.psd1', 'Core/Operations/Recovery.Core.psd1',
+        'Core/Confirmation/Recovery.Confirmation.psd1')) {
+    Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) $module) -ErrorAction Stop
+}
+
+function Get-RecoveryVhdxCaptureInventory {
+    # Detailed discovery is read-only, including BitLocker assessment.
+    Get-RecoveryStorageInventory -IncludeProtectionAssessment
+}
+
+function Get-RecoveryVhdxDisk {
+    param($Inventory, [string]$StableId)
+    $matches = @($Inventory.Disks | Where-Object StableId -eq $StableId)
+    if ([string]::IsNullOrWhiteSpace($StableId) -or $matches.Count -ne 1) { throw 'A unique, explicitly selected disk stable identity is required.' }
+    $disk = $matches[0]
+    [int]$number = -1
+    if (-not [int]::TryParse([string]$disk.DiskNumber, [ref]$number) -or $number -lt 0 -or
+            @($Inventory.Disks | Where-Object DiskNumber -eq $number).Count -ne 1) { throw 'Disk number is missing or ambiguous.' }
+    return $disk
+}
+
+function Get-RecoveryVhdxLayout {
+    param($Inventory, $Disk)
+    @($Inventory.Partitions | Where-Object DiskNumber -eq $Disk.DiskNumber | Sort-Object OffsetBytes | ForEach-Object {
+        [pscustomobject][ordered]@{
+            StableId=[string]$_.StableId; PartitionNumber=$_.PartitionNumber
+            OffsetBytes=[UInt64]$_.OffsetBytes; SizeBytes=[UInt64]$_.SizeBytes
+            GptType=[string]$_.GptType; MbrType=[string]$_.MbrType
+            IsActive=$_.IsActive
+        }
+    })
+}
+
+function Assert-RecoveryVhdxPath {
+    param([string]$Path)
+    $full = [IO.Path]::GetFullPath($Path)
+    if ($full -notmatch '^[A-Za-z]:\\' -or $full.Substring(2) -match ':' -or $Path -match '[*?]') {
+        throw 'VHDX output requires a full local path on an explicitly selected NTFS partition.'
+    }
+    $probe = $full
+    while ($probe) {
+        if (Test-Path -LiteralPath $probe) {
+            $item = Get-Item -LiteralPath $probe -Force
+            if (-not $item.PSIsContainer -or ($item.Attributes -band
+                    ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Compressed -bor [IO.FileAttributes]::Encrypted))) {
+                throw 'Output ancestors must be ordinary, uncompressed, non-EFS directories without redirects.'
+            }
+        }
+        $parent = [IO.Path]::GetDirectoryName($probe.TrimEnd('\'))
+        if ($parent -eq $probe) { break }
+        $probe = $parent
+    }
+    return $full.TrimEnd('\')
+}
+
+function Assert-RecoveryVhdxPathOwner {
+    param([string]$Root, $Inventory, [string]$PartitionStableId)
+    $owners = @(@(foreach ($partition in $Inventory.Partitions) {
+        foreach ($accessPath in @($partition.AccessPaths)) {
+            if (-not [string]::IsNullOrWhiteSpace([string]$accessPath)) {
+                $prefix = ([string]$accessPath).TrimEnd('\')
+                if ($Root -ieq $prefix -or $Root.StartsWith($prefix+'\', [StringComparison]::OrdinalIgnoreCase)) {
+                    [pscustomobject]@{Partition=$partition;Length=$prefix.Length}
+                }
+            }
+        }
+    }) | Sort-Object Length -Descending)
+    if ($owners.Count -eq 0) { throw 'Output path is not bound to an inventoried partition access path.' }
+    $longest = @($owners | Where-Object Length -eq $owners[0].Length)
+    if (@($longest | Where-Object {$_.Partition.StableId -ne $PartitionStableId}).Count -gt 0) { throw 'Output path does not belong uniquely to the selected destination partition.' }
+}
+
+function Assert-RecoveryVhdxDestination {
+    param($Parameters)
+    $inventory = Get-RecoveryStorageInventory
+    $disk = Get-RecoveryVhdxDisk $inventory $Parameters.DestinationDiskStableId
+    $partitions = @($inventory.Partitions | Where-Object StableId -eq $Parameters.DestinationPartitionStableId)
+    if ($partitions.Count -ne 1) { throw 'Selected destination partition is unavailable or ambiguous.' }
+    $partition = $partitions[0]
+    if ($partition.DiskNumber -ne $disk.DiskNumber -or $partition.ParentDiskStableId -ne $disk.StableId -or
+            $disk.IsOffline -ne $false -or $disk.IsReadOnly -ne $false -or $disk.HealthStatus -ne 'Healthy' -or
+            $partition.IsReadOnly -ne $false -or $partition.FileSystem -ne 'NTFS' -or $partition.VolumeHealthStatus -ne 'Healthy') { throw 'Selected destination changed or became unavailable.' }
+    foreach ($field in @('UniqueId','Guid','SerialNumber','SizeBytes')) {
+        if ([string]$disk.$field -cne [string]$Parameters.DestinationBinding.$field) { throw 'Destination disk identity/geometry changed.' }
+    }
+    if ([UInt64]$partition.OffsetBytes -ne $Parameters.DestinationBinding.PartitionOffsetBytes -or
+            [UInt64]$partition.SizeBytes -ne $Parameters.DestinationBinding.PartitionSizeBytes) { throw 'Destination partition layout changed.' }
+    [void](Assert-RecoveryVhdxPath $Parameters.DestinationRoot)
+    Assert-RecoveryVhdxPathOwner $Parameters.DestinationRoot $inventory $Parameters.DestinationPartitionStableId
+}
+
+function New-RecoveryVhdxCapturePlan {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$SourceDiskStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DestinationDiskStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DestinationPartitionStableId,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DestinationRoot,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Name,
+        [Guid]$OperationId = [Guid]::NewGuid(),
+        [object]$Inventory = (Get-RecoveryVhdxCaptureInventory)
+    )
+    if ($SourceDiskStableId.Count -gt 32 -or @($SourceDiskStableId | Select-Object -Unique).Count -ne $SourceDiskStableId.Count) {
+        throw 'Select one to 32 distinct source disk identities.'
+    }
+    if ($OperationId -eq [Guid]::Empty -or $Name.Length -gt 120 -or $Name -match '[\x00-\x1f]') { throw 'Capture name or operation identity is invalid.' }
+    $destinationDisk = Get-RecoveryVhdxDisk $Inventory $DestinationDiskStableId
+    $destinations = @($Inventory.Partitions | Where-Object StableId -eq $DestinationPartitionStableId)
+    if ($destinations.Count -ne 1) { throw 'Select one destination partition by its stable identity.' }
+    $destination = $destinations[0]
+    if ($destination.ParentDiskStableId -ne $DestinationDiskStableId -or $destination.DiskNumber -ne $destinationDisk.DiskNumber -or
+            $destination.FileSystem -ne 'NTFS' -or $destination.IsReadOnly -ne $false -or
+            $destinationDisk.IsReadOnly -ne $false -or $destinationDisk.IsOffline -ne $false -or
+            $destinationDisk.HealthStatus -ne 'Healthy' -or $destination.VolumeHealthStatus -ne 'Healthy' -or
+            @($destinationDisk.OperationalStatus | Where-Object { $_ -notin @('Online','OK') }).Count -gt 0 -or
+            @($destinationDisk.OperationalStatus).Count -eq 0 -or
+            @($destination.VolumeOperationalStatus | Where-Object { $_ -ne 'OK' }).Count -gt 0 -or
+            @($destination.VolumeOperationalStatus).Count -eq 0) { throw 'Destination must be an identified, healthy, online, writable NTFS partition.' }
+    $root = Assert-RecoveryVhdxPath $DestinationRoot
+    # Check the longest matching inventoried mount point; do not infer disk identity from a letter.
+    Assert-RecoveryVhdxPathOwner $root $Inventory $DestinationPartitionStableId
+    $sources = @(); [UInt64]$required = 0
+    foreach ($id in $SourceDiskStableId) {
+        $disk = Get-RecoveryVhdxDisk $Inventory $id
+        if ($id -eq $DestinationDiskStableId) { throw 'Source and destination must be different disks.' }
+        if ($disk.IsBoot -ne $false -or $disk.IsSystem -ne $false -or
+                $disk.IsOffline -notin @($true,$false) -or $disk.IsReadOnly -notin @($true,$false) -or
+                $disk.HealthStatus -ne 'Healthy' -or $disk.PartitionStyle -notin @('GPT','MBR') -or
+                $disk.BusType -notin @('USB','SATA','ATA','NVMe','SAS','SCSI','RAID','SD','MMC','1394','File Backed Virtual') -or
+                @($disk.ProtectedReasons | Where-Object {$_ -in @('TechnicianDefined','ContainsRecoveryEnvironment','RunningOperatingSystem')}).Count -gt 0) {
+            throw 'Source must be an identified, healthy, basic GPT/MBR disk outside the running OS, without technician protection.'
+        }
+        if ([UInt64]$disk.SizeBytes -lt 3MB -or [UInt64]$disk.SizeBytes -gt 64TB -or
+                $disk.LogicalSectorSize -notin @(512,4096) -or $disk.PhysicalSectorSize -notin @(512,4096) -or
+                ([UInt64]$disk.SizeBytes % [UInt64]$disk.LogicalSectorSize) -ne 0) { throw 'Source capacity or sector geometry is unsupported.' }
+        $partitions = @($Inventory.Partitions | Where-Object DiskNumber -eq $disk.DiskNumber)
+        if ($partitions.Count -eq 0) { throw 'Source partition layout is unavailable; no state is changed during planning.' }
+        foreach ($partition in $partitions) {
+            if ($partition.TechnicianProtected -eq $true -or [string]$partition.MbrType -in @('66','0x42') -or
+                    ([string]$partition.GptType).Trim('{}') -in @('5808c8aa-7e8f-42e0-85d2-e1e90434cfb3','af9b60a0-1431-4f62-bc68-3311714a69ad','e75caf8f-f680-4cee-afa3-b001e56efc2d')) {
+                throw 'Dynamic, Storage Spaces, and technician-protected partitions are unsupported.'
+            }
+            if ($partition.FileSystem -in @('NTFS','ReFS') -and
+                    ($null -eq $partition.BitLockerAssessment -or $partition.BitLockerAssessment.Status -ne 'NotEncrypted')) {
+                throw 'Every source NTFS/ReFS volume needs a successful NotEncrypted BitLocker assessment; suspended protection is still encrypted.'
+            }
+            if ($partition.FileSystem -notin @('NTFS','ReFS','FAT','FAT32') -and $partition.PartitionRole -ne 'MicrosoftReserved') {
+                throw 'Unknown, inaccessible, or unsupported source filesystem; encrypted sources are unsupported.'
+            }
+        }
+        $layout = @(Get-RecoveryVhdxLayout $Inventory $disk)
+        [UInt64]$previousEnd = 0
+        foreach ($partition in $layout) {
+            if ($partition.OffsetBytes -lt $previousEnd -or $partition.SizeBytes -eq 0 -or
+                    $partition.OffsetBytes -ge [UInt64]$disk.SizeBytes -or $partition.SizeBytes -gt ([UInt64]$disk.SizeBytes-$partition.OffsetBytes)) {
+                throw 'Source partition bounds overlap or exceed the disk.'
+            }
+            $previousEnd = $partition.OffsetBytes + $partition.SizeBytes
+        }
+        $boot = if ($disk.PartitionStyle -eq 'GPT' -and @($partitions | Where-Object PartitionRole -eq 'EfiSystem').Count -gt 0) { 'UEFI-Generation2' }
+            elseif ($disk.PartitionStyle -eq 'MBR' -and @($partitions | Where-Object IsActive -eq $true).Count -gt 0) { 'BIOS-Generation1' } else { 'DataOrUnknown' }
+        if ($boot -eq 'BIOS-Generation1' -and $disk.LogicalSectorSize -ne 512) { throw 'Hyper-V Generation 1 boot capture requires 512-byte logical sectors.' }
+        $sources += [pscustomobject][ordered]@{
+            StableId=[string]$disk.StableId; UniqueId=[string]$disk.UniqueId; Guid=[string]$disk.Guid
+            SerialNumber=[string]$disk.SerialNumber; SizeBytes=[UInt64]$disk.SizeBytes
+            LogicalSectorSize=[uint32]$disk.LogicalSectorSize; PhysicalSectorSize=[uint32]$disk.PhysicalSectorSize
+            PartitionStyle=[string]$disk.PartitionStyle; BusType=[string]$disk.BusType
+            OriginalIsOffline=[bool]$disk.IsOffline; OriginalIsReadOnly=[bool]$disk.IsReadOnly
+            BootRecommendation=$boot; Partitions=$layout
+            FileName=('disk-{0:D3}.vhdx' -f ($sources.Count+1))
+        }
+        $required += [UInt64]$disk.SizeBytes + [UInt64][Math]::Max(1GB, [Math]::Ceiling([double]$disk.SizeBytes*0.01))
+    }
+    if ($null -eq $destination.SizeRemainingBytes -or [UInt64]$destination.SizeRemainingBytes -lt $required) {
+        throw 'Insufficient known destination free space: reserve full source capacities plus 1% or 1 GiB per disk, whichever is larger.'
+    }
+    $suffix = $OperationId.ToString('D')
+    $staging = Join-Path ($root+'\') ('.vhdx-'+$suffix+'.partial')
+    $final = Join-Path ($root+'\') ('VhdxCapture-'+$suffix)
+    if ((Test-Path -LiteralPath $staging) -or (Test-Path -LiteralPath $final)) { throw 'Capture staging/final paths must be new; overwrite and resume are unsupported.' }
+    New-RecoveryOperationPlan -OperationId $OperationId -OperationType CaptureWholeDisksVhdx -IsMutating $true -ProviderId microsoft.virtdisk -Parameters @{
+        Name=$Name; Sources=$sources; DestinationDiskStableId=$DestinationDiskStableId
+        DestinationPartitionStableId=$DestinationPartitionStableId; DestinationRoot=$root
+        DestinationBinding=[pscustomobject][ordered]@{
+            UniqueId=[string]$destinationDisk.UniqueId;Guid=[string]$destinationDisk.Guid
+            SerialNumber=[string]$destinationDisk.SerialNumber;SizeBytes=[UInt64]$destinationDisk.SizeBytes
+            PartitionOffsetBytes=[UInt64]$destination.OffsetBytes;PartitionSizeBytes=[UInt64]$destination.SizeBytes
+        }
+        StagingPath=$staging; FinalPath=$final; RequiredFreeBytes=$required
+        RequiredConfirmation='Y'
+    } -PlannedMutations @(
+        [pscustomobject]@{Sequence=1;Action='PrepareSources';Description='Temporarily make every explicitly selected source read-only and offline; no partition or filesystem edits.'}
+        [pscustomobject]@{Sequence=2;Action='CaptureAndVerify';Description='Create one new VHDX per source, attach images read-only without drive letters, compare every logical byte and SHA-256; then detach.'}
+        [pscustomobject]@{Sequence=3;Action='RestoreSourceFlags';Description='Restore each selected source disk to its exact original offline/read-only flags.'}
+        [pscustomobject]@{Sequence=4;Action='PublishCaptureSet';Description='Hash VHDX files, write verification/provenance metadata, and rename staging to final only when all disks verify and source flags restore. Retain staging on failure.'}
+    ) -Warnings @('Cleanly shut down Windows and applications before booting WinPE. This is offline capture, without VSS or live-server consistency.',
+        'Select every OS and application-data disk explicitly. Disks not selected are not captured. Raw copies can include deleted-space contents.',
+        'No Sysprep, resizing, encryption, VM creation, or boot repair is performed. First VM boot must use an isolated network; validate Windows Server 2022 and Pathfinder before cutover.')
+}
+
+function Test-RecoveryVhdxWinPE { Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT' }
+function Initialize-RecoveryVhdxNative {
+    if (-not ('Recovery.Vhdx.CloneJob' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'VhdxNative.cs') -ErrorAction Stop }
+}
+function Assert-RecoveryVhdxSourceIdentity {
+    param($Source, $Inventory)
+    $disk = Get-RecoveryVhdxDisk $Inventory $Source.StableId
+    foreach ($field in @('UniqueId','Guid','SerialNumber','SizeBytes','LogicalSectorSize','PhysicalSectorSize','PartitionStyle','BusType')) {
+        if ([string]$disk.$field -cne [string]$Source.$field) { throw "Selected source identity/geometry changed: $field." }
+    }
+    if ($disk.IsBoot -ne $false -or $disk.IsSystem -ne $false -or 'TechnicianDefined' -in @($disk.ProtectedReasons)) { throw 'Selected source now hosts the running environment or is protected.' }
+    if ((ConvertTo-Json @(Get-RecoveryVhdxLayout $Inventory $disk) -Depth 12 -Compress) -cne
+            (ConvertTo-Json @($Source.Partitions) -Depth 12 -Compress)) { throw 'Selected source partition layout changed.' }
+    return $disk
+}
+function Set-RecoveryVhdxSourceFlags {
+    param($Source, [bool]$IsOffline, [bool]$IsReadOnly)
+    # Fresh identity resolution immediately before EACH storage state mutation.
+    $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
+    if ($IsReadOnly -and $disk.IsReadOnly -ne $true) {
+        Set-Disk -Number $disk.DiskNumber -IsReadOnly $true -ErrorAction Stop
+    }
+    $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
+    if ($disk.IsOffline -ne $IsOffline) { Set-Disk -Number $disk.DiskNumber -IsOffline $IsOffline -ErrorAction Stop }
+    $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
+    if ($disk.IsReadOnly -ne $IsReadOnly) { Set-Disk -Number $disk.DiskNumber -IsReadOnly $IsReadOnly -ErrorAction Stop }
+    $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
+    if ($disk.IsOffline -ne $IsOffline -or $disk.IsReadOnly -ne $IsReadOnly) { throw 'Disk flags did not reach their requested state.' }
+}
+function Invoke-RecoveryVhdxNativeCapture {
+    param($Source, [string]$OutputPath)
+    $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
+    if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source must stay offline and read-only during capture.' }
+    $path = '\\.\PhysicalDrive'+$disk.DiskNumber
+    $job = $null; $readback = $null
+    try {
+        $job = [Recovery.Vhdx.CloneJob]::new($path, $OutputPath, $Source.LogicalSectorSize, $Source.PhysicalSectorSize)
+        while (-not $job.IsComplete) {
+            $job.Refresh()
+            Write-Progress -Id 71 -Activity ('Capturing '+$Source.FileName) -Status 'Whole-disk native clone; Ctrl+C cancels and retains staging' -PercentComplete $job.Percent
+            Start-Sleep -Milliseconds 250
+        }
+        $job.Dispose(); $job = $null
+        $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
+        if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source state changed before verification.' }
+        $path = '\\.\PhysicalDrive'+$disk.DiskNumber
+        $readback = [Recovery.Vhdx.ReadbackJob]::new($path, $OutputPath, [long]$Source.SizeBytes, $Source.LogicalSectorSize)
+        while (-not $readback.IsComplete) {
+            Write-Progress -Id 71 -Activity ('Verifying '+$Source.FileName) -Status 'Comparing every logical byte against read-only VHDX' -PercentComplete ([int](100.0*$readback.VerifiedBytes/$Source.SizeBytes))
+            Start-Sleep -Milliseconds 250
+        }
+        $readback.CheckResult()
+        $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
+        if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source flags changed during verification.' }
+        [pscustomobject]@{Verified=$true;VerifiedBytes=$readback.VerifiedBytes;SourceLogicalSha256=$readback.SourceSha256;ImageLogicalSha256=$readback.ImageSha256;Method='FullLogicalByteComparisonAndSha256'}
+    } finally {
+        if ($null -ne $readback) { $readback.Dispose() }
+        if ($null -ne $job) { $job.Dispose() }
+        Write-Progress -Id 71 -Activity 'Whole-disk VHDX capture' -Completed
+    }
+}
+function Write-RecoveryVhdxJson {
+    param([string]$Path, $Data)
+    [IO.File]::WriteAllText($Path, (ConvertTo-Json $Data -Depth 24)+[Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
+}
+
+function Invoke-RecoveryVhdxCapture {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Plan, [Parameter(Mandatory)]$Challenge,
+        [Parameter(Mandatory)][Guid]$ConfirmedPlanId, [Parameter(Mandatory)][string]$ConfirmationText,
+        [Parameter(Mandatory)][switch]$CleanShutdownConfirmed,
+        [Parameter(Mandatory)]$RuntimeIdentity)
+    if (-not $CleanShutdownConfirmed -or -not (Test-RecoveryVhdxWinPE)) { throw 'Whole-disk capture requires WinPE after an explicitly acknowledged clean server shutdown.' }
+    if ($RuntimeIdentity.SchemaId -ne 'winpe-recovery.runtime-build' -or [string]::IsNullOrWhiteSpace($RuntimeIdentity.PlatformVersion)) { throw 'A valid runtime build identity is required.' }
+    if ($Plan.OperationType -ne 'CaptureWholeDisksVhdx' -or $Plan.ProviderId -ne 'microsoft.virtdisk' -or $Plan.IsMutating -ne $true) { throw 'Unsupported VHDX capture plan.' }
+    [void](Test-RecoveryOperationConfirmation -OperationPlan $Plan -Challenge $Challenge -ConfirmedPlanId $ConfirmedPlanId -ConfirmationText $ConfirmationText)
+    $p = $Plan.Parameters
+    $fresh = New-RecoveryVhdxCapturePlan -SourceDiskStableId @($p.Sources.StableId) -DestinationDiskStableId $p.DestinationDiskStableId -DestinationPartitionStableId $p.DestinationPartitionStableId -DestinationRoot $p.DestinationRoot -Name $p.Name -OperationId $Plan.OperationId
+    if (@($p.PSObject.Properties).Count -ne @($fresh.Parameters.PSObject.Properties).Count) { throw 'Capture plan parameters differ from the supported contract.' }
+    foreach ($property in $fresh.Parameters.PSObject.Properties) {
+        if ((ConvertTo-Json $property.Value -Depth 24 -Compress) -cne (ConvertTo-Json $p.($property.Name) -Depth 24 -Compress)) { throw ('Capture plan no longer matches fresh discovery: '+$property.Name) }
+    }
+    if ((ConvertTo-Json $fresh.PlannedMutations -Depth 8 -Compress) -cne (ConvertTo-Json $Plan.PlannedMutations -Depth 8 -Compress)) { throw 'Capture mutations differ from the supported contract.' }
+    Initialize-RecoveryVhdxNative
+    $touched = New-Object 'System.Collections.Generic.List[object]'
+    $records = New-Object 'System.Collections.Generic.List[object]'
+    $restoreErrors = New-Object 'System.Collections.Generic.List[string]'
+    $failure = $null; $created = $false
+    try {
+        # New GUID paths only. No overwrite, resume, or cleanup of existing captures.
+        if ((Test-Path -LiteralPath $p.StagingPath) -or (Test-Path -LiteralPath $p.FinalPath)) { throw 'Capture paths appeared after confirmation; refusing overwrite.' }
+        Assert-RecoveryVhdxDestination $p
+        [void](New-Item -ItemType Directory -Path $p.StagingPath -ErrorAction Stop)
+        $created = $true
+        Write-RecoveryVhdxJson (Join-Path $p.StagingPath 'plan.json') $Plan
+        foreach ($source in @($p.Sources)) {
+            $touched.Add($source) # Include partially completed flag changes in restoration.
+            Set-RecoveryVhdxSourceFlags $source -IsOffline $true -IsReadOnly $true
+        }
+        foreach ($source in @($p.Sources)) {
+            # Revalidate destination path/identity before each new image, without
+            # replanning sources whose volume access paths are now offline.
+            Assert-RecoveryVhdxDestination $p
+            [void](Assert-RecoveryVhdxPath $p.StagingPath)
+            $output = Join-Path $p.StagingPath $source.FileName
+            $verification = Invoke-RecoveryVhdxNativeCapture $source $output
+            if ($verification.Verified -ne $true -or $verification.VerifiedBytes -ne $source.SizeBytes -or
+                    $verification.SourceLogicalSha256 -notmatch '^[0-9a-f]{64}$' -or
+                    $verification.SourceLogicalSha256 -cne $verification.ImageLogicalSha256) { throw 'Full logical read-back verification did not pass.' }
+            Assert-RecoveryVhdxDestination $p
+            Write-Progress -Id 72 -Activity ('Hashing '+$source.FileName) -Status 'Full VHDX file SHA-256; allow another complete image read' -PercentComplete -1
+            try { $fileHash=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() }
+            finally { Write-Progress -Id 72 -Activity 'Hashing VHDX file' -Completed }
+            $records.Add([pscustomobject]@{Source=$source;FileName=$source.FileName;Verification=$verification;FileSha256=$fileHash})
+            Write-RecoveryVhdxJson (Join-Path $p.StagingPath 'verified-disks.json') $records.ToArray()
+        }
+    } catch { $failure = $_ }
+    finally {
+        for ($i=$touched.Count-1; $i -ge 0; $i--) {
+            $source = $touched[$i]
+            try { Set-RecoveryVhdxSourceFlags $source -IsOffline $source.OriginalIsOffline -IsReadOnly $source.OriginalIsReadOnly }
+            catch { $restoreErrors.Add('Source '+$source.StableId+': '+$_.Exception.Message) }
+        }
+        if ($created -and ($null -ne $failure -or $restoreErrors.Count -gt 0 -or $records.Count -ne @($p.Sources).Count)) {
+            Assert-RecoveryVhdxDestination $p
+            Write-RecoveryVhdxJson (Join-Path $p.StagingPath 'failure.json') ([pscustomobject]@{
+                Status='Incomplete';OperationId=$Plan.OperationId;VerifiedDiskCount=$records.Count
+                Error=$(if ($null -ne $failure) {$failure.Exception.Message} else {'Capture interrupted or source flags could not be restored.'})
+                SourceFlagRestorationErrors=$restoreErrors.ToArray();PublicationBlocked=$true
+            })
+        }
+    }
+    if ($null -ne $failure) { throw $failure }
+    if ($restoreErrors.Count -gt 0) { throw ('Source flags could not be restored; staging retained. '+($restoreErrors -join '; ')) }
+    if ($records.Count -ne @($p.Sources).Count) { throw 'Incomplete capture; staging retained.' }
+    Assert-RecoveryVhdxDestination $p
+    # Publication is a same-volume directory rename after all verification and
+    # source restoration, independent of the WIM image-set/restore contracts.
+    $manifest = [pscustomobject][ordered]@{
+        SchemaId='winpe-recovery.vhdx-capture-set';SchemaVersion='1.0'
+        OperationId=$Plan.OperationId;Name=$p.Name;CapturedAtUtc=[DateTime]::UtcNow.ToString('o')
+        CaptureType='OfflineWholeDiskVhdx';Status='Verified';CleanShutdownAcknowledged=$true
+        SourceFlagsRestored=$true;BootTested=$false;ApplicationTested=$false
+        RuntimeIdentity=$RuntimeIdentity;ProviderId='microsoft.virtdisk';Disks=$records.ToArray()
+    }
+    Write-RecoveryVhdxJson (Join-Path $p.StagingPath 'capture-set.json') $manifest
+    [IO.File]::WriteAllLines((Join-Path $p.StagingPath 'SHA256SUMS'), [string[]]@($records | ForEach-Object {$_.FileSha256+'  '+$_.FileName}), (New-Object Text.UTF8Encoding($false)))
+    [IO.Directory]::Move($p.StagingPath, $p.FinalPath)
+    [pscustomobject]@{Status='Succeeded';OperationId=$Plan.OperationId;CaptureSetPath=$p.FinalPath;DiskCount=$records.Count;BootTested=$false;ApplicationTested=$false}
+}
+Export-ModuleMember -Function Get-RecoveryVhdxCaptureInventory, New-RecoveryVhdxCapturePlan, Invoke-RecoveryVhdxCapture

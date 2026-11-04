@@ -1,0 +1,118 @@
+# Offline server-to-VM VHDX capture
+
+Priority raised on 2026-11-04 for the Windows Server 2022 Pathfinder server.
+Use **Capture Whole Disks to VHDX (Server to VM)**, menu option 18. This separate
+whole-disk workflow preserves partition tables, EFI/MSR/recovery partitions and
+data. It does not generalize Windows, resize disks, change BCD, create a VM, or
+extend the existing WIM image-set/restore contracts.
+
+Mocked Windows tests pass. Native fixture checks, exact-media boot, genuine
+Server 2022 VM boot and Pathfinder checks are separate qualification gates.
+
+## Capture the server
+
+1. Record the firmware mode and every disk used by Windows, Pathfinder and its
+   data. Plan an outage and retain the existing recovery backup. Shut down the
+   applications and Windows cleanly, then boot WinPE. No VSS/live capture exists.
+2. Open option 18. Explicitly select **all** required source disks using the
+   displayed numbers and stable identities. Each selected disk produces one
+   VHDX; selecting the OS disk alone does not capture other disks' data.
+3. Select a different disk's healthy writable NTFS destination partition, then
+   enter a capture name. Nothing is formatted. The conservative space requirement
+   is full disk capacity plus the greater of 1% or 1 GiB per disk. No used-space
+   reduction or compression saving is assumed.
+4. Review source identities, sizes, partition counts, original flags, boot
+   recommendations, destination identity, output paths and all mutations.
+   **Y** acknowledges the clean shutdown and starts capture, verification,
+   evidence and publication. Any other answer cancels. No exact phrases or
+   repeated execution/evidence/publication prompts are required.
+5. Wait for completion. Ctrl+C cancels native work before releasing its buffers
+   or restoring source flags; a blocked storage driver can delay cancellation.
+   Staging is retained on failure or cancellation.
+
+Output goes to `RecoveryVhdxCaptures` on the explicitly selected partition.
+Each operation creates `.vhdx-<operation UUID>.partial`; only after every disk
+verifies and source flags restore does a same-volume rename publish
+`VhdxCapture-<operation UUID>`. Existing output is never overwritten or resumed.
+Preserve partial captures and `failure.json`. Source restoration errors block
+publication and identify the affected stable ID; inspect disk state before
+returning the physical server to service.
+
+## Contents and verification
+
+- `disk-001.vhdx`, `disk-002.vhdx`, etc., in explicit selection order.
+- `plan.json` records the reviewed identities, original flags and mutations.
+- `verified-disks.json` preserves completed disk evidence if a later disk fails.
+- `capture-set.json`, schema `winpe-recovery.vhdx-capture-set` version `1.0`,
+  records source layouts, geometry, verification, file SHA-256 and runtime
+  provenance. `BootTested` and `ApplicationTested` remain false. It is not a WIM
+  repository image-set manifest.
+- `SHA256SUMS` contains each VHDX file's SHA-256 for verifying copies.
+
+Verification checks logical capacity/sector geometry, attaches each image
+**read-only without drive letters**, and compares every logical byte and the
+full logical SHA-256 against its still-offline/read-only source. It detaches
+the image before restoring source flags. File hashes and logical disk hashes
+serve different purposes. Container creation, partition-table inspection or a
+matching file checksum alone cannot publish a capture set.
+
+## Supported scope
+
+Inputs must be explicitly identified, healthy basic GPT/MBR disks with known
+512/4096-byte sector geometry, up to 64 TiB each, and discoverable partitions.
+Recognized filesystems are NTFS, ReFS and FAT/FAT32; reserved partitions are
+preserved. Unknown/inaccessible layouts fail closed. MBR layouts with overlapping
+extended/logical partition records are unsupported in this increment. Hyper-V
+Generation 1 boot requires 512-byte logical sectors.
+
+Every NTFS/ReFS source volume needs a successful `NotEncrypted` assessment.
+Locked, unlocked-encrypted, protection-suspended and unknown BitLocker states
+are rejected. The local ADK's WinPE-SecureStartup base/language packages support
+assessment, including hidden volumes addressed by volume GUID. Sources already
+offline whose layout/encryption state cannot be read need separate preparation;
+planning never brings them online. Dynamic disks, Storage Spaces, unknown
+backing, technician protection and running-environment disks are rejected.
+
+All selected sources are temporarily read-only and offline. Stable identities
+and layouts are checked before every flag mutation. Original flags restore in
+reverse order even on failure. Native creation also requests
+`CREATE_VIRTUAL_DISK_FLAG_PREVENT_WRITES_TO_SOURCE_DISK`. Only new destination
+images are attached, read-only for verification. The capture may include
+deleted-space contents and adds no backup encryption.
+
+## Bring up the VM
+
+Copy the entire published set to VM storage and check `SHA256SUMS`. Retain the
+capture and work from copies. Create a Hyper-V VM matching the recorded firmware
+mode: **Generation 2 for UEFI**, **Generation 1 for BIOS/MBR**. The metadata's boot
+recommendation is a hint; data-only disks cannot establish a VM generation.
+Attach the boot disk and all data disks. Generation 1 boots its system disk
+from IDE. Firmware NVRAM and RAID-controller configuration are not disk contents.
+
+First boot with the virtual NIC disconnected or on an isolated test network.
+The installation keeps its computer identity and configuration. Verify Windows
+boots, all volumes/drive mappings are present, and network settings are correct.
+Run the normal Pathfinder service/application checks and validate its data
+before cutover. Check activation/licensing for the destination environment.
+Avoid simultaneous production-network operation of the server and its clone.
+Synthetic fixture success cannot establish genuine Server 2022 boot or
+Pathfinder correctness.
+
+## Boundaries and provenance
+
+Commands: `capture.vhdx.inventory`, `capture.vhdx.plan`, `capture.vhdx.execute`.
+Execution requires the unchanged plan, content-bound challenge, matching plan ID,
+affirmative `Y`, explicit `CleanShutdownConfirmed`, valid runtime build identity,
+and an independent WinPE check. Disks are never inferred from letters or ordering.
+
+`Recovery.VhdxCapture` owns planning and orchestration. `VhdxNative.cs` uses
+Windows inbox VirtDisk/kernel APIs on amd64 and compiles in memory under
+Windows PowerShell 5.1/.NET. No Hyper-V module, Disk2vhd, third-party binary or
+new redistribution dependency is added. Manage-volume privilege is thread-scoped
+and restored. Storage changes and native capture remain mockable boundaries.
+
+Primary contracts: [CreateVirtualDisk](https://learn.microsoft.com/en-us/windows/win32/api/virtdisk/nf-virtdisk-createvirtualdisk),
+[creation parameters](https://learn.microsoft.com/en-us/windows/win32/api/virtdisk/ns-virtdisk-create_virtual_disk_parameters),
+[source-write prevention](https://learn.microsoft.com/en-us/windows/win32/api/virtdisk/ne-virtdisk-create_virtual_disk_flag),
+[read-only attachment](https://learn.microsoft.com/en-us/windows/win32/api/virtdisk/nf-virtdisk-attachvirtualdisk),
+and [Hyper-V generations](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/plan/should-i-create-a-generation-1-or-2-virtual-machine-in-hyper-v).

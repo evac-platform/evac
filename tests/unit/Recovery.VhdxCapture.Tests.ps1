@@ -1,0 +1,185 @@
+#Requires -Version 5.1
+Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
+    BeforeAll {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
+        Import-Module (Join-Path $root 'src/Capture/Recovery.VhdxCapture.psd1') -Force
+        Import-Module (Join-Path $root 'src/Core/Confirmation/Recovery.Confirmation.psd1') -Force
+        function New-VhdxTestDisk($id, $number) {
+            [pscustomobject]@{StableId=$id;UniqueId=$id;Guid=$id;SerialNumber=$id;DiskNumber=$number
+                SizeBytes=[UInt64]128MB;LogicalSectorSize=512;PhysicalSectorSize=4096;PartitionStyle='GPT';BusType='SCSI'
+                IsBoot=$false;IsSystem=$false;IsOffline=$false;IsReadOnly=$false;HealthStatus='Healthy';OperationalStatus=@('Online');ProtectedReasons=@()}
+        }
+        function New-VhdxTestPartition($id, $disk, $number, $access) {
+            [pscustomobject]@{StableId=$id;ParentDiskStableId=$disk;DiskNumber=$number;PartitionNumber=1
+                OffsetBytes=[UInt64]1MB;SizeBytes=[UInt64]100MB;SizeRemainingBytes=[UInt64]20GB
+                GptType='ebd0a0a2-b9e5-4433-87c0-68b6b72699c7';MbrType='';IsActive=$false
+                FileSystem='NTFS';PartitionRole='WindowsOrData';TechnicianProtected=$false;IsReadOnly=$false
+                VolumeHealthStatus='Healthy';VolumeOperationalStatus=@('OK');AccessPaths=@($access)
+                BitLockerAssessment=[pscustomobject]@{Status='NotEncrypted'}}
+        }
+        function Invoke-TestVhdxCapture {
+            Invoke-RecoveryVhdxCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText Y -CleanShutdownConfirmed -RuntimeIdentity $identity
+        }
+    }
+    BeforeEach {
+        $output = Join-Path $TestDrive ([Guid]::NewGuid().ToString())
+        [void][IO.Directory]::CreateDirectory($output)
+        $storage = [pscustomobject]@{Disks=@((New-VhdxTestDisk source 7),(New-VhdxTestDisk destination 9))
+            Partitions=@((New-VhdxTestPartition source-part source 7 'Q:\'),(New-VhdxTestPartition destination-part destination 9 $output))}
+        $arguments = @{SourceDiskStableId=@('source');DestinationDiskStableId='destination';DestinationPartitionStableId='destination-part';DestinationRoot=$output;Name='Pathfinder Server 2022'}
+        Mock -ModuleName Recovery.VhdxCapture Get-RecoveryVhdxCaptureInventory { $storage }
+        Mock -ModuleName Recovery.VhdxCapture Get-RecoveryStorageInventory { $storage }
+        Mock -ModuleName Recovery.VhdxCapture Test-RecoveryVhdxWinPE { $true }
+        Mock -ModuleName Recovery.VhdxCapture Initialize-RecoveryVhdxNative {}
+        Mock -ModuleName Recovery.VhdxCapture Set-Disk {
+            param($Number,$IsReadOnly,$IsOffline)
+            $disk = @($storage.Disks | Where-Object DiskNumber -eq $Number)[0]
+            if ($PSBoundParameters.ContainsKey('IsOffline')) { $disk.IsOffline=$IsOffline }
+            if ($PSBoundParameters.ContainsKey('IsReadOnly')) { $disk.IsReadOnly=$IsReadOnly }
+        }
+        Mock -ModuleName Recovery.VhdxCapture Invoke-RecoveryVhdxNativeCapture {
+            param($Source,$OutputPath)
+            if (@($storage.Disks | Where-Object {$_.StableId -in @('source','source-two') -and (-not $_.IsOffline -or -not $_.IsReadOnly)}).Count -gt 0) { throw 'All sources must be quiescent before any clone.' }
+            [IO.File]::WriteAllText($OutputPath, 'mock disk image')
+            [pscustomobject]@{Verified=$true;VerifiedBytes=$Source.SizeBytes;SourceLogicalSha256=('a'*64);ImageLogicalSha256=('a'*64);Method='MockFullReadback'}
+        }
+        $plan = New-RecoveryVhdxCapturePlan @arguments
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        $identity = [pscustomobject]@{SchemaId='winpe-recovery.runtime-build';PlatformVersion='0.1.0';GitCommit='test'}
+    }
+    It 'plans read-only with all partitions and conservative full-capacity space' {
+        $plan.Parameters.Sources.Count | Should -Be 1
+        $plan.Parameters.RequiredFreeBytes | Should -Be (128MB+1GB)
+        $plan.PlannedMutations.Count | Should -Be 4
+        Test-Path $plan.Parameters.StagingPath | Should -BeFalse
+        Should -Invoke -ModuleName Recovery.VhdxCapture Set-Disk -Times 0
+    }
+    It 'publishes verified disks, hashes and provenance only after restoring flags' {
+        $result = Invoke-TestVhdxCapture
+        $result.Status | Should -Be Succeeded
+        $storage.Disks[0].IsOffline | Should -BeFalse
+        $storage.Disks[0].IsReadOnly | Should -BeFalse
+        Test-Path $plan.Parameters.StagingPath | Should -BeFalse
+        $manifest = Get-Content (Join-Path $result.CaptureSetPath 'capture-set.json') -Raw | ConvertFrom-Json
+        $manifest.SourceFlagsRestored | Should -BeTrue
+        $manifest.BootTested | Should -BeFalse
+        $manifest.ApplicationTested | Should -BeFalse
+        $manifest.Disks[0].FileSha256 | Should -Be ((Get-FileHash (Join-Path $result.CaptureSetPath 'disk-001.vhdx')).Hash.ToLowerInvariant())
+        $manifest.Disks[0].Source.Partitions.Count | Should -Be 1
+    }
+    It 'captures a multi-disk set only after all sources are offline and read-only' {
+        $storage.Disks += New-VhdxTestDisk source-two 12
+        $storage.Partitions += New-VhdxTestPartition second-part source-two 12 'R:\'
+        $arguments.SourceDiskStableId=@('source','source-two')
+        $plan=New-RecoveryVhdxCapturePlan @arguments
+        $challenge=New-RecoveryOperationConfirmationChallenge $plan
+        $result=Invoke-TestVhdxCapture
+        $result.DiskCount | Should -Be 2
+        Test-Path (Join-Path $result.CaptureSetPath 'disk-002.vhdx') | Should -BeTrue
+        $storage.Disks[2].IsOffline | Should -BeFalse
+    }
+    It 'rejects source/destination overlap, duplicate source selections and absent identities' {
+        $arguments.SourceDiskStableId=@('destination')
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*different disks*'
+        $arguments.SourceDiskStableId=@('source','source')
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*distinct*'
+        $arguments.SourceDiskStableId=@('missing')
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*identity*'
+    }
+    It 'rejects the running OS, dynamic disks and unsupported sector sizes' {
+        $storage.Disks[0].IsBoot=$true
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*running OS*'
+        $storage.Disks[0].IsBoot=$false
+        $storage.Partitions[0].GptType='af9b60a0-1431-4f62-bc68-3311714a69ad'
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*Dynamic*'
+        $storage.Partitions[0].GptType='ebd0a0a2-b9e5-4433-87c0-68b6b72699c7'
+        $storage.Disks[0].LogicalSectorSize=1024
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*sector geometry*'
+    }
+    It 'rejects encrypted, suspended, unknown or failed encryption assessment' -ForEach @(
+        @{State='EncryptedLocked'},@{State='ProtectionSuspended'},@{State='Unknown'},@{State='AssessmentFailed'},@{State='Unsupported'}
+    ) {
+        $storage.Partitions[0].BitLockerAssessment.Status=$State
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*NotEncrypted*'
+    }
+    It 'rejects insufficient space and paths owned by another partition' {
+        $storage.Partitions[1].SizeRemainingBytes=128MB
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*free space*'
+        $storage.Partitions[1].SizeRemainingBytes=20GB
+        $arguments.DestinationRoot='Q:\capture'
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*selected destination*'
+    }
+    It 'rejects tampered plans or changed identities before any disk state mutation' {
+        $plan.Parameters.Name='tampered'
+        {Invoke-TestVhdxCapture} | Should -Throw
+        $plan.Parameters.Name=$arguments.Name
+        $storage.Disks[0].SerialNumber='replacement'
+        {Invoke-TestVhdxCapture} | Should -Throw '*fresh discovery*'
+        Should -Invoke -ModuleName Recovery.VhdxCapture Set-Disk -Times 0
+    }
+    It 'refuses execution outside WinPE or without clean-shutdown acknowledgement' {
+        Mock -ModuleName Recovery.VhdxCapture Test-RecoveryVhdxWinPE {$false}
+        {Invoke-TestVhdxCapture} | Should -Throw '*requires WinPE*'
+        Mock -ModuleName Recovery.VhdxCapture Test-RecoveryVhdxWinPE {$true}
+        {Invoke-RecoveryVhdxCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText Y -CleanShutdownConfirmed:$false -RuntimeIdentity $identity} | Should -Throw '*clean server shutdown*'
+        Should -Invoke -ModuleName Recovery.VhdxCapture Set-Disk -Times 0
+    }
+    It 'retains staging, blocks publication and restores flags after provider failure' {
+        Mock -ModuleName Recovery.VhdxCapture Invoke-RecoveryVhdxNativeCapture {throw 'mock native failure'}
+        {Invoke-TestVhdxCapture} | Should -Throw '*mock native failure*'
+        Test-Path $plan.Parameters.FinalPath | Should -BeFalse
+        Test-Path (Join-Path $plan.Parameters.StagingPath 'failure.json') | Should -BeTrue
+        $storage.Disks[0].IsOffline | Should -BeFalse
+        $storage.Disks[0].IsReadOnly | Should -BeFalse
+    }
+    It 'blocks publication when byte count or logical hashes do not verify' {
+        Mock -ModuleName Recovery.VhdxCapture Invoke-RecoveryVhdxNativeCapture {
+            [pscustomobject]@{Verified=$true;VerifiedBytes=128MB;SourceLogicalSha256=('a'*64);ImageLogicalSha256=('b'*64)}
+        }
+        {Invoke-TestVhdxCapture} | Should -Throw '*verification did not pass*'
+        Test-Path $plan.Parameters.FinalPath | Should -BeFalse
+        $storage.Disks[0].IsOffline | Should -BeFalse
+    }
+    It 'restores the exact original read-only state' {
+        $storage.Disks[0].IsReadOnly=$true
+        $plan=New-RecoveryVhdxCapturePlan @arguments
+        $challenge=New-RecoveryOperationConfirmationChallenge $plan
+        [void](Invoke-TestVhdxCapture)
+        $storage.Disks[0].IsOffline | Should -BeFalse
+        $storage.Disks[0].IsReadOnly | Should -BeTrue
+    }
+    It 'blocks publication and records a restoration failure' {
+        Mock -ModuleName Recovery.VhdxCapture Set-Disk {param($Number,$IsReadOnly,$IsOffline)
+            if ($PSBoundParameters.ContainsKey('IsOffline') -and -not $IsOffline) {throw 'mock restore failure'}
+            if ($PSBoundParameters.ContainsKey('IsOffline')) {$storage.Disks[0].IsOffline=$IsOffline}
+            if ($PSBoundParameters.ContainsKey('IsReadOnly')) {$storage.Disks[0].IsReadOnly=$IsReadOnly}
+        }
+        {Invoke-TestVhdxCapture} | Should -Throw '*could not be restored*'
+        Test-Path $plan.Parameters.FinalPath | Should -BeFalse
+        $failure=Get-Content (Join-Path $plan.Parameters.StagingPath 'failure.json') -Raw | ConvertFrom-Json
+        $failure.PublicationBlocked | Should -BeTrue
+        $failure.SourceFlagRestorationErrors.Count | Should -Be 1
+    }
+    It 'never overwrites an existing capture directory' {
+        [void][IO.Directory]::CreateDirectory($plan.Parameters.StagingPath)
+        {Invoke-TestVhdxCapture} | Should -Throw '*must be new*'
+        Should -Invoke -ModuleName Recovery.VhdxCapture Set-Disk -Times 0
+    }
+    It 'restores sources and retains staging on cancellation' {
+        Mock -ModuleName Recovery.VhdxCapture Invoke-RecoveryVhdxNativeCapture {throw [OperationCanceledException]::new('Mock cancellation')}
+        {Invoke-TestVhdxCapture} | Should -Throw '*Mock cancellation*'
+        Test-Path $plan.Parameters.FinalPath | Should -BeFalse
+        $storage.Disks[0].IsOffline | Should -BeFalse
+        $storage.Disks[0].IsReadOnly | Should -BeFalse
+    }
+    It 'blocks publication when a destination mount path changes after capture' {
+        Mock -ModuleName Recovery.VhdxCapture Invoke-RecoveryVhdxNativeCapture {
+            $storage.Partitions[1].AccessPaths=@('Z:\')
+            [pscustomobject]@{Verified=$true;VerifiedBytes=128MB;SourceLogicalSha256=('a'*64);ImageLogicalSha256=('a'*64)}
+        }
+        {Invoke-TestVhdxCapture} | Should -Throw '*not bound*'
+        Test-Path $plan.Parameters.FinalPath | Should -BeFalse
+        $storage.Disks[0].IsOffline | Should -BeFalse
+        $storage.Disks[0].IsReadOnly | Should -BeFalse
+    }
+}

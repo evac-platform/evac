@@ -32,6 +32,23 @@ Describe 'Recovery.Commands' {
         }
     }
 
+    It 'plans VHDX capture through its independent explicit-selection boundary' {
+        Mock -ModuleName Recovery.Commands New-RecoveryVhdxCapturePlan {[pscustomobject]@{OperationType='CaptureWholeDisksVhdx'}}
+        $result=Invoke-RecoveryCommand -Name capture.vhdx.plan -Context (New-TestPlatformContext) -Parameters @{
+            SourceDiskStableId=@('os','data');DestinationDiskStableId='usb';DestinationPartitionStableId='usb-part';DestinationRoot='E:\Vhdx';Name='Pathfinder'
+        }
+        $result.Status | Should -Be Succeeded
+        Should -Invoke -ModuleName Recovery.Commands New-RecoveryVhdxCapturePlan -Times 1 -ParameterFilter {$SourceDiskStableId.Count -eq 2 -and $DestinationDiskStableId -eq 'usb'}
+    }
+    It 'refuses the VHDX execution command outside WinPE' {
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryVhdxCapture {}
+        $context=New-TestPlatformContext;$context.Environment.IsWinPE=$false
+        $result=Invoke-RecoveryCommand -Name capture.vhdx.execute -Context $context -Parameters @{
+            Plan=@{};Challenge=@{};ConfirmedPlanId=[Guid]::NewGuid();ConfirmationText='Y';CleanShutdownConfirmed=$true
+        }
+        $result.Status | Should -Be Failed
+        Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryVhdxCapture -Times 0
+    }
     It 'opens the browser through its independent capability boundary' {
         Mock -ModuleName Recovery.Commands Start-RecoveryChromium {[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true}}
         $result=Invoke-RecoveryCommand -Name tools.browser -Context (New-TestPlatformContext)
@@ -73,8 +90,8 @@ Describe 'Recovery.Commands' {
     }
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 55
-        @($catalog | Where-Object IsMutating).Count | Should -Be 14
+        $catalog.Count | Should -Be 58
+        @($catalog | Where-Object IsMutating).Count | Should -Be 15
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'
@@ -93,10 +110,10 @@ Describe 'Recovery.Commands' {
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 3
         $catalog.Name | Should -Contain 'operation.confirmation'
         $catalog.Name | Should -Contain 'boot-repair.diagnose'
-        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 9
+        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 10
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 5
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 13
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 14
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0

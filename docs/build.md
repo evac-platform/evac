@@ -1,5 +1,11 @@
 # Build design
 
+The 2026-11-04 [VHDX capture capability](vhdx-capture.md) adds the local ADK's
+WinPE-SecureStartup base and en-US packages after the existing PowerShell/storage
+baseline (14 CABs total). No ADK or Windows binary is redistributed in source.
+The amd64 inbox VirtDisk interop helper is source-only C#, compiled in memory
+by WinPE's .NET. WIM remains primary and ISO remains opt-in.
+
 ## Latest recorded candidate -- surveyed 2026-10-28
 
 Updated 2026-11-02: `WinPE-Recovery-Chromium-20261102-r1`, from clean `766a101`,

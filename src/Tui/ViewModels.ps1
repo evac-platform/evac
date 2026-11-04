@@ -20,6 +20,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'restore'; Title = 'Restore Windows Volume'; Command = 'restore.simulate'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'browser'; Title = 'Open Web Browser (Chromium)'; Command = 'tools.browser'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'capture-vhdx'; Title = 'Capture Whole Disks to VHDX (Server to VM)'; Command = 'capture.vhdx.inventory'; Wired = $true; CacheSeconds = 0 }
     )
 }
 

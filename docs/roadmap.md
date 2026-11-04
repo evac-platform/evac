@@ -54,7 +54,23 @@ The following bullets preserve the earlier survey evidence.
   audit. Ventoy delivery/cleanup for the latest candidate is not established by
   the retained October 20 record and must be checked on reconnection.
 
-## Next milestone -- genuine Windows restore and boot
+## Immediate priority -- Pathfinder Server 2022 to VM
+
+Raised 2026-11-04 at the user's request. The separate
+[whole-disk VHDX workflow](vhdx-capture.md) implements explicit multi-disk
+selection, offline native clones, full logical byte/hash comparison, source
+flag restoration and capture-set publication under one review/Y. The inbox
+provider requires no bundled third-party tool. Native fixture and exact-media
+qualification remain distinct from mocked implementation.
+
+Next: capture the cleanly shut down real server, create a VM with matching
+firmware generation and all captured disks, boot it on an isolated network and
+validate Pathfinder/data before cutover. Real-server and physical tests remain
+with the user. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
+restore are not implemented. This raises P2V capture ahead of the WIM restore
+milestone below without marking full-machine WIM recovery complete.
+
+## Following milestone -- genuine Windows restore and boot
 
 1. Select a genuine captured Windows installation and an explicitly identified,
    marked disposable target with sufficient expanded capacity. Windows-Test2 is

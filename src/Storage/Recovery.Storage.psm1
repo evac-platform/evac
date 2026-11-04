@@ -239,7 +239,7 @@ function Invoke-RecoveryBitLockerQuery {
     $bitLockerCommand = Get-Command -Name 'Get-BitLockerVolume' `
         -ErrorAction SilentlyContinue
     if ($null -ne $bitLockerCommand) {
-        $volume = & $bitLockerCommand -MountPoint $MountPoint -ErrorAction Stop
+        $volume = Get-BitLockerVolume -MountPoint $MountPoint -ErrorAction Stop
         if ($null -eq $volume) { return $null }
         return [pscustomobject][ordered]@{
             Provider = 'Get-BitLockerVolume'
@@ -254,20 +254,33 @@ function Invoke-RecoveryBitLockerQuery {
     $invokeCim = Get-Command -Name 'Invoke-CimMethod' -ErrorAction SilentlyContinue
     if ($null -eq $getCim -or $null -eq $invokeCim) { return $null }
     $drive = [IO.Path]::GetPathRoot($MountPoint).TrimEnd('\')
-    if ($drive -notmatch '^[A-Za-z]:$') { return $null }
-    $escapedDrive = $drive.Replace("'", "''")
-    $volume = & $getCim `
+    $filter = if ($MountPoint -match '^\\\\\?\\Volume\{[0-9a-fA-F-]{36}\}\\$') {
+        # Hidden recovery/data volumes can have a volume GUID without a letter.
+        "DeviceID = '"+$MountPoint.Replace('\','\\').Replace("'","''")+"'"
+    } elseif ($drive -match '^[A-Za-z]:$') {
+        "DriveLetter = '"+$drive.Replace("'", "''")+"'"
+    } else { return $null }
+    $volume = Get-CimInstance `
         -Namespace 'root\cimv2\Security\MicrosoftVolumeEncryption' `
         -ClassName 'Win32_EncryptableVolume' `
-        -Filter "DriveLetter = '$escapedDrive'" `
+        -Filter $filter `
         -ErrorAction Stop
     if ($null -eq $volume) { return $null }
-    $conversion = & $invokeCim -InputObject $volume `
+    $conversion = Invoke-CimMethod -InputObject $volume `
         -MethodName GetConversionStatus -ErrorAction Stop
-    $lock = & $invokeCim -InputObject $volume `
+    $lock = Invoke-CimMethod -InputObject $volume `
         -MethodName GetLockStatus -ErrorAction Stop
-    $protection = & $invokeCim -InputObject $volume `
+    $protection = Invoke-CimMethod -InputObject $volume `
         -MethodName GetProtectionStatus -ErrorAction Stop
+    foreach ($result in @($conversion,$lock,$protection)) {
+        $returnValue = Get-RecoveryStorageProperty $result 'ReturnValue'
+        if ($null -eq $returnValue -or [UInt32]$returnValue -ne 0) { throw 'BitLocker provider did not return a successful assessment.' }
+    }
+    if ($null -eq (Get-RecoveryStorageProperty $conversion 'ConversionStatus') -or
+            $null -eq (Get-RecoveryStorageProperty $lock 'LockStatus') -or
+            $null -eq (Get-RecoveryStorageProperty $protection 'ProtectionStatus')) {
+        throw 'BitLocker provider returned an incomplete assessment.'
+    }
     return [pscustomobject][ordered]@{
         Provider = 'Win32_EncryptableVolume'
         VolumeStatus = [int](Get-RecoveryStorageProperty $conversion 'ConversionStatus')

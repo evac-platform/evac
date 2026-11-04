@@ -17,7 +17,14 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 - Prefer Windows PowerShell 5.1 compatibility unless a component documents a
   different runtime.
 
-## Development status -- updated 2026-11-02
+## Development status -- updated 2026-11-04
+
+**New priority: [whole-disk VHDX capture](docs/vhdx-capture.md)** for migrating the
+Windows Server 2022 Pathfinder server to a VM. Menu option 18 supports explicit
+multi-disk selection, one review/Y, native cloning, full logical read-back,
+source flag restoration and verified publication. Genuine server boot and
+Pathfinder checks remain required; WIM volume capture/restore remains separate.
+The earlier qualification evidence below applies to its named builds.
 
 **Physical Windows-volume capture is proven; restore integration is proven on
 disposable VM storage. Restored real-Windows boot remains unqualified.** The

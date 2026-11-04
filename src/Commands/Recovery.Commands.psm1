@@ -33,6 +33,7 @@ Import-Module $captureVerificationModule -ErrorAction Stop
 foreach ($serviceModule in @(
         'Capture/Recovery.CaptureExecution.psd1'
         'Capture/Recovery.CaptureEvidence.psd1'
+        'Capture/Recovery.VhdxCapture.psd1'
         'Repositories/Recovery.Repositories.psd1'
         'Repositories/Recovery.RepositoryLifecycle.psd1'
         'Restore/Recovery.RestoreInspection.psd1'
@@ -233,6 +234,9 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'boot-repair.verify'; Phase = 'Verification'; Category = 'BootRepair'; Description = 'Verify stable targets, boot artifacts, and a Windows loader entry through read-only BCD enumeration.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'layout.verify'; Phase = 'Verification'; Category = 'Layout'; Description = 'Verify exact GPT partition order, sizes, types, filesystems, and WinRE visibility without mutation.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{ Name = 'capture.vhdx.inventory'; Phase = 'Inventory'; Category = 'Capture'; Description = 'Read-only whole-disk capture discovery and encryption assessment.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'capture.vhdx.plan'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Plan offline whole-disk VHDX capture from explicitly selected source disks to a separate NTFS partition.'; IsMutating = $false; Parameters = @('SourceDiskStableId','DestinationDiskStableId','DestinationPartitionStableId','DestinationRoot','Name'); RequiredParameters = @('SourceDiskStableId','DestinationDiskStableId','DestinationPartitionStableId','DestinationRoot','Name') }
+        [pscustomobject][ordered]@{ Name = 'capture.vhdx.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Clone, fully verify, restore source flags, and publish a whole-disk VHDX capture set after one affirmative review.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CleanShutdownConfirmed'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CleanShutdownConfirmed') }
         [pscustomobject][ordered]@{ Name = 'deployment.execute'; Phase = 'Execution'; Category = 'Deployment'; Description = 'Apply an image to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'restore.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Restore a Windows volume capture to an explicitly selected empty partition, provision UEFI boot files, and write bound evidence after fresh confirmation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'boot-repair.execute'; Phase = 'Execution'; Category = 'BootRepair'; Description = 'Rebuild UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
@@ -488,6 +492,22 @@ function Invoke-RecoveryCommand {
     }
 
     $operationId = [Guid]::NewGuid()
+    if ($Name -like 'capture.vhdx.*') {
+        try {
+            $data = switch ($Name) {
+                'capture.vhdx.inventory' { Get-RecoveryVhdxCaptureInventory }
+                'capture.vhdx.plan' { New-RecoveryVhdxCapturePlan @Parameters }
+                'capture.vhdx.execute' {
+                    if (-not $Context.Environment.IsWinPE) { throw 'VHDX capture execution requires WinPE.' }
+                    Invoke-RecoveryVhdxCapture @Parameters -RuntimeIdentity $Context.RuntimeIdentity
+                }
+            }
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded -Data $data
+        } catch {
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed -Errors @(
+                (New-RecoveryOperationError -Code 'VhdxCapture.Rejected' -Category Safety -Stage $Name -Message $_.Exception.Message -SuggestedAction 'Use fresh explicit disk selections; preserve any .partial staging directory and inspect failure.json.'))
+        }
+    }
     if ($Name -eq 'platform.preflight') {
         $report = Test-RecoveryRuntimePreflight -Context $Context
         $errors = @()

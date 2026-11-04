@@ -84,6 +84,7 @@ function Invoke-RecoveryTuiAction {
                 drivers = 'Invoke-RecoveryTuiAutomaticDriverRecovery'
                 images = 'Invoke-RecoveryTuiImageCatalog'
                 capture = 'Invoke-RecoveryTuiCapturePlan'
+                'capture-vhdx' = 'Invoke-RecoveryTuiVhdxCapture'
                 restore = 'Invoke-RecoveryTuiRestorePlan'
                 deploy = 'Invoke-RecoveryTuiDeploymentPlan'
                 'boot-repair' = 'Invoke-RecoveryTuiBootRepairPlan'

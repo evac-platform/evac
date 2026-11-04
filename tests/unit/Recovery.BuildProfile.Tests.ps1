@@ -61,7 +61,7 @@ Describe 'WinPE recovery build profile' {
         $profile.Architecture | Should -Be 'amd64'
         $profile.AdkVersion | Should -Be '10.1.26100.2454'
         $profile.Language | Should -Be 'en-US'
-        $profile.OptionalComponents.Count | Should -Be 12
+        $profile.OptionalComponents.Count | Should -Be 14
         $profile.OptionalComponents.Name | Should -Be @(
             'WinPE-WMI'
             'WinPE-WMI-en-US'
@@ -75,6 +75,8 @@ Describe 'WinPE recovery build profile' {
             'WinPE-DismCmdlets-en-US'
             'WinPE-StorageWMI'
             'WinPE-StorageWMI-en-US'
+            'WinPE-SecureStartup'
+            'WinPE-SecureStartup-en-US'
         )
         $profile.RequiredComponents | Should -Be @(
             'WinPE-WMI'
@@ -311,10 +313,10 @@ Describe 'WinPE recovery build profile' {
             -BuildProfile $profile
 
         $plan.BuildProfile.Id | Should -Be $profile.Id
-        $plan.OptionalComponents.Count | Should -Be 12
+        $plan.OptionalComponents.Count | Should -Be 14
         $plan.OptionalComponents[0].ProfileName | Should -Be 'WinPE-WMI'
         $plan.OptionalComponents[-1].ProfileName |
-            Should -Be 'WinPE-StorageWMI-en-US'
+            Should -Be 'WinPE-SecureStartup-en-US'
         @($plan.OptionalComponents | Where-Object {
                 -not $_.IsProfileComponent
             }).Count | Should -Be 0
@@ -341,7 +343,7 @@ Describe 'WinPE recovery build profile' {
         $publicPlan = $planJson | ConvertFrom-Json
         $publicPlan.BuildProfile.Id |
             Should -Be 'winpe-recovery-amd64-26100'
-        $publicPlan.OptionalComponents.Count | Should -Be 12
+        $publicPlan.OptionalComponents.Count | Should -Be 14
 
         $whatIfResult = & $buildScriptPath `
             -SourceWim $sourceWim `

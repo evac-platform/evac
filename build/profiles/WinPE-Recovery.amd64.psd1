@@ -101,5 +101,19 @@
             Language = 'en-US'
             DependsOn = @('WinPE-StorageWMI')
         }
+        @{
+            Name = 'WinPE-SecureStartup'
+            RelativePath = 'WinPE-SecureStartup.cab'
+            PackageNamePattern = '*WinPE-SecureStartup-Package*'
+            Language = ''
+            DependsOn = @('WinPE-WMI')
+        }
+        @{
+            Name = 'WinPE-SecureStartup-en-US'
+            RelativePath = 'en-us\WinPE-SecureStartup_en-us.cab'
+            PackageNamePattern = '*WinPE-SecureStartup-Package*'
+            Language = 'en-US'
+            DependsOn = @('WinPE-SecureStartup')
+        }
     )
 }

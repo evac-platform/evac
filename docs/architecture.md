@@ -1,5 +1,11 @@
 # Architecture
 
+The [whole-disk VHDX capture capability](vhdx-capture.md) is an independent
+PowerShell 5.1 module with an inbox VirtDisk provider. Its versioned disk-set
+metadata and command/TUI boundary remain separate from WIM image sets/restore.
+Read-only planning precedes confirmed temporary source state changes, native
+cloning, read-only full logical verification, source restoration and publication.
+
 ## Monorepo boundaries
 
 This project remains one modular Git repository. Its top-level ownership and

@@ -1,5 +1,12 @@
 # Safety model
 
+[Whole-disk VHDX capture](vhdx-capture.md) requires explicit source disks and a
+different destination disk/partition. One review/Y covers temporary source
+read-only/offline flags, new images, read-only verification attachment, flag
+restoration and publication. Unknown encryption, unsupported backing and changed
+identities fail closed. Verification/restoration failure retains staging and
+blocks publication. No source partition/filesystem writes or overwrite are planned.
+
 Full-machine source assessment is exposed through `machine.capture.assess`, a
 read-only source blueprint with explicit stable disk/Windows-partition selection.
 All partitions remain visible, including unsupported data/OEM content; unknown
