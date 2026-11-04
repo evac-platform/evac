@@ -257,7 +257,7 @@ function Invoke-RecoveryBitLockerQuery {
     $filter = if ($MountPoint -match '^\\\\\?\\Volume\{[0-9a-fA-F-]{36}\}\\$') {
         # Hidden recovery/data volumes can have a volume GUID without a letter.
         "DeviceID = '"+$MountPoint.Replace('\','\\').Replace("'","''")+"'"
-    } elseif ($drive -match '^[A-Za-z]:$') {
+    } elseif ($MountPoint -match '^[A-Za-z]:[\\/]?$' -and $drive -match '^[A-Za-z]:$') {
         "DriveLetter = '"+$drive.Replace("'", "''")+"'"
     } else { return $null }
     $volume = Get-CimInstance `

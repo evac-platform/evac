@@ -75,7 +75,9 @@ Generation 1 boot requires 512-byte logical sectors.
 Every NTFS/ReFS and non-EFI FAT source volume needs a successful `NotEncrypted` assessment.
 Locked, unlocked-encrypted, protection-suspended and unknown BitLocker states
 are rejected. The local ADK's WinPE-SecureStartup base/language packages support
-assessment, including hidden volumes addressed by volume GUID. Sources already
+assessment, including hidden volumes addressed by volume GUID.
+WMI assessments accept exact drive roots or volume GUIDs; a directory mount
+path is never substituted with its parent drive's encryption state. Sources already
 offline whose layout/encryption state cannot be read need separate preparation;
 planning never brings them online. Dynamic disks, Storage Spaces, unknown
 backing, technician protection and running-environment disks are rejected.

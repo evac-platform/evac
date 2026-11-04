@@ -33,4 +33,8 @@ Describe 'Read-only BitLocker CIM assessment' -Skip:($env:OS -ne 'Windows_NT') {
         Mock -ModuleName Recovery.Storage Invoke-CimMethod {[pscustomobject]@{ReturnValue=0}}
         (Get-RecoveryBitLockerAssessment -MountPoint 'Q:\').Status | Should -Be AssessmentFailed
     }
+    It 'does not assess the parent drive when given a directory mount path' {
+        (Get-RecoveryBitLockerAssessment -MountPoint 'Q:\MountedServerData').Status | Should -Be Unsupported
+        Should -Invoke -ModuleName Recovery.Storage Get-CimInstance -Times 0
+    }
 }
