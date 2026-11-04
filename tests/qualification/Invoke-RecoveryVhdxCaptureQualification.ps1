@@ -34,9 +34,9 @@ foreach ($id in $SourceDiskStableId) {
     if ($found.Count -ne 1) { throw 'Fixture identity is missing or ambiguous.' }
     $disk=$found[0]
     if ($id -eq $DestinationDiskStableId -or $disk.IsBoot -ne $false -or $disk.IsSystem -ne $false -or
-            $disk.PartitionStyle -ne 'RAW' -or $disk.BusType -ne 'SCSI' -or $disk.LogicalSectorSize -ne 512 -or
+            $disk.PartitionStyle -ne 'RAW' -or $disk.BusType -notin @('SCSI','SAS') -or $disk.LogicalSectorSize -ne 512 -or
             $disk.SizeBytes -notin @(256MB,512MB) -or @($inventory.Partitions | Where-Object DiskNumber -eq $disk.DiskNumber).Count -gt 0) {
-        throw 'Only explicitly selected new RAW 256/512 MiB SCSI fixture disks in this disposable VM are eligible.'
+        throw 'Only explicitly selected new RAW 256/512 MiB SAS/SCSI fixture disks in this disposable VM are eligible.'
     }
     $fixtures += $disk
 }
