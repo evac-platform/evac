@@ -1271,7 +1271,9 @@ function Assert-RecoveryPowerShellBaselinePlan {
     $profileComponents = @($Plan.OptionalComponents | Where-Object {
             $_.IsProfileComponent -and $_.IsRequired
         })
-    if ($profileComponents.Count -ne $expectedNames.Count) {
+    # Additional declared/profile-validated packages may follow the complete
+    # ordered baseline (for example SecureStartup for BitLocker assessment).
+    if ($profileComponents.Count -lt $expectedNames.Count) {
         throw 'The build plan does not contain every required neutral and language package.'
     }
     for ($index = 0; $index -lt $expectedNames.Count; $index++) {
