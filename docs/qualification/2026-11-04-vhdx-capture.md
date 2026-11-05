@@ -25,12 +25,13 @@ capture of a roughly 500 GB disk. The regression reproduced the same
 the greater-of-1-GiB-or-one-percent rule. All 26 VHDX tests passed in Windows
 PowerShell 5.1 and GitHub checks passed.
 
-`WinPE-Recovery-VHDX-20261106-r3` was assembled from clean `11d286a` and
+`WinPE-Recovery-VHDX-20261105-r3` was assembled from clean `11d286a` and
 passed all 18 artifact checks. The exact ISO booted to the recovery menu in
 the disposable VM. The embedded module hash matched the fixed source, and
 WinPE PowerShell returned the expected reserve for the reported value.
 The Desktop ISO was moved to the user's home-server mount after the share copy
-matched the build hash. Physical r3 capture is pending.
+matched the build hash. The filename date was corrected to the build computer's
+local date. The image hashes are unchanged. Physical r3 capture is pending.
 
 | Artifact | SHA-256 |
 | --- | --- |

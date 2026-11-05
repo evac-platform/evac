@@ -30,6 +30,8 @@ These rules apply to the entire repository.
   adding any dependency or bundled tool. Apache-2.0 applies to contributions.
 - Keep generated content under ignored build, staging, mount, test-result, or
   `dist/` paths. Do not claim an artifact works until it is built and boot-tested.
+- Use the build computer's local calendar date for the `yyyyMMdd` part of
+  artifact names. WinPE, VM and analytics timestamps can be inaccurate.
 - User build retention preference (updated 2026-11-05): test only the latest
   build, and keep exactly one previous build as a fallback. After a replacement
   build passes artifact verification and boot testing, keep the current build
