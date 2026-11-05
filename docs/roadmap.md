@@ -27,15 +27,20 @@ Evidence: [physical capture audit](qualification/2026-10-11-physical-capture.md)
 
 ## Latest build and validation
 
-Updated 2026-11-04: latest candidate is `WinPE-Recovery-VHDX-20261104-r1`.
-Its final build from clean `38530ba` passes all 18 artifact checks and includes
-startup cancellation, FAT-data encryption and exact-volume assessment guards. The Windows PowerShell 5.1 full
-suite passed 931 tests before that hardening; all 28 focused checks then passed.
-Native VM start is blocked by insufficient C: space for the 6144 MiB runtime
-file; scratch cleanup was rejected by automatic approval review and manual
-removal was requested. Boot/native capture and Desktop/Ventoy delivery are
-pending. No older release cleanup has run because the replacement boot gate is
-not satisfied. See the [VHDX qualification record](qualification/2026-11-04-vhdx-capture.md).
+Updated 2026-11-04: corrected candidate `WinPE-Recovery-VHDX-20261104-r2`
+was built from clean `6a0e257` and passes 18 artifact checks and exact-ISO
+boot/selection/review checks. The r1 ISO also passed menu/cancellation checks.
+Native GPT/MBR fixture capture with
+corrected source passed full logical byte/hash comparison, source restoration
+and publication. It exposed and resolved WinRE protection and non-encryptable
+system-partition assessment issues. The PowerShell 5.1 full suite passed 931
+tests before hardening, followed by 28 focused checks and 25 final VHDX checks.
+The final r2 native TUI run was interrupted when C: filled and Hyper-V paused
+the VM with critical I/O errors. The VM was stopped; partial staging is preserved.
+Completing that run needs manual space cleanup because automatic approval review
+blocked old-build deletion. Current r2 and previous r1 Desktop ISO copies are
+hash-verified; old-build cleanup and Ventoy delivery/cleanup remain pending.
+See the [VHDX qualification record](qualification/2026-11-04-vhdx-capture.md).
 The paragraphs below preserve earlier qualified-browser and restore evidence.
 
 Updated 2026-11-02: qualified browser candidate is `WinPE-Recovery-Chromium-20261102-r1`, built from

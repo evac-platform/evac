@@ -7,10 +7,14 @@ data. It does not generalize Windows, resize disks, change BCD, create a VM, or
 extend the existing WIM image-set/restore contracts.
 
 The Windows PowerShell 5.1 full run passed 931 tests; subsequent focused
-hardening checks also pass. Candidate `WinPE-Recovery-VHDX-20261104-r1`,
-built from clean `38530ba`, passes all 18
-artifact checks. Native fixture/exact-media boot are pending host free space;
-the 6 GiB qualification VM could not allocate its runtime file. Genuine Server
+hardening checks also pass. Native GPT/MBR fixture capture with corrected
+source `6a0e257` passed full logical comparison, source restoration and publication.
+The r1 ISO passed all 18 artifact checks and exact-ISO boot/menu testing;
+corrected candidate `WinPE-Recovery-VHDX-20261104-r2` passes 18 artifact checks
+and exact-ISO boot/selection/review checks. Its final TUI run reached logical
+read-back before host storage exhaustion interrupted the VM; completion is
+pending space cleanup.
+Genuine Server
 2022 VM boot and Pathfinder checks remain separate gates. See the
 [qualification record](qualification/2026-11-04-vhdx-capture.md).
 

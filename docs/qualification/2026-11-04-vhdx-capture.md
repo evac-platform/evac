@@ -5,7 +5,7 @@ No real server or physical source disk was captured or modified.
 
 ## Implementation and automated checks
 
-- Final runtime source: `38530ba`, including native-job startup cleanup,
+- Initial r1 runtime source: `38530ba`, including native-job startup cleanup,
   FAT-data encryption checks and exact-volume BitLocker assessment. Native
   interop compiles under Windows PowerShell 5.1 and PowerShell 7.
 - PowerShell 7 full run: 930 passed, zero failed; the subsequently added build
@@ -17,7 +17,29 @@ No real server or physical source disk was captured or modified.
 - [GitHub safe checks for 38530ba](https://github.com/conoaks/winpe-recovery-platform/actions/runs/41915868123)
   passed. CI does not assemble or boot WinPE.
 
-## Built artifact
+## Corrected r2 artifact
+
+`WinPE-Recovery-VHDX-20261104-r2` was built from clean
+`6a0e25759474244e6c2fde21b4278793f7f25b19`. All 18 artifact checks pass;
+the input WIM is unchanged and the marked assembly workspace was removed.
+The exact ISO booted to the TUI, and option 18 displayed the explicit source and
+destination selectors and complete review. Native capture through that TUI used
+both marked fixtures and the existing log destination, with one Y. Operation
+`4aa91627-41bc-478f-8c1a-fe5e35ec9cbc` reached full logical read-back on disk 1.
+The host's C: then reached zero free bytes, and the VM entered `PausedCritical`
+with `Disk(s) encountered critical IO errors`. It was stopped to release the
+6144 MiB runtime allocation. This run did not establish successful publication
+or source-flag restoration. Its `.partial` staging and captured files are preserved
+on the log disk; the previously successful diagnostic capture is preserved too.
+The native source qualification below remains valid; this final release TUI
+completion needs additional host space.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| WIM | `196de20123311a60ecb23fa95b8cc182ca854be6d42f4d028a12e30a3f4d7382` |
+| ISO | `51ee2db5c067df883baccb5f725459397ee14329c602fc491bdf2af6af389c87` |
+
+## Initial r1 artifact
 
 Candidate: `WinPE-Recovery-VHDX-20261104-r1`, clean source `38530ba`.
 The build used the locally installed ADK and 14 base/language CABs, including
@@ -34,11 +56,56 @@ packages after the full ordered PowerShell baseline while still checking their
 identities/hashes and rejecting missing baseline packages. No runtime payload
 changed for that validator correction.
 
-## Native qualification remains blocked
+## Native qualification -- passed with corrected source
+
+Storage cleanup by the user unblocked VM startup. The exact r1 ISO booted and
+showed option 18; source selection opened and cancellation returned to the TUI.
+Native testing then found two compatibility issues: treating WinRE content as a
+running recovery environment, and requiring WMI encryptable-volume instances for
+non-encryptable system/recovery partitions. Both were corrected, with 25 focused
+PowerShell 5.1 tests passing and
+[source CI passing](https://github.com/conoaks/winpe-recovery-platform/actions/runs/41939259605).
+
+The diagnostic ISO used the unchanged r1 WIM plus corrected source matching
+`6a0e257`. Its runner selected the fixture source IDs and existing log destination
+by explicit stable identities, displayed the complete plan and affirmed capture.
+The actual inbox VirtDisk clone, read-only attachment, full logical byte/SHA-256
+comparison, detach, file hashing, restoration and publication all succeeded.
+The file and unallocated-sector canaries were included in the full comparison.
+
+| Source | Layout | Verified logical bytes | Logical SHA-256 |
+| --- | --- | --- | --- |
+| 512 MiB | GPT EFI/MSR/NTFS/WinRE | 536870912 | `916d588678ac238126032e307d801bf3f577fb7c3820cabcb3919cb1bf7d7da5` |
+| 256 MiB | Active MBR NTFS | 268435456 | `3fd133904687926a0879c38bcdd20e156606560927728fc2dd05f3e05cab9e8b` |
+
+Both source and image logical hashes matched. Publication operation
+`c07ddc97-2f8c-435b-a423-c862a553e7c9` returned `Succeeded`, with two VHDXs and
+`SourceFlagsRestored=true`. A separate fresh Get-Disk view confirmed both sources
+online and writable, matching their original flags. `BootTested` and
+`ApplicationTested` remain false for the captured synthetic disks. PowerShell 7
+`Test-Json` validated the published metadata against
+`schemas/vhdx-capture-set.schema.json` successfully.
+
+Evidence was exported read-only through the VM broker to
+`C:\ProgramData\CodexQualificationVM\ExportedLogs\b8df1cb8-b96d-4b46-b394-e4aa7267ff0b`.
+The native report SHA-256 is
+`7ec629537acd5c0fdcd08ebc0525b71df34e9f0efe75e1e45fc3190cc70596e7`;
+the capture-set metadata SHA-256 is
+`bcd782121f2e4764306e3daaeb348f3e04f1c2185fa982e635dde14e1c1303ed`.
+Tested module SHA-256:
+`a596c7355bc4d93a1658cdc4bf2032bf8d343522db5d2e5c86b4407dfcd81691`;
+tested C# SHA-256:
+`214d8a13249803dcd7d88dbaba3da770516bfcc351aa1abba92b09193ba70e2a`.
+
+The corrected release candidate r2 includes these exact tested source files.
+Its artifact verification, exact-ISO boot, native TUI workflow and delivery are
+recorded separately above.
+
+## Initial blocked attempt and fixture identities
 
 The fixed disposable `WinPE-Qualification` VM was Off. New RAW fixture VHDXs
 were created through the scoped SYSTEM broker and attached at explicit SCSI
-locations; neither was initialized:
+locations. They were subsequently initialized by the marked qualification harness:
 
 | Fixture | Capacity | Attachment |
 | --- | --- | --- |
@@ -46,7 +113,7 @@ locations; neither was initialized:
 | `vhdx-p2v-mbr-20261104-r1.vhdx` | 256 MiB | SCSI 0:5 |
 
 VM start failed with `0x80070070`: Hyper-V could not allocate its 6144 MiB
-VMRS runtime file on C:. The release ISO is now attached for the next attempt.
+VMRS runtime file on C:. The release ISO was attached for the next attempt.
 An earlier diagnostic ISO used the initial candidate WIM plus the qualification
 script; it never booted. Automatic approval review blocked removal of its two
 generated scratch copies with `blocked by policy`; manual removal was requested:
@@ -54,7 +121,7 @@ generated scratch copies with `blocked by policy`; manual removal was requested:
 - `work/vhdx-native-qual-media-20261104-r1/media/sources/boot.wim`
 - `work/WinPE-VhdxQualification-20261104-r1.iso`
 
-No WinPE boot or native clone/read-back success is claimed. The marked
+At the initial blocked attempt no boot/clone success was claimed. The marked
 [qualification harness](../../tests/qualification/Invoke-RecoveryVhdxCaptureQualification.ps1)
 requires explicit source identities, separate destination identities, disposable
 Hyper-V/WinPE infrastructure and affirmative fixture/capture switches. It will
@@ -63,8 +130,16 @@ unallocated-sector canaries, then run production capture and full logical
 comparison. Capture publication and source flag restoration must succeed before
 recording native qualification.
 
-The candidate has not been delivered to Desktop/Ventoy or qualified physically.
-Release retention cleanup remains pending the replacement's boot gate; older
-releases, captures, analytics and qualification records were preserved.
+The r2 ISO and immediately previous r1 ISO were copied to the Desktop, with each
+copy's SHA-256 compared against `dist/`. Both match the tabled hashes; no checksum
+sidecars were copied. Physical qualification remains with the user.
+Automatic approval review again rejected obsolete `dist/` build deletion with
+`blocked by policy`. No deletion occurred. A read-only inventory of 22 obsolete
+artifact/sidecar/Desktop paths is recorded locally in
+`work/vhdx-retention-pending-20261104.json`. Manual cleanup should retain current
+r2 and immediately previous r1, plus captures, analytics, qualification records
+and other rescue tools. The r1 fallback predates the WinRE/system-partition fixes.
+No removable/Ventoy volume was connected during discovery; USB delivery and
+cleanup remain pending verified reconnection.
 Actual Server 2022 VM boot, disk mappings, networking, activation and Pathfinder
 health/data checks must follow native fixture qualification before cutover.
