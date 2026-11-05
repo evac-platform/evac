@@ -17,6 +17,25 @@ No real server or physical source disk was captured or modified.
 - [GitHub safe checks for 38530ba](https://github.com/conoaks/winpe-recovery-platform/actions/runs/41915868123)
   passed. CI does not assemble or boot WinPE.
 
+## r3 large-disk planning fix
+
+A physical r2 test reported an Int32 overflow in `Math.Max` while planning
+capture of a roughly 500 GB disk. The regression reproduced the same
+`5001078621`-byte reserve. Commit `11d286a` uses UInt64 operands and preserves
+the greater-of-1-GiB-or-one-percent rule. All 26 VHDX tests passed in Windows
+PowerShell 5.1 and GitHub checks passed.
+
+`WinPE-Recovery-VHDX-20261106-r3` was assembled from clean `11d286a` and
+passed all 18 artifact checks. The exact ISO booted to the recovery menu in
+the disposable VM. The embedded module hash matched the fixed source, and
+WinPE PowerShell returned the expected reserve for the reported value.
+The Desktop ISO copy matched the build hash. Physical r3 capture is pending.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| WIM | `ef57bfd3e3b38980b8aa42fa1b573a777dd1559296a8067f9c6010a7dde12335` |
+| ISO | `0a40064033cc3d53b152f67f720b6009411389f6d5934aa0f599553ff759f0ec` |
+
 ## Corrected r2 artifact
 
 `WinPE-Recovery-VHDX-20261104-r2` was built from clean
