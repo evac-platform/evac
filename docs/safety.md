@@ -6,6 +6,9 @@ read-only/offline flags, new images, read-only verification attachment, flag
 restoration and publication. Unknown encryption, unsupported backing and changed
 identities fail closed. Verification/restoration failure retains staging and
 blocks publication. No source partition/filesystem writes or overwrite are planned.
+For WMI-omitted NTFS WinRE/active boot partitions, capture requires a freshly
+identity-bound plain NTFS boot-header check. Known encrypted/suspended,
+failed/unknown assessments and ordinary data volumes cannot use this exception.
 
 Full-machine source assessment is exposed through `machine.capture.assess`, a
 read-only source blueprint with explicit stable disk/Windows-partition selection.

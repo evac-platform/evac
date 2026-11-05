@@ -10,6 +10,23 @@ using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace Recovery.Vhdx {
+    public static class Probe {
+        public static bool IsPlainNtfsHeader(byte[] header, uint sector) {
+            return header!=null && header.Length>=512 &&
+                Encoding.ASCII.GetString(header,3,8)=="NTFS    " &&
+                header[510]==0x55 && header[511]==0xAA &&
+                (uint)(header[11] | (header[12]<<8))==sector;
+        }
+        public static bool ReadPlainNtfsHeader(string path, long offset, uint sector) {
+            if ((sector!=512 && sector!=4096) || offset<0 || offset%sector!=0) throw new ArgumentException("Invalid partition geometry.");
+            using (FileStream stream=Native.ReadDisk(path)) {
+                stream.Seek(offset,SeekOrigin.Begin);
+                byte[] header=new byte[sector]; int read=0;
+                while(read<header.Length) { int n=stream.Read(header,read,header.Length-read); if(n==0) throw new EndOfStreamException(); read+=n; }
+                return IsPlainNtfsHeader(header,sector);
+            }
+        }
+    }
     // Enable the required privilege on this thread only, restoring its token
     // afterward. Never change the process token used by other capabilities.
     internal sealed class VolumePrivilege : IDisposable {

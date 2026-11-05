@@ -74,6 +74,14 @@ extended/logical partition records are unsupported in this increment. Hyper-V
 Generation 1 boot requires 512-byte logical sectors.
 
 Every NTFS/ReFS and non-EFI FAT source volume needs a successful `NotEncrypted` assessment.
+An exception applies only when WMI omits an NTFS WinRE or active boot partition:
+the provider must report `Unsupported`, and an identity-bound read of the
+physical partition must positively match the plain NTFS OEM signature, sector
+geometry and boot signature. The verified offsets are recorded in the capture
+set. This exception never accepts known encryption, suspended protection,
+assessment errors, unknown states or ordinary data partitions. A WinRE
+partition's presence does not itself mean the disk hosts the running WinPE;
+running-OS and technician protections remain enforced.
 Locked, unlocked-encrypted, protection-suspended and unknown BitLocker states
 are rejected. The local ADK's WinPE-SecureStartup base/language packages support
 assessment, including hidden volumes addressed by volume GUID.
@@ -126,3 +134,8 @@ Primary contracts: [CreateVirtualDisk](https://learn.microsoft.com/en-us/windows
 [source-write prevention](https://learn.microsoft.com/en-us/windows/win32/api/virtdisk/ne-virtdisk-create_virtual_disk_flag),
 [read-only attachment](https://learn.microsoft.com/en-us/windows/win32/api/virtdisk/nf-virtdisk-attachvirtualdisk),
 and [Hyper-V generations](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/plan/should-i-create-a-generation-1-or-2-virtual-machine-in-hyper-v).
+
+The system-partition assessment boundary uses Microsoft's
+[encryptable-volume class contract](https://learn.microsoft.com/en-us/windows/win32/secprov/win32-encryptablevolume)
+and the original [libbde format research](https://github.com/libyal/libbde/blob/main/documentation/BitLocker%20Drive%20Encryption%20%28BDE%29%20format.asciidoc)
+for identifying FVE volume headers. No libbde code or binary is bundled.

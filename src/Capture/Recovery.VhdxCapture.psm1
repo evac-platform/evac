@@ -92,6 +92,20 @@ function Assert-RecoveryVhdxDestination {
     Assert-RecoveryVhdxPathOwner $Parameters.DestinationRoot $inventory $Parameters.DestinationPartitionStableId
 }
 
+function Test-RecoveryVhdxPlainNtfsSystemPartition {
+    param($Disk, $Partition)
+    $fresh=Get-RecoveryStorageInventory
+    $current=Get-RecoveryVhdxDisk $fresh $Disk.StableId
+    foreach($field in @('UniqueId','Guid','SerialNumber','SizeBytes','LogicalSectorSize','PhysicalSectorSize')) {
+        if ([string]$current.$field -cne [string]$Disk.$field) { throw 'Source identity changed before read-only NTFS header assessment.' }
+    }
+    $parts=@($fresh.Partitions | Where-Object { $_.DiskNumber -eq $current.DiskNumber -and $_.StableId -eq $Partition.StableId })
+    if ($current.IsBoot -ne $false -or $current.IsSystem -ne $false -or $parts.Count -ne 1 -or
+            $parts[0].OffsetBytes -ne $Partition.OffsetBytes -or $parts[0].SizeBytes -ne $Partition.SizeBytes) { throw 'Source partition binding changed before NTFS header assessment.' }
+    Initialize-RecoveryVhdxNative
+    [Recovery.Vhdx.Probe]::ReadPlainNtfsHeader(('\\.\PhysicalDrive'+$current.DiskNumber),[long]$Partition.OffsetBytes,[uint32]$current.LogicalSectorSize)
+}
+
 function New-RecoveryVhdxCapturePlan {
     [CmdletBinding()]
     param(
@@ -130,7 +144,7 @@ function New-RecoveryVhdxCapturePlan {
                 $disk.IsOffline -notin @($true,$false) -or $disk.IsReadOnly -notin @($true,$false) -or
                 $disk.HealthStatus -ne 'Healthy' -or $disk.PartitionStyle -notin @('GPT','MBR') -or
                 $disk.BusType -notin @('USB','SATA','ATA','NVMe','SAS','SCSI','RAID','SD','MMC','1394','File Backed Virtual') -or
-                @($disk.ProtectedReasons | Where-Object {$_ -in @('TechnicianDefined','ContainsRecoveryEnvironment','RunningOperatingSystem')}).Count -gt 0) {
+                @($disk.ProtectedReasons | Where-Object {$_ -in @('TechnicianDefined','RunningOperatingSystem')}).Count -gt 0) {
             throw 'Source must be an identified, healthy, basic GPT/MBR disk outside the running OS, without technician protection.'
         }
         if ([UInt64]$disk.SizeBytes -lt 3MB -or [UInt64]$disk.SizeBytes -gt 64TB -or
@@ -138,6 +152,7 @@ function New-RecoveryVhdxCapturePlan {
                 ([UInt64]$disk.SizeBytes % [UInt64]$disk.LogicalSectorSize) -ne 0) { throw 'Source capacity or sector geometry is unsupported.' }
         $partitions = @($Inventory.Partitions | Where-Object DiskNumber -eq $disk.DiskNumber)
         if ($partitions.Count -eq 0) { throw 'Source partition layout is unavailable; no state is changed during planning.' }
+        $plainSystemOffsets=@()
         foreach ($partition in $partitions) {
             if ($partition.TechnicianProtected -eq $true -or [string]$partition.MbrType -in @('66','0x42') -or
                     ([string]$partition.GptType).Trim('{}') -in @('5808c8aa-7e8f-42e0-85d2-e1e90434cfb3','af9b60a0-1431-4f62-bc68-3311714a69ad','e75caf8f-f680-4cee-afa3-b001e56efc2d')) {
@@ -150,7 +165,16 @@ function New-RecoveryVhdxCapturePlan {
                 ($partition.FileSystem -in @('FAT','FAT32') -and $partition.PartitionRole -ne 'EfiSystem')
             if ($needsEncryptionAssessment -and
                     ($null -eq $partition.BitLockerAssessment -or $partition.BitLockerAssessment.Status -ne 'NotEncrypted')) {
-                throw 'Every source data/recovery volume needs a successful NotEncrypted BitLocker assessment; suspended protection is still encrypted.'
+                # BitLocker's WMI class omits non-encryptable WinRE/system
+                # partitions. Accept only positively identified plain NTFS there,
+                # never a failed/unknown/known-encrypted assessment or data volume.
+                $omittedSystem = $partition.FileSystem -eq 'NTFS' -and $null -ne $partition.BitLockerAssessment -and
+                    $partition.BitLockerAssessment.Status -eq 'Unsupported' -and
+                    ($partition.PartitionRole -eq 'WindowsRecovery' -or $partition.IsActive -eq $true)
+                if (-not $omittedSystem -or -not (Test-RecoveryVhdxPlainNtfsSystemPartition $disk $partition)) {
+                    throw 'Every source data/recovery volume needs a successful NotEncrypted assessment or a validated plain NTFS system/recovery header; suspended protection is still encrypted.'
+                }
+                $plainSystemOffsets += [UInt64]$partition.OffsetBytes
             }
             if ($partition.FileSystem -notin @('NTFS','ReFS','FAT','FAT32') -and $partition.PartitionRole -ne 'MicrosoftReserved') {
                 throw 'Unknown, inaccessible, or unsupported source filesystem; encrypted sources are unsupported.'
@@ -175,6 +199,7 @@ function New-RecoveryVhdxCapturePlan {
             PartitionStyle=[string]$disk.PartitionStyle; BusType=[string]$disk.BusType
             OriginalIsOffline=[bool]$disk.IsOffline; OriginalIsReadOnly=[bool]$disk.IsReadOnly
             BootRecommendation=$boot; Partitions=$layout
+            PlainNtfsSystemPartitionOffsets=$plainSystemOffsets
             FileName=('disk-{0:D3}.vhdx' -f ($sources.Count+1))
         }
         $required += [UInt64]$disk.SizeBytes + [UInt64][Math]::Max(1GB, [Math]::Ceiling([double]$disk.SizeBytes*0.01))

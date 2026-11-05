@@ -4,6 +4,7 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         Import-Module (Join-Path $root 'src/Capture/Recovery.VhdxCapture.psd1') -Force
         Import-Module (Join-Path $root 'src/Core/Confirmation/Recovery.Confirmation.psd1') -Force
+        if (-not ('Recovery.Vhdx.Probe' -as [type])) { Add-Type -Path (Join-Path $root 'src/Capture/VhdxNative.cs') }
         function New-VhdxTestDisk($id, $number) {
             [pscustomobject]@{StableId=$id;UniqueId=$id;Guid=$id;SerialNumber=$id;DiskNumber=$number
                 SizeBytes=[UInt64]128MB;LogicalSectorSize=512;PhysicalSectorSize=4096;PartitionStyle='GPT';BusType='SCSI'
@@ -31,6 +32,7 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         Mock -ModuleName Recovery.VhdxCapture Get-RecoveryStorageInventory { $storage }
         Mock -ModuleName Recovery.VhdxCapture Test-RecoveryVhdxWinPE { $true }
         Mock -ModuleName Recovery.VhdxCapture Initialize-RecoveryVhdxNative {}
+        Mock -ModuleName Recovery.VhdxCapture Test-RecoveryVhdxPlainNtfsSystemPartition {throw 'Unexpected header probe.'}
         Mock -ModuleName Recovery.VhdxCapture Set-Disk {
             param($Number,$IsReadOnly,$IsOffline)
             $disk = @($storage.Disks | Where-Object DiskNumber -eq $Number)[0]
@@ -53,6 +55,39 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         $plan.PlannedMutations.Count | Should -Be 4
         Test-Path $plan.Parameters.StagingPath | Should -BeFalse
         Should -Invoke -ModuleName Recovery.VhdxCapture Set-Disk -Times 0
+    }
+    It 'allows a source containing WinRE without relaxing running-environment protection' {
+        $storage.Disks[0].ProtectedReasons=@('InternalDisk','ContainsRecoveryEnvironment')
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Not -Throw
+        $storage.Disks[0].IsSystem=$true
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*running OS*'
+    }
+    It 'accepts omitted WinRE only with a positively validated plain NTFS header' {
+        $storage.Partitions[0].PartitionRole='WindowsRecovery'
+        $storage.Partitions[0].BitLockerAssessment.Status='Unsupported'
+        Mock -ModuleName Recovery.VhdxCapture Test-RecoveryVhdxPlainNtfsSystemPartition {$true}
+        $safePlan=New-RecoveryVhdxCapturePlan @arguments
+        $safePlan.Parameters.Sources[0].PlainNtfsSystemPartitionOffsets | Should -Contain 1MB
+        Mock -ModuleName Recovery.VhdxCapture Test-RecoveryVhdxPlainNtfsSystemPartition {$false}
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*validated plain NTFS*'
+    }
+    It 'never uses the system-header exception for known encryption or ordinary data' {
+        $storage.Partitions[0].PartitionRole='WindowsRecovery'
+        $storage.Partitions[0].BitLockerAssessment.Status='ProtectionSuspended'
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*Encrypted source*'
+        $storage.Partitions[0].PartitionRole='BasicData'
+        $storage.Partitions[0].BitLockerAssessment.Status='Unsupported'
+        {New-RecoveryVhdxCapturePlan @arguments} | Should -Throw '*NotEncrypted*'
+        Should -Invoke -ModuleName Recovery.VhdxCapture Test-RecoveryVhdxPlainNtfsSystemPartition -Times 0
+    }
+    It 'requires exact NTFS identity, sector geometry and boot signature; FVE is rejected' {
+        $header=New-Object byte[] 512
+        [Text.Encoding]::ASCII.GetBytes('NTFS    ').CopyTo($header,3)
+        $header[12]=2;$header[510]=0x55;$header[511]=0xAA
+        [Recovery.Vhdx.Probe]::IsPlainNtfsHeader($header,512) | Should -BeTrue
+        [Recovery.Vhdx.Probe]::IsPlainNtfsHeader($header,4096) | Should -BeFalse
+        [Text.Encoding]::ASCII.GetBytes('-FVE-FS-').CopyTo($header,3)
+        [Recovery.Vhdx.Probe]::IsPlainNtfsHeader($header,512) | Should -BeFalse
     }
     It 'publishes verified disks, hashes and provenance only after restoring flags' {
         $result = Invoke-TestVhdxCapture
