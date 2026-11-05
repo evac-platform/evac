@@ -6,15 +6,13 @@ baseline (14 CABs total). No ADK or Windows binary is redistributed in source.
 The amd64 inbox VirtDisk interop helper is source-only C#, compiled in memory
 by WinPE's .NET. WIM remains primary and ISO remains opt-in.
 
-## Latest recorded candidate -- updated 2026-11-04
+## Latest recorded candidate -- updated 2026-11-05
 
 Updated 2026-11-04: corrected candidate `WinPE-Recovery-VHDX-20261104-r2`
 was built from clean `6a0e257` and passes all 18 artifact checks and exact-ISO
-boot/menu testing. Native GPT/MBR capture with corrected source passed full
-logical comparison, source restoration and publication. The final r2 TUI run
-reached logical read-back before host C: exhaustion paused the VM with critical
-I/O errors. The VM is stopped and staging preserved; completion needs manual
-space cleanup, with old-build deletion blocked by automatic approval review.
+boot testing. On November 5, option 18 on the exact r2 ISO completed native
+GPT/MBR capture, full logical comparison, source restoration and publication.
+The earlier attempt ran out of host storage. Its partial staging is preserved.
 Current r2 and previous r1 ISO-only Desktop copies are hash-verified. USB delivery
 and cleanup await verified Ventoy reconnection; obsolete local builds need manual
 cleanup.

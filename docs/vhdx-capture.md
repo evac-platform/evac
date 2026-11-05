@@ -11,11 +11,9 @@ hardening checks also pass. Native GPT/MBR fixture capture with corrected
 source `6a0e257` passed full logical comparison, source restoration and publication.
 The r1 ISO passed all 18 artifact checks and exact-ISO boot/menu testing;
 corrected candidate `WinPE-Recovery-VHDX-20261104-r2` passes 18 artifact checks
-and exact-ISO boot/selection/review checks. Its final TUI run reached logical
-read-back before host storage exhaustion interrupted the VM; completion is
-pending space cleanup.
-Genuine Server
-2022 VM boot and Pathfinder checks remain separate gates. See the
+and booted from the exact ISO. On November 5, option 18 captured and verified
+both disposable disks, restored their original flags and published the set.
+Genuine Server 2022 VM boot and Pathfinder checks remain separate gates. See the
 [qualification record](qualification/2026-11-04-vhdx-capture.md).
 
 ## Capture the server

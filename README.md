@@ -26,9 +26,9 @@ source flag restoration and verified publication. Genuine server boot and
 Pathfinder checks remain required; WIM volume capture/restore remains separate.
 Native GPT/MBR fixture capture, full logical comparison, source restoration and
 publication passed with corrected source `6a0e257`. Candidate
-`WinPE-Recovery-VHDX-20261104-r2` passes 18 artifact checks and exact-ISO
-boot/selection/review checks. Its final native TUI run was interrupted by host
-storage exhaustion; completion is pending space cleanup.
+`WinPE-Recovery-VHDX-20261104-r2` passes 18 artifact checks. On November 5,
+option 18 on the exact r2 ISO captured both disposable GPT and MBR disks,
+verified every logical byte, restored the source flags and published the set.
 See its [qualification record](docs/qualification/2026-11-04-vhdx-capture.md).
 The earlier qualification evidence below applies to its named builds.
 

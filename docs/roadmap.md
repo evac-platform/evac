@@ -35,11 +35,11 @@ corrected source passed full logical byte/hash comparison, source restoration
 and publication. It exposed and resolved WinRE protection and non-encryptable
 system-partition assessment issues. The PowerShell 5.1 full suite passed 931
 tests before hardening, followed by 28 focused checks and 25 final VHDX checks.
-The final r2 native TUI run was interrupted when C: filled and Hyper-V paused
-the VM with critical I/O errors. The VM was stopped; partial staging is preserved.
-Completing that run needs manual space cleanup because automatic approval review
-blocked old-build deletion. Current r2 and previous r1 Desktop ISO copies are
-hash-verified; old-build cleanup and Ventoy delivery/cleanup remain pending.
+On November 5, option 18 on the exact r2 ISO completed capture of both
+disposable disks, full logical comparison, source restoration and publication.
+The earlier host storage interruption left partial staging that is preserved.
+The r2 and r1 Desktop ISO copies are hash-verified. Old-build cleanup and
+Ventoy delivery and cleanup remain pending.
 See the [VHDX qualification record](qualification/2026-11-04-vhdx-capture.md).
 The paragraphs below preserve earlier qualified-browser and restore evidence.
 

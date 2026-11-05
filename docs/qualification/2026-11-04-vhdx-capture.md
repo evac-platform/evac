@@ -31,8 +31,19 @@ with `Disk(s) encountered critical IO errors`. It was stopped to release the
 6144 MiB runtime allocation. This run did not establish successful publication
 or source-flag restoration. Its `.partial` staging and captured files are preserved
 on the log disk; the previously successful diagnostic capture is preserved too.
-The native source qualification below remains valid; this final release TUI
-completion needs additional host space.
+
+The November 5 retry from the same verified ISO succeeded through option 18.
+Operation `dac4baee-482b-4b0f-9395-6b37839ade9a` published two VHDXs after
+comparing all 805306368 logical bytes. Both source/image SHA-256 pairs matched.
+The manifest reported `Verified` and `SourceFlagsRestored=true`. A fresh disk
+query confirmed both fixtures were online and writable, matching the review.
+The manifest passed schema validation and identified clean runtime `6a0e257`.
+The VM was stopped after capturing the evidence.
+
+The broker exported `discovery-qualification-vhdx-r2-capture-set.json` under
+`C:\ProgramData\CodexQualificationVM\ExportedLogs\c6235d81-2033-4174-8835-68622783036d`.
+Its SHA-256 is `f489b6bf59380b0d13e1ce63df590e5b725178a26d642a2c89439f3f037432f6`.
+Captured OS boot and application verification remain pending for the real server.
 
 | Artifact | SHA-256 |
 | --- | --- |
@@ -134,7 +145,7 @@ The r2 ISO and immediately previous r1 ISO were copied to the Desktop, with each
 copy's SHA-256 compared against `dist/`. Both match the tabled hashes; no checksum
 sidecars were copied. Physical qualification remains with the user.
 Automatic approval review again rejected obsolete `dist/` build deletion with
-`blocked by policy`. No deletion occurred. A read-only inventory of 22 obsolete
+`blocked by policy`. No deletion occurred in that attempt. A read-only inventory of the original 22 obsolete
 artifact/sidecar/Desktop paths is recorded locally in
 `work/vhdx-retention-pending-20261104.json`. Manual cleanup should retain current
 r2 and immediately previous r1, plus captures, analytics, qualification records
