@@ -16,6 +16,28 @@ both disposable disks, restored their original flags and published the set.
 Genuine Server 2022 VM boot and Pathfinder checks remain separate gates. See the
 [qualification record](qualification/2026-11-04-vhdx-capture.md).
 
+## Used-space capture development
+
+Used-space capture is under development. The allocation reader validates the
+volume's native disk extent against the selected partition and turns the NTFS
+bitmap into disk-relative ranges. The current option 18 still requires the
+whole-disk space budget.
+
+The planned mode keeps the original virtual capacity and partition layout while
+allocating destination blocks for preserved data. Execution must refresh the
+map with source writes blocked. It must also preserve boot sectors, partition
+metadata and all regions outside the validated NTFS cluster area. Space
+estimates need to count the VHDX payload blocks touched by those ranges and
+include format overhead. Publication requires read-back verification of all
+preserved bytes and zero reads from omitted ranges. Native testing must cover
+an allocated file canary and a nonzero canary in a skipped free cluster.
+The reader checks the raw NTFS boot geometry and MFT location before using the
+[Windows volume bitmap](https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-fsctl_get_volume_bitmap).
+In a read-only WinPE probe on the disposable GPT fixture, the reader bound the
+128 MiB data partition to its disk extent and reported 10,571,776 allocated bytes
+in two ranges. This qualifies the allocation query on that fixture. Writing and
+verifying an image from those ranges still needs implementation.
+
 ## Capture the server
 
 1. Record the firmware mode and every disk used by Windows, Pathfinder and its
