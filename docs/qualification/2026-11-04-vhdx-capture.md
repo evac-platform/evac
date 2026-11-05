@@ -29,7 +29,8 @@ PowerShell 5.1 and GitHub checks passed.
 passed all 18 artifact checks. The exact ISO booted to the recovery menu in
 the disposable VM. The embedded module hash matched the fixed source, and
 WinPE PowerShell returned the expected reserve for the reported value.
-The Desktop ISO copy matched the build hash. Physical r3 capture is pending.
+The Desktop ISO was moved to the user's home-server mount after the share copy
+matched the build hash. Physical r3 capture is pending.
 
 | Artifact | SHA-256 |
 | --- | --- |

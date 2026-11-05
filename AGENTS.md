@@ -30,17 +30,20 @@ These rules apply to the entire repository.
   adding any dependency or bundled tool. Apache-2.0 applies to contributions.
 - Keep generated content under ignored build, staging, mount, test-result, or
   `dist/` paths. Do not claim an artifact works until it is built and boot-tested.
-- User build retention preference (updated 2026-10-14): test only the latest
+- User build retention preference (updated 2026-11-05): test only the latest
   build, and keep exactly one previous build as a fallback. After a replacement
   build passes artifact verification and boot testing, keep the current build
-  plus the immediately preceding one in local `dist/`, on the Desktop copy, and
+  plus the immediately preceding one in local `dist/`, on the user's mounted
+  home-server share, and
   on the connected Ventoy USB. Remove anything older, with its checksum and
   provenance sidecars. Verify the USB identity and replacement copy checksum
   before cleaning its old builds. If disconnected, report USB cleanup as pending
   and finish when it reconnects. Preserve other rescue tools, captured recovery
-  images, analytics, and qualification records. Copy only the ISO to the Desktop
-  and the Ventoy USB, not its `.sha256` sidecar (user preference, 2026-10-14);
-  still compare the copy's hash against `dist/` before reporting it delivered.
+  images, analytics, and qualification records. Deliver ISO files to the
+  home-server mount in place of the Desktop. Confirm the share mapping before
+  writing, and report delivery pending if it is unavailable. Copy only the ISO
+  to the share and Ventoy USB. Compare each copy's hash against `dist/` before
+  reporting delivery.
 
 ## Contributions
 

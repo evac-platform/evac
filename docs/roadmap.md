@@ -147,10 +147,10 @@ image to bypass that boundary. See the [restore contract](volume-restore.md) and
 
 Test only the latest build. After a replacement passes artifact verification and
 boot testing, retain the current build plus exactly one immediately preceding
-fallback locally, on Desktop and on the connected Ventoy USB. Keep local WIM/ISO
+fallback locally, on the user's home-server mount and on the connected Ventoy USB. Keep local WIM/ISO
 artifacts and their checksum/provenance sidecars under ignored `dist/`. Copy only
-ISOs to Desktop and Ventoy, without `.sha256` sidecars, and compare each copy's
-hash against `dist/` before reporting delivery.
+ISOs to the verified home-server mount and Ventoy. Compare each copy's hash
+against `dist/` before reporting delivery.
 
 Verify USB identity and the replacement hash before cleaning older platform
 builds. If disconnected, report delivery/cleanup as pending until reconnection.
