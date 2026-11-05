@@ -56,6 +56,15 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         Test-Path $plan.Parameters.StagingPath | Should -BeFalse
         Should -Invoke -ModuleName Recovery.VhdxCapture Set-Disk -Times 0
     }
+    It 'plans a 500 GB source when the one-percent reserve exceeds Int32' {
+        $storage.Disks[0].SizeBytes = [UInt64]500107862016
+        $storage.Partitions[1].SizeRemainingBytes = [UInt64]1TB
+
+        $largePlan = New-RecoveryVhdxCapturePlan @arguments
+
+        $largePlan.Parameters.RequiredFreeBytes | Should -Be ([UInt64]505108940637)
+        Should -Invoke -ModuleName Recovery.VhdxCapture Set-Disk -Times 0
+    }
     It 'allows a source containing WinRE without relaxing running-environment protection' {
         $storage.Disks[0].ProtectedReasons=@('InternalDisk','ContainsRecoveryEnvironment')
         {New-RecoveryVhdxCapturePlan @arguments} | Should -Not -Throw

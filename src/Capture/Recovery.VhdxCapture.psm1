@@ -202,7 +202,9 @@ function New-RecoveryVhdxCapturePlan {
             PlainNtfsSystemPartitionOffsets=$plainSystemOffsets
             FileName=('disk-{0:D3}.vhdx' -f ($sources.Count+1))
         }
-        $required += [UInt64]$disk.SizeBytes + [UInt64][Math]::Max(1GB, [Math]::Ceiling([double]$disk.SizeBytes*0.01))
+        $onePercentBytes = [UInt64][Math]::Ceiling([double]$disk.SizeBytes * 0.01)
+        $reserveBytes = [Math]::Max([UInt64]1GB, $onePercentBytes)
+        $required += [UInt64]$disk.SizeBytes + $reserveBytes
     }
     if ($null -eq $destination.SizeRemainingBytes -or [UInt64]$destination.SizeRemainingBytes -lt $required) {
         throw 'Insufficient known destination free space: reserve full source capacities plus 1% or 1 GiB per disk, whichever is larger.'
