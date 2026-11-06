@@ -35,8 +35,16 @@ The reader checks the raw NTFS boot geometry and MFT location before using the
 [Windows volume bitmap](https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-fsctl_get_volume_bitmap).
 In a read-only WinPE probe on the disposable GPT fixture, the reader bound the
 128 MiB data partition to its disk extent and reported 10,571,776 allocated bytes
-in two ranges. This qualifies the allocation query on that fixture. Writing and
-verifying an image from those ranges still needs implementation.
+in two ranges.
+
+The sparse writer initializes a new Windows-created dynamic VHDX in private
+staging using the [VHDX block allocation table specification](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-vhdx/af7334e6-ad2c-4378-9b81-afc1334a6ee7).
+It never attaches the image writable. An isolated WinPE diagnostic run wrote an
+8 MiB VHDX with a 16 MiB virtual disk and verified the complete logical
+read-back through a read-only Windows attachment. The source included nonzero
+bytes in an omitted range, which read back as zeros. This is a synthetic
+writer check. Plan binding, a refresh with writes blocked, publication and
+boot of a captured Windows disk still need end-to-end qualification.
 
 ## Capture the server
 

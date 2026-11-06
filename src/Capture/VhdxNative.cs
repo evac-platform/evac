@@ -167,13 +167,22 @@ namespace Recovery.Vhdx {
         private string sourcePath, imagePath;
         private long length;
         private uint sector;
+        private AllocatedRange[] preservation;
         public bool IsComplete { get { return complete; } }
         public long VerifiedBytes { get { return Interlocked.Read(ref verifiedBytes); } }
         public string SourceSha256 { get; private set; }
         public string ImageSha256 { get; private set; }
         public void Start(string source, string image, long size, uint logicalSector) {
+            StartReadback(source, image, size, logicalSector, null);
+        }
+        public void StartSparse(string source, string image, long size, uint logicalSector, AllocatedRange[] ranges) {
+            SparseWriter.PayloadBytes(size, logicalSector, ranges);
+            StartReadback(source, image, size, logicalSector, (AllocatedRange[])ranges.Clone());
+        }
+        private void StartReadback(string source, string image, long size, uint logicalSector, AllocatedRange[] ranges) {
             if (worker!=null) throw new InvalidOperationException("Read-back job already started.");
             sourcePath=source; imagePath=image; length=size; sector=logicalSector;
+            preservation=ranges;
             worker=new Thread(Run); worker.IsBackground=true; worker.Start();
         }
         public void CheckResult() {
@@ -213,10 +222,25 @@ namespace Recovery.Vhdx {
                 using (SHA256 imageHash=SHA256.Create()) {
                     byte[] left=new byte[4*1024*1024], right=new byte[left.Length];
                     long position=0;
+                    int rangeIndex=0;
                     while (position<length) {
                         if (cancel) throw new OperationCanceledException("Read-back cancelled.");
                         int count=(int)Math.Min(left.Length, length-position);
-                        ReadExact(a, left, count); ReadExact(b, right, count);
+                        if (preservation == null) ReadExact(a, left, count);
+                        else {
+                            Array.Clear(left, 0, count);
+                            long end = position + count;
+                            while (rangeIndex < preservation.Length && preservation[rangeIndex].Offset < end) {
+                                AllocatedRange range = preservation[rangeIndex];
+                                long start = Math.Max(position, range.Offset);
+                                long rangeEnd = range.Offset + range.Length;
+                                a.Position = start;
+                                SparseWriter.ReadExact(a, left, (int)(start - position), (int)(Math.Min(end, rangeEnd) - start));
+                                if (rangeEnd > end) break;
+                                rangeIndex++;
+                            }
+                        }
+                        ReadExact(b, right, count);
                         for (int i=0;i<count;i++) if (left[i]!=right[i]) throw new IOException("Logical disk mismatch at byte "+(position+i)+".");
                         sourceHash.TransformBlock(left, 0, count, left, 0);
                         imageHash.TransformBlock(right, 0, count, right, 0);

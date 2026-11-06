@@ -235,7 +235,11 @@ function New-RecoveryVhdxCapturePlan {
 
 function Test-RecoveryVhdxWinPE { Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT' }
 function Initialize-RecoveryVhdxNative {
-    if (-not ('Recovery.Vhdx.CloneJob' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'VhdxNative.cs') -ErrorAction Stop }
+    if (-not ('Recovery.Vhdx.CloneJob' -as [type])) {
+        $sources = @('VhdxNative.cs', 'VhdxNtfsAllocation.cs', 'VhdxSparseWriter.cs') |
+            ForEach-Object { Join-Path $PSScriptRoot $_ }
+        Add-Type -Path $sources -ErrorAction Stop
+    }
 }
 function Assert-RecoveryVhdxSourceIdentity {
     param($Source, $Inventory)

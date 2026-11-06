@@ -17,6 +17,19 @@ namespace Recovery.Vhdx {
         }
     }
 
+    public sealed class NtfsAllocationMap {
+        private readonly AllocatedRange[] ranges;
+        public long Offset { get; private set; }
+        public long Length { get; private set; }
+        public AllocatedRange[] Ranges { get { return (AllocatedRange[])ranges.Clone(); } }
+
+        internal NtfsAllocationMap(long offset, long length, AllocatedRange[] ranges) {
+            Offset = offset;
+            Length = length;
+            this.ranges = ranges;
+        }
+    }
+
     // Converts the native bitmap into disk-relative allocated ranges. The
     // caller must preserve the disk layout and volume boot areas separately.
     public sealed class NtfsBitmapReader {
@@ -78,6 +91,10 @@ namespace Recovery.Vhdx {
                 throw new InvalidOperationException("NTFS allocation map is incomplete.");
             return ranges.ToArray();
         }
+
+        public NtfsAllocationMap GetMap() {
+            return new NtfsAllocationMap(firstClusterOffset, totalClusters * clusterBytes, GetRanges());
+        }
     }
 
     public static class NtfsAllocation {
@@ -95,6 +112,11 @@ namespace Recovery.Vhdx {
         // again with writes blocked and validate the source identity afresh.
         public static AllocatedRange[] Read(string volumeGuidPath, uint diskNumber,
                                            long partitionOffset, long partitionLength, uint logicalSector) {
+            return ReadMap(volumeGuidPath, diskNumber, partitionOffset, partitionLength, logicalSector).Ranges;
+        }
+
+        public static NtfsAllocationMap ReadMap(string volumeGuidPath, uint diskNumber,
+                                               long partitionOffset, long partitionLength, uint logicalSector) {
             const string prefix = @"\\?\Volume";
             Guid id;
             string path = (volumeGuidPath ?? "").TrimEnd('\\');
@@ -143,7 +165,7 @@ namespace Recovery.Vhdx {
                     }
                     reader.AddPage(page, bytes, !ok);
                 }
-                return reader.GetRanges();
+                return reader.GetMap();
             }
         }
 

@@ -1,9 +1,8 @@
 #Requires -Version 5.1
 Describe 'NTFS allocation bitmap ranges' {
     BeforeAll {
-        $source = Join-Path $PSScriptRoot '../../src/Capture/VhdxNtfsAllocation.cs'
         if (-not ('Recovery.Vhdx.NtfsBitmapReader' -as [type])) {
-            Add-Type -Path @((Join-Path $PSScriptRoot '../../src/Capture/VhdxNative.cs'), $source)
+            Add-Type -Path @('VhdxNative.cs', 'VhdxNtfsAllocation.cs', 'VhdxSparseWriter.cs').ForEach({ Join-Path $PSScriptRoot "../../src/Capture/$_" })
         }
 
         function New-BitmapPage([long]$Start, [long]$Remaining, [byte[]]$Bits) {
@@ -53,5 +52,31 @@ Describe 'NTFS allocation bitmap ranges' {
         { $reader.AddPage($changed, $changed.Length, $true) } | Should -Throw '*geometry*'
         { $reader.AddPage($short, $short.Length, $false) } | Should -Throw '*incomplete*'
         { $reader.GetRanges() } | Should -Throw '*incomplete*'
+    }
+
+    It 'counts each VHDX payload block once even with separated ranges in that block' {
+        $reader = [Recovery.Vhdx.NtfsBitmapReader]::new(0, 16, 512KB)
+        $page = New-BitmapPage 0 16 @(0x85, 0x80)
+        $reader.AddPage($page, $page.Length, $false)
+
+        [Recovery.Vhdx.SparseWriter]::PayloadBytes(8MB, 512, $reader.GetRanges()) | Should -Be 6MB
+        { [Recovery.Vhdx.SparseWriter]::PayloadBytes(6MB, 512, $reader.GetRanges()) } | Should -Throw '*exceed the disk*'
+    }
+
+    It 'omits only free interior clusters and preserves disk and volume boundaries' {
+        $reader = [Recovery.Vhdx.NtfsBitmapReader]::new(2MB, 16, 512KB)
+        $page = New-BitmapPage 0 16 @(0x10, 0x80)
+        $reader.AddPage($page, $page.Length, $false)
+        $map = $reader.GetMap()
+        $ranges = [Recovery.Vhdx.SparseWriter]::PreserveDisk(12MB, 512, @($map))
+
+        $ranges.Count | Should -Be 3
+        $ranges[0].Offset | Should -Be 0
+        $ranges[0].Length | Should -Be 3MB
+        $ranges[1].Offset | Should -Be 4MB
+        $ranges[1].Length | Should -Be 512KB
+        $ranges[2].Offset | Should -Be 9MB
+        $ranges[2].Length | Should -Be 3MB
+        { [Recovery.Vhdx.SparseWriter]::PreserveDisk(12MB, 512, @($map,$map)) } | Should -Throw '*overlap*'
     }
 }

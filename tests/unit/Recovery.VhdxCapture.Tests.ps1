@@ -5,7 +5,7 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         Import-Module (Join-Path $root 'src/Capture/Recovery.VhdxCapture.psd1') -Force
         Import-Module (Join-Path $root 'src/Core/Confirmation/Recovery.Confirmation.psd1') -Force
         if (-not ('Recovery.Vhdx.Probe' -as [type])) {
-            Add-Type -Path @((Join-Path $root 'src/Capture/VhdxNative.cs'), (Join-Path $root 'src/Capture/VhdxNtfsAllocation.cs'))
+            Add-Type -Path @('VhdxNative.cs', 'VhdxNtfsAllocation.cs', 'VhdxSparseWriter.cs').ForEach({ Join-Path $root "src/Capture/$_" })
         }
         function New-VhdxTestDisk($id, $number) {
             [pscustomobject]@{StableId=$id;UniqueId=$id;Guid=$id;SerialNumber=$id;DiskNumber=$number
