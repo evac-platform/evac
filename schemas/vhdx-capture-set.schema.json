@@ -52,6 +52,16 @@
       "properties": {
         "FileName": {"type": "string", "pattern": "^disk-[0-9]{3}\\.vhdx$"},
         "FileSha256": {"$ref": "#/$defs/sha256"},
+        "SourceProtection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["IsOffline", "IsReadOnly", "WindowsRefusal"],
+          "properties": {
+            "IsOffline": {"type": "boolean"},
+            "IsReadOnly": {"type": "boolean"},
+            "WindowsRefusal": {"type": ["string", "null"]}
+          }
+        },
         "Source": {
           "type": "object",
           "required": ["StableId", "SizeBytes", "LogicalSectorSize", "PhysicalSectorSize", "PartitionStyle", "OriginalIsOffline", "OriginalIsReadOnly", "BootRecommendation", "Partitions", "FileName"],

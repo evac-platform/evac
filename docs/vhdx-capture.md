@@ -123,7 +123,15 @@ offline whose layout/encryption state cannot be read need separate preparation;
 planning never brings them online. Dynamic disks, Storage Spaces, unknown
 backing, technician protection and running-environment disks are rejected.
 
-All selected sources are temporarily read-only and offline. Stable identities
+All selected sources are made read-only and offline when Windows allows it.
+Windows refuses these changes on a disk it considers critical, such as a
+machine's own boot drive (storage error 41009, "Operation not supported on a
+critical disk"). In that case the capture continues without them, because the
+sources are cleanly powered-down machines and the full read-back comparison
+rejects any change made during capture. Each disk's `SourceProtection` in
+`capture-set.json` records the flags actually in effect and Windows's refusal
+text, so an unprotected capture is never mistaken for a protected one. Any
+other flag error still fails the capture. Stable identities
 and layouts are checked before every flag mutation. Original flags restore in
 reverse order even on failure. Native creation also requests
 `CREATE_VIRTUAL_DISK_FLAG_PREVENT_WRITES_TO_SOURCE_DISK`. Only new destination

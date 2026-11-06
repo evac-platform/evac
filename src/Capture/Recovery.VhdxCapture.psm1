@@ -320,10 +320,46 @@ function Set-RecoveryVhdxSourceFlags {
     $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
     if ($disk.IsOffline -ne $IsOffline -or $disk.IsReadOnly -ne $IsReadOnly) { throw 'Disk flags did not reach their requested state.' }
 }
-function Invoke-RecoveryVhdxNativeCapture {
-    param($Source, [string]$OutputPath, $SparseMap)
+function Test-RecoveryVhdxCriticalDiskRefusal {
+    # Windows refuses attribute changes on a disk it considers critical, such as a
+    # machine's own boot drive (storage error 41009).
+    param($ErrorRecord)
+    return ($ErrorRecord.Exception.Message -match 'critical disk|\b41009\b')
+}
+function Protect-RecoveryVhdxSource {
+    # Best-effort quiescing. Sources are cleanly powered-down machines and the full
+    # read-back comparison rejects any change during capture, so a Windows refusal
+    # on a critical disk is recorded rather than blocking the capture.
+    param($Source, [string]$Mode)
+    $refusal = $null; $map = $null
+    if ($Mode -eq 'UsedSpace') {
+        try { Set-RecoveryVhdxSourceFlags $Source -IsOffline $false -IsReadOnly $true }
+        catch { if (-not (Test-RecoveryVhdxCriticalDiskRefusal $_)) { throw }; $refusal = $_.Exception.Message }
+        $inventory = Get-RecoveryStorageInventory
+        $disk = Assert-RecoveryVhdxSourceIdentity $Source $inventory
+        if ($null -eq $refusal -and $disk.IsReadOnly -ne $true) { throw 'Source must be read-only while refreshing the allocation map.' }
+        $map = Get-RecoveryVhdxSparseMap $disk $inventory
+        if ($map.Sha256 -cne $Source.SparseMapSha256 -or $map.PayloadBytes -ne $Source.SparsePayloadBytes) {
+            throw 'NTFS allocation changed after review. No image was written. Review a fresh plan.'
+        }
+    }
+    if ($null -eq $refusal) {
+        try { Set-RecoveryVhdxSourceFlags $Source -IsOffline $true -IsReadOnly $true }
+        catch { if (-not (Test-RecoveryVhdxCriticalDiskRefusal $_)) { throw }; $refusal = $_.Exception.Message }
+    }
     $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
-    if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source must stay offline and read-only during capture.' }
+    return [pscustomobject][ordered]@{
+        IsOffline = [bool]$disk.IsOffline; IsReadOnly = [bool]$disk.IsReadOnly
+        WindowsRefusal = $refusal; SparseMap = $map
+    }
+}
+function Invoke-RecoveryVhdxNativeCapture {
+    param($Source, [string]$OutputPath, $SparseMap, $Protection)
+    # Flags must stay exactly as established by Protect-RecoveryVhdxSource.
+    $expectOffline = if ($null -eq $Protection) { $true } else { [bool]$Protection.IsOffline }
+    $expectReadOnly = if ($null -eq $Protection) { $true } else { [bool]$Protection.IsReadOnly }
+    $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
+    if ($disk.IsOffline -ne $expectOffline -or $disk.IsReadOnly -ne $expectReadOnly) { throw 'Source flags changed before capture.' }
     $path = '\\.\PhysicalDrive'+$disk.DiskNumber
     $job = $null; $readback = $null
     try {
@@ -349,7 +385,7 @@ function Invoke-RecoveryVhdxNativeCapture {
         }
         $job.Dispose(); $job = $null
         $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
-        if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source state changed before verification.' }
+        if ($disk.IsOffline -ne $expectOffline -or $disk.IsReadOnly -ne $expectReadOnly) { throw 'Source state changed before verification.' }
         $path = '\\.\PhysicalDrive'+$disk.DiskNumber
         $readback = [Recovery.Vhdx.ReadbackJob]::new()
         $method = 'FullLogicalByteComparisonAndSha256'
@@ -365,7 +401,7 @@ function Invoke-RecoveryVhdxNativeCapture {
         }
         $readback.CheckResult()
         $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
-        if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source flags changed during verification.' }
+        if ($disk.IsOffline -ne $expectOffline -or $disk.IsReadOnly -ne $expectReadOnly) { throw 'Source flags changed during verification.' }
         [pscustomobject]@{Verified=$true;VerifiedBytes=$readback.VerifiedBytes;SourceLogicalSha256=$readback.SourceSha256;ImageLogicalSha256=$readback.ImageSha256;Method=$method}
     } finally {
         if ($null -ne $readback) { $readback.Dispose() }
@@ -400,7 +436,7 @@ function Invoke-RecoveryVhdxCapture {
     $touched = New-Object 'System.Collections.Generic.List[object]'
     $records = New-Object 'System.Collections.Generic.List[object]'
     $restoreErrors = New-Object 'System.Collections.Generic.List[string]'
-    $sparseMaps = @{}
+    $sparseMaps = @{}; $protection = @{}
     $failure = $null; $created = $false
     try {
         # New GUID paths only. No overwrite, resume, or cleanup of existing captures.
@@ -411,18 +447,9 @@ function Invoke-RecoveryVhdxCapture {
         Write-RecoveryVhdxJson (Join-Path $p.StagingPath 'plan.json') $Plan
         foreach ($source in @($p.Sources)) {
             $touched.Add($source) # Include partially completed flag changes in restoration.
-            if ($mode -eq 'UsedSpace') {
-                Set-RecoveryVhdxSourceFlags $source -IsOffline $false -IsReadOnly $true
-                $inventory = Get-RecoveryStorageInventory
-                $disk = Assert-RecoveryVhdxSourceIdentity $source $inventory
-                if ($disk.IsReadOnly -ne $true) { throw 'Source must be read-only while refreshing the allocation map.' }
-                $map = Get-RecoveryVhdxSparseMap $disk $inventory
-                if ($map.Sha256 -cne $source.SparseMapSha256 -or $map.PayloadBytes -ne $source.SparsePayloadBytes) {
-                    throw 'NTFS allocation changed after review. No image was written. Review a fresh plan.'
-                }
-                $sparseMaps[$source.StableId] = $map
-            }
-            Set-RecoveryVhdxSourceFlags $source -IsOffline $true -IsReadOnly $true
+            $state = Protect-RecoveryVhdxSource $source $mode
+            $protection[$source.StableId] = [pscustomobject][ordered]@{IsOffline=$state.IsOffline;IsReadOnly=$state.IsReadOnly;WindowsRefusal=$state.WindowsRefusal}
+            if ($mode -eq 'UsedSpace') { $sparseMaps[$source.StableId] = $state.SparseMap }
         }
         foreach ($source in @($p.Sources)) {
             # Revalidate destination path/identity before each new image, without
@@ -430,7 +457,7 @@ function Invoke-RecoveryVhdxCapture {
             Assert-RecoveryVhdxDestination $p
             [void](Assert-RecoveryVhdxPath $p.StagingPath)
             $output = Join-Path $p.StagingPath $source.FileName
-            $verification = Invoke-RecoveryVhdxNativeCapture $source $output $sparseMaps[$source.StableId]
+            $verification = Invoke-RecoveryVhdxNativeCapture $source $output $sparseMaps[$source.StableId] $protection[$source.StableId]
             if ($verification.Verified -ne $true -or $verification.VerifiedBytes -ne $source.SizeBytes -or
                     $verification.SourceLogicalSha256 -notmatch '^[0-9a-f]{64}$' -or
                     $verification.SourceLogicalSha256 -cne $verification.ImageLogicalSha256 -or
@@ -439,7 +466,7 @@ function Invoke-RecoveryVhdxCapture {
             Write-Progress -Id 72 -Activity ('Hashing '+$source.FileName) -Status 'Full VHDX file SHA-256; allow another complete image read' -PercentComplete -1
             try { $fileHash=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() }
             finally { Write-Progress -Id 72 -Activity 'Hashing VHDX file' -Completed }
-            $records.Add([pscustomobject]@{Source=$source;FileName=$source.FileName;Verification=$verification;FileSha256=$fileHash})
+            $records.Add([pscustomobject]@{Source=$source;FileName=$source.FileName;Verification=$verification;FileSha256=$fileHash;SourceProtection=$protection[$source.StableId]})
             Write-RecoveryVhdxJson (Join-Path $p.StagingPath 'verified-disks.json') $records.ToArray()
         }
     } catch { $failure = $_ }

@@ -42,8 +42,12 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
             if ($PSBoundParameters.ContainsKey('IsReadOnly')) { $disk.IsReadOnly=$IsReadOnly }
         }
         Mock -ModuleName Recovery.VhdxCapture Invoke-RecoveryVhdxNativeCapture {
-            param($Source,$OutputPath,$SparseMap)
-            if (@($storage.Disks | Where-Object {$_.StableId -in @('source','source-two') -and (-not $_.IsOffline -or -not $_.IsReadOnly)}).Count -gt 0) { throw 'All sources must be quiescent before any clone.' }
+            param($Source,$OutputPath,$SparseMap,$Protection)
+            foreach ($d in @($storage.Disks | Where-Object {$_.StableId -in @('source','source-two')})) {
+                $p = $Protection
+                if ($d.IsOffline -ne $p.IsOffline -or $d.IsReadOnly -ne $p.IsReadOnly) { throw 'Source flags must match the established protection.' }
+                if ($null -eq $p.WindowsRefusal -and (-not $d.IsOffline -or -not $d.IsReadOnly)) { throw 'All sources must be quiescent before any clone.' }
+            }
             [IO.File]::WriteAllText($OutputPath, 'mock disk image')
             $method = if ($null -ne $SparseMap) {'PreservedBytesAndOmittedZerosComparisonAndSha256'} else {'FullLogicalByteComparisonAndSha256'}
             [pscustomobject]@{Verified=$true;VerifiedBytes=$Source.SizeBytes;SourceLogicalSha256=('a'*64);ImageLogicalSha256=('a'*64);Method=$method}
@@ -245,17 +249,41 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         $failure.PublicationBlocked | Should -BeTrue
         $failure.SourceFlagRestorationErrors.Count | Should -Be 1
     }
-    It 'names the rejected flag change when Windows refuses a critical disk' {
+    It 'captures a critical disk Windows will not make read-only and records the refusal' {
         Mock -ModuleName Recovery.VhdxCapture Set-Disk {param($Number,$IsReadOnly,$IsOffline)
-            if ($PSBoundParameters.ContainsKey('IsReadOnly') -and $IsReadOnly) {throw 'Operation not supported on a critical disk.'}
-            if ($PSBoundParameters.ContainsKey('IsOffline')) {$storage.Disks[0].IsOffline=$IsOffline}
-            if ($PSBoundParameters.ContainsKey('IsReadOnly')) {$storage.Disks[0].IsReadOnly=$IsReadOnly}
+            throw 'Operation not supported on a critical disk.'
         }
-        {Invoke-TestVhdxCapture} | Should -Throw '*IsReadOnly to True*critical disk*'
-        $failure=Get-Content (Join-Path $plan.Parameters.StagingPath 'failure.json') -Raw | ConvertFrom-Json
-        $failure.Error | Should -BeLike '*IsReadOnly to True*'
+        $result = Invoke-TestVhdxCapture
+        $result.Status | Should -Be Succeeded
+        $manifest = Get-Content (Join-Path $result.CaptureSetPath 'capture-set.json') -Raw | ConvertFrom-Json
+        $manifest.Disks[0].SourceProtection.IsOffline | Should -BeFalse
+        $manifest.Disks[0].SourceProtection.IsReadOnly | Should -BeFalse
+        $manifest.Disks[0].SourceProtection.WindowsRefusal | Should -BeLike '*IsReadOnly to True*critical disk*'
         $storage.Disks[0].IsOffline | Should -BeFalse
         $storage.Disks[0].IsReadOnly | Should -BeFalse
+    }
+    It 'records full protection when Windows allows the flag changes' {
+        $result = Invoke-TestVhdxCapture
+        $manifest = Get-Content (Join-Path $result.CaptureSetPath 'capture-set.json') -Raw | ConvertFrom-Json
+        $manifest.Disks[0].SourceProtection.IsOffline | Should -BeTrue
+        $manifest.Disks[0].SourceProtection.IsReadOnly | Should -BeTrue
+        $manifest.Disks[0].SourceProtection.WindowsRefusal | Should -BeNullOrEmpty
+    }
+    It 'still fails on an unrelated flag-change error' {
+        Mock -ModuleName Recovery.VhdxCapture Set-Disk {throw 'Access is denied.'}
+        {Invoke-TestVhdxCapture} | Should -Throw '*Access is denied*'
+        Test-Path $plan.Parameters.FinalPath | Should -BeFalse
+    }
+    It 'captures used space from an unprotected critical disk after checking the allocation map' {
+        Mock -ModuleName Recovery.VhdxCapture Set-Disk {throw 'Operation not supported on a critical disk.'}
+        Mock -ModuleName Recovery.VhdxCapture Get-RecoveryVhdxSparseMap {
+            [pscustomobject]@{Sha256=('b'*64);PayloadBytes=[UInt64]32MB;Ranges=@()}
+        }
+        $plan = New-RecoveryVhdxCapturePlan @arguments -Mode UsedSpace
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        $result = Invoke-TestVhdxCapture
+        $result.Status | Should -Be Succeeded
+        Should -Invoke -ModuleName Recovery.VhdxCapture Get-RecoveryVhdxSparseMap -Times 3 -Exactly
     }
     It 'never overwrites an existing capture directory' {
         [void][IO.Directory]::CreateDirectory($plan.Parameters.StagingPath)
