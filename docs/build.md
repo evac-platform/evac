@@ -40,11 +40,12 @@ restored real-Windows boot remains outstanding. See the
 The October 6/12 records below describe earlier candidates, not the latest
 implementation or delivery status.
 
-Test only the latest build and retain exactly one previous fallback after
-replacement artifact verification and boot testing. Local `dist/` retains
-WIM/ISO and checksum/provenance sidecars. The user's home-server mount and
-Ventoy receive ISO files only. Verify the share mapping and compare each copy's
-hash against `dist/`.
+Test only the latest build. After replacement artifact verification and boot
+testing, retain one previous fallback in local `dist/` and on Ventoy.
+Local `dist/` retains WIM/ISO and checksum/provenance sidecars. The home-server
+mount and Ventoy receive ISO files only. Verify the share mapping and compare
+each copy's hash against `dist/`. Keep the latest verified ISO in the share
+root and move superseded ISOs into `WinPE Recovery - Old Builds`.
 Verify USB identity and replacement hash before older-platform cleanup. Preserve
 captures, analytics, qualification records and other rescue tools. See
 [retention and delivery](roadmap.md#retention-and-delivery); a disconnected USB

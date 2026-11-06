@@ -35,10 +35,12 @@ These rules apply to the entire repository.
 - User build retention preference (updated 2026-11-05): test only the latest
   build, and keep exactly one previous build as a fallback. After a replacement
   build passes artifact verification and boot testing, keep the current build
-  plus the immediately preceding one in local `dist/`, on the user's mounted
-  home-server share, and
-  on the connected Ventoy USB. Remove anything older, with its checksum and
-  provenance sidecars. Verify the USB identity and replacement copy checksum
+  plus the immediately preceding one in local `dist/` and on the connected
+  Ventoy USB. Remove older builds and their sidecars from those two locations.
+  On the home-server share, keep only the latest verified recovery ISO in the
+  root. Move superseded recovery ISOs into `WinPE Recovery - Old Builds` and
+  retain them there. Verify the new ISO against `dist/` before moving the
+  previous ISO out of the root. Verify the USB identity and replacement copy checksum
   before cleaning its old builds. If disconnected, report USB cleanup as pending
   and finish when it reconnects. Preserve other rescue tools, captured recovery
   images, analytics, and qualification records. Deliver ISO files to the
