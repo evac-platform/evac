@@ -145,7 +145,10 @@ namespace Recovery.Vhdx {
                         long rangeEnd = range.Offset + range.Length;
                         int count = (int)(Math.Min(end, rangeEnd) - position);
                         source.Position = position;
-                        ReadExact(source, payload, (int)(position - start), count);
+                        try { ReadExact(source, payload, (int)(position - start), count); }
+                        catch (IOException ex) {
+                            throw new IOException("Source read failed at disk byte " + position + " (" + count + " bytes).", ex);
+                        }
                         position += count;
                         if (position == rangeEnd && ++rangeIndex < ranges.Length)
                             position = ranges[rangeIndex].Offset;

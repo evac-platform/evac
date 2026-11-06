@@ -97,7 +97,9 @@ namespace Recovery.Vhdx {
         internal static FileStream ReadDisk(string path) {
             SafeFileHandle handle=CreateFile(path, 0x80000000, 3, IntPtr.Zero, 3, 0x08000080, IntPtr.Zero);
             if (handle.IsInvalid) { int error=Marshal.GetLastWin32Error(); handle.Dispose(); throw new Win32Exception(error); }
-            try { return new FileStream(handle, FileAccess.Read, 4*1024*1024, false); }
+            // Callers already buffer their reads. Managed read-ahead can issue
+            // a larger request than the final sector range on a physical disk.
+            try { return new FileStream(handle, FileAccess.Read, 1, false); }
             catch { handle.Dispose(); throw; }
         }
         internal static string Hex(byte[] bytes) { return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant(); }
