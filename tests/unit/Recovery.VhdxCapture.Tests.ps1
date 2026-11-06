@@ -245,6 +245,18 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         $failure.PublicationBlocked | Should -BeTrue
         $failure.SourceFlagRestorationErrors.Count | Should -Be 1
     }
+    It 'names the rejected flag change when Windows refuses a critical disk' {
+        Mock -ModuleName Recovery.VhdxCapture Set-Disk {param($Number,$IsReadOnly,$IsOffline)
+            if ($PSBoundParameters.ContainsKey('IsReadOnly') -and $IsReadOnly) {throw 'Operation not supported on a critical disk.'}
+            if ($PSBoundParameters.ContainsKey('IsOffline')) {$storage.Disks[0].IsOffline=$IsOffline}
+            if ($PSBoundParameters.ContainsKey('IsReadOnly')) {$storage.Disks[0].IsReadOnly=$IsReadOnly}
+        }
+        {Invoke-TestVhdxCapture} | Should -Throw '*IsReadOnly to True*critical disk*'
+        $failure=Get-Content (Join-Path $plan.Parameters.StagingPath 'failure.json') -Raw | ConvertFrom-Json
+        $failure.Error | Should -BeLike '*IsReadOnly to True*'
+        $storage.Disks[0].IsOffline | Should -BeFalse
+        $storage.Disks[0].IsReadOnly | Should -BeFalse
+    }
     It 'never overwrites an existing capture directory' {
         [void][IO.Directory]::CreateDirectory($plan.Parameters.StagingPath)
         {Invoke-TestVhdxCapture} | Should -Throw '*must be new*'

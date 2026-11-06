@@ -295,17 +295,28 @@ function Assert-RecoveryVhdxSourceIdentity {
             (ConvertTo-Json @($Source.Partitions) -Depth 12 -Compress)) { throw 'Selected source partition layout changed.' }
     return $disk
 }
+function Set-RecoveryVhdxDiskFlag {
+    # Names the exact flag change in any failure, because Windows reports only a
+    # generic reason (for example "Operation not supported on a critical disk.").
+    param($Disk, [ValidateSet('IsOffline','IsReadOnly')][string]$Flag, [bool]$Value)
+    try {
+        if ($Flag -eq 'IsOffline') { Set-Disk -Number $Disk.DiskNumber -IsOffline $Value -ErrorAction Stop }
+        else { Set-Disk -Number $Disk.DiskNumber -IsReadOnly $Value -ErrorAction Stop }
+    } catch {
+        throw ('Setting disk '+$Disk.DiskNumber+' '+$Flag+' to '+$Value+' (was IsOffline='+$Disk.IsOffline+', IsReadOnly='+$Disk.IsReadOnly+') failed: '+$_.Exception.Message)
+    }
+}
 function Set-RecoveryVhdxSourceFlags {
     param($Source, [bool]$IsOffline, [bool]$IsReadOnly)
     # Fresh identity resolution immediately before EACH storage state mutation.
     $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
     if ($IsReadOnly -and $disk.IsReadOnly -ne $true) {
-        Set-Disk -Number $disk.DiskNumber -IsReadOnly $true -ErrorAction Stop
+        Set-RecoveryVhdxDiskFlag $disk 'IsReadOnly' $true
     }
     $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
-    if ($disk.IsOffline -ne $IsOffline) { Set-Disk -Number $disk.DiskNumber -IsOffline $IsOffline -ErrorAction Stop }
+    if ($disk.IsOffline -ne $IsOffline) { Set-RecoveryVhdxDiskFlag $disk 'IsOffline' $IsOffline }
     $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
-    if ($disk.IsReadOnly -ne $IsReadOnly) { Set-Disk -Number $disk.DiskNumber -IsReadOnly $IsReadOnly -ErrorAction Stop }
+    if ($disk.IsReadOnly -ne $IsReadOnly) { Set-RecoveryVhdxDiskFlag $disk 'IsReadOnly' $IsReadOnly }
     $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
     if ($disk.IsOffline -ne $IsOffline -or $disk.IsReadOnly -ne $IsReadOnly) { throw 'Disk flags did not reach their requested state.' }
 }
