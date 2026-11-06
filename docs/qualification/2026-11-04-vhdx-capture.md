@@ -17,6 +17,34 @@ No real server or physical source disk was captured or modified.
 - [GitHub safe checks for 38530ba](https://github.com/conoaks/winpe-recovery-platform/actions/runs/41915868123)
   passed. CI does not assemble or boot WinPE.
 
+## r5 used-space capture
+
+The initial r4 capture failed on a physical-disk read near the final sectors.
+Its partial image and failure record remain on the fixture destination. A RAM
+patch confirmed that disabling managed read-ahead corrected the failure.
+
+The exact `WinPE-Recovery-VHDX-20261106-r5` ISO from clean `ec7a563` passed
+18 artifact checks and booted the disposable VM. Option 18 Used space published
+operation `d3f817a6-a0fb-4d01-a4c4-58186c6b61fd` from a four-partition GPT
+fixture. The image occupied 367001600 bytes (350 MiB). Read-back verified all
+536870912 logical bytes against the preserved source bytes and omitted zeros.
+The manifest passed schema validation and reported restored source flags.
+All 100 focused Windows PowerShell 5.1 tests and source CI passed.
+
+The broker exported the manifest to
+`C:\ProgramData\CodexQualificationVM\ExportedLogs\90872c34-06db-4dfa-85a1-6f89330a252b`.
+Manifest SHA-256 is
+`502fc4b47d5b86880b08b00a5ede9aff7f0ecd71b40f010d2d80d2b746003dfd`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| WIM | `2166806cafae48216a07ed39beff522c6e0c2a74b99040178beb0dd4acf35208` |
+| ISO | `ec8d596c759dffbb5767ccd3aed9c88e1b385e215dab532e906d38c944a3da34` |
+
+The home-server ISO copy matched the build hash. r3 is the fallback because
+r4 failed capture. Ventoy delivery is pending reconnection. Boot of a captured
+Server 2022 disk and Pathfinder application checks remain pending.
+
 ## r3 large-disk planning fix
 
 A physical r2 test reported an Int32 overflow in `Math.Max` while planning

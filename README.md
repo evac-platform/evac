@@ -29,8 +29,10 @@ publication passed with corrected source `6a0e257`. Candidate
 `WinPE-Recovery-VHDX-20261104-r2` passes 18 artifact checks. On November 5,
 option 18 on the exact r2 ISO captured both disposable GPT and MBR disks,
 verified every logical byte, restored the source flags and published the set.
-Use `WinPE-Recovery-VHDX-20261105-r3` for new captures. It fixes a planning
-overflow when the one-percent capacity reserve exceeds the 32-bit integer limit.
+Use `WinPE-Recovery-VHDX-20261106-r5` for new captures. Option 18 now offers
+**Used space**, which skips free NTFS clusters while retaining disk capacity
+and layout. The exact r5 ISO verified and published a 350 MiB VHDX from a
+512 MiB GPT fixture. Server 2022 boot and Pathfinder checks remain pending.
 See its [qualification record](docs/qualification/2026-11-04-vhdx-capture.md).
 The earlier qualification evidence below applies to its named builds.
 

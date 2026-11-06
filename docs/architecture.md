@@ -5,6 +5,10 @@ PowerShell 5.1 module with an inbox VirtDisk provider. Its versioned disk-set
 metadata and command/TUI boundary remain separate from WIM image sets/restore.
 Read-only planning precedes confirmed temporary source state changes, native
 cloning, read-only full logical verification, source restoration and publication.
+Used-space mode shares those boundaries. It binds a digest of the NTFS
+preservation ranges into the reviewed plan and writes payload blocks into a
+new dynamic VHDX in staging. The native verifier reads the image through
+Windows and compares it with the source ranges and zero-filled gaps.
 
 ## Monorepo boundaries
 

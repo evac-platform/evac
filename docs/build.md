@@ -6,7 +6,12 @@ baseline (14 CABs total). No ADK or Windows binary is redistributed in source.
 The amd64 inbox VirtDisk interop helper is source-only C#, compiled in memory
 by WinPE's .NET. WIM remains primary and ISO remains opt-in.
 
-## Latest recorded candidate -- updated 2026-11-05
+## Latest recorded candidate -- updated 2026-11-06
+
+`WinPE-Recovery-VHDX-20261106-r5` was built from clean `ec7a563`. All 18
+artifact checks passed. The exact ISO booted and completed option 18 Used space
+on the GPT fixture. The home-server ISO copy is hash-verified and r3 is the
+retained fallback. Ventoy delivery awaits USB reconnection.
 
 Updated 2026-11-04: corrected candidate `WinPE-Recovery-VHDX-20261104-r2`
 was built from clean `6a0e257` and passes all 18 artifact checks and exact-ISO
