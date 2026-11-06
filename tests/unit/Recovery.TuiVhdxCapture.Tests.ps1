@@ -10,11 +10,11 @@ Describe 'Whole-disk VHDX capture TUI' {
             Partitions=@([pscustomobject]@{StableId='dest-part';ParentDiskStableId='destination';DiskNumber=9;PartitionNumber=2;FileSystem='NTFS';IsReadOnly=$false;AccessPaths=@('E:\');SizeRemainingBytes=20GB})
         }
         $plan=[pscustomobject]@{OperationId=[Guid]::NewGuid();Parameters=[pscustomobject]@{
-            Name='Fixture';Sources=@([pscustomobject]@{StableId='source';SizeBytes=128MB;PartitionStyle='GPT';BootRecommendation='UEFI-Generation2';Partitions=@();FileName='disk-001.vhdx';OriginalIsOffline=$false;OriginalIsReadOnly=$false})
+            Name='Fixture';Sources=@([pscustomobject]@{StableId='source';SizeBytes=128MB;PartitionStyle='GPT';BootRecommendation='UEFI-Generation2';Partitions=@();FileName='disk-001.vhdx';OriginalIsOffline=$false;OriginalIsReadOnly=$false;SparsePayloadBytes=16MB})
             DestinationDiskStableId='destination';DestinationPartitionStableId='dest-part';StagingPath='E:\partial';FinalPath='E:\final';RequiredFreeBytes=2GB
         };PlannedMutations=@();Warnings=@()}
         $answers=New-Object 'System.Collections.Generic.Queue[string]'
-        foreach($answer in @('1','1','Fixture','Y')) {$answers.Enqueue($answer)}
+        foreach($answer in @('1','1','Fixture','1','Y')) {$answers.Enqueue($answer)}
         Mock -ModuleName Recovery.Tui Read-Host {$answers.Dequeue()}
         Mock -ModuleName Recovery.Tui Write-Host {}
         Mock -ModuleName Recovery.Tui Join-Path {'E:\RecoveryVhdxCaptures'}
@@ -32,7 +32,10 @@ Describe 'Whole-disk VHDX capture TUI' {
     It 'runs capture, verification and publication through one affirmative review' {
         $result=& (Get-Module Recovery.Tui) {param($value) Invoke-RecoveryTuiVhdxCapture -State $value} $state
         $result.CurrentViewModel.Status | Should -Be Succeeded
-        Should -Invoke -ModuleName Recovery.Tui Read-Host -Times 4 -Exactly
+        Should -Invoke -ModuleName Recovery.Tui Read-Host -Times 5 -Exactly
+        Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand -Times 1 -ParameterFilter {
+            $Name -eq 'capture.vhdx.plan' -and $Parameters.Mode -eq 'UsedSpace'
+        }
         Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand -Times 1 -ParameterFilter {
             $Name -eq 'capture.vhdx.execute' -and $Parameters.ConfirmationText -ceq 'Y' -and $Parameters.CleanShutdownConfirmed -eq $true
         }
@@ -44,7 +47,7 @@ Describe 'Whole-disk VHDX capture TUI' {
         Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand -Times 0 -ParameterFilter {$Name -eq 'capture.vhdx.plan' -or $Name -eq 'capture.vhdx.execute'}
     }
     It 'cancels at review without executing' {
-        $answers.Clear();foreach($answer in @('1','1','Fixture','N')) {$answers.Enqueue($answer)}
+        $answers.Clear();foreach($answer in @('1','1','Fixture','2','N')) {$answers.Enqueue($answer)}
         $result=& (Get-Module Recovery.Tui) {param($value) Invoke-RecoveryTuiVhdxCapture -State $value} $state
         $result.CurrentViewModel.Status | Should -Be Cancelled
         Should -Invoke -ModuleName Recovery.Tui Invoke-RecoveryCommand -Times 0 -ParameterFilter {$Name -eq 'capture.vhdx.execute'}

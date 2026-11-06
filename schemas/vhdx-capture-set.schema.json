@@ -11,7 +11,7 @@
     "OperationId": {"type": "string", "format": "uuid"},
     "Name": {"type": "string", "minLength": 1, "maxLength": 120},
     "CapturedAtUtc": {"type": "string", "format": "date-time"},
-    "CaptureType": {"const": "OfflineWholeDiskVhdx"},
+    "CaptureType": {"enum": ["OfflineWholeDiskVhdx", "OfflineUsedSpaceVhdx"]},
     "Status": {"const": "Verified"},
     "CleanShutdownAcknowledged": {"const": true},
     "SourceFlagsRestored": {"const": true},
@@ -27,6 +27,21 @@
     },
     "ProviderId": {"const": "microsoft.virtdisk"},
     "Disks": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/disk"}}
+  },
+  "if": {"properties": {"CaptureType": {"const": "OfflineUsedSpaceVhdx"}}},
+  "then": {
+    "properties": {"Disks": {"items": {"properties": {
+      "Source": {"required": ["SparseMapSha256", "SparsePayloadBytes"], "properties": {
+        "SparseMapSha256": {"$ref": "#/$defs/sha256"},
+        "SparsePayloadBytes": {"type": "integer", "minimum": 2097152}
+      }},
+      "Verification": {"properties": {"Method": {"const": "PreservedBytesAndOmittedZerosComparisonAndSha256"}}}
+    }}}}
+  },
+  "else": {
+    "properties": {"Disks": {"items": {"properties": {
+      "Verification": {"properties": {"Method": {"const": "FullLogicalByteComparisonAndSha256"}}}
+    }}}}
   },
   "$defs": {
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
@@ -62,7 +77,7 @@
             "VerifiedBytes": {"type": "integer", "minimum": 3145728},
             "SourceLogicalSha256": {"$ref": "#/$defs/sha256"},
             "ImageLogicalSha256": {"$ref": "#/$defs/sha256"},
-            "Method": {"const": "FullLogicalByteComparisonAndSha256"}
+            "Method": {"enum": ["FullLogicalByteComparisonAndSha256", "PreservedBytesAndOmittedZerosComparisonAndSha256"]}
           }
         }
       }

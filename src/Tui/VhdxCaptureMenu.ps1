@@ -42,22 +42,30 @@ function Invoke-RecoveryTuiVhdxCapture {
         if ($access.Count -ne 1) { throw 'Destination needs one unambiguous drive-root access path; use the command API for other mounts.' }
         $name = ([string](Read-Host 'Capture name, for example Pathfinder Server 2022 (blank cancels)')).Trim()
         if (-not $name) { return $State }
+        $choice = ([string](Read-Host 'Capture mode: 1 = Used space (skip NTFS free clusters), 2 = Whole disk (every sector), blank cancels')).Trim()
+        if (-not $choice) { return $State }
+        $mode = switch ($choice) {
+            '1' { 'UsedSpace' }
+            '2' { 'WholeDisk' }
+            default { throw 'Select capture mode 1 or 2.' }
+        }
         $planned = Recovery.Commands\Invoke-RecoveryCommand -Name capture.vhdx.plan -Context $State.PlatformContext -Parameters @{
             SourceDiskStableId=@($selected.StableId); DestinationDiskStableId=$destination.ParentDiskStableId
-            DestinationPartitionStableId=$destination.StableId; DestinationRoot=(Join-Path $access[0] 'RecoveryVhdxCaptures'); Name=$name
+            DestinationPartitionStableId=$destination.StableId; DestinationRoot=(Join-Path $access[0] 'RecoveryVhdxCaptures'); Name=$name; Mode=$mode
         }
         if ($planned.Status -ne 'Succeeded') { throw ($planned.Errors.Message -join '; ') }
         $plan = $planned.Data
         Write-Host ''
-        Write-Host ('REVIEW: '+$plan.Parameters.Name)
+        Write-Host ('REVIEW: {0} ({1})' -f $plan.Parameters.Name,$mode)
         foreach ($source in @($plan.Parameters.Sources)) {
             Write-Host ('SOURCE ID {0}: {1:N2} GiB, {2}, {3}, {4} partitions -> {5}' -f $source.StableId,($source.SizeBytes/1GB),$source.PartitionStyle,$source.BootRecommendation,@($source.Partitions).Count,$source.FileName)
             Write-Host ('  Original flags: offline={0}, read-only={1}; these will be restored.' -f $source.OriginalIsOffline,$source.OriginalIsReadOnly)
+            if ($mode -eq 'UsedSpace') { Write-Host ('  Estimated VHDX payload: {0:N2} GiB' -f ($source.SparsePayloadBytes/1GB)) }
         }
         Write-Host ('DESTINATION disk ID {0}, partition ID {1}' -f $plan.Parameters.DestinationDiskStableId,$plan.Parameters.DestinationPartitionStableId)
         Write-Host ('STAGING: '+$plan.Parameters.StagingPath)
         Write-Host ('FINAL:   '+$plan.Parameters.FinalPath)
-        Write-Host ('Required free space: {0:N2} GiB (full disk capacities plus overhead).' -f ($plan.Parameters.RequiredFreeBytes/1GB))
+        Write-Host ('Required free space: {0:N2} GiB including overhead.' -f ($plan.Parameters.RequiredFreeBytes/1GB))
         foreach ($mutation in @($plan.PlannedMutations)) { Write-Host ($mutation.Sequence.ToString()+'. '+$mutation.Description) }
         foreach ($warning in @($plan.Warnings)) { Write-Host $warning }
         $challenge = Recovery.Commands\Invoke-RecoveryCommand -Name operation.confirmation -Context $State.PlatformContext -Parameters @{Plan=$plan}

@@ -16,21 +16,19 @@ both disposable disks, restored their original flags and published the set.
 Genuine Server 2022 VM boot and Pathfinder checks remain separate gates. See the
 [qualification record](qualification/2026-11-04-vhdx-capture.md).
 
-## Used-space capture development
+## Used-space capture
 
-Used-space capture is under development. The allocation reader validates the
+Option 18 offers **Used space** and **Whole disk**. Used space validates the
 volume's native disk extent against the selected partition and turns the NTFS
-bitmap into disk-relative ranges. The current option 18 still requires the
-whole-disk space budget.
+bitmap into disk-relative ranges. The previous r3 ISO offers whole-disk capture.
 
-The planned mode keeps the original virtual capacity and partition layout while
-allocating destination blocks for preserved data. Execution must refresh the
-map with source writes blocked. It must also preserve boot sectors, partition
-metadata and all regions outside the validated NTFS cluster area. Space
-estimates need to count the VHDX payload blocks touched by those ranges and
-include format overhead. Publication requires read-back verification of all
-preserved bytes and zero reads from omitted ranges. Native testing must cover
-an allocated file canary and a nonzero canary in a skipped free cluster.
+Used space keeps the original virtual capacity and partition layout. It preserves
+the first and last MiB of each mapped NTFS area and all regions outside those
+areas. Each source needs an accessible NTFS volume. Execution refreshes the
+map while the source is read-only and aborts if the ranges changed since review.
+Space estimates count the touched 2 MiB VHDX payload blocks, plus the greater of
+1 GiB or 1% per disk. Publication requires matching preserved bytes and zero
+reads from omitted ranges across the full virtual disk.
 The reader checks the raw NTFS boot geometry and MFT location before using the
 [Windows volume bitmap](https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-fsctl_get_volume_bitmap).
 In a read-only WinPE probe on the disposable GPT fixture, the reader bound the
@@ -43,8 +41,10 @@ It never attaches the image writable. An isolated WinPE diagnostic run wrote an
 8 MiB VHDX with a 16 MiB virtual disk and verified the complete logical
 read-back through a read-only Windows attachment. The source included nonzero
 bytes in an omitted range, which read back as zeros. This is a synthetic
-writer check. Plan binding, a refresh with writes blocked, publication and
-boot of a captured Windows disk still need end-to-end qualification.
+writer check. Boot of a captured Windows disk still needs qualification.
+The used-space manifest identifies `OfflineUsedSpaceVhdx` and records the
+allocation-map digest. Its source logical hash describes the preserved source
+bytes with omitted areas replaced by zeros.
 
 ## Capture the server
 
@@ -55,9 +55,9 @@ boot of a captured Windows disk still need end-to-end qualification.
    displayed numbers and stable identities. Each selected disk produces one
    VHDX; selecting the OS disk alone does not capture other disks' data.
 3. Select a different disk's healthy writable NTFS destination partition, then
-   enter a capture name. Nothing is formatted. The conservative space requirement
-   is full disk capacity plus the greater of 1% or 1 GiB per disk. No used-space
-   reduction or compression saving is assumed.
+   enter a capture name and select the mode. Whole disk budgets full source
+   capacity plus the greater of 1% or 1 GiB per disk. Used space shows the
+   calculated budget from the allocation map before confirmation.
 4. Review source identities, sizes, partition counts, original flags, boot
    recommendations, destination identity, output paths and all mutations.
    **Y** acknowledges the clean shutdown and starts capture, verification,

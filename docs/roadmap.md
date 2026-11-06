@@ -72,6 +72,11 @@ The following bullets preserve the earlier survey evidence.
 
 ## Immediate priority -- Pathfinder Server 2022 to VM
 
+Option 18 now includes an opt-in used-space path for NTFS sources. It preserves
+the virtual size and layout and verifies the preserved data and omitted zeros
+before publication. Physical capture and a boot of the captured Server 2022
+installation remain qualification gates.
+
 Raised 2026-11-04 at the user's request. The separate
 [whole-disk VHDX workflow](vhdx-capture.md) implements explicit multi-disk
 selection, offline native clones, full logical byte/hash comparison, source

@@ -106,6 +106,30 @@ function Test-RecoveryVhdxPlainNtfsSystemPartition {
     [Recovery.Vhdx.Probe]::ReadPlainNtfsHeader(('\\.\PhysicalDrive'+$current.DiskNumber),[long]$Partition.OffsetBytes,[uint32]$current.LogicalSectorSize)
 }
 
+function Get-RecoveryVhdxSparseMap {
+    param($Disk, $Inventory)
+    if ($Disk.IsOffline -ne $false) { throw 'Used-space capture needs an online source for NTFS allocation discovery.' }
+    Initialize-RecoveryVhdxNative
+    $maps = @(
+        foreach ($partition in ($Inventory.Partitions | Where-Object {
+            $_.DiskNumber -eq $Disk.DiskNumber -and $_.ParentDiskStableId -eq $Disk.StableId -and $_.FileSystem -eq 'NTFS'
+        } | Sort-Object OffsetBytes)) {
+            $paths = @($partition.AccessPaths | Where-Object { $_ -match '^\\\\\?\\Volume\{[a-fA-F0-9-]{36}\}\\?$' } | Select-Object -Unique)
+            if ($paths.Count -gt 1) { throw 'Ambiguous NTFS volume identity for used-space capture.' }
+            if ($paths.Count -eq 1) {
+                [Recovery.Vhdx.NtfsAllocation]::ReadMap($paths[0], $Disk.DiskNumber, $partition.OffsetBytes, $partition.SizeBytes, $Disk.LogicalSectorSize)
+            }
+        }
+    )
+    if ($maps.Count -eq 0) { throw 'Used-space capture needs at least one accessible NTFS volume on each source disk.' }
+    $ranges = [Recovery.Vhdx.SparseWriter]::PreserveDisk($Disk.SizeBytes, $Disk.LogicalSectorSize, $maps)
+    [pscustomobject]@{
+        Ranges=$ranges
+        Sha256=[Recovery.Vhdx.SparseWriter]::MapSha256($ranges)
+        PayloadBytes=[UInt64][Recovery.Vhdx.SparseWriter]::PayloadBytes($Disk.SizeBytes, $Disk.LogicalSectorSize, $ranges)
+    }
+}
+
 function New-RecoveryVhdxCapturePlan {
     [CmdletBinding()]
     param(
@@ -114,6 +138,7 @@ function New-RecoveryVhdxCapturePlan {
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DestinationPartitionStableId,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DestinationRoot,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Name,
+        [ValidateSet('WholeDisk','UsedSpace')][string]$Mode = 'WholeDisk',
         [Guid]$OperationId = [Guid]::NewGuid(),
         [object]$Inventory = (Get-RecoveryVhdxCaptureInventory)
     )
@@ -202,18 +227,26 @@ function New-RecoveryVhdxCapturePlan {
             PlainNtfsSystemPartitionOffsets=$plainSystemOffsets
             FileName=('disk-{0:D3}.vhdx' -f ($sources.Count+1))
         }
-        $onePercentBytes = [UInt64][Math]::Ceiling([double]$disk.SizeBytes * 0.01)
+        $payloadBytes = [UInt64]$disk.SizeBytes
+        if ($Mode -eq 'UsedSpace') {
+            $sparse = Get-RecoveryVhdxSparseMap $disk $Inventory
+            $sources[-1] | Add-Member -NotePropertyMembers ([ordered]@{
+                SparseMapSha256=$sparse.Sha256; SparsePayloadBytes=$sparse.PayloadBytes
+            })
+            $payloadBytes = $sparse.PayloadBytes
+        }
+        $onePercentBytes = [UInt64][Math]::Ceiling([double]$payloadBytes * 0.01)
         $reserveBytes = [Math]::Max([UInt64]1GB, $onePercentBytes)
-        $required += [UInt64]$disk.SizeBytes + $reserveBytes
+        $required += $payloadBytes + $reserveBytes
     }
     if ($null -eq $destination.SizeRemainingBytes -or [UInt64]$destination.SizeRemainingBytes -lt $required) {
-        throw 'Insufficient known destination free space: reserve full source capacities plus 1% or 1 GiB per disk, whichever is larger.'
+        throw "Insufficient known destination free space for $Mode capture. Required: $required bytes, including reserve."
     }
     $suffix = $OperationId.ToString('D')
     $staging = Join-Path ($root+'\') ('.vhdx-'+$suffix+'.partial')
     $final = Join-Path ($root+'\') ('VhdxCapture-'+$suffix)
     if ((Test-Path -LiteralPath $staging) -or (Test-Path -LiteralPath $final)) { throw 'Capture staging/final paths must be new; overwrite and resume are unsupported.' }
-    New-RecoveryOperationPlan -OperationId $OperationId -OperationType CaptureWholeDisksVhdx -IsMutating $true -ProviderId microsoft.virtdisk -Parameters @{
+    $parameters = @{
         Name=$Name; Sources=$sources; DestinationDiskStableId=$DestinationDiskStableId
         DestinationPartitionStableId=$DestinationPartitionStableId; DestinationRoot=$root
         DestinationBinding=[pscustomobject][ordered]@{
@@ -223,13 +256,23 @@ function New-RecoveryVhdxCapturePlan {
         }
         StagingPath=$staging; FinalPath=$final; RequiredFreeBytes=$required
         RequiredConfirmation='Y'
-    } -PlannedMutations @(
-        [pscustomobject]@{Sequence=1;Action='PrepareSources';Description='Temporarily make every explicitly selected source read-only and offline; no partition or filesystem edits.'}
-        [pscustomobject]@{Sequence=2;Action='CaptureAndVerify';Description='Create one new VHDX per source, attach images read-only without drive letters, compare every logical byte and SHA-256; then detach.'}
+    }
+    $prepare = 'Temporarily make every explicitly selected source read-only and offline; no partition or filesystem edits.'
+    $verify = 'Create one new VHDX per source, attach images read-only without drive letters, compare every logical byte and SHA-256; then detach.'
+    $contentWarning = 'Raw copies can include deleted-space contents.'
+    if ($Mode -eq 'UsedSpace') {
+        $parameters.Mode = 'UsedSpace'
+        $prepare = 'Temporarily make each selected source read-only, recheck its NTFS allocation map, then take it offline.'
+        $verify = 'Write one new dynamic VHDX per source. Attach each image read-only, compare preserved bytes and require zeros in omitted NTFS ranges, then detach.'
+        $contentWarning = 'Used-space capture retains disk capacity and layout. Omitted NTFS free clusters read as zeros. Other regions are copied in full and may contain deleted data.'
+    }
+    New-RecoveryOperationPlan -OperationId $OperationId -OperationType CaptureWholeDisksVhdx -IsMutating $true -ProviderId microsoft.virtdisk -Parameters $parameters -PlannedMutations @(
+        [pscustomobject]@{Sequence=1;Action='PrepareSources';Description=$prepare}
+        [pscustomobject]@{Sequence=2;Action='CaptureAndVerify';Description=$verify}
         [pscustomobject]@{Sequence=3;Action='RestoreSourceFlags';Description='Restore each selected source disk to its exact original offline/read-only flags.'}
         [pscustomobject]@{Sequence=4;Action='PublishCaptureSet';Description='Hash VHDX files, write verification/provenance metadata, and rename staging to final only when all disks verify and source flags restore. Retain staging on failure.'}
     ) -Warnings @('Cleanly shut down Windows and applications before booting WinPE. This is offline capture, without VSS or live-server consistency.',
-        'Select every OS and application-data disk explicitly. Disks not selected are not captured. Raw copies can include deleted-space contents.',
+        ('Select every OS and application-data disk explicitly. Disks not selected are not captured. ' + $contentWarning),
         'No Sysprep, resizing, encryption, VM creation, or boot repair is performed. First VM boot must use an isolated network; validate Windows Server 2022 and Pathfinder before cutover.')
 }
 
@@ -267,7 +310,7 @@ function Set-RecoveryVhdxSourceFlags {
     if ($disk.IsOffline -ne $IsOffline -or $disk.IsReadOnly -ne $IsReadOnly) { throw 'Disk flags did not reach their requested state.' }
 }
 function Invoke-RecoveryVhdxNativeCapture {
-    param($Source, [string]$OutputPath)
+    param($Source, [string]$OutputPath, $SparseMap)
     $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
     if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source must stay offline and read-only during capture.' }
     $path = '\\.\PhysicalDrive'+$disk.DiskNumber
@@ -275,19 +318,36 @@ function Invoke-RecoveryVhdxNativeCapture {
     try {
         # Retain each disposable object BEFORE starting native work, so Ctrl+C
         # during startup still reaches its cancellation/detach cleanup.
-        $job = [Recovery.Vhdx.CloneJob]::new()
-        $job.Start($path, $OutputPath, $Source.LogicalSectorSize, $Source.PhysicalSectorSize)
-        while (-not $job.IsComplete) {
-            $job.Refresh()
-            Write-Progress -Id 71 -Activity ('Capturing '+$Source.FileName) -Status 'Whole-disk native clone; Ctrl+C cancels and retains staging' -PercentComplete $job.Percent
-            Start-Sleep -Milliseconds 250
+        if ($null -eq $SparseMap) {
+            $job = [Recovery.Vhdx.CloneJob]::new()
+            $job.Start($path, $OutputPath, $Source.LogicalSectorSize, $Source.PhysicalSectorSize)
+            while (-not $job.IsComplete) {
+                $job.Refresh()
+                Write-Progress -Id 71 -Activity ('Capturing '+$Source.FileName) -Status 'Whole-disk native clone; Ctrl+C cancels and retains staging' -PercentComplete $job.Percent
+                Start-Sleep -Milliseconds 250
+            }
+        } else {
+            $job = [Recovery.Vhdx.SparseCloneJob]::new()
+            $job.Start($path, $OutputPath, $Source.SizeBytes, $Source.LogicalSectorSize, $Source.PhysicalSectorSize, $SparseMap.Ranges)
+            while (-not $job.IsComplete) {
+                $percent = [int](100.0 * $job.WrittenBytes / $SparseMap.PayloadBytes)
+                Write-Progress -Id 71 -Activity ('Capturing '+$Source.FileName) -Status 'Used-space clone; Ctrl+C cancels and retains staging' -PercentComplete $percent
+                Start-Sleep -Milliseconds 250
+            }
+            $job.CheckResult()
         }
         $job.Dispose(); $job = $null
         $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
         if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source state changed before verification.' }
         $path = '\\.\PhysicalDrive'+$disk.DiskNumber
         $readback = [Recovery.Vhdx.ReadbackJob]::new()
-        $readback.Start($path, $OutputPath, [long]$Source.SizeBytes, $Source.LogicalSectorSize)
+        $method = 'FullLogicalByteComparisonAndSha256'
+        if ($null -eq $SparseMap) {
+            $readback.Start($path, $OutputPath, [long]$Source.SizeBytes, $Source.LogicalSectorSize)
+        } else {
+            $method = 'PreservedBytesAndOmittedZerosComparisonAndSha256'
+            $readback.StartSparse($path, $OutputPath, [long]$Source.SizeBytes, $Source.LogicalSectorSize, $SparseMap.Ranges)
+        }
         while (-not $readback.IsComplete) {
             Write-Progress -Id 71 -Activity ('Verifying '+$Source.FileName) -Status 'Comparing every logical byte against read-only VHDX' -PercentComplete ([int](100.0*$readback.VerifiedBytes/$Source.SizeBytes))
             Start-Sleep -Milliseconds 250
@@ -295,7 +355,7 @@ function Invoke-RecoveryVhdxNativeCapture {
         $readback.CheckResult()
         $disk = Assert-RecoveryVhdxSourceIdentity $Source (Get-RecoveryStorageInventory)
         if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $true) { throw 'Source flags changed during verification.' }
-        [pscustomobject]@{Verified=$true;VerifiedBytes=$readback.VerifiedBytes;SourceLogicalSha256=$readback.SourceSha256;ImageLogicalSha256=$readback.ImageSha256;Method='FullLogicalByteComparisonAndSha256'}
+        [pscustomobject]@{Verified=$true;VerifiedBytes=$readback.VerifiedBytes;SourceLogicalSha256=$readback.SourceSha256;ImageLogicalSha256=$readback.ImageSha256;Method=$method}
     } finally {
         if ($null -ne $readback) { $readback.Dispose() }
         if ($null -ne $job) { $job.Dispose() }
@@ -318,7 +378,8 @@ function Invoke-RecoveryVhdxCapture {
     if ($Plan.OperationType -ne 'CaptureWholeDisksVhdx' -or $Plan.ProviderId -ne 'microsoft.virtdisk' -or $Plan.IsMutating -ne $true) { throw 'Unsupported VHDX capture plan.' }
     [void](Test-RecoveryOperationConfirmation -OperationPlan $Plan -Challenge $Challenge -ConfirmedPlanId $ConfirmedPlanId -ConfirmationText $ConfirmationText)
     $p = $Plan.Parameters
-    $fresh = New-RecoveryVhdxCapturePlan -SourceDiskStableId @($p.Sources.StableId) -DestinationDiskStableId $p.DestinationDiskStableId -DestinationPartitionStableId $p.DestinationPartitionStableId -DestinationRoot $p.DestinationRoot -Name $p.Name -OperationId $Plan.OperationId
+    $mode = if ($p.PSObject.Properties['Mode']) { $p.Mode } else { 'WholeDisk' }
+    $fresh = New-RecoveryVhdxCapturePlan -SourceDiskStableId @($p.Sources.StableId) -DestinationDiskStableId $p.DestinationDiskStableId -DestinationPartitionStableId $p.DestinationPartitionStableId -DestinationRoot $p.DestinationRoot -Name $p.Name -OperationId $Plan.OperationId -Mode $mode
     if (@($p.PSObject.Properties).Count -ne @($fresh.Parameters.PSObject.Properties).Count) { throw 'Capture plan parameters differ from the supported contract.' }
     foreach ($property in $fresh.Parameters.PSObject.Properties) {
         if ((ConvertTo-Json $property.Value -Depth 24 -Compress) -cne (ConvertTo-Json $p.($property.Name) -Depth 24 -Compress)) { throw ('Capture plan no longer matches fresh discovery: '+$property.Name) }
@@ -328,6 +389,7 @@ function Invoke-RecoveryVhdxCapture {
     $touched = New-Object 'System.Collections.Generic.List[object]'
     $records = New-Object 'System.Collections.Generic.List[object]'
     $restoreErrors = New-Object 'System.Collections.Generic.List[string]'
+    $sparseMaps = @{}
     $failure = $null; $created = $false
     try {
         # New GUID paths only. No overwrite, resume, or cleanup of existing captures.
@@ -338,6 +400,17 @@ function Invoke-RecoveryVhdxCapture {
         Write-RecoveryVhdxJson (Join-Path $p.StagingPath 'plan.json') $Plan
         foreach ($source in @($p.Sources)) {
             $touched.Add($source) # Include partially completed flag changes in restoration.
+            if ($mode -eq 'UsedSpace') {
+                Set-RecoveryVhdxSourceFlags $source -IsOffline $false -IsReadOnly $true
+                $inventory = Get-RecoveryStorageInventory
+                $disk = Assert-RecoveryVhdxSourceIdentity $source $inventory
+                if ($disk.IsReadOnly -ne $true) { throw 'Source must be read-only while refreshing the allocation map.' }
+                $map = Get-RecoveryVhdxSparseMap $disk $inventory
+                if ($map.Sha256 -cne $source.SparseMapSha256 -or $map.PayloadBytes -ne $source.SparsePayloadBytes) {
+                    throw 'NTFS allocation changed after review. No image was written. Review a fresh plan.'
+                }
+                $sparseMaps[$source.StableId] = $map
+            }
             Set-RecoveryVhdxSourceFlags $source -IsOffline $true -IsReadOnly $true
         }
         foreach ($source in @($p.Sources)) {
@@ -346,10 +419,11 @@ function Invoke-RecoveryVhdxCapture {
             Assert-RecoveryVhdxDestination $p
             [void](Assert-RecoveryVhdxPath $p.StagingPath)
             $output = Join-Path $p.StagingPath $source.FileName
-            $verification = Invoke-RecoveryVhdxNativeCapture $source $output
+            $verification = Invoke-RecoveryVhdxNativeCapture $source $output $sparseMaps[$source.StableId]
             if ($verification.Verified -ne $true -or $verification.VerifiedBytes -ne $source.SizeBytes -or
                     $verification.SourceLogicalSha256 -notmatch '^[0-9a-f]{64}$' -or
-                    $verification.SourceLogicalSha256 -cne $verification.ImageLogicalSha256) { throw 'Full logical read-back verification did not pass.' }
+                    $verification.SourceLogicalSha256 -cne $verification.ImageLogicalSha256 -or
+                    ($mode -eq 'UsedSpace' -and $verification.Method -cne 'PreservedBytesAndOmittedZerosComparisonAndSha256')) { throw 'Full logical read-back verification did not pass.' }
             Assert-RecoveryVhdxDestination $p
             Write-Progress -Id 72 -Activity ('Hashing '+$source.FileName) -Status 'Full VHDX file SHA-256; allow another complete image read' -PercentComplete -1
             try { $fileHash=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -382,7 +456,7 @@ function Invoke-RecoveryVhdxCapture {
     $manifest = [pscustomobject][ordered]@{
         SchemaId='winpe-recovery.vhdx-capture-set';SchemaVersion='1.0'
         OperationId=$Plan.OperationId;Name=$p.Name;CapturedAtUtc=[DateTime]::UtcNow.ToString('o')
-        CaptureType='OfflineWholeDiskVhdx';Status='Verified';CleanShutdownAcknowledged=$true
+        CaptureType=$(if ($mode -eq 'UsedSpace') {'OfflineUsedSpaceVhdx'} else {'OfflineWholeDiskVhdx'});Status='Verified';CleanShutdownAcknowledged=$true
         SourceFlagsRestored=$true;BootTested=$false;ApplicationTested=$false
         RuntimeIdentity=$RuntimeIdentity;ProviderId='microsoft.virtdisk';Disks=$records.ToArray()
     }

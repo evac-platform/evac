@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace Recovery.Vhdx {
@@ -70,6 +72,19 @@ namespace Recovery.Vhdx {
             return checked(blocks * BlockBytes);
         }
 
+        public static string MapSha256(AllocatedRange[] ranges) {
+            using (SHA256 hash = SHA256.Create()) {
+                var pair = new byte[16];
+                foreach (AllocatedRange range in ranges) {
+                    Buffer.BlockCopy(BitConverter.GetBytes(range.Offset), 0, pair, 0, 8);
+                    Buffer.BlockCopy(BitConverter.GetBytes(range.Length), 0, pair, 8, 8);
+                    hash.TransformBlock(pair, 0, pair.Length, pair, 0);
+                }
+                hash.TransformFinalBlock(new byte[0], 0, 0);
+                return Native.Hex(hash.Hash);
+            }
+        }
+
         private static void Validate(long capacity, uint sector, AllocatedRange[] ranges) {
             if ((sector != 512 && sector != 4096) || capacity < 3 * MiB ||
                 capacity > (64L << 40) || capacity % sector != 0 || ranges == null || ranges.Length == 0)
@@ -106,7 +121,7 @@ namespace Recovery.Vhdx {
         }
 
         internal static void Write(string path, Stream source, long capacity, uint logical, uint physical,
-                                   AllocatedRange[] ranges, Action checkpoint) {
+                                   AllocatedRange[] ranges, Action checkpoint, Action<long> progress = null) {
             Validate(capacity, logical, ranges);
             if (source == null || !source.CanRead || !source.CanSeek || (physical != 512 && physical != 4096))
                 throw new ArgumentException("A seekable source and valid physical sector size are required.");
@@ -114,6 +129,7 @@ namespace Recovery.Vhdx {
             using (var image = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
                 long bat = FindEmptyBat(image, capacity, logical);
                 RefreshWriteIdentifiers(image);
+                long fileOffsetBase = image.Length;
                 long ratio = (1L << 23) * logical / BlockBytes;
                 var payload = new byte[BlockBytes];
                 int rangeIndex = 0;
@@ -140,6 +156,7 @@ namespace Recovery.Vhdx {
                     image.Position = bat + 8 * (block + block / ratio);
                     byte[] entry = BitConverter.GetBytes(fileOffset | 6L);
                     image.Write(entry, 0, entry.Length);
+                    if (progress != null) progress(image.Length - fileOffsetBase);
                 }
                 image.Flush(true);
             }
@@ -256,6 +273,42 @@ namespace Recovery.Vhdx {
                 count -= read;
                 offset += read;
             }
+        }
+    }
+
+    public sealed class SparseCloneJob : IDisposable {
+        private Thread worker;
+        private volatile bool cancelled, complete;
+        private long written;
+        private Exception failure;
+        public bool IsComplete { get { return complete; } }
+        public long WrittenBytes { get { return Interlocked.Read(ref written); } }
+
+        public void Start(string sourcePath, string outputPath, long capacity, uint logical, uint physical,
+                          AllocatedRange[] ranges) {
+            if (worker != null) throw new InvalidOperationException("Sparse clone already started.");
+            var snapshot = (AllocatedRange[])ranges.Clone();
+            worker = new Thread(() => {
+                try {
+                    using (FileStream source = Native.ReadDisk(sourcePath))
+                        SparseWriter.Write(outputPath, source, capacity, logical, physical, snapshot,
+                            () => { if (cancelled) throw new OperationCanceledException(); },
+                            bytes => Interlocked.Exchange(ref written, bytes));
+                } catch (Exception ex) { failure = ex; }
+                finally { complete = true; }
+            });
+            worker.IsBackground = true;
+            worker.Start();
+        }
+
+        public void CheckResult() {
+            if (!complete) throw new InvalidOperationException("Sparse clone is incomplete.");
+            if (failure != null) throw new IOException("Sparse VHDX clone failed: " + failure.Message, failure);
+        }
+
+        public void Dispose() {
+            cancelled = true;
+            if (worker != null && (worker.ThreadState & ThreadState.Unstarted) == 0) worker.Join();
         }
     }
 }

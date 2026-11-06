@@ -42,10 +42,11 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
             if ($PSBoundParameters.ContainsKey('IsReadOnly')) { $disk.IsReadOnly=$IsReadOnly }
         }
         Mock -ModuleName Recovery.VhdxCapture Invoke-RecoveryVhdxNativeCapture {
-            param($Source,$OutputPath)
+            param($Source,$OutputPath,$SparseMap)
             if (@($storage.Disks | Where-Object {$_.StableId -in @('source','source-two') -and (-not $_.IsOffline -or -not $_.IsReadOnly)}).Count -gt 0) { throw 'All sources must be quiescent before any clone.' }
             [IO.File]::WriteAllText($OutputPath, 'mock disk image')
-            [pscustomobject]@{Verified=$true;VerifiedBytes=$Source.SizeBytes;SourceLogicalSha256=('a'*64);ImageLogicalSha256=('a'*64);Method='MockFullReadback'}
+            $method = if ($null -ne $SparseMap) {'PreservedBytesAndOmittedZerosComparisonAndSha256'} else {'FullLogicalByteComparisonAndSha256'}
+            [pscustomobject]@{Verified=$true;VerifiedBytes=$Source.SizeBytes;SourceLogicalSha256=('a'*64);ImageLogicalSha256=('a'*64);Method=$method}
         }
         $plan = New-RecoveryVhdxCapturePlan @arguments
         $challenge = New-RecoveryOperationConfirmationChallenge $plan
@@ -66,6 +67,35 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
 
         $largePlan.Parameters.RequiredFreeBytes | Should -Be ([UInt64]505108940637)
         Should -Invoke -ModuleName Recovery.VhdxCapture Set-Disk -Times 0
+    }
+    It 'plans and publishes used-space capture with less destination space than source capacity' {
+        $storage.Disks[0].SizeBytes = [UInt64]500GB
+        Mock -ModuleName Recovery.VhdxCapture Get-RecoveryVhdxSparseMap {
+            [pscustomobject]@{Sha256=('b'*64);PayloadBytes=[UInt64]2GB;Ranges=@()}
+        }
+        $plan = New-RecoveryVhdxCapturePlan @arguments -Mode UsedSpace
+        $plan.Parameters.RequiredFreeBytes | Should -Be 3GB
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        $result = Invoke-TestVhdxCapture
+        $manifest = Get-Content (Join-Path $result.CaptureSetPath 'capture-set.json') -Raw | ConvertFrom-Json
+        $manifest.CaptureType | Should -Be OfflineUsedSpaceVhdx
+        $manifest.Disks[0].Verification.Method | Should -Be PreservedBytesAndOmittedZerosComparisonAndSha256
+        Should -Invoke -ModuleName Recovery.VhdxCapture Get-RecoveryVhdxSparseMap -Times 3 -Exactly
+    }
+    It 'restores source flags and writes no image if the read-only allocation map changes' {
+        Mock -ModuleName Recovery.VhdxCapture Get-RecoveryVhdxSparseMap {
+            param($Disk)
+            $hash = if ($Disk.IsReadOnly) {'c'*64} else {'b'*64}
+            [pscustomobject]@{Sha256=$hash;PayloadBytes=[UInt64]32MB;Ranges=@()}
+        }
+        $plan = New-RecoveryVhdxCapturePlan @arguments -Mode UsedSpace
+        $challenge = New-RecoveryOperationConfirmationChallenge $plan
+        { Invoke-TestVhdxCapture } | Should -Throw '*allocation changed*'
+        $storage.Disks[0].IsReadOnly | Should -BeFalse
+        $storage.Disks[0].IsOffline | Should -BeFalse
+        Test-Path $plan.Parameters.FinalPath | Should -BeFalse
+        Test-Path (Join-Path $plan.Parameters.StagingPath 'failure.json') | Should -BeTrue
+        Should -Invoke -ModuleName Recovery.VhdxCapture Invoke-RecoveryVhdxNativeCapture -Times 0
     }
     It 'allows a source containing WinRE without relaxing running-environment protection' {
         $storage.Disks[0].ProtectedReasons=@('InternalDisk','ContainsRecoveryEnvironment')
