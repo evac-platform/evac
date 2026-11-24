@@ -9,16 +9,20 @@ Source update 2026-11-24: Deployment and Bare-Metal Layout now use numbered
 catalog image selection instead of UUID entry. Deployment still accepts only
 generalized images and directs ordinary captures to Restore Windows Volume.
 Focused TUI tests passed under PowerShell 7 and Windows PowerShell 5.1. These
-selector changes have not been assembled into a new WIM/ISO or boot-qualified.
+selector changes are included in `WinPE-Recovery-20261124-r1`.
 
-The next build also includes wrapped result text and a D full-details pager to
+That build also includes wrapped result text and a D full-details pager to
 keep complete failure messages accessible in small WinPE consoles. Source tests
 cover paging, long paths and viewing errors without rerunning operations; native
-WinPE qualification is pending. Complete November 24 analytics identified the
+native pager qualification remains pending. Complete November 24 analytics identified the
 physical restore inspection failure as Int32 overload selection in the expanded
 image margin calculation (6,887,114,770 bytes). Both Max operands now use UInt64;
 the one-GiB/ten-percent policy is unchanged. Capture reported success and restore
-stopped before erase. A rebuilt artifact and physical restore retry are pending.
+stopped before erase. The rebuilt artifact passed all 18 artifact checks and
+booted to the TUI; it was checksum-verified on the home-server share. Physical
+restore retry and restored Windows boot remain pending. See the
+[release qualification](qualification/2026-11-24-restore-overflow-release.md)
+for evidence and the remote-keyboard limitation on native interaction testing.
 
 ## Implemented and qualified within recorded scope
 
