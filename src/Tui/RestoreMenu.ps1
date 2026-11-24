@@ -120,19 +120,30 @@ function Invoke-RecoveryTuiRestorePlan {
             -EmptyMessage 'No empty Windows target is available. Restore needs an EMPTY NTFS partition with a drive letter on a GPT disk.' -Hints $windowsHints
         $efiNotes=New-Object Collections.Generic.List[string]
         $efiChoices=@($inventory.Partitions | Where-Object { $_.DiskNumber -eq $target.Disk.DiskNumber -and $_.PartitionRole -eq 'EfiSystem' -and $_.FileSystem -eq 'FAT32' } | ForEach-Object {
+            $unsafe=Get-RecoveryTuiRestoreUnsafeReason @($target.Disk,$_)
+            if ($unsafe) {
+                $efiNotes.Add(('Disk {0}, EFI partition {1} - not eligible: {2}' -f $_.DiskNumber,$_.PartitionNumber,$unsafe))
+                return
+            }
+            $letters=@($_.AccessPaths | Where-Object { [string]$_ -match '^[A-Za-z]:\\$' })
+            if ($letters.Count -gt 1) {
+                $efiNotes.Add(('Disk {0}, EFI partition {1} - multiple drive letters; keep exactly one.' -f $_.DiskNumber,$_.PartitionNumber))
+                return
+            }
             $root=Get-RecoveryTuiRestorePartitionRoot $_
-            if (-not [string]::IsNullOrWhiteSpace($root)) {
-                [pscustomobject]@{Label=('Disk {0}, EFI partition {1}, {2} - boot files will be created/replaced' -f $_.DiskNumber,$_.PartitionNumber,$root);Value=[pscustomobject]@{Partition=$_;Root=$root}}
-            }
-            else {
-                $efiNotes.Add(('Disk {0}, EFI partition {1} - no single drive letter is visible to Restore.' -f $_.DiskNumber,$_.PartitionNumber))
-                $efiNotes.Add(('  Assign one with: Add-PartitionAccessPath -DiskNumber {0} -PartitionNumber {1} -AccessPath S:\' -f $_.DiskNumber,$_.PartitionNumber))
-                $efiNotes.Add('  (diskpart "assign letter" on an EFI partition is not reported by the storage layer)')
-            }
+            $displayRoot=if ([string]::IsNullOrWhiteSpace($root)) { 'drive letter will be assigned automatically' } else { $root }
+            [pscustomobject]@{Label=('Disk {0}, EFI partition {1}, {2} - boot files will be created/replaced' -f $_.DiskNumber,$_.PartitionNumber,$displayRoot);Value=[pscustomobject]@{Partition=$_;Root=$root}}
         })
         if ($efiNotes.Count -eq 0) { $efiNotes.Add(('Disk {0} has no FAT32 EFI system partition.' -f $target.Disk.DiskNumber)) }
         $efi=Select-RecoveryTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number' `
             -EmptyMessage 'No usable EFI partition is available on the target disk.' -Hints $efiNotes.ToArray()
+        if ([string]::IsNullOrWhiteSpace($efi.Root)) {
+            Write-Host 'Assigning a drive letter to the selected EFI partition; no partition is formatted or erased.'
+            $prepared=Get-RecoveryTuiPreparedTarget -State $State -DiskStableId ([string]$target.Disk.StableId) `
+                -WindowsPartitionStableId ([string]$target.Partition.StableId) -EfiPartitionStableId ([string]$efi.Partition.StableId)
+            $target=[pscustomobject]@{Disk=$prepared.Disk;Partition=$prepared.Windows;Root=$prepared.WindowsRoot}
+            $efi=[pscustomobject]@{Partition=$prepared.Efi;Root=$prepared.EfiRoot}
+        }
         Write-Host 'Inspecting the selected image and validating the empty target...'
         $plan=New-RecoveryTuiRestoreSimulation -State $State -Catalog $catalog -Image $image -Repo $repo -RepoDisk $repoDisks[0] `
             -Disk $target.Disk -WindowsPartition $target.Partition -WindowsRoot $target.Root -EfiPartition $efi.Partition -EfiRoot $efi.Root

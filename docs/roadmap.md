@@ -1,5 +1,12 @@
 # Roadmap
 
+Post-r2 physical retry: the existing EFI partition lacked a drive letter after
+reboot, and option 1 excluded it. Source now lists safe unlettered EFI partitions
+and assigns a letter after explicit selection using the existing guarded
+access-path service. All 40 focused Windows PowerShell 5.1 restore-TUI and
+preparation tests pass. This change is queued for the next build; r2 can proceed
+using the exact access-path command shown in its full error details.
+
 November 24 follow-up: a physical r1 wipe/rebuild succeeded, then restore
 planning rejected the repository's numeric USB serial as a disk number.
 The planner now permits numeric disk stable IDs only when fresh inventory

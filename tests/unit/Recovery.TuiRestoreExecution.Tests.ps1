@@ -147,9 +147,12 @@ Describe 'TUI guarded restore execution' {
             Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter { $Name -eq 'restore.simulate' }
         }
     }
-    It 'tells the technician how to give an EFI partition a drive letter the platform can see' {
-        InModuleScope Recovery.Tui -Parameters @{Root=$TestDrive} {
-            param($Root)
+    It 'handles unlettered EFI selection without wiping or automatic target selection: <Scenario>' -ForEach @(
+        @{Scenario='Selected'}, @{Scenario='Cancelled'}, @{Scenario='AssignmentFailed'}, @{Scenario='Missing'}, @{Scenario='Unsafe'}
+    ) {
+        InModuleScope Recovery.Tui -Parameters @{Root=$TestDrive;Scenario=$Scenario} {
+            param($Root,$Scenario)
+            $script:efiScenario=$Scenario
             $script:repoPath=Join-Path $Root 'RecoveryImages'
             $script:winRoot=Join-Path $Root 'empty-windows'
             [void][IO.Directory]::CreateDirectory($script:winRoot)
@@ -159,8 +162,16 @@ Describe 'TUI guarded restore execution' {
                 Disks=@((& $disk 0),(& $disk 1))
                 Partitions=@((& $part 0 1 'repo' 'BasicData' 'NTFS' @($Root)),(& $part 1 2 'win' 'BasicData' 'NTFS' @('placeholder')),(& $part 1 1 'efi' 'EfiSystem' 'FAT32' @('\\?\Volume{e}\')))
             }
+            if ($Scenario -eq 'Missing') { $script:inventory.Partitions=@($script:inventory.Partitions | Where-Object StableId -ne 'efi') }
+            if ($Scenario -eq 'Unsafe') { $script:inventory.Partitions[2].IsReadOnly=$true }
             Mock Select-RecoveryTuiRepository { [pscustomobject]@{RepositoryPath=$script:repoPath} }
             Mock Get-RecoveryTuiRestorePartitionRoot { if ($Partition.StableId -eq 'win') { $script:winRoot } else { '' } }
+            Mock Get-RecoveryTuiPreparedTarget {
+                if ($script:efiScenario -eq 'AssignmentFailed') { throw 'Drive letter assignment failed' }
+                [pscustomobject]@{Disk=$script:inventory.Disks[1];Windows=$script:inventory.Partitions[1];WindowsRoot=$script:winRoot;Efi=$script:inventory.Partitions[2];EfiRoot='S:\'}
+            }
+            Mock New-RecoveryTuiRestoreSimulation { $script:plan }
+            Mock Invoke-RecoveryTuiConfirmedRestore { $State }
             Mock Invoke-RecoveryCommand {
                 switch ($Name) {
                     'images.catalog' { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{RepositoryPath=$script:repoPath;RepositoryId='r';Entries=@([pscustomobject]@{State='Available';CaptureType='WindowsVolumeCapture';FriendlyName='Image';ImageSetId='i'})}} }
@@ -168,16 +179,31 @@ Describe 'TUI guarded restore execution' {
                     default { throw "Unexpected command $Name" }
                 }
             }
-            Mock Read-Host { '1' }
+            Mock Read-Host { if ($Prompt -like 'EFI partition number*' -and $script:efiScenario -eq 'Cancelled') { return '' }; '1' }
 
             [void](Invoke-RecoveryTuiRestorePlan -State $script:state)
 
-            $lines=$script:state.PlatformContext.RestoreHistory[-1].Lines -join "`n"
-            $lines | Should -Match 'No usable EFI partition'
-            $lines | Should -Match 'Disk 1, EFI partition 1 - no single drive letter'
-            $lines | Should -Match 'Add-PartitionAccessPath -DiskNumber 1 -PartitionNumber 1 -AccessPath S:\\'
-            $lines | Should -Match 'assign letter'
-            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter { $Name -eq 'restore.simulate' }
+            if ($Scenario -in @('Cancelled','Missing','Unsafe')) {
+                Should -Invoke Get-RecoveryTuiPreparedTarget -Times 0
+                Should -Invoke New-RecoveryTuiRestoreSimulation -Times 0
+                Should -Invoke Invoke-RecoveryTuiConfirmedRestore -Times 0
+                if ($Scenario -eq 'Cancelled') { $script:state.CurrentViewModel.Status | Should -Be 'Cancelled' }
+                else { $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'No usable EFI partition' }
+                return
+            }
+            Should -Invoke Write-Host -Times 1 -ParameterFilter { $Object -match 'EFI partition 1, drive letter will be assigned automatically' }
+            Should -Invoke Get-RecoveryTuiPreparedTarget -Times 1 -Exactly -ParameterFilter {
+                $DiskStableId -eq 'd1' -and $WindowsPartitionStableId -eq 'win' -and $EfiPartitionStableId -eq 'efi'
+            }
+            if ($Scenario -eq 'AssignmentFailed') {
+                $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'Drive letter assignment failed'
+                Should -Invoke New-RecoveryTuiRestoreSimulation -Times 0
+                Should -Invoke Invoke-RecoveryTuiConfirmedRestore -Times 0
+                return
+            }
+            Should -Invoke New-RecoveryTuiRestoreSimulation -Times 1 -ParameterFilter { $EfiRoot -eq 'S:\' -and $WindowsRoot -eq $script:winRoot }
+            Should -Invoke Invoke-RecoveryTuiConfirmedRestore -Times 1
+            Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter { $Name -in @('layout.execute','restore.reformat.execute') }
         }
     }
     It 'shows when evidence from an earlier restore was kept' {

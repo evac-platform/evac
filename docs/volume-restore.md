@@ -117,6 +117,18 @@ partition must have exactly one drive-letter path, so do not assign both.
 
 ## Overwrite options (2026-10-20)
 
+Source update after the r2 physical retry: option 1 now lists existing safe
+FAT32 EFI partitions even without a drive letter. After explicit EFI selection,
+it uses the existing stable-identity-bound access-path service and refreshes
+inventory before planning restore. It does not format or recreate the EFI
+partition. Cancellation, unsafe or ambiguous partitions, and letter-assignment
+failure stop before restore execution. This source change is not in r2.
+
+For the already-built r2 ISO, full error details show the exact
+`Add-PartitionAccessPath` command for the selected target's EFI partition.
+Run that command in Diagnostic PowerShell, return to the menu, and retry
+option 1. Do not infer disk/partition numbers from examples or wipe again.
+
 Numeric USB serial numbers are valid disk stable identities when fresh storage
 inventory reports exactly one matching stable disk ID. The restore/deployment
 planner now uses this same guarded rule as capture; raw disk numbers, drive
