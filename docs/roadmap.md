@@ -5,7 +5,10 @@ planning rejected the repository's numeric USB serial as a disk number.
 The planner now permits numeric disk stable IDs only when fresh inventory
 contains exactly one matching disk, preserving disk-number and partition-ID
 rejection. Windows PowerShell 5.1 restore tests pass, including execution from
-a numeric-serial repository. An r2 build and physical option-1 retry are pending.
+a numeric-serial repository. The r2 build passed all 18 artifact checks, booted
+the disposable VM to the TUI and was checksum-verified on the home-server share.
+Physical option-1 retry and restored Windows boot remain pending. See
+[r2 qualification](qualification/2026-11-24-numeric-repository-restore.md).
 
 Surveyed 2026-10-28 against pushed `main` at `14a444f` (2026-10-21), runtime
 source, build provenance and retained qualification records. Implementation,
