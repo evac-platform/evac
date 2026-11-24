@@ -207,19 +207,20 @@ function Invoke-RecoveryDismWimApply {
         throw 'The DISM Expand-WindowsImage command is unavailable.'
     }
 
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    Write-Host "[INFO] DISM apply started: $resolvedImage index $ImageIndex -> $resolvedTarget"
-    Write-Host '[INFO] Native DISM progress is shown when available; no percentage is synthesized.'
     $arguments=@{ImagePath=$resolvedImage;Index=$ImageIndex;ApplyPath=$resolvedTarget;CheckIntegrity=$true;Verify=$true;ErrorAction='Stop'}
     if (-not [string]::IsNullOrWhiteSpace($ScratchDirectory)) {
         if (-not (Test-Path -LiteralPath $ScratchDirectory -PathType Container)) { throw 'Explicit restore scratch directory is missing.' }
         $arguments.ScratchDirectory=$ScratchDirectory
     }
     if (-not [string]::IsNullOrWhiteSpace($LogPath)) { $arguments.LogPath=$LogPath }
-    $null=& $command @arguments
+    $null=Invoke-RecoveryActivity -Activity 'Applying Windows image' -ScriptBlock {
+        param($ApplyCommand,$ApplyArguments)
+        # WinPE's native progress repaint can scroll a wall of records. Keep
+        # one activity bar; preserve integrity checks, errors and the DISM log.
+        $ProgressPreference='SilentlyContinue'
+        $null=& $ApplyCommand @ApplyArguments
+    } -ArgumentList @($command,$arguments)
 
-    $timer.Stop()
-    Write-Host ('[OK] DISM apply completed in {0:N2}s.' -f $timer.Elapsed.TotalSeconds)
     return [pscustomobject][ordered]@{
         ImagePath = $resolvedImage
         ImageIndex = $ImageIndex

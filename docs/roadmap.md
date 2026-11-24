@@ -1,5 +1,11 @@
 # Roadmap
 
+Queued restore progress update: single-line measured/activity bars replace
+scrolling heartbeat output; WIM application uses that display with native
+progress repaint suppressed locally. DISM logs, integrity checks and errors
+are preserved. Artifact assembly and native WinPE display qualification are
+pending; r2 remains the latest delivered ISO.
+
 Post-r2 physical retry: the existing EFI partition lacked a drive letter after
 reboot, and option 1 excluded it. Source now lists safe unlettered EFI partitions
 and assigns a letter after explicit selection using the existing guarded

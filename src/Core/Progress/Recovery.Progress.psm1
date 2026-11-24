@@ -2,39 +2,60 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 
+function Format-RecoveryActivityProgress {
+    param([string]$Activity,[TimeSpan]$Elapsed,
+        [Collections.IDictionary]$ProgressState,[int]$Tick=0,
+        [ValidateRange(40,240)][int]$Width=78)
+    $barWidth=16
+    $percentText='working'
+    if ($null -ne $ProgressState -and [long]$ProgressState.TotalBytes -gt 0) {
+        $fraction=[Math]::Max(0.0,[Math]::Min(1.0,[double]$ProgressState.CompletedBytes/[double]$ProgressState.TotalBytes))
+        $filled=[int][Math]::Floor($barWidth*$fraction)
+        $bar=('='*$filled)+(' '*($barWidth-$filled))
+        $percentText=('{0,3:N0}%' -f [Math]::Floor(100*$fraction))
+    }
+    else {
+        # An activity bar, not an invented completion percentage.
+        $offset=[Math]::Abs($Tick % ($barWidth-2))
+        $bar=(' '*$offset)+'==='+(' '*($barWidth-$offset-3))
+    }
+    $prefix='['+$bar+'] '+$percentText+' '
+    $suffix=' '+$Elapsed.ToString('hh\:mm\:ss')
+    $available=[Math]::Max(0,$Width-$prefix.Length-$suffix.Length)
+    $label=([string]$Activity).Replace("`r",' ').Replace("`n",' ')
+    if ($label.Length -gt $available) { $label=$label.Substring(0,$available) }
+    return ($prefix+$label+$suffix).PadRight($Width)
+}
+
+function Test-RecoveryActivityConsole {
+    try { return -not [Console]::IsOutputRedirected -and [Console]::WindowWidth -gt 40 }
+    catch { return $false }
+}
+
 function Start-RecoveryActivityHeartbeat {
     param([string]$Activity,[Collections.IDictionary]$ProgressState)
+    if (-not (Test-RecoveryActivityConsole)) { return $null }
     $stop=New-Object Threading.ManualResetEvent($false)
     $worker=[PowerShell]::Create()
     try {
+        $formatterSource=${function:Format-RecoveryActivityProgress}.ToString()
         [void]$worker.AddScript({
-            param($Stop,$Activity,$ProgressState)
+            param($Stop,$Activity,$ProgressState,$FormatterSource)
             $timer=[Diagnostics.Stopwatch]::StartNew()
-            [long]$previousBytes=0
-            $lastAdvance=[TimeSpan]::Zero
-            while (-not $Stop.WaitOne(5000)) {
-                $elapsed=$timer.Elapsed
-                $detail='native progress unavailable'
-                if ($null -ne $ProgressState) {
-                    [long]$completed=$ProgressState.CompletedBytes
-                    [long]$total=$ProgressState.TotalBytes
-                    if ($completed -gt $previousBytes) {
-                        $lastAdvance=$elapsed
-                        $previousBytes=$completed
-                    }
-                    $percent=if($total -gt 0){100.0*$completed/$total}else{100.0}
-                    $rate=$completed / 1MB / [Math]::Max(0.001,$elapsed.TotalSeconds)
-                    $detail=('{0:N1}% | {1:N2}/{2:N2} GiB | {3:N1} MiB/s' -f $percent,($completed/1GB),($total/1GB),$rate)
-                    if (($elapsed-$lastAdvance).TotalSeconds -ge 15) {
-                        $detail+=' | no new bytes for '+($elapsed-$lastAdvance).ToString('hh\:mm\:ss')
-                    }
-                }
+            $format=[scriptblock]::Create($FormatterSource)
+            $tick=0
+            while (-not $Stop.WaitOne(1000)) {
                 # A separate runspace only displays status. The operation and
                 # all storage/confirmation work stay on the calling thread.
-                try { [Console]::WriteLine('[WORK] {0} | elapsed {1} | {2}', $Activity,$elapsed.ToString('hh\:mm\:ss'),$detail) }
+                try {
+                    $width=[Math]::Max(40,[Math]::Min(240,[Console]::WindowWidth-1))
+                    $line=& $format -Activity $Activity -Elapsed $timer.Elapsed -ProgressState $ProgressState -Tick $tick -Width $width
+                    [Console]::Write("`r"+$line)
+                    $tick++
+                }
                 catch { }
             }
-        }).AddArgument($stop).AddArgument($Activity).AddArgument($ProgressState)
+        }).AddArgument($stop).AddArgument($Activity).AddArgument($ProgressState).AddArgument($formatterSource)
         $handle=$worker.BeginInvoke()
         return [pscustomobject]@{Stop=$stop;Worker=$worker;Handle=$handle}
     }
@@ -65,7 +86,12 @@ function Invoke-RecoveryActivity {
         [Collections.IDictionary]$ProgressState
     )
     $timer=[Diagnostics.Stopwatch]::StartNew()
-    Write-Host "[WORK] $Activity"
+    $interactive=Test-RecoveryActivityConsole
+    if ($interactive) {
+        $width=[Math]::Max(40,[Math]::Min(240,[Console]::WindowWidth-1))
+        Write-Host -NoNewline (Format-RecoveryActivityProgress -Activity $Activity -Elapsed $timer.Elapsed -ProgressState $ProgressState -Width $width)
+    }
+    else { Write-Host "[WORK] $Activity" }
     $heartbeat=Start-RecoveryActivityHeartbeat -Activity $Activity -ProgressState $ProgressState
     $succeeded=$false
     try {
@@ -74,6 +100,9 @@ function Invoke-RecoveryActivity {
     }
     finally {
         Stop-RecoveryActivityHeartbeat -Heartbeat $heartbeat
+        if ($interactive) {
+            try { [Console]::Write("`r"+(' '*[Math]::Max(1,[Console]::WindowWidth-1))+"`r") } catch { }
+        }
         $status=if($succeeded){'DONE'}else{'FAILED'}
         Write-Host ('[{0}] {1} | elapsed {2}' -f $status,$Activity,$timer.Elapsed.ToString('hh\:mm\:ss'))
     }

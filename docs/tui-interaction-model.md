@@ -216,6 +216,15 @@ entry as a fallback when discovery is unavailable.
 
 ## Full failure details (2026-11-24)
 
+Queued progress update: checksum and inspection activities redraw one console
+line instead of printing periodic heartbeat records. Measured byte work shows
+a bounded completion bar and percentage; stages without native measurements
+show an animated activity bar and elapsed time. WIM application suppresses
+native progress repaint records within that call's scope and uses the same
+bar. Integrity/verification flags, scratch paths, DISM logs and original errors
+are preserved. Redirected output receives bounded start/end stage summaries.
+This source change is for the next build; it is not present in r2.
+
 Result text wraps to the console width, including long paths and identifiers.
 Overflow is marked with a full-details hint. Press D from the main screen to
 read a paged snapshot of the complete current result, latest operation detail

@@ -54,6 +54,9 @@ These rules apply to the entire repository.
 
 ## Contributions
 
+- Restore progress preference (2026-11-24): use a single updating bar with a
+  short stage and elapsed time instead of scrolling status records. Show a
+  percentage only for measured progress; keep detailed errors and DISM logs.
 - User interaction preference (2026-11-24): always prefer discovering and listing
   available choices over manual entry of UUIDs, stable identities, paths or other
   discoverable values. Require explicit selection; never silently choose a target.

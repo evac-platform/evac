@@ -202,6 +202,28 @@ Describe 'Recovery.Imaging engine' {
         (Get-Content -LiteralPath $existing -Raw) | Should -Be 'keep'
     }
 
+    It 'preserves the DISM failure, scratch and log paths while suppressing native progress' {
+        $image=Join-Path $TestDrive 'failed-apply.wim'
+        $target=Join-Path $TestDrive 'failed-apply-target'
+        $scratch=Join-Path $TestDrive 'failed-apply-scratch'
+        [IO.File]::WriteAllText($image,'image')
+        [void][IO.Directory]::CreateDirectory($target)
+        [void][IO.Directory]::CreateDirectory($scratch)
+        InModuleScope Recovery.Imaging.Dism -Parameters @{Image=$image;Target=$target;Scratch=$scratch} {
+            param($Image,$Target,$Scratch)
+            function Expand-WindowsImage {
+                param($ImagePath,$Index,$ApplyPath,$ScratchDirectory,$LogPath,[switch]$CheckIntegrity,[switch]$Verify,$ErrorAction)
+            }
+            Mock Expand-WindowsImage { throw 'original native apply failure' }
+            $previous=$ProgressPreference
+            { Invoke-RecoveryDismWimApply -ImagePath $Image -ImageIndex 1 -ApplyPath $Target -ScratchDirectory $Scratch -LogPath (Join-Path $Scratch 'restore-dism.log') } | Should -Throw 'original native apply failure'
+            $ProgressPreference | Should -Be $previous
+            Should -Invoke Expand-WindowsImage -Times 1 -ParameterFilter {
+                $ScratchDirectory -eq $Scratch -and $LogPath -eq (Join-Path $Scratch 'restore-dism.log') -and $CheckIntegrity -and $Verify
+            }
+        }
+    }
+
     It 'advertises and invokes bounded WIM application only for an empty explicit target' {
         $image = Join-Path $TestDrive 'deployment.wim'
         $target = Join-Path $TestDrive 'apply-target'
@@ -217,10 +239,12 @@ Describe 'Recovery.Imaging engine' {
                     [switch]$CheckIntegrity, [switch]$Verify, $ErrorAction)
             }
             Mock Expand-WindowsImage {
+                $script:observedApplyProgressPreference=$ProgressPreference
                 [pscustomobject]@{ NativeDismResult = $true }
             }
 
             $provider = New-RecoveryDismImagingProvider
+            $previousPreference=$ProgressPreference
             $capability = @($provider.Capabilities | Where-Object {
                     $_.Name -eq 'ApplyOfflineWindows'
                 })
@@ -234,6 +258,8 @@ Describe 'Recovery.Imaging engine' {
             $capability[0].Cancellation | Should -Be 'StageDependent'
             @($result).Count | Should -Be 1
             $result.ImageIndex | Should -Be 2
+            $script:observedApplyProgressPreference | Should -Be 'SilentlyContinue'
+            $ProgressPreference | Should -Be $previousPreference
             Should -Invoke Expand-WindowsImage -Times 1 -ParameterFilter {
                 $ImagePath -eq $TestImage -and $Index -eq 2 -and
                 $ApplyPath -eq $TestTarget -and $CheckIntegrity -and $Verify

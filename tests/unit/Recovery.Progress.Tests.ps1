@@ -32,6 +32,51 @@ Describe 'Recovery operation progress' {
             Invoke-RecoveryActivity -Activity 'Inspection' -ScriptBlock { 42 } | Should -Be 42
         }
     }
+    It 'renders measured progress at console width without scrolling or inflating completion' {
+        InModuleScope Recovery.Progress {
+            $line=Format-RecoveryActivityProgress -Activity 'Verifying image' -Elapsed ([TimeSpan]::FromSeconds(72)) -ProgressState @{CompletedBytes=429;TotalBytes=1000} -Width 60
+            $line.Length | Should -Be 60
+            $line | Should -Match '\[======          \]\s+42% Verifying image\s+00:01:12'
+            $line | Should -Not -Match '[\r\n]'
+        }
+    }
+    It 'shows an animated activity bar without a percentage when no measurement exists' {
+        InModuleScope Recovery.Progress {
+            $first=Format-RecoveryActivityProgress -Activity 'Applying Windows image' -Elapsed ([TimeSpan]::Zero) -Tick 0 -Width 78
+            $next=Format-RecoveryActivityProgress -Activity 'Applying Windows image' -Elapsed ([TimeSpan]::FromSeconds(1)) -Tick 1 -Width 78
+            $first | Should -Match 'working Applying Windows image'
+            $first | Should -Not -Match '%'
+            $first.Substring(0,18) | Should -Not -Be $next.Substring(0,18)
+        }
+    }
+    It 'fits a narrow console and clamps measured progress to valid bounds' {
+        InModuleScope Recovery.Progress {
+            foreach ($completed in @(-1,5000)) {
+                $line=Format-RecoveryActivityProgress -Activity ('Long stage '*20) -Elapsed ([TimeSpan]::Zero) -ProgressState @{CompletedBytes=$completed;TotalBytes=1000} -Width 40
+                $line.Length | Should -Be 40
+                $line | Should -Not -Match '[\r\n]'
+            }
+        }
+    }
+    It 'uses stage summaries without periodic console writes for redirected output' {
+        InModuleScope Recovery.Progress {
+            Mock Test-RecoveryActivityConsole { $false }
+            Start-RecoveryActivityHeartbeat -Activity 'Applying Windows image' | Should -BeNullOrEmpty
+        }
+    }
+    It 'keeps the formatter self-contained for the isolated display runspace' {
+        InModuleScope Recovery.Progress {
+            $worker=[PowerShell]::Create()
+            try {
+                [void]$worker.AddScript(${function:Format-RecoveryActivityProgress}.ToString()).AddParameter('Activity','Applying Windows image').AddParameter('Elapsed',[TimeSpan]::Zero).AddParameter('Width',60)
+                $rows=@($worker.Invoke())
+                $worker.HadErrors | Should -BeFalse
+                $rows.Count | Should -Be 1
+                $rows[0].Length | Should -Be 60
+            }
+            finally { $worker.Dispose() }
+        }
+    }
     It 'matches independent SHA-256 across empty, small and multiblock files' -ForEach @(
         @{Size=0},@{Size=3},@{Size=1048577},@{Size=8388611}
     ) {
