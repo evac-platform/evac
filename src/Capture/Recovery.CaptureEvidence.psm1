@@ -118,6 +118,10 @@ function Assert-RecoveryCaptureEvidenceInputs {
         throw 'The verification result does not contain valid proposed evidence documents.'
     }
     $checksumFiles = @($checksums.Files)
+    if ($null -ne $manifest.PSObject.Properties['VerifiedAtUtc'] -and
+        [string]$manifest.VerifiedAtUtc -cne [string]$report.VerifiedAtUtc) {
+        throw 'The saved verification date does not match the verification report.'
+    }
     if ($checksumFiles.Count -ne 1 -or
             [string]$checksumFiles[0].Path -ne [string]$report.Image.Path -or
             [UInt64]$checksumFiles[0].SizeBytes -ne [UInt64]$report.Image.SizeBytes -or
@@ -153,6 +157,11 @@ function Assert-RecoveryCaptureEvidenceState {
     $expectedManifest = $VerificationResult.Data.ProposedEvidence.Manifest |
         ConvertTo-Json -Depth 24 | ConvertFrom-Json
     $expectedManifest.VerificationStatus = 'NotRun'
+    if ($null -eq $manifest.PSObject.Properties['VerifiedAtUtc']) {
+        $expectedManifest.PSObject.Properties.Remove('VerifiedAtUtc')
+    } else {
+        $expectedManifest | Add-Member -NotePropertyName VerifiedAtUtc -NotePropertyValue $manifest.VerifiedAtUtc -Force
+    }
     if ((Get-RecoveryCaptureEvidenceObjectFingerprint $manifest) -ne
             (Get-RecoveryCaptureEvidenceObjectFingerprint $expectedManifest)) {
         throw 'The staged capture manifest changed after verification.'

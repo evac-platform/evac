@@ -141,7 +141,7 @@ function Assert-RecoveryDeploymentExecutionPlan {
 }
 
 function Assert-RecoveryDeploymentExecutionState {
-    param ([Parameter(Mandatory)][object]$Plan)
+    param ([Parameter(Mandatory)][object]$Plan, [ValidateSet('Deployment','Restore')][string]$Workflow='Deployment')
 
     foreach ($path in @(
             [string]$Plan.Parameters.Source.RepositoryPath
@@ -173,8 +173,8 @@ function Assert-RecoveryDeploymentExecutionState {
         throw 'The selected deployment image must not be a reparse point.'
     }
     if ([UInt64]$imageItem.Length -ne [UInt64]$Plan.Parameters.Source.SizeBytes -or
-            (Get-RecoveryDeploymentExecutionSha256 $imagePath) -ne
-                [string]$Plan.Parameters.Source.Sha256) {
+            ($Workflow -ne 'Restore' -and (Get-RecoveryDeploymentExecutionSha256 $imagePath) -ne
+                [string]$Plan.Parameters.Source.Sha256)) {
         throw 'The selected image size or SHA-256 changed after simulation.'
     }
     $manifestPath = Join-Path $Plan.Parameters.Source.ImageSetPath 'manifest.json'
@@ -423,7 +423,7 @@ function Invoke-RecoveryOfflineImageApplication {
         -Challenge $Challenge `
         -ConfirmedPlanId $ConfirmedPlanId `
         -ConfirmationText $ConfirmationText)
-    Assert-RecoveryDeploymentExecutionState $Plan
+    Assert-RecoveryDeploymentExecutionState $Plan -Workflow $Workflow
     [void](Select-RecoveryImagingProvider `
         -Capability ApplyOfflineWindows `
         -Providers $Providers `

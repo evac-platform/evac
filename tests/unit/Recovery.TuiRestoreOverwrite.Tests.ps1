@@ -86,7 +86,7 @@ Describe 'TUI restore with wipe or reformat' {
             [void](Invoke-RecoveryTuiRestoreOverwrite -State $script:state -Mode Wipe -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk)
 
             $script:calls.ToArray() | Should -Be @(
-                'restore.inspect', 'restore.targets', 'layout.simulate', 'operation.confirmation', 'layout.execute', 'layout.verify',
+                'restore.inspect', 'restore.targets', 'layout.simulate', 'operation.confirmation', 'restore.inspect', 'layout.execute', 'layout.verify',
                 'storage.inventory', 'restore.target.access-paths', 'storage.inventory', 'restore.simulate', 'operation.confirmation',
                 'restore.execute', 'restore.verify')
             Should -Invoke Read-Host -Times 2 -Exactly
@@ -95,6 +95,25 @@ Describe 'TUI restore with wipe or reformat' {
             $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'verification passed'
             Should -Invoke Write-Host -ParameterFilter { $Object -match 'EVERYTHING ON IT WILL BE ERASED.*Disk 2' }
             Should -Invoke Write-Host -ParameterFilter { $Object -match 'Disk 0 Repo - it holds the image repository' }
+        }
+    }
+    It 'rechecks the reviewed image before either destructive preparation mode' -ForEach @(@{Mode='Wipe'},@{Mode='Reformat'}) {
+        InModuleScope Recovery.Tui -Parameters @{Mode=$Mode} {
+            param($Mode)
+            $script:inspectionCount=0
+            Mock Invoke-RecoveryCommand {
+                $script:calls.Add($Name)
+                $script:inspectionCount++
+                $hash=if ($script:inspectionCount -eq 1) { 'before' } else { 'changed' }
+                [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Source=[pscustomobject]@{Sha256=$hash};Requirements=[pscustomobject]@{NativeImageSizeBytes=[UInt64]10GB;RequiredFreeBytes=[UInt64]11GB}}}
+            } -ParameterFilter { $Name -eq 'restore.inspect' }
+            $script:answers.Enqueue('1')
+            if ($Mode -eq 'Reformat') { $script:answers.Enqueue('1') }
+            $script:answers.Enqueue('y')
+            { Invoke-RecoveryTuiRestoreOverwrite -State $script:state -Mode $Mode -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk } | Should -Throw '*changed after review*'
+            $script:calls | Should -Not -Contain 'layout.execute'
+            $script:calls | Should -Not -Contain 'restore.reformat.execute'
+            $script:calls | Should -Not -Contain 'restore.execute'
         }
     }
     It 'erases nothing when the approval is declined' {
@@ -154,7 +173,7 @@ Describe 'TUI restore with wipe or reformat' {
             [void](Invoke-RecoveryTuiRestoreOverwrite -State $script:state -Mode Reformat -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk)
 
             $script:calls.ToArray() | Should -Be @(
-                'restore.inspect', 'restore.targets', 'restore.reformat.simulate', 'operation.confirmation', 'restore.reformat.execute',
+                'restore.inspect', 'restore.targets', 'restore.reformat.simulate', 'operation.confirmation', 'restore.inspect', 'restore.reformat.execute',
                 'storage.inventory', 'restore.target.access-paths', 'storage.inventory', 'restore.simulate', 'operation.confirmation',
                 'restore.execute', 'restore.verify')
             Should -Invoke Read-Host -Times 3 -Exactly
@@ -191,6 +210,7 @@ Describe 'TUI restore with wipe or reformat' {
 
             [void](Invoke-RecoveryTuiRestorePlan -State $script:state)
 
+            $script:state.RestoreVerificationAttemptId | Should -Be ([Guid]::Empty)
             Should -Invoke Invoke-RecoveryTuiRestoreOverwrite -Times 1 -Exactly -ParameterFilter {
                 $Mode -eq 'Wipe' -and $Repo.StableId -eq 'repo-part' -and $RepoDisk.StableId -eq 'repo-disk' }
         }

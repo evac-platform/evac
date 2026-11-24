@@ -74,6 +74,19 @@ Describe 'Guarded Windows volume restore' {
         Test-Path $plan.Parameters.Restore.WorkRoot | Should -BeFalse
         @(Get-ChildItem $windows -Force).Count | Should -Be 0
     }
+    It 'performs one image hash across inspection, planning and restore in one protected attempt' -Skip:($env:OS -ne 'Windows_NT') {
+        Mock Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection { (Get-FileHash -LiteralPath $LiteralPath).Hash.ToLowerInvariant() }
+        $id=Start-RecoveryRestoreVerificationAttempt
+        try {
+            $script:arguments.VerificationAttemptId=$id
+            [void](Get-RecoveryWindowsVolumeRestoreSource -RepositoryId $repoId -RepositoryPath $repo -ImageSetId $setId -VerificationAttemptId $id)
+            [void](Get-RecoveryVolumeRestoreRequirements -ImagePath $image -ProviderId microsoft.dism -VerificationAttemptId $id)
+            $plan=New-TestRestorePlan
+            (Invoke-TestRestore $plan).Status | Should -Be 'SucceededWithWarnings'
+            Should -Invoke Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $image }
+            Should -Invoke Invoke-RecoveryImagingOperation -ModuleName Recovery.RestoreInspection -Times 1 -Exactly -ParameterFilter { $OperationType -eq 'InspectWim' }
+        } finally { Stop-RecoveryRestoreVerificationAttempt -AttemptId $id }
+    }
     It 'retains the generalized deployment type boundary' {
         { New-RecoveryOfflineDeploymentPlan @script:arguments } | Should -Throw '*GeneralizedDeployment*'
         $plan=New-TestRestorePlan;$challenge=New-RecoveryOperationConfirmationChallenge $plan
@@ -197,7 +210,7 @@ Describe 'Guarded Windows volume restore' {
     }
     It 'rejects changed source bytes after review' {
         $plan=New-TestRestorePlan;[IO.File]::WriteAllText($image,'other')
-        { Invoke-TestRestore $plan } | Should -Throw '*SHA-256 changed*'
+        { Invoke-TestRestore $plan } | Should -Throw '*SHA-256*'
         Test-Path $plan.Parameters.Restore.WorkRoot | Should -BeFalse
     }
     It 'rejects metadata changed after review' {

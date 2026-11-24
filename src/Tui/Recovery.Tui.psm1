@@ -9,6 +9,8 @@ Import-Module $commandsModule -ErrorAction Stop
 $networkingModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Networking/Recovery.Networking.psd1'
 Import-Module $networkingModule -ErrorAction Stop
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) `
+    'Restore/Recovery.RestoreInspection.psd1') -ErrorAction Stop
 
 foreach ($privateFile in @(
         'ViewModels.ps1'

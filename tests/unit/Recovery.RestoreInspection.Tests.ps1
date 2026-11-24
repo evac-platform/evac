@@ -60,6 +60,68 @@ Describe 'Recovery.RestoreInspection' {
         $after = @(Get-ChildItem -LiteralPath $repository -File -Recurse | ForEach-Object { $_.FullName + ':' + (Get-FileHash -LiteralPath $_.FullName).Hash })
         ($after -join '|') | Should -Be ($before -join '|')
     }
+    It 'hashes once per protected attempt and blocks image writes until the attempt closes' -Skip:($env:OS -ne 'Windows_NT') {
+        Mock Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection { (Get-FileHash -LiteralPath $LiteralPath).Hash.ToLowerInvariant() }
+        $id=Start-RecoveryRestoreVerificationAttempt
+        try {
+            $one=Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id
+            $two=Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id
+            $two.Sha256 | Should -Be $one.Sha256
+            { $handle=[IO.File]::Open($wim,[IO.FileMode]::Open,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite); $handle.Dispose() } | Should -Throw
+            Should -Invoke Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $wim }
+        } finally { Stop-RecoveryRestoreVerificationAttempt -AttemptId $id }
+        $handle=[IO.File]::OpenWrite($wim);$handle.Dispose()
+    }
+    It 'requires a fresh hash in each new attempt even when the saved dates are unchanged' {
+        Mock Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection { (Get-FileHash -LiteralPath $LiteralPath).Hash.ToLowerInvariant() }
+        foreach ($n in 1..2) {
+            $id=Start-RecoveryRestoreVerificationAttempt
+            try { [void](Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id) }
+            finally { Stop-RecoveryRestoreVerificationAttempt -AttemptId $id }
+        }
+        Should -Invoke Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection -Times 2 -Exactly -ParameterFilter { $LiteralPath -eq $wim }
+    }
+    It 'rehashes when custody is lost and detects same-length corruption' -Skip:($env:OS -ne 'Windows_NT') {
+        Mock Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection { (Get-FileHash -LiteralPath $LiteralPath).Hash.ToLowerInvariant() }
+        $id=Start-RecoveryRestoreVerificationAttempt
+        try {
+            [void](Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id)
+            InModuleScope Recovery.RestoreInspection -Parameters @{Id=$id} {
+                param($Id)
+                $script:restoreVerificationAttempts[$Id.ToString()].Lease.Dispose()
+            }
+            [IO.File]::WriteAllText($wim,'other')
+            { Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id } | Should -Throw '*SHA-256 mismatch*'
+            Should -Invoke Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection -Times 2 -Exactly -ParameterFilter { $LiteralPath -eq $wim }
+        } finally { Stop-RecoveryRestoreVerificationAttempt -AttemptId $id }
+    }
+    It 'invalidates reuse when image metadata changes within an attempt' -Skip:($env:OS -ne 'Windows_NT') {
+        Mock Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection { (Get-FileHash -LiteralPath $LiteralPath).Hash.ToLowerInvariant() }
+        $id=Start-RecoveryRestoreVerificationAttempt
+        try {
+            [void](Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id)
+            $metadataPath=Join-Path $setRoot 'metadata.json'
+            $metadata=Get-Content $metadataPath -Raw | ConvertFrom-Json
+            $metadata.FriendlyName='Changed image description'
+            Write-RestoreFixtureJson $metadataPath $metadata
+            [void](Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id)
+            Should -Invoke Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection -Times 2 -Exactly -ParameterFilter { $LiteralPath -eq $wim }
+        } finally { Stop-RecoveryRestoreVerificationAttempt -AttemptId $id }
+    }
+    It 'does not trust an unknown or serialized attempt identifier' {
+        Mock Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection { (Get-FileHash -LiteralPath $LiteralPath).Hash.ToLowerInvariant() }
+        $id=[Guid]::NewGuid()
+        1..2 | ForEach-Object { [void](Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id) }
+        Should -Invoke Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection -Times 2 -Exactly -ParameterFilter { $LiteralPath -eq $wim }
+    }
+    It 'falls back to full validation when read protection is unavailable' {
+        Mock New-RecoveryRestoreImageReadLease -ModuleName Recovery.RestoreInspection { $null }
+        Mock Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection { (Get-FileHash -LiteralPath $LiteralPath).Hash.ToLowerInvariant() }
+        $id=Start-RecoveryRestoreVerificationAttempt
+        try { 1..2 | ForEach-Object { [void](Get-RecoveryWindowsVolumeRestoreSource @parameters -VerificationAttemptId $id) } }
+        finally { Stop-RecoveryRestoreVerificationAttempt -AttemptId $id }
+        Should -Invoke Get-RecoveryFileSha256 -ModuleName Recovery.RestoreInspection -Times 2 -Exactly -ParameterFilter { $LiteralPath -eq $wim }
+    }
     It 'requires explicit matching repository identity' {
         $parameters.RepositoryId = [Guid]::NewGuid()
         { Get-RecoveryWindowsVolumeRestoreSource @parameters } | Should -Throw '*identity*'

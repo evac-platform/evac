@@ -1,5 +1,15 @@
 # Safety model
 
+Restore verification reuse is confined to one explicitly identified in-process
+attempt. A held read-only file handle blocks ordinary writes/deletion and fresh
+Windows handle identity checks bind the pathname to the verified file. Small
+metadata documents and physical target identities are still revalidated; source
+inspection is refreshed before an approved erase. Unknown/expired attempt IDs,
+unavailable file identity or lost custody require full hashing. File dates and
+persisted verification status never authorize skipping the attempt's first hash.
+The handle is disposed on cancellation, failure and success. DISM integrity
+checks and post-restore verification remain required.
+
 [Whole-disk VHDX capture](vhdx-capture.md) requires explicit source disks and a
 different destination disk/partition. One review/Y covers temporary source
 read-only/offline flags, new images, read-only verification attachment, flag

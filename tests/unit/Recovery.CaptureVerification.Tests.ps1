@@ -101,6 +101,7 @@ Describe 'Recovery.CaptureVerification' {
         $result.Data.Image.Sha256 | Should -Match '^[a-f0-9]{64}$'
         $result.Data.ProposedEvidence.Checksums.Files[0].Path |
             Should -Be 'images/windows.wim'
+        $result.Data.ProposedEvidence.Manifest.VerifiedAtUtc | Should -Be $result.Data.VerifiedAtUtc
         $result.Data.ProposedEvidence.Manifest.VerificationStatus |
             Should -Be 'Passed'
         Test-Path (Join-Path $staging 'checksums.json') | Should -BeFalse

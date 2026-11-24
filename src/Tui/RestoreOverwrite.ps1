@@ -15,6 +15,20 @@ function Get-RecoveryTuiCommandFailureText {
     return ($messages -join '; ')
 }
 
+function Assert-RecoveryTuiOverwriteSourceCurrent {
+    param([object]$State,[object]$Catalog,[object]$Image,[object]$Inspect)
+    $fresh=Recovery.Commands\Invoke-RecoveryCommand -Name restore.inspect -Context $State.PlatformContext -Parameters @{
+        RepositoryId=$Catalog.Data.RepositoryId;RepositoryPath=$Catalog.Data.RepositoryPath
+        ImageSetId=$Image.ImageSetId;ProviderId='microsoft.dism'
+        VerificationAttemptId=[Guid](Get-RecoveryTuiPropertyValue $State 'RestoreVerificationAttemptId' ([Guid]::Empty))
+    }
+    if ($fresh.Status -ne 'Succeeded') { throw ('Image recheck failed before erasing anything: '+(Get-RecoveryTuiCommandFailureText $fresh)) }
+    # Reuse hash custody, not stale metadata or a different reviewed image.
+    $before=$Inspect.Data | ConvertTo-Json -Depth 24 -Compress
+    $after=$fresh.Data | ConvertTo-Json -Depth 24 -Compress
+    if ($before -cne $after) { throw 'The image or its metadata changed after review; nothing was erased. Select the image again.' }
+}
+
 function Select-RecoveryTuiRestoreMode {
     <#
     .SYNOPSIS
@@ -64,6 +78,7 @@ function New-RecoveryTuiRestoreSimulation {
         RepositoryId = $Catalog.Data.RepositoryId; RepositoryPath = $Catalog.Data.RepositoryPath
         RepositoryDiskStableId = $RepoDisk.StableId; RepositoryPartitionStableId = $Repo.StableId
         ImageSetId = $Image.ImageSetId; ImageIndex = 1; ProviderId = 'microsoft.dism'
+        VerificationAttemptId = [Guid](Get-RecoveryTuiPropertyValue $State 'RestoreVerificationAttemptId' ([Guid]::Empty))
         TargetDiskStableId = $Disk.StableId; TargetDiskSizeBytes = [UInt64]$Disk.SizeBytes
         TargetWindowsPartitionStableId = $WindowsPartition.StableId; TargetWindowsRoot = $WindowsRoot
         TargetWindowsPartitionSizeBytes = [UInt64]$WindowsPartition.SizeBytes
@@ -207,6 +222,8 @@ function Invoke-RecoveryTuiWipeRestore {
     $answer = ([string](Read-Host ('Erase Disk {0} and restore this image? [y/N]' -f $disk.DiskNumber))).Trim()
     if ($answer -notin @('y', 'yes')) { throw [OperationCanceledException]::new('Restore was cancelled. Nothing was erased or changed.') }
 
+    Assert-RecoveryTuiOverwriteSourceCurrent -State $State -Catalog $Catalog -Image $Image -Inspect $Inspect
+
     Write-Host ('[WORKING] Erasing Disk {0} and rebuilding EFI/MSR/Windows' -f $disk.DiskNumber)
     $erase = Recovery.Commands\Invoke-RecoveryCommand -Name layout.execute -Context $State.PlatformContext -Parameters @{
         Plan = $plan; Challenge = $challenge; ConfirmedPlanId = $plan.OperationId; ConfirmationText = $challenge.RequiredPhrase
@@ -293,6 +310,8 @@ function Invoke-RecoveryTuiReformatRestore {
     $answer = ([string](Read-Host ('Format {0} and restore this image? [y/N]' -f $selected.Where))).Trim()
     if ($answer -notin @('y', 'yes')) { throw [OperationCanceledException]::new('Restore was cancelled. Nothing was erased or changed.') }
 
+    Assert-RecoveryTuiOverwriteSourceCurrent -State $State -Catalog $Catalog -Image $Image -Inspect $Inspect
+
     Write-Host ('[WORKING] Formatting {0}' -f $selected.Where)
     $format = Recovery.Commands\Invoke-RecoveryCommand -Name restore.reformat.execute -Context $State.PlatformContext -Parameters @{
         Plan = $plan; Challenge = $challenge; ConfirmedPlanId = $plan.OperationId; ConfirmationText = $challenge.RequiredPhrase
@@ -336,6 +355,7 @@ function Invoke-RecoveryTuiRestoreOverwrite {
     $inspect = Recovery.Commands\Invoke-RecoveryCommand -Name restore.inspect -Context $State.PlatformContext -Parameters @{
         RepositoryId = $Catalog.Data.RepositoryId; RepositoryPath = $Catalog.Data.RepositoryPath
         ImageSetId = $Image.ImageSetId; ProviderId = 'microsoft.dism'
+        VerificationAttemptId = [Guid](Get-RecoveryTuiPropertyValue $State 'RestoreVerificationAttemptId' ([Guid]::Empty))
     }
     if ($inspect.Status -ne 'Succeeded') {
         throw ("The image did not pass verification, so nothing was erased: {0}" -f (Get-RecoveryTuiCommandFailureText $inspect))

@@ -1,5 +1,13 @@
 # Architecture
 
+Queued restore verification custody: `Restore/VerificationAttempts.ps1` owns
+attempt-local hash/inspection state and read handles; `RestoreImageReadLease.cs`
+provides Windows file identity and read-sharing checks using inbox APIs. Explicit
+opaque attempt IDs cross the TUI, command and plan boundaries. Handles and cached
+verification data are never serialized into plans. The TUI starts and disposes
+the attempt in `try/finally`; callers without live custody retain full
+verification. This introduces no dependency or launcher framework.
+
 The [whole-disk VHDX capture capability](vhdx-capture.md) is an independent
 PowerShell 5.1 module with an inbox VirtDisk provider. Its versioned disk-set
 metadata and command/TUI boundary remain separate from WIM image sets/restore.

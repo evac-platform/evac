@@ -121,11 +121,19 @@ Describe 'Recovery.CaptureEvidence' {
         $result.Data.PublicationPlan.OperationType | Should -Be 'PublishImageSet'
         (Get-Content (Join-Path $staging 'manifest.json') -Raw |
             ConvertFrom-Json).VerificationStatus | Should -Be 'Passed'
+        $savedManifest=Get-Content (Join-Path $staging 'manifest.json') -Raw | ConvertFrom-Json
+        [DateTimeOffset]$verifiedDate=[DateTimeOffset]::MinValue
+        [DateTimeOffset]::TryParse([string]$savedManifest.VerifiedAtUtc,[ref]$verifiedDate) | Should -BeTrue
         $checksums = Get-Content (Join-Path $staging 'checksums.json') -Raw |
             ConvertFrom-Json
         $checksums.Files[0].Sha256 | Should -Be $verificationResult.Data.Image.Sha256
         Test-Path $result.Data.PublicationPlan.Parameters.DestinationPath |
             Should -BeFalse
+    }
+
+    It 'rejects a saved verification date that disagrees with the report' {
+        $verificationResult.Data.ProposedEvidence.Manifest.VerifiedAtUtc='1999-01-01T00:00:00Z'
+        { New-RecoveryCaptureEvidencePersistencePlan -VerificationPlan $verificationPlan -VerificationResult $verificationResult } | Should -Throw '*verification date*'
     }
 
     It 'rejects stale verified image content before writing evidence' {

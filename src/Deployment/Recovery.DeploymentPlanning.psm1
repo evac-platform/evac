@@ -198,6 +198,7 @@ function New-RecoveryOfflineImageApplicationPlan {
         [Parameter(Mandatory)][object]$TargetLayoutSnapshot,
         [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]+$')][string]$ProviderId,
         [switch]$AcknowledgeExistingWindowsReplacement,
+        [Guid]$VerificationAttemptId = [Guid]::Empty,
         [Guid]$OperationId = [Guid]::NewGuid()
     )
 
@@ -304,8 +305,8 @@ function New-RecoveryOfflineImageApplicationPlan {
     $restoreRequirements = $null
     if ($Workflow -eq 'Restore') {
         if ($AcknowledgeExistingWindowsReplacement) { throw 'Volume restore never clears or replaces existing data.' }
-        $restoreSource = Get-RecoveryWindowsVolumeRestoreSource -RepositoryId $RepositoryId -RepositoryPath $resolvedRepository -ImageSetId $ImageSetId
-        $restoreRequirements = Get-RecoveryVolumeRestoreRequirements -ImagePath $restoreSource.ImagePath -ProviderId $ProviderId
+        $restoreSource = Get-RecoveryWindowsVolumeRestoreSource -RepositoryId $RepositoryId -RepositoryPath $resolvedRepository -ImageSetId $ImageSetId -VerificationAttemptId $VerificationAttemptId
+        $restoreRequirements = Get-RecoveryVolumeRestoreRequirements -ImagePath $restoreSource.ImagePath -ProviderId $ProviderId -VerificationAttemptId $VerificationAttemptId
     }
 
     $imageSetPath = Resolve-RecoveryDeploymentPath -Path $selected[0].Path
@@ -404,6 +405,7 @@ function New-RecoveryOfflineImageApplicationPlan {
     }
     if ($Workflow -eq 'Restore') {
         $parameters.Restore = [pscustomobject]@{
+            VerificationAttemptId = $VerificationAttemptId
             MetadataSha256 = $restoreSource.MetadataSha256
             NativeImageSizeBytes = $restoreRequirements.NativeImageSizeBytes
             RequiredFreeBytes = $restoreRequirements.RequiredFreeBytes
@@ -566,6 +568,7 @@ function New-RecoveryOfflineVolumeRestorePlan {
         [Parameter(Mandatory)][object]$TargetLayoutSnapshot,
         [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]+$')][string]$ProviderId,
         [switch]$AcknowledgeExistingWindowsReplacement,
+        [Guid]$VerificationAttemptId = [Guid]::Empty,
         [Guid]$OperationId = [Guid]::NewGuid()
     )
 

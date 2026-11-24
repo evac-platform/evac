@@ -1,5 +1,14 @@
 # Roadmap
 
+Queued restore validation optimization: one full image hash and one native WIM
+inspection per protected TUI attempt, reused through target preparation,
+planning and application. Fresh metadata/target checks and a pre-erase source
+recheck remain. Read custody is released on all exit paths; unsupported or lost
+custody falls back to full validation. New captures persist `VerifiedAtUtc` for
+display; dates never authorize reuse. Focused Windows PowerShell 5.1 tests and
+native DISM read-sharing checks pass; assembly and native WinPE restore
+qualification are pending. r2 remains the latest delivered ISO.
+
 Queued restore progress update: single-line measured/activity bars replace
 scrolling heartbeat output; WIM application uses that display with native
 progress repaint suppressed locally. DISM logs, integrity checks and errors

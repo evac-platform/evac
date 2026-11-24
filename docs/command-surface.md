@@ -1,5 +1,11 @@
 # Shared command surface
 
+Queued restore optimization: `restore.inspect` and `restore.simulate` accept an
+optional `VerificationAttemptId`. Only a live restore-module attempt can reuse
+an image hash or WIM size inspection; arbitrary or serialized IDs fall back to
+fresh validation. The TUI owns the attempt lifecycle and releases it on all exit
+paths. This ID is not an authorization token, and no file handle is serialized.
+
 `Recovery.Commands` is the product-facing orchestration boundary. The CLI,
 TUI, plugins, and automation are clients of the same catalog and dispatcher.
 The launcher boots the runtime, retains an explicit `PlatformContext`, and

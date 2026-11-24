@@ -343,6 +343,8 @@ function Test-RecoveryCapturedImageSet {
 
         $proposedManifest = $manifest | ConvertTo-Json -Depth 20 | ConvertFrom-Json
         $proposedManifest.VerificationStatus = 'Passed'
+        $verifiedAt=Get-RecoveryUtcNow
+        $proposedManifest | Add-Member -NotePropertyName VerifiedAtUtc -NotePropertyValue $verifiedAt -Force
         $checksums = [pscustomobject][ordered]@{
             SchemaId = 'winpe-recovery.image-set-checksums'
             SchemaVersion = '1.0'
@@ -361,7 +363,7 @@ function Test-RecoveryCapturedImageSet {
             CaptureOperationId = [string]$parameters.CaptureOperationId
             CapturePlanFingerprint = [string]$parameters.CapturePlanFingerprint
             ImageSetId = [string]$parameters.ImageSetId
-            VerifiedAtUtc = Get-RecoveryUtcNow
+            VerifiedAtUtc = $verifiedAt
             Passed = $true
             Checks = $checks.ToArray()
             Image = [pscustomobject][ordered]@{

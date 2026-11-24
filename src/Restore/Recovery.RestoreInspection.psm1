@@ -6,6 +6,7 @@ Import-Module (Join-Path $srcRoot 'Repositories/Recovery.Repositories.psd1') -Er
 Import-Module (Join-Path $srcRoot 'Core/Progress/Recovery.Progress.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Storage/Recovery.Storage.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Imaging/Engine/Recovery.Imaging.psd1') -ErrorAction Stop
+. (Join-Path $PSScriptRoot 'VerificationAttempts.ps1')
 
 function Assert-RecoveryRestorePlainPath {
     param([Parameter(Mandatory)][string]$Path)
@@ -31,7 +32,8 @@ function Get-RecoveryWindowsVolumeRestoreSource {
     param(
         [Parameter(Mandatory)][Guid]$RepositoryId,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$RepositoryPath,
-        [Parameter(Mandatory)][Guid]$ImageSetId
+        [Parameter(Mandatory)][Guid]$ImageSetId,
+        [Guid]$VerificationAttemptId=[Guid]::Empty
     )
     if ($RepositoryId -eq [Guid]::Empty -or $ImageSetId -eq [Guid]::Empty) {
         throw 'Explicit non-empty repository and Image Set identities are required.'
@@ -98,7 +100,8 @@ function Get-RecoveryWindowsVolumeRestoreSource {
         [UInt64]$imageFile.Length -ne [UInt64]$records[0].SizeBytes) {
         throw 'Restore image sizes do not agree.'
     }
-    $sha256 = Get-RecoveryFileSha256 -LiteralPath $imagePath -Activity 'Checking restore source'
+    $metadataKey=($before.Keys | ForEach-Object { [string]$_+':'+[string]$before[$_] }) -join '|'
+    $sha256 = Get-RecoveryRestoreImageSha256 -ImagePath $imagePath -MetadataKey $metadataKey -VerificationAttemptId $VerificationAttemptId
     if ($sha256 -ine [string]$records[0].Sha256) { throw 'Restore source SHA-256 mismatch.' }
     foreach ($name in $documents.Keys) {
         Assert-RecoveryRestorePlainPath -Path $documents[$name]
@@ -139,7 +142,15 @@ function Get-RecoveryWindowsVolumeRestoreSource {
 
 function Get-RecoveryVolumeRestoreRequirements {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$ImagePath,[Parameter(Mandatory)][string]$ProviderId)
+    param([Parameter(Mandatory)][string]$ImagePath,[Parameter(Mandatory)][string]$ProviderId,[Guid]$VerificationAttemptId=[Guid]::Empty)
+    $entry=$null
+    if ($script:restoreVerificationAttempts.ContainsKey($VerificationAttemptId.ToString())) {
+        $entry=$script:restoreVerificationAttempts[$VerificationAttemptId.ToString()]
+    }
+    if ($null -ne $entry -and $null -ne $entry.Lease -and $entry.ImagePath -ieq $ImagePath -and
+        $entry.ProviderId -ceq $ProviderId -and $null -ne $entry.Requirements -and $entry.Lease.IsCurrent()) {
+        return [pscustomobject]@{NativeImageSizeBytes=[UInt64]$entry.Requirements.NativeImageSizeBytes;RequiredFreeBytes=[UInt64]$entry.Requirements.RequiredFreeBytes}
+    }
     $inspection=Invoke-RecoveryImagingOperation -OperationType InspectWim -ProviderId $ProviderId -IsMutating $false -Parameters @{ImagePath=$ImagePath}
     if ($inspection.Status -ne 'Succeeded' -or -not $inspection.Data.MetadataAvailable) {
         throw 'Native WIM inspection failed; restore cannot be planned.'
@@ -156,6 +167,10 @@ function Get-RecoveryVolumeRestoreRequirements {
     $tenPercentBytes=[UInt64][Math]::Ceiling([double]$expanded*0.1)
     $margin=[Math]::Max([UInt64]1GB,$tenPercentBytes)
     if ($expanded -gt ([UInt64]::MaxValue-$margin)) { throw 'Expanded image size is invalid.' }
+    if ($null -ne $entry -and $null -ne $entry.Lease -and $entry.ImagePath -ieq $ImagePath -and $entry.Lease.IsCurrent()) {
+        $entry.Requirements=@{NativeImageSizeBytes=$expanded;RequiredFreeBytes=($expanded+$margin)}
+        $entry.ProviderId=$ProviderId
+    }
     [pscustomobject]@{NativeImageSizeBytes=$expanded;RequiredFreeBytes=($expanded+$margin)}
 }
 
@@ -232,7 +247,9 @@ function Assert-RecoveryVolumeRestoreExecutionSource {
         throw 'Restore execution requires a distinct Windows volume restore plan.'
     }
     $source=$Plan.Parameters.Source
-    $fresh=Get-RecoveryWindowsVolumeRestoreSource -RepositoryId $source.RepositoryId -RepositoryPath $source.RepositoryPath -ImageSetId $source.ImageSetId
+    $attemptId=[Guid]::Empty
+    if ($null -ne $Plan.Parameters.Restore.PSObject.Properties['VerificationAttemptId']) { $attemptId=[Guid]$Plan.Parameters.Restore.VerificationAttemptId }
+    $fresh=Get-RecoveryWindowsVolumeRestoreSource -RepositoryId $source.RepositoryId -RepositoryPath $source.RepositoryPath -ImageSetId $source.ImageSetId -VerificationAttemptId $attemptId
     if ($fresh.ImagePath -ine $source.ImagePath -or $fresh.Sha256 -ine $source.Sha256 -or $fresh.StoredSizeBytes -ne $source.SizeBytes) {
         throw 'Restore source changed after review.'
     }
@@ -242,7 +259,7 @@ function Assert-RecoveryVolumeRestoreExecutionSource {
     foreach($p in $properties) {
         if ($null -eq $expected.PSObject.Properties[$p.Name] -or $expected.($p.Name) -cne $p.Value) { throw 'Restore metadata binding changed.' }
     }
-    $requirements=Get-RecoveryVolumeRestoreRequirements -ImagePath $fresh.ImagePath -ProviderId $Plan.ProviderId
+    $requirements=Get-RecoveryVolumeRestoreRequirements -ImagePath $fresh.ImagePath -ProviderId $Plan.ProviderId -VerificationAttemptId $attemptId
     if ($requirements.NativeImageSizeBytes -ne $Plan.Parameters.Restore.NativeImageSizeBytes -or
         $requirements.RequiredFreeBytes -ne $Plan.Parameters.Restore.RequiredFreeBytes) { throw 'Native restore image requirements changed.' }
     Assert-RecoveryVolumeRestoreTarget -Target $Plan.Parameters.Target -Source $source -RequiredFreeBytes $requirements.RequiredFreeBytes
@@ -256,4 +273,4 @@ function Assert-RecoveryVolumeRestoreExecutionSource {
     Assert-RecoveryRestorePlainPath -Path $parent
 }
 
-Export-ModuleMember -Function @('Get-RecoveryWindowsVolumeRestoreSource','Get-RecoveryVolumeRestoreRequirements','Assert-RecoveryVolumeRestoreTarget','Assert-RecoveryVolumeRestoreExecutionSource')
+Export-ModuleMember -Function @('Get-RecoveryWindowsVolumeRestoreSource','Get-RecoveryVolumeRestoreRequirements','Assert-RecoveryVolumeRestoreTarget','Assert-RecoveryVolumeRestoreExecutionSource','Start-RecoveryRestoreVerificationAttempt','Stop-RecoveryRestoreVerificationAttempt')

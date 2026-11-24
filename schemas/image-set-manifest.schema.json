@@ -11,6 +11,7 @@
     "CreatedAtUtc": { "type": "string", "format": "date-time" },
     "CaptureType": { "enum": ["GeneralizedDeployment", "RecoverySnapshot", "WindowsVolumeCapture"] },
     "VerificationStatus": { "enum": ["NotRun", "Passed", "Failed"] },
+    "VerifiedAtUtc": { "type": ["string", "null"], "format": "date-time" },
     "ParentImageSetId": { "type": ["string", "null"], "format": "uuid" },
     "Images": {
       "type": "array",

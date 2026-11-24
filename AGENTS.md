@@ -54,6 +54,12 @@ These rules apply to the entire repository.
 
 ## Contributions
 
+- Restore validation preference (2026-11-24): perform one full image checksum
+  per restore attempt and reuse it only while read-only file custody and fresh
+  identity/metadata checks establish the same image. Release custody on every
+  completion, failure or cancellation. Do not trust saved dates, serialized
+  attempt IDs or timestamps as proof of unchanged content. Preserve pre-erase
+  source checks, target checks, DISM integrity and final verification.
 - Restore progress preference (2026-11-24): use a single updating bar with a
   short stage and elapsed time instead of scrolling status records. Show a
   percentage only for measured progress; keep detailed errors and DISM logs.

@@ -117,6 +117,32 @@ partition must have exactly one drive-letter path, so do not assign both.
 
 ## Overwrite options (2026-10-20)
 
+### Queued single-check restore flow
+
+The next build performs one complete SHA-256 read per TUI restore attempt.
+An explicit attempt ID carries in-process verification custody through source
+inspection, preparation, planning and execution. A read-only file handle denies
+ordinary writes/deletes while Windows file/volume identity, size and write-time
+checks confirm the current path still names that held image. The cached result
+and WIM expanded-size inspection are reused only within this protected attempt.
+Metadata and target identities remain freshly checked, including a source
+recheck immediately before an approved wipe/format. No additional confirmation
+is introduced.
+
+Handles, hashes and inspection custody live privately in the restore module;
+plans carry only an opaque attempt ID. A serialized/stale ID grants no reuse.
+Cancellation, failure and completion release the handle. A new attempt hashes
+again. Lost/changed custody or metadata invalidates reuse; unsupported file
+identity/read protection falls back to full verification. Only content and
+custody establish reuse, never the capture date or file timestamps alone.
+DISM integrity/verification flags and final structural checks remain enabled.
+
+New capture manifests save optional `VerifiedAtUtc` from the verification
+report. The image list shows the capture date and saved verification timestamp
+when available. Older manifests remain valid and display capture verification
+status without inventing a verification timestamp. Dates are informative,
+including when WinPE's clock is untrusted; they never bypass a fresh check.
+
 Source update after the r2 physical retry: option 1 now lists existing safe
 FAT32 EFI partitions even without a drive letter. After explicit EFI selection,
 it uses the existing stable-identity-bound access-path service and refreshes

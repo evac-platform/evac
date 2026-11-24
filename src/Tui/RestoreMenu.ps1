@@ -63,6 +63,7 @@ function Invoke-RecoveryTuiRestorePlan {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$State)
     $State.CurrentPageId='restore'
+    $verificationAttempt=[Guid]::Empty
     try {
         $selection=Select-RecoveryTuiRepository -State $State
         if ([string]::IsNullOrWhiteSpace($selection.RepositoryPath)) { throw [OperationCanceledException]::new('No repository was selected. Nothing was changed.') }
@@ -70,9 +71,15 @@ function Invoke-RecoveryTuiRestorePlan {
         if ($catalog.Status -ne 'Succeeded') { throw 'The selected repository catalog could not be read.' }
         $State.LastImageRepositoryPath=$catalog.Data.RepositoryPath
         $images=@($catalog.Data.Entries | Where-Object { $_.State -eq 'Available' -and $_.CaptureType -eq 'WindowsVolumeCapture' } | ForEach-Object {
-            [pscustomobject]@{Label=('{0} - {1} (Windows volume only)' -f $_.FriendlyName,$_.ImageSetId);Value=$_}
+            $captured=[string](Get-RecoveryTuiPropertyValue $_ 'CapturedAtUtc' '')
+            if ([string]::IsNullOrWhiteSpace($captured)) { $captured='date unavailable' }
+            $verified=[string](Get-RecoveryTuiPropertyValue $_ 'VerifiedAtUtc' '')
+            $verification=if ([string]::IsNullOrWhiteSpace($verified)) { 'capture verification passed' } else { 'verified '+$verified }
+            [pscustomobject]@{Label=('{0} - captured {1}; {2} (Windows volume only)' -f $_.FriendlyName,$captured,$verification);Value=$_}
         })
         $image=Select-RecoveryTuiRestoreChoice -Choices $images -Prompt 'Image number'
+        $verificationAttempt=Recovery.RestoreInspection\Start-RecoveryRestoreVerificationAttempt
+        Set-RecoveryTuiStateValue $State 'RestoreVerificationAttemptId' $verificationAttempt
         $mode=Select-RecoveryTuiRestoreMode
         $fresh=Recovery.Commands\Invoke-RecoveryCommand -Name storage.inventory -Context $State.PlatformContext
         if ($fresh.Status -ne 'Succeeded') { throw 'Fresh storage inventory failed.' }
@@ -157,6 +164,12 @@ function Invoke-RecoveryTuiRestorePlan {
         $existing=@(Get-RecoveryTuiPropertyValue $State.PlatformContext 'RestoreHistory' @())
         $State.PlatformContext | Add-Member -NotePropertyName RestoreHistory -NotePropertyValue @(@($existing | Select-Object -Last 9)+@($history)) -Force
         return $State
+    }
+    finally {
+        if ($verificationAttempt -ne [Guid]::Empty) {
+            Recovery.RestoreInspection\Stop-RecoveryRestoreVerificationAttempt -AttemptId $verificationAttempt
+        }
+        Set-RecoveryTuiStateValue $State 'RestoreVerificationAttemptId' ([Guid]::Empty)
     }
 }
 

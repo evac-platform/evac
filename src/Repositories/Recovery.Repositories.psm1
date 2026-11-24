@@ -229,6 +229,8 @@ function Get-RecoveryImageSetAssessment {
         CaptureType = $null
         ImageFormat = $null
         VerificationStatus = $null
+        CapturedAtUtc = $null
+        VerifiedAtUtc = $null
         Reason = $null
     }
 
@@ -299,6 +301,8 @@ function Get-RecoveryImageSetAssessment {
     $result.FriendlyName = Get-RecoveryRepositoryProperty $metadata 'FriendlyName'
     $result.Version = Get-RecoveryRepositoryProperty $metadata 'Version'
     $result.CaptureType = Get-RecoveryRepositoryProperty $manifest 'CaptureType'
+    $result.CapturedAtUtc = Get-RecoveryRepositoryProperty $manifest 'CreatedAtUtc'
+    $result.VerifiedAtUtc = Get-RecoveryRepositoryProperty $manifest 'VerifiedAtUtc'
     $result.VerificationStatus = Get-RecoveryRepositoryProperty `
         $manifest `
         'VerificationStatus'
