@@ -32,21 +32,24 @@ These rules apply to the entire repository.
   `dist/` paths. Do not claim an artifact works until it is built and boot-tested.
 - Use the build computer's local calendar date for the `yyyyMMdd` part of
   artifact names. WinPE, VM and analytics timestamps can be inaccurate.
-- User build retention preference (updated 2026-11-05): test only the latest
+- User build retention/delivery preference (updated 2026-11-24): test only the latest
   build, and keep exactly one previous build as a fallback. After a replacement
   build passes artifact verification and boot testing, keep the current build
-  plus the immediately preceding one in local `dist/` and on the connected
-  Ventoy USB. Remove older builds and their sidecars from those two locations.
+  plus the immediately preceding one in local `dist/`. Remove older local
+  builds and their sidecars.
   On the home-server share, keep only the latest verified recovery ISO in the
   root. Move superseded recovery ISOs into `WinPE Recovery - Old Builds` and
   retain them there. Verify the new ISO against `dist/` before moving the
-  previous ISO out of the root. Verify the USB identity and replacement copy checksum
-  before cleaning its old builds. If disconnected, report USB cleanup as pending
-  and finish when it reconnects. Preserve other rescue tools, captured recovery
+  previous ISO out of the root. Copy to USB/removable drives only when the user
+  explicitly requests it; do not treat disconnected USB delivery or cleanup as
+  pending work. When USB delivery is requested, verify its identity and copy
+  checksum before applying the current-plus-one-fallback retention rule there.
+  Preserve other rescue tools, captured recovery
   images, analytics, and qualification records. Deliver ISO files to the
-  home-server mount in place of the Desktop. Confirm the share mapping before
+  home-server share (`\\TRUENAS\home-server`, normally Z:) instead of the
+  Desktop or personal/removable drives. Confirm the share mapping before
   writing, and report delivery pending if it is unavailable. Copy only the ISO
-  to the share and Ventoy USB. Compare each copy's hash against `dist/` before
+  to the share. Compare the copy's hash against `dist/` before
   reporting delivery.
 
 ## Contributions
