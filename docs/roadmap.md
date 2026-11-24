@@ -5,6 +5,21 @@ source, build provenance and retained qualification records. Implementation,
 artifact checks, WinPE boot, offline verification and restored-Windows boot are
 separate milestones.
 
+Source update 2026-11-24: Deployment and Bare-Metal Layout now use numbered
+catalog image selection instead of UUID entry. Deployment still accepts only
+generalized images and directs ordinary captures to Restore Windows Volume.
+Focused TUI tests passed under PowerShell 7 and Windows PowerShell 5.1. These
+selector changes have not been assembled into a new WIM/ISO or boot-qualified.
+
+The next build also includes wrapped result text and a D full-details pager to
+keep complete failure messages accessible in small WinPE consoles. Source tests
+cover paging, long paths and viewing errors without rerunning operations; native
+WinPE qualification is pending. Complete November 24 analytics identified the
+physical restore inspection failure as Int32 overload selection in the expanded
+image margin calculation (6,887,114,770 bytes). Both Max operands now use UInt64;
+the one-GiB/ten-percent policy is unchanged. Capture reported success and restore
+stopped before erase. A rebuilt artifact and physical restore retry are pending.
+
 ## Implemented and qualified within recorded scope
 
 | Capability | Current evidence | Remaining boundary |

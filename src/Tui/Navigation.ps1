@@ -69,11 +69,12 @@ function Invoke-RecoveryTuiAction {
     param (
         [Parameter(Mandatory)][object]$State,
         [Parameter(Mandatory)]
-        [ValidateSet('Up', 'Down', 'Open', 'Home', 'Refresh', 'Quit')]
+        [ValidateSet('Up', 'Down', 'Open', 'Home', 'Refresh', 'Quit', 'Details')]
         [string]$Action
     )
 
     switch ($Action) {
+        'Details' { Show-RecoveryTuiDetails -State $State; return $State }
         'Up' { return Move-RecoveryTuiSelection -State $State -Direction -1 }
         'Down' { return Move-RecoveryTuiSelection -State $State -Direction 1 }
         'Open' {

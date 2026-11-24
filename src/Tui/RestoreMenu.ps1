@@ -13,6 +13,25 @@ function Select-RecoveryTuiRestoreChoice {
     return $Choices[$number-1].Value
 }
 
+function Select-RecoveryTuiCatalogImage {
+    [CmdletBinding()]
+    param([object]$Catalog, [string]$CaptureType)
+    $choices=@($Catalog.Entries | Where-Object {
+        $_.State -eq 'Available' -and
+        ([string]::IsNullOrWhiteSpace($CaptureType) -or
+            (Get-RecoveryTuiPropertyValue $_ 'CaptureType' '') -eq $CaptureType)
+    } | ForEach-Object {
+        $name=[string](Get-RecoveryTuiPropertyValue $_ 'FriendlyName' '')
+        if ([string]::IsNullOrWhiteSpace($name)) { $name='Unnamed image' }
+        [pscustomobject]@{Label=('{0} - {1} ({2})' -f $name,$_.ImageSetId,(Get-RecoveryTuiPropertyValue $_ 'CaptureType' 'Image Set'));Value=$_}
+    })
+    $empty='No available images were found in the selected repository.'
+    if ($CaptureType -eq 'GeneralizedDeployment') {
+        $empty='No generalized deployment images are available. To restore an ordinary Windows capture, choose Restore Windows Volume (option 16).'
+    }
+    return Select-RecoveryTuiRestoreChoice -Choices $choices -Prompt 'Image number' -EmptyMessage $empty
+}
+
 function Get-RecoveryTuiRestorePartitionRoot {
     param([object]$Partition)
     $roots=@($Partition.AccessPaths | Where-Object { [string]$_ -match '^[A-Za-z]:\\$' } | Select-Object -Unique)

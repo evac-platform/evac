@@ -151,7 +151,10 @@ function Get-RecoveryVolumeRestoreRequirements {
         throw 'Native WIM inspection must report one image and its expanded size.'
     }
     if ([string]$images[0].Architecture -notin @('9','amd64','x64')) { throw 'Initial volume restore supports AMD64 images only.' }
-    $margin=[UInt64][Math]::Max(1GB,[Math]::Ceiling([double]$expanded*0.1))
+    # Both operands must be UInt64 before overload resolution: casting the
+    # result still lets PowerShell pick Int32 Max and overflow on real images.
+    $tenPercentBytes=[UInt64][Math]::Ceiling([double]$expanded*0.1)
+    $margin=[Math]::Max([UInt64]1GB,$tenPercentBytes)
     if ($expanded -gt ([UInt64]::MaxValue-$margin)) { throw 'Expanded image size is invalid.' }
     [pscustomobject]@{NativeImageSizeBytes=$expanded;RequiredFreeBytes=($expanded+$margin)}
 }

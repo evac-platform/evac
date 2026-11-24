@@ -6,6 +6,71 @@ function Limit-RecoveryTuiText {
     return $Text.Substring(0, $Width - 3) + '...'
 }
 
+function Split-RecoveryTuiText {
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyString()][string]$Text,
+        [ValidateRange(1,240)][int]$Width)
+    $rows=New-Object 'System.Collections.Generic.List[string]'
+    foreach ($line in [regex]::Split(([string]$Text).Replace("`t",'    '), "\r\n|\n|\r")) {
+        $remaining=$line
+        while ($remaining.Length -gt $Width) {
+            # Keep every character, including whitespace. Long paths/identifiers
+            # are split at the width when no word boundary fits.
+            $length=$Width
+            $space=$remaining.LastIndexOf(' ', $Width-1, $Width)
+            if ($space -gt 0) { $length=$space+1 }
+            $rows.Add($remaining.Substring(0,$length))
+            $remaining=$remaining.Substring($length)
+        }
+        $rows.Add($remaining)
+    }
+    return $rows.ToArray()
+}
+
+function Show-RecoveryTuiDetails {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$State,
+        [ValidateRange(40,240)][int]$Width=78,
+        [ValidateRange(16,200)][int]$Height=30)
+    # Snapshot existing output only: viewing a failure must never refresh or
+    # re-execute the operation. Use a separate pager so navigation cannot hide it.
+    $text=New-Object 'System.Collections.Generic.List[string]'
+    if ($null -ne $State.CurrentViewModel) {
+        $text.Add([string]$State.CurrentViewModel.Title)
+        $text.Add('Status: '+[string]$State.CurrentViewModel.Status)
+        foreach ($line in @($State.CurrentViewModel.Lines)) { $text.Add([string]$line) }
+    }
+    if ($null -ne $State.LastOperationResult) {
+        $result=$State.LastOperationResult
+        $text.Add(('LAST: {0} [{1}] {2}' -f $result.Name,$result.Status,$result.Detail))
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$State.LastMessage)) { $text.Add([string]$State.LastMessage) }
+    if ($text.Count -eq 0) { $text.Add('No details are available yet.') }
+    $rows=@(foreach ($line in $text) { Split-RecoveryTuiText -Text $line -Width $Width })
+    $capacity=$Height-3
+    $pages=[int][Math]::Ceiling($rows.Count/[double]$capacity)
+    $page=0
+    try {
+        while ($true) {
+            Clear-Host
+            Write-Host ('Full details - page {0}/{1}' -f ($page+1),$pages)
+            Write-Host ('-'*$Width)
+            $start=$page*$capacity
+            $end=[Math]::Min($rows.Count-1,$start+$capacity-1)
+            Write-Host ([string]::Join("`n",[string[]]$rows[$start..$end]))
+            $prompt=if ($page -lt $pages-1) { 'Enter next | P previous | Q close' } else { 'Enter close | P previous | Q close' }
+            $answer=([string](Read-Host $prompt)).Trim()
+            if ($answer -match '^(?i)q$') { break }
+            if ($answer -match '^(?i)p$') { $page=[Math]::Max(0,$page-1); continue }
+            if ($answer -eq '') {
+                if ($page -ge $pages-1) { break }
+                $page++
+            }
+        }
+    }
+    finally { Set-RecoveryTuiStateValue $State 'RenderInitialized' $false }
+}
+
 function Get-RecoveryTuiTimeZoneAbbreviation {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][DateTime]$LocalTime)
@@ -95,7 +160,8 @@ function Format-RecoveryTuiScreen {
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')
     $lines.Add('')
     $pageCount = @($State.Pages).Count
-    $navigationRows = [Math]::Min($pageCount, [Math]::Max(4, $Height - 14))
+    # Leave room for wrapped result text even in the smallest WinPE console.
+    $navigationRows = [Math]::Min($pageCount, [Math]::Max(1, $Height - 17))
     $navigationStart = [Math]::Max(0, $State.SelectedIndex -
         [Math]::Floor($navigationRows / 2))
     $navigationStart = [Math]::Min($navigationStart,
@@ -131,7 +197,9 @@ function Format-RecoveryTuiScreen {
         }
         $lines.Add((Limit-RecoveryTuiText -Text $statusText -Width $Width))
         $lines.Add('-' * $Width)
-        $contentLines = @($viewModel.Lines)
+        $contentLines = @(foreach ($line in @($viewModel.Lines)) {
+            Split-RecoveryTuiText -Text ([string]$line) -Width $Width
+        })
         $contentCapacity = [Math]::Max(0, $Height - $lines.Count - 3)
         $visibleContentCount = [Math]::Min($contentLines.Count, $contentCapacity)
         if ($contentLines.Count -gt $contentCapacity -and $contentCapacity -gt 0) {
@@ -144,7 +212,7 @@ function Format-RecoveryTuiScreen {
         if ($contentLines.Count -gt $visibleContentCount -and
                 $lines.Count -lt ($Height - 3)) {
             $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
-                    ('... ({0} more line(s))' -f
+                    ('... ({0} more line(s)) - D: full details' -f
                         ($contentLines.Count - $visibleContentCount))))
         }
     }
@@ -168,6 +236,6 @@ function Format-RecoveryTuiScreen {
     }
     else { "Option: $($State.NumberBuffer)_" }
     $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
-            "$numberHint | Up/Down | Enter select | R refresh | Esc back | Q shutdown"))
+            "D details | $numberHint | Up/Down | Enter select | R refresh | Esc back | Q shutdown"))
     return $lines.ToArray()
 }

@@ -363,7 +363,7 @@ Describe 'Recovery.Tui' {
             param($Action, $Reviews)
             $imageSetId = '44444444-4444-4444-4444-444444444444'
             $script:readValues = @(
-                'E:\RecoveryImages', $imageSetId, '1',
+                'E:\RecoveryImages', '1', '1',
                 'repository-disk-id', 'repository-partition-id',
                 'target-disk-id', 'windows-partition-id', 'W:\',
                 'system-partition-id', 'S:\', '', $Action
@@ -494,7 +494,7 @@ Describe 'Recovery.Tui' {
         InModuleScope Recovery.Tui {
             $script:readValues = @(
                 'E:\RecoveryImages',
-                '44444444-4444-4444-4444-444444444444', '1',
+                '1', '1',
                 'repository-disk-id', 'repository-partition-id',
                 'target-disk-id', 'windows-partition-id', 'W:\',
                 'system-partition-id', 'S:\'
@@ -902,7 +902,7 @@ Describe 'Recovery.Tui' {
         InModuleScope Recovery.Tui {
             $imageSetId = '66666666-6666-6666-6666-666666666666'
             $script:readValues = @(
-                'E:\RecoveryImages', $imageSetId, 'target-disk-id'
+                'E:\RecoveryImages', '1', 'target-disk-id'
             )
             Mock Read-Host {
                 $value = $script:readValues[0]
@@ -1053,7 +1053,7 @@ Describe 'Recovery.Tui' {
         InModuleScope Recovery.Tui {
             $imageSetId = '66666666-6666-6666-6666-666666666666'
             $script:readValues = @(
-                'E:\RecoveryImages', $imageSetId, 'target-disk-id'
+                'E:\RecoveryImages', '1', 'target-disk-id'
             )
             Mock Read-Host {
                 $value = $script:readValues[0]

@@ -51,6 +51,11 @@ These rules apply to the entire repository.
 
 ## Contributions
 
+- User interaction preference (2026-11-24): always prefer discovering and listing
+  available choices over manual entry of UUIDs, stable identities, paths or other
+  discoverable values. Require explicit selection; never silently choose a target.
+- Images for restoring an ordinary Windows capture belong in Restore Windows
+  Volume. Deploy accepts only explicitly generalized deployment images.
 - Capture interaction requirement from the user (2026-10-11): simplify capture into
   selection, one clear review, and a simple affirmative confirmation. Eliminate
   technician-facing exact-phrase typing and repeated execution/evidence/publish

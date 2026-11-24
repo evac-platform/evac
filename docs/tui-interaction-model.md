@@ -202,3 +202,25 @@ before search can discover it.
 ## Combined capture and restore candidate (2026-10-12)
 
 Restore Windows Volume (option 16) uses automatic repository search, numbered image/empty Windows/EFI selection, one full review and Y/N approval, then automatic structural verification. Existing source/target data is not erased. Repository search starts on entry throughout the TUI; S is retired.
+
+## Image selection (2026-11-24)
+
+Deployment and Bare-Metal Layout list available catalog images by friendly name,
+identity and capture type, and require a numbered selection instead of UUID entry.
+Deployment lists only generalized deployment images. When none exist, it directs
+ordinary Windows captures to Restore Windows Volume (option 16). Blank cancels;
+unavailable images cannot be selected and no single entry is chosen automatically.
+Layout eligibility is still validated after selection, before any layout plan.
+Prefer discovering and listing choices throughout future workflows; keep manual
+entry as a fallback when discovery is unavailable.
+
+## Full failure details (2026-11-24)
+
+Result text wraps to the console width, including long paths and identifiers.
+Overflow is marked with a full-details hint. Press D from the main screen to
+read a paged snapshot of the complete current result, latest operation detail
+and footer message. Enter advances a page (or closes on the last page), P goes
+back and Q closes the viewer. Viewing details never refreshes or reruns the
+operation. Closing preserves the original result and returns to the menu.
+The viewer uses the console dimensions and does not require scrollback or
+additional Windows applications.

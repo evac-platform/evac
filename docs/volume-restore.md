@@ -117,6 +117,13 @@ partition must have exactly one drive-letter path, so do not assign both.
 
 ## Overwrite options (2026-10-20)
 
+The 2026-11-24 source fix uses UInt64 operands when calculating the greater of
+one GiB or ten percent of the expanded WIM size. Older builds could report a
+generic image-verification failure when that margin exceeded Int32 capacity.
+That arithmetic failure happens during inspection, before formatting or wiping;
+it does not establish image corruption. The corrected build still verifies the
+source and available target space before any erase.
+
 After the image is chosen, Restore asks how the target should be prepared
 ([ADR 0010](decisions/0010-restore-target-preparation.md)). Blank or `1` keeps the
 behavior above and erases nothing.

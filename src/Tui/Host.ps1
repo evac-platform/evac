@@ -13,6 +13,7 @@ function ConvertFrom-RecoveryTuiKey {
         'Escape' { return 'Home' }
         'Q' { return 'Quit' }
         'R' { return 'Refresh' }
+        'D' { return 'Details' }
         'Backspace' { return 'Backspace' }
     }
 
@@ -25,6 +26,7 @@ function ConvertFrom-RecoveryTuiKey {
             27 { return 'Home' }
             81 { return 'Quit' }
             82 { return 'Refresh' }
+            68 { return 'Details' }
             8 { return 'Backspace' }
         }
     }
@@ -41,6 +43,7 @@ function ConvertFrom-RecoveryTuiKey {
     }
     if ([char]::ToUpperInvariant($character) -eq 'Q') { return 'Quit' }
     if ([char]::ToUpperInvariant($character) -eq 'R') { return 'Refresh' }
+    if ([char]::ToUpperInvariant($character) -eq 'D') { return 'Details' }
     return $null
 }
 
@@ -285,7 +288,10 @@ function Start-RecoveryTui {
         $key = Read-RecoveryTuiKeyWithRefresh -State $state `
             -RawUI $Host.UI.RawUI -Width $screenWidth -Height $screenHeight
         $action = ConvertFrom-RecoveryTuiKey -KeyInfo $key
-        if ($action -like 'Digit:*') {
+        if ($action -eq 'Details') {
+            Show-RecoveryTuiDetails -State $state -Width $screenWidth -Height $screenHeight
+        }
+        elseif ($action -like 'Digit:*') {
             $digit = $action.Substring(6)
             $candidate = $state.NumberBuffer + $digit
             $number = 0

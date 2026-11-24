@@ -607,8 +607,18 @@ function Invoke-RecoveryTuiDeploymentPlan {
     $State.LastImageRepositoryPath = $repositoryPath
 
     $values = [ordered]@{}
+    try {
+        $selectedImage = Select-RecoveryTuiCatalogImage -Catalog $catalogResult.Data -CaptureType GeneralizedDeployment
+        $values.ImageSetId = [string]$selectedImage.ImageSetId
+    }
+    catch {
+        $status = if ($_.Exception -is [OperationCanceledException]) { 'Cancelled' } else { 'Failed' }
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='deploy'; Title=$page.Title; Status=$status; Lines=@($_.Exception.Message)
+        }
+        return $State
+    }
     foreach ($field in @(
-            [pscustomobject]@{ Name='ImageSetId'; Prompt='Generalized Image Set UUID (blank to cancel)' }
             [pscustomobject]@{ Name='ImageIndex'; Prompt='Image index (positive whole number)' }
             [pscustomobject]@{ Name='RepositoryDiskStableId'; Prompt='Repository disk stable identity' }
             [pscustomobject]@{ Name='RepositoryPartitionStableId'; Prompt='Repository partition stable identity' }
@@ -1120,8 +1130,17 @@ function Invoke-RecoveryTuiLayoutPlan {
     }
     $State.LastImageRepositoryPath = $repositoryPath
 
-    $enteredImageSetId = [string](Read-Host `
-        'Image Set UUID containing a SemanticDisk layout (blank to cancel)')
+    try {
+        $selectedImage = Select-RecoveryTuiCatalogImage -Catalog $catalogResult.Data
+        $enteredImageSetId = [string]$selectedImage.ImageSetId
+    }
+    catch {
+        $status = if ($_.Exception -is [OperationCanceledException]) { 'Cancelled' } else { 'Failed' }
+        $State.CurrentViewModel = [pscustomobject]@{
+            PageId='layout'; Title=$page.Title; Status=$status; Lines=@($_.Exception.Message)
+        }
+        return $State
+    }
     $targetDiskStableId = [string](Read-Host `
         'Target disk stable identity (not a disk number; blank to cancel)')
     if ([string]::IsNullOrWhiteSpace($enteredImageSetId) -or
