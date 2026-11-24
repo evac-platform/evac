@@ -1,5 +1,12 @@
 # Roadmap
 
+November 24 follow-up: a physical r1 wipe/rebuild succeeded, then restore
+planning rejected the repository's numeric USB serial as a disk number.
+The planner now permits numeric disk stable IDs only when fresh inventory
+contains exactly one matching disk, preserving disk-number and partition-ID
+rejection. Windows PowerShell 5.1 restore tests pass, including execution from
+a numeric-serial repository. An r2 build and physical option-1 retry are pending.
+
 Surveyed 2026-10-28 against pushed `main` at `14a444f` (2026-10-21), runtime
 source, build provenance and retained qualification records. Implementation,
 artifact checks, WinPE boot, offline verification and restored-Windows boot are

@@ -7,6 +7,7 @@ $srcRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') `
     -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Restore/Recovery.RestoreInspection.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Storage/Recovery.Storage.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Repositories/Recovery.Repositories.psd1') `
     -ErrorAction Stop
 
@@ -49,11 +50,14 @@ function Assert-RecoveryDeploymentStableIdentity {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][string]$Identity,
-        [Parameter(Mandatory)][string]$Kind
+        [Parameter(Mandatory)][string]$Kind,
+        [AllowNull()][object]$Inventory = $null
     )
 
+    $numericStableDisk = $Kind -like '*DiskStableId' -and $null -ne $Inventory -and
+        @($Inventory.Disks | Where-Object { [string]$_.StableId -ieq $Identity }).Count -eq 1
     if ([string]::IsNullOrWhiteSpace($Identity) -or
-            $Identity -match '^\d+$' -or
+            ($Identity -match '^\d+$' -and -not $numericStableDisk) -or
             $Identity -match '^[A-Za-z]:?[\\/]?$') {
         throw "$Kind must be a stable identity, not a disk number or drive letter."
     }
@@ -197,6 +201,7 @@ function New-RecoveryOfflineImageApplicationPlan {
         [Guid]$OperationId = [Guid]::NewGuid()
     )
 
+    $identityInventory = $null
     foreach ($identity in @(
             @{ Value = $RepositoryDiskStableId; Kind = 'RepositoryDiskStableId' }
             @{ Value = $RepositoryPartitionStableId; Kind = 'RepositoryPartitionStableId' }
@@ -204,9 +209,12 @@ function New-RecoveryOfflineImageApplicationPlan {
             @{ Value = $TargetWindowsPartitionStableId; Kind = 'TargetWindowsPartitionStableId' }
             @{ Value = $TargetSystemPartitionStableId; Kind = 'TargetSystemPartitionStableId' }
         )) {
+        if ($identity.Kind -like '*DiskStableId' -and $identity.Value -match '^\d+$' -and $null -eq $identityInventory) {
+            $identityInventory = Get-RecoveryStorageInventory
+        }
         Assert-RecoveryDeploymentStableIdentity `
             -Identity $identity.Value `
-            -Kind $identity.Kind
+            -Kind $identity.Kind -Inventory $identityInventory
     }
     if ($RepositoryId -eq [Guid]::Empty -or
             $ImageSetId -eq [Guid]::Empty -or

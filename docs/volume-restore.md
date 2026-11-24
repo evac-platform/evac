@@ -117,6 +117,15 @@ partition must have exactly one drive-letter path, so do not assign both.
 
 ## Overwrite options (2026-10-20)
 
+Numeric USB serial numbers are valid disk stable identities when fresh storage
+inventory reports exactly one matching stable disk ID. The restore/deployment
+planner now uses this same guarded rule as capture; raw disk numbers, drive
+letters, numeric partition IDs and ambiguous disk IDs remain rejected. Earlier
+builds could reject a numeric repository serial only after a confirmed wipe or
+format. If that happened, the image remains in the repository and the target
+is already empty: retry with option 1 using the corrected build, without wiping
+or formatting it again.
+
 The 2026-11-24 source fix uses UInt64 operands when calculating the greater of
 one GiB or ten percent of the expanded WIM size. Older builds could report a
 generic image-verification failure when that margin exceeded Int32 capacity.

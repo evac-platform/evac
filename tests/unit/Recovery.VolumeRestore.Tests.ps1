@@ -38,7 +38,7 @@ Describe 'Guarded Windows volume restore' {
         )}
         $script:arguments=@{RepositoryId=$repoId;RepositoryPath=$repo;RepositoryDiskStableId='repo-disk';RepositoryPartitionStableId='repo-part';ImageSetId=$setId;ImageIndex=1;ProviderId='microsoft.dism';TargetDiskStableId='target-disk';TargetDiskSizeBytes=10GB;TargetWindowsPartitionStableId='windows-part';TargetWindowsPartitionSizeBytes=8GB;TargetWindowsRoot=$windows;TargetSystemPartitionStableId='efi-part';TargetSystemRoot=$efi;TargetLayoutSnapshot=[pscustomobject]@{DiskStableId='target-disk';PartitionStyle='GPT';BootMode='UEFI';Partitions=@([pscustomobject]@{Role='Windows';PartitionStableId='windows-part'},[pscustomobject]@{Role='System';PartitionStableId='efi-part'})}}
         $script:nativeSize=1GB;$script:nativeAvailable=$true;$script:swapAfterApply=$false;$script:inheritedMarker=$null;$script:inheritedMarkerKind=$null
-        foreach($module in @('Recovery.RestoreInspection','Recovery.DeploymentExecution','Recovery.DeploymentVerification')) {
+        foreach($module in @('Recovery.DeploymentPlanning','Recovery.RestoreInspection','Recovery.DeploymentExecution','Recovery.DeploymentVerification')) {
             Mock Get-RecoveryStorageInventory -ModuleName $module { $script:inventory }
         }
         Mock Invoke-RecoveryImagingOperation -ModuleName Recovery.RestoreInspection { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{MetadataAvailable=$script:nativeAvailable;Images=@([pscustomobject]@{ImageIndex=1;ImageSizeBytes=$script:nativeSize;Architecture=9})}} }
@@ -78,6 +78,38 @@ Describe 'Guarded Windows volume restore' {
         { New-RecoveryOfflineDeploymentPlan @script:arguments } | Should -Throw '*GeneralizedDeployment*'
         $plan=New-TestRestorePlan;$challenge=New-RecoveryOperationConfirmationChallenge $plan
         { Invoke-RecoveryOfflineDeployment -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText $challenge.RequiredPhrase -Confirm:$false } | Should -Throw '*supported*'
+        Should -Invoke Invoke-RecoveryImagingOperation -ModuleName Recovery.DeploymentExecution -Times 0
+    }
+    It 'restores from a repository with a uniquely inventoried numeric USB serial identity' {
+        $serial='03046424112125063741'
+        $script:inventory.Disks[1].StableId=$serial
+        $script:arguments.RepositoryDiskStableId=$serial
+        $plan=New-TestRestorePlan
+        $plan.Parameters.Source.RepositoryDiskStableId | Should -BeExactly $serial
+        (Invoke-TestRestore $plan).Status | Should -Be 'SucceededWithWarnings'
+    }
+    It 'accepts a numeric target stable identity only when uniquely inventoried' {
+        $serial='12345678901234567890'
+        $script:inventory.Disks[0].StableId=$serial
+        $script:arguments.TargetDiskStableId=$serial
+        $script:arguments.TargetLayoutSnapshot.DiskStableId=$serial
+        (New-TestRestorePlan).Parameters.Target.DiskStableId | Should -BeExactly $serial
+    }
+    It 'continues to reject raw disk numbers and numeric partition identities' -ForEach @(
+        @{Field='RepositoryDiskStableId';Value='8'}
+        @{Field='TargetDiskStableId';Value='7'}
+        @{Field='RepositoryPartitionStableId';Value='8'}
+    ) {
+        $script:arguments[$Field]=$Value
+        { New-TestRestorePlan } | Should -Throw '*stable identity*'
+        Should -Invoke Invoke-RecoveryImagingOperation -ModuleName Recovery.DeploymentExecution -Times 0
+    }
+    It 'rejects a duplicate numeric disk identity before planning or applying an image' {
+        $serial='03046424112125063741'
+        $script:inventory.Disks[0].StableId=$serial
+        $script:inventory.Disks[1].StableId=$serial
+        $script:arguments.RepositoryDiskStableId=$serial
+        { New-TestRestorePlan } | Should -Throw '*stable identity*'
         Should -Invoke Invoke-RecoveryImagingOperation -ModuleName Recovery.DeploymentExecution -Times 0
     }
     It 'rejects insufficient expanded capacity during planning' {
