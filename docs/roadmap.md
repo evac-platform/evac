@@ -7,29 +7,33 @@ other partitions and the external image repository. Option 2 performs creation
 after its approved format; option 3 retains its existing complete GPT layout.
 Source tests cover creation, shrinking, cancellation, geometry changes and
 partial failures. Native missing-EFI creation qualification remains pending.
-The November 25 build was stopped/discarded before payload completion to include
-this change, and is being rebuilt under the same release name.
+Included in `WinPE-Recovery-20261125-r1`, built from clean `1a5f00f`.
+All 18 artifact checks passed and the exact ISO booted to the recovery TUI in
+the disposable Generation 2 VM. See the
+[release qualification](qualification/2026-11-25-restore-usability-release.md).
+The ISO is checksum-verified on the home-server share as the latest delivered
+build. November 24 r2 is archived on the share and retained as the local fallback.
 
-Queued restore validation optimization: one full image hash and one native WIM
+November 25 restore validation optimization: one full image hash and one native WIM
 inspection per protected TUI attempt, reused through target preparation,
 planning and application. Fresh metadata/target checks and a pre-erase source
 recheck remain. Read custody is released on all exit paths; unsupported or lost
 custody falls back to full validation. New captures persist `VerifiedAtUtc` for
 display; dates never authorize reuse. Focused Windows PowerShell 5.1 tests and
-native DISM read-sharing checks pass; assembly and native WinPE restore
-qualification are pending. r2 remains the latest delivered ISO.
+native DISM read-sharing checks pass. Artifact assembly and boot passed;
+native WinPE restore qualification remains pending.
 
-Queued restore progress update: single-line measured/activity bars replace
+November 25 restore progress update: single-line measured/activity bars replace
 scrolling heartbeat output; WIM application uses that display with native
 progress repaint suppressed locally. DISM logs, integrity checks and errors
-are preserved. Artifact assembly and native WinPE display qualification are
-pending; r2 remains the latest delivered ISO.
+are preserved. Artifact assembly and boot passed; native WinPE restore progress
+display qualification remains pending.
 
 Post-r2 physical retry: the existing EFI partition lacked a drive letter after
 reboot, and option 1 excluded it. Source now lists safe unlettered EFI partitions
 and assigns a letter after explicit selection using the existing guarded
 access-path service. All 40 focused Windows PowerShell 5.1 restore-TUI and
-preparation tests pass. This change is queued for the next build; r2 can proceed
+preparation tests pass. This change is included in the November 25 build; r2 can proceed
 using the exact access-path command shown in its full error details.
 
 November 24 follow-up: a physical r1 wipe/rebuild succeeded, then restore
