@@ -11,6 +11,11 @@ These rules apply to the entire repository.
   accepted. Do not introduce a GUI framework as part of incidental work.
 - Keep cross-platform validation separate from Windows-only ADK/DISM assembly.
 - Treat the WIM as the primary artifact and ISO generation as opt-in.
+- User preference (2026-11-25): after fixing a recovery-platform defect found
+  during live testing, automatically build the corrected ISO, verify artifacts,
+  boot-test the exact ISO and deliver it to the home server. Do not stop at a
+  source-only fix waiting for a separate build request. USB delivery still
+  requires an explicit request under the delivery rules below.
 
 ## Safety
 
