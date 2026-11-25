@@ -247,6 +247,8 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'restore.reformat.simulate'; Phase = 'Simulation'; Category = 'Restore'; Description = 'Validate one existing Windows partition and return an immutable plan to format it, without executing it.'; IsMutating = $false; Parameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId'); RequiredParameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId') }
         [pscustomobject][ordered]@{ Name = 'restore.reformat.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Format one exactly confirmed NTFS Windows partition after fresh stable-identity revalidation; no other partition is changed.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'restore.target.access-paths'; Phase = 'Execution'; Category = 'Restore'; Description = 'Give the Windows and EFI partitions of one restore target a drive letter when they lack one. Changes drive letters only, never data.'; IsMutating = $true; Parameters = @('DiskStableId','WindowsPartitionStableId','SystemPartitionStableId'); RequiredParameters = @('DiskStableId','WindowsPartitionStableId','SystemPartitionStableId') }
+        [pscustomobject][ordered]@{ Name='restore.efi.simulate';Phase='Simulation';Category='Restore';Description='Plan creating a missing EFI partition on the selected restore disk, using free space or a reviewed empty-Windows shrink.';IsMutating=$false;Parameters=@('TargetDiskStableId','TargetWindowsPartitionStableId','WindowsRoot','RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId','WindowsWillBeFormatted');RequiredParameters=@('TargetDiskStableId','TargetWindowsPartitionStableId','WindowsRoot','RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId') }
+        [pscustomobject][ordered]@{ Name='restore.efi.execute';Phase='Execution';Category='Restore';Description='Execute an exactly confirmed missing-EFI preparation plan with fresh target checks.';IsMutating=$true;Parameters=@('Plan','Challenge','ConfirmedPlanId','ConfirmationText');RequiredParameters=@('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Persist exactly confirmed verification evidence after fresh read-only verification.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.publish.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready repository publication plan for verified staging.'; IsMutating = $false; Parameters = @('RepositoryPath','StagingOperationId'); RequiredParameters = @('RepositoryPath','StagingOperationId') }
@@ -1193,6 +1195,7 @@ function Invoke-RecoveryCommand {
             'boot-repair.execute',
             'layout.execute',
             'restore.reformat.execute',
+            'restore.efi.execute',
             'drivers.load.execute'
         )) {
         try {
@@ -1295,6 +1298,10 @@ function Invoke-RecoveryCommand {
                     -ConfirmationText $Parameters.ConfirmationText `
                     -Confirm:$false
             }
+            if ($Name -eq 'restore.efi.execute') {
+                return Invoke-RecoveryRestoreEfiPreparation -Plan $Parameters.Plan -Challenge $Parameters.Challenge `
+                    -ConfirmedPlanId $Parameters.ConfirmedPlanId -ConfirmationText $Parameters.ConfirmationText -Confirm:$false
+            }
             if ($Name -eq 'layout.execute') {
                 $layoutParameters = @{
                     Plan = $Parameters.Plan
@@ -1393,6 +1400,7 @@ function Invoke-RecoveryCommand {
                 'restore.reformat.simulate' {
                     New-RecoveryWindowsPartitionReformatPlan @planningParameters
                 }
+                'restore.efi.simulate' { New-RecoveryRestoreEfiPlan @planningParameters }
                 'drivers.load.simulate' {
                     $moduleState = Get-RecoveryCommandModuleState `
                         -Context $Context -Name 'DriverLoading'

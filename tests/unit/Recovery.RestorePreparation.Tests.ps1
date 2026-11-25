@@ -90,13 +90,13 @@ Describe 'Restore target preparation' {
         $script:inventory.Partitions += (New-TestPartition 5 1 'noefi-win' 'BasicData' 'NTFS' 50GB 1MB @('N:\'))
         $result = Get-RecoveryRestoreTargetCandidates -Inventory $script:inventory `
             -RepositoryDiskStableId 'repo-disk' -RepositoryPartitionStableId 'repo-part' -RequiredWindowsBytes 10GB -ImageSetId ([Guid]::NewGuid())
-        @($result.WindowsPartitions.Partition.StableId) | Should -Be @('target-win')
+        @($result.WindowsPartitions.Partition.StableId) | Should -Be @('target-win','noefi-win')
         $result.WindowsPartitions[0].Root | Should -Be 'W:\'
         $result.WindowsPartitions[0].EfiPartitions[0].Root | Should -Be ''
         $text = ($result.ExcludedPartitions | ForEach-Object { $_.Where + ' ' + $_.Reason }) -join "`n"
         $text | Should -Match 'Disk 0, partition 1 holds the image repository|Disk 0, partition 1 it holds the image repository'
         $text | Should -Match 'Disk 4, partition 1 the disk is MBR'
-        $text | Should -Match 'Disk 5, partition 1 its disk has no FAT32 EFI system partition'
+        $result.WindowsPartitions[1].EfiNeedsCreation | Should -BeTrue
     }
 
     Context 'formatting one Windows partition' {

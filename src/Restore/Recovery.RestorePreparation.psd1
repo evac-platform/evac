@@ -9,6 +9,8 @@
         'New-RecoveryWindowsPartitionReformatPlan'
         'Invoke-RecoveryWindowsPartitionReformat'
         'Set-RecoveryRestoreTargetAccessPaths'
+        'New-RecoveryRestoreEfiPlan'
+        'Invoke-RecoveryRestoreEfiPreparation'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

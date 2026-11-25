@@ -125,6 +125,10 @@ function Invoke-RecoveryTuiRestorePlan {
         $windowsHints+='Prepare an empty GPT disk with an EFI and an NTFS partition first (see "Preparing an empty target" in docs/volume-restore.md).'
         $target=Select-RecoveryTuiRestoreChoice -Choices $windowsChoices.ToArray() -Prompt 'Windows target number' `
             -EmptyMessage 'No empty Windows target is available. Restore needs an EMPTY NTFS partition with a drive letter on a GPT disk.' -Hints $windowsHints
+        $existingEfi=@($inventory.Partitions | Where-Object { $_.DiskNumber -eq $target.Disk.DiskNumber -and $_.PartitionRole -eq 'EfiSystem' })
+        if ($existingEfi.Count -eq 0) {
+            return Invoke-RecoveryTuiMissingEfiRestore -State $State -Catalog $catalog -Image $image -Repo $repo -RepoDisk $repoDisks[0] -Target $target
+        }
         $efiNotes=New-Object Collections.Generic.List[string]
         $efiChoices=@($inventory.Partitions | Where-Object { $_.DiskNumber -eq $target.Disk.DiskNumber -and $_.PartitionRole -eq 'EfiSystem' -and $_.FileSystem -eq 'FAT32' } | ForEach-Object {
             $unsafe=Get-RecoveryTuiRestoreUnsafeReason @($target.Disk,$_)

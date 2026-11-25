@@ -1,5 +1,12 @@
 # Shared command surface
 
+`restore.efi.simulate` plans creation of a missing EFI partition for an explicitly
+selected Windows restore target, using a free extent or a reviewed shrink of an
+empty Windows partition. `restore.efi.execute` requires exact plan-bound
+confirmation, fresh identities/geometry, and an empty target. It formats only
+the new partition and reuses guarded access-path assignment. Existing EFI is
+handled by selection/access-path commands; it is never reformatted by this flow.
+
 Queued restore optimization: `restore.inspect` and `restore.simulate` accept an
 optional `VerificationAttemptId`. Only a live restore-module attempt can reuse
 an image hash or WIM size inspection; arbitrary or serialized IDs fall back to

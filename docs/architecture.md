@@ -1,5 +1,12 @@
 # Architecture
 
+`Restore/EfiPreparation.ps1` owns bounded missing-EFI plans and execution.
+It creates only an explicitly reviewed extent and may shrink only the selected
+empty NTFS Windows target. Full disk wiping stays in `Recovery.LayoutExecution`.
+Native resize/create/format operations are mockable boundaries; new EFI formatting
+is bound to the just-created GUID/offset/size. The TUI combines EFI preparation
+and restore in one review and uses fresh selected identities afterward.
+
 Queued restore verification custody: `Restore/VerificationAttempts.ps1` owns
 attempt-local hash/inspection state and read handles; `RestoreImageReadLease.cs`
 provides Windows file identity and read-sharing checks using inbox APIs. Explicit

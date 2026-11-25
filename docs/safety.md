@@ -1,5 +1,14 @@
 # Safety model
 
+Missing-EFI preparation never clears a disk or formats an existing EFI partition.
+It is restricted to a selected safe GPT disk, a selected empty NTFS Windows
+partition and an image repository on another disk. A free 260 MiB extent is used
+first; any necessary Windows shrink is reviewed and checked against native
+supported size and restore capacity. All original partition geometry is rebound
+before execution, and the new partition GUID/extent is checked before format.
+Partial failures are journaled and stop; no automatic retry/rollback changes
+other partitions.
+
 Restore verification reuse is confined to one explicitly identified in-process
 attempt. A held read-only file handle blocks ordinary writes/deletion and fresh
 Windows handle identity checks bind the pathname to the verified file. Small

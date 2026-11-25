@@ -68,6 +68,50 @@ Describe 'TUI restore with wipe or reformat' {
             }
         }
     }
+    It 'reviews missing EFI creation together with option 1 restore and cancels without changes' -ForEach @(@{Answer='y';Runs=1},@{Answer='n';Runs=0}) {
+        InModuleScope Recovery.Tui -Parameters @{Answer=$Answer;Runs=$Runs} {
+            param($Answer,$Runs)
+            $script:efiPlan=[pscustomobject]@{OperationId=[Guid]::NewGuid();Parameters=[pscustomobject]@{Target=[pscustomobject]@{EfiOffsetBytes=[UInt64]20GB}};PlannedMutations=@([pscustomobject]@{Action='CreateEfiPartition'})}
+            Mock New-RecoveryTuiEfiPlan { $script:efiPlan }
+            Mock Invoke-RecoveryTuiEfiPlanExecution { 'new-efi' }
+            Mock Get-RecoveryTuiPreparedTarget { [pscustomobject]@{Disk=$script:disk;Windows=$script:partition;WindowsRoot='W:\';Efi=$script:efi;EfiRoot='S:\'} }
+            Mock New-RecoveryTuiRestoreSimulation { $script:restorePlan }
+            Mock Invoke-RecoveryTuiConfirmedRestore { $State }
+            $script:answers.Enqueue($Answer)
+            $target=[pscustomobject]@{Disk=$script:disk;Partition=$script:partition;Root='W:\'}
+            if ($Runs) {
+                [void](Invoke-RecoveryTuiMissingEfiRestore -State $script:state -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk -Target $target)
+            } else {
+                { Invoke-RecoveryTuiMissingEfiRestore -State $script:state -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk -Target $target } | Should -Throw '*cancelled*'
+            }
+            Should -Invoke Invoke-RecoveryTuiEfiPlanExecution -Times $Runs -Exactly
+            Should -Invoke Invoke-RecoveryTuiConfirmedRestore -Times $Runs -Exactly -ParameterFilter { $PreApproved }
+            Should -Invoke Read-Host -Times 1 -Exactly
+            $script:calls | Should -Not -Contain 'layout.execute'
+            $script:calls | Should -Not -Contain 'restore.reformat.execute'
+        }
+    }
+    It 'creates a missing EFI after the approved Windows format without another confirmation' {
+        InModuleScope Recovery.Tui {
+            Mock Invoke-RecoveryCommand {
+                $script:calls.Add($Name)
+                [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Disks=@();ExcludedDisks=@();WindowsPartitions=@([pscustomobject]@{Where='Disk 2, partition 3';Disk=$script:disk;Partition=$script:partition;Root='W:\';EfiPartitions=@()});ExcludedPartitions=@()}}
+            } -ParameterFilter { $Name -eq 'restore.targets' }
+            Mock New-RecoveryTuiEfiPlan {
+                [pscustomobject]@{OperationId=[Guid]::NewGuid();Parameters=[pscustomobject]@{Target=[pscustomobject]@{EfiOffsetBytes=[UInt64]20GB}};PlannedMutations=@([pscustomobject]@{Action='CreateEfiPartition'})}
+            }
+            Mock Invoke-RecoveryTuiEfiPlanExecution { $script:calls.Add('efi.prepare');'new-efi' }
+            Mock Get-RecoveryTuiPreparedTarget { [pscustomobject]@{Disk=$script:disk;Windows=$script:partition;WindowsRoot='W:\';Efi=$script:efi;EfiRoot='S:\'} }
+            $script:answers.Enqueue('1');$script:answers.Enqueue('y')
+            [void](Invoke-RecoveryTuiRestoreOverwrite -State $script:state -Mode Reformat -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk)
+            Should -Invoke New-RecoveryTuiEfiPlan -Times 1 -ParameterFilter { $WindowsWillBeFormatted }
+            Should -Invoke Invoke-RecoveryTuiEfiPlanExecution -Times 1 -Exactly
+            $script:calls.IndexOf('efi.prepare') | Should -BeGreaterThan $script:calls.IndexOf('restore.reformat.execute')
+            Should -Invoke Read-Host -Times 2 -Exactly
+            $script:state.CurrentViewModel.Status | Should -Be 'SucceededWithWarnings'
+        }
+    }
+
     It 'defaults to the option that erases nothing and understands the other choices' {
         InModuleScope Recovery.Tui {
             foreach ($case in @(@('', 'Existing'), @('1', 'Existing'), @('2', 'Reformat'), @('3', 'Wipe'))) {

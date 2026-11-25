@@ -54,6 +54,11 @@ These rules apply to the entire repository.
 
 ## Contributions
 
+- EFI preparation requirement (2026-11-25): restore checks the selected disk
+  for EFI, reuses a suitable FAT32 EFI partition and assigns its drive letter.
+  If absent, show a reviewed creation plan using free space or a supported
+  shrink of the selected empty Windows target. Preserve image capacity and
+  other partitions; never clear another disk or reformat an existing EFI.
 - Restore validation preference (2026-11-24): perform one full image checksum
   per restore attempt and reuse it only while read-only file custody and fresh
   identity/metadata checks establish the same image. Release custody on every

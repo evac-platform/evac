@@ -117,6 +117,28 @@ partition must have exactly one drive-letter path, so do not assign both.
 
 ## Overwrite options (2026-10-20)
 
+### EFI preparation
+
+Restore lists suitable existing FAT32 EFI partitions on the explicitly selected
+GPT disk, including unlettered partitions. Their letters are assigned through
+fresh stable-identity checks. An existing incompatible EFI partition is reported
+instead of silently formatted or duplicated.
+
+If EFI is absent, the review includes creating a new 260 MiB FAT32 EFI partition
+and assigning access paths. Existing unallocated space is used first. Otherwise
+only the selected empty NTFS Windows target may shrink, subject to Windows's
+supported size and enough remaining capacity for the expanded image and margin.
+Other partitions are neither shrunk nor formatted. Option 2 plans the same
+preparation before its review and executes it after the approved Windows format.
+An empty target is required at execution. A repository on the same disk is not
+eligible for this preparation.
+
+One approval covers target preparation, image application and verification.
+The source is rechecked before mutations. Geometry changes, unsafe/ambiguous
+identities, insufficient space or unsupported shrinking stop the operation.
+Failures preserve partial-preparation evidence and require inspection before
+retrying; the recovery flow never responds by wiping another disk.
+
 ### Queued single-check restore flow
 
 The next build performs one complete SHA-256 read per TUI restore attempt.

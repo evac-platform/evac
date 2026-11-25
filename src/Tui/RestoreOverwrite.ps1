@@ -149,6 +149,58 @@ function Get-RecoveryTuiPreparedTarget {
     }
 }
 
+function New-RecoveryTuiEfiPlan {
+    param([object]$State,[object]$Image,[object]$Repo,[object]$RepoDisk,[object]$Target,[object]$Inspect,[switch]$WindowsWillBeFormatted)
+    $result=Recovery.Commands\Invoke-RecoveryCommand -Name restore.efi.simulate -Context $State.PlatformContext -Parameters @{
+        TargetDiskStableId=$Target.Disk.StableId;TargetWindowsPartitionStableId=$Target.Partition.StableId;WindowsRoot=$Target.Root
+        RepositoryDiskStableId=$RepoDisk.StableId;RepositoryPartitionStableId=$Repo.StableId
+        RequiredWindowsBytes=[UInt64]$Inspect.Data.Requirements.RequiredFreeBytes;ImageSetId=$Image.ImageSetId;WindowsWillBeFormatted=[bool]$WindowsWillBeFormatted
+    }
+    if ($result.Status -ne 'Succeeded') { throw ('The missing EFI partition cannot be prepared safely: '+(Get-RecoveryTuiCommandFailureText $result)) }
+    return $result.Data
+}
+
+function Get-RecoveryTuiEfiReviewLines {
+    param([object]$Plan)
+    $lines=@('The EFI partition is missing. Create a new 260 MiB FAT32 EFI partition and assign its drive letter automatically.')
+    foreach ($mutation in @($Plan.PlannedMutations)) {
+        if ($mutation.Action -eq 'ShrinkEmptyWindowsPartition') { $lines+=('Shrink the selected Windows partition to {0}; no other partition is resized.' -f (Format-RecoveryTuiRestoreSize $mutation.SizeBytes)) }
+    }
+    $lines+=('EFI location: offset {0:N0} MiB on the selected disk. Existing partitions are not formatted to create EFI.' -f ($Plan.Parameters.Target.EfiOffsetBytes/1MB))
+    return $lines
+}
+
+function Invoke-RecoveryTuiEfiPlanExecution {
+    param([object]$State,[object]$Plan)
+    $confirm=Recovery.Commands\Invoke-RecoveryCommand -Name operation.confirmation -Context $State.PlatformContext -Parameters @{Plan=$Plan}
+    if ($confirm.Status -ne 'Succeeded') { throw 'EFI preparation confirmation could not be bound to the reviewed plan.' }
+    $result=Recovery.Commands\Invoke-RecoveryCommand -Name restore.efi.execute -Context $State.PlatformContext -Parameters @{
+        Plan=$Plan;Challenge=$confirm.Data;ConfirmedPlanId=$Plan.OperationId;ConfirmationText=$confirm.Data.RequiredPhrase
+    }
+    if ($result.Status -ne 'Succeeded') { throw (Get-RecoveryTuiCommandFailureText $result) }
+    return $result.Data.EfiStableId
+}
+
+function Invoke-RecoveryTuiMissingEfiRestore {
+    param([object]$State,[object]$Catalog,[object]$Image,[object]$Repo,[object]$RepoDisk,[object]$Target)
+    $inspect=Recovery.Commands\Invoke-RecoveryCommand -Name restore.inspect -Context $State.PlatformContext -Parameters @{
+        RepositoryId=$Catalog.Data.RepositoryId;RepositoryPath=$Catalog.Data.RepositoryPath;ImageSetId=$Image.ImageSetId;ProviderId='microsoft.dism'
+        VerificationAttemptId=[Guid](Get-RecoveryTuiPropertyValue $State 'RestoreVerificationAttemptId' ([Guid]::Empty))
+    }
+    if ($inspect.Status -ne 'Succeeded') { throw ('Image validation failed before EFI creation: '+(Get-RecoveryTuiCommandFailureText $inspect)) }
+    $efiPlan=New-RecoveryTuiEfiPlan -State $State -Image $Image -Repo $Repo -RepoDisk $RepoDisk -Target $Target -Inspect $inspect
+    $lines=@(('Selected target: Disk {0}, Windows partition {1}, {2}.' -f $Target.Disk.DiskNumber,$Target.Partition.PartitionNumber,$Target.Root))
+    $lines+=@(Get-RecoveryTuiEfiReviewLines -Plan $efiPlan)
+    Write-RecoveryTuiOverwriteReview -Heading 'PREPARE EFI AND RESTORE - review' -Image $Image -Inspect $inspect -Catalog $Catalog -TargetLines $lines
+    if (([string](Read-Host 'Prepare EFI and restore this Windows partition? [y/N]')).Trim() -notin @('y','yes')) { throw [OperationCanceledException]::new('Restore was cancelled. No partition was created or changed.') }
+    Assert-RecoveryTuiOverwriteSourceCurrent -State $State -Catalog $Catalog -Image $Image -Inspect $inspect
+    $efiId=Invoke-RecoveryTuiEfiPlanExecution -State $State -Plan $efiPlan
+    $prepared=Get-RecoveryTuiPreparedTarget -State $State -DiskStableId $Target.Disk.StableId -WindowsPartitionStableId $Target.Partition.StableId -EfiPartitionStableId $efiId
+    $plan=New-RecoveryTuiRestoreSimulation -State $State -Catalog $Catalog -Image $Image -Repo $Repo -RepoDisk $RepoDisk `
+        -Disk $prepared.Disk -WindowsPartition $prepared.Windows -WindowsRoot $prepared.WindowsRoot -EfiPartition $prepared.Efi -EfiRoot $prepared.EfiRoot
+    return Invoke-RecoveryTuiConfirmedRestore -State $State -Plan $plan -PreApproved
+}
+
 function Write-RecoveryTuiOverwriteReview {
     param (
         [Parameter(Mandatory)][string]$Heading,
@@ -165,7 +217,7 @@ function Write-RecoveryTuiOverwriteReview {
     Write-Host ('Repository: {0} - not changed' -f $Catalog.Data.RepositoryPath)
     foreach ($line in $TargetLines) { Write-Host $line }
     Write-Host 'Then the image is applied, boot files are created, evidence is written and the result is verified.'
-    Write-Host 'The image is read and checked again before it is applied, so this can take a while for a large image.'
+    Write-Host 'Disk identities are checked before changes; the source image is preserved.'
 }
 
 function Invoke-RecoveryTuiWipeRestore {
@@ -282,8 +334,14 @@ function Invoke-RecoveryTuiReformatRestore {
                 Value = $_
             }
         })
-    $efi = Select-RecoveryTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number' `
-        -EmptyMessage 'No FAT32 EFI partition exists on that disk.'
+    $efi=$null;$efiPlan=$null
+    if ($efiChoices.Count -eq 0) {
+        $efiPlan=New-RecoveryTuiEfiPlan -State $State -Image $Image -Repo $Repo -RepoDisk $RepoDisk `
+            -Target ([pscustomobject]@{Disk=$selected.Disk;Partition=$selected.Partition;Root=$selected.Root}) -Inspect $Inspect -WindowsWillBeFormatted
+    } else {
+        $efi = Select-RecoveryTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number' `
+            -EmptyMessage 'No FAT32 EFI partition exists on that disk.'
+    }
 
     $simulated = Recovery.Commands\Invoke-RecoveryCommand -Name restore.reformat.simulate -Context $State.PlatformContext -Parameters @{
         TargetDiskStableId = $selected.Disk.StableId; TargetPartitionStableId = $selected.Partition.StableId
@@ -303,9 +361,9 @@ function Invoke-RecoveryTuiReformatRestore {
         ('PARTITION TO FORMAT - ITS FILES WILL BE ERASED: {0}{1}, {2}' -f $selected.Where,
             $(if ($selected.Root) { ' (' + $selected.Root + ')' } else { '' }), (Format-RecoveryTuiRestoreSize $selected.Partition.SizeBytes))
         ('  On {0}; other partitions on this disk are kept.' -f $selected.Disk.FriendlyName)
-        ('  EFI partition used for boot files: partition {0}{1}' -f $efi.Partition.PartitionNumber,
-            $(if ($efi.Root) { ' (' + $efi.Root + ')' } else { ' (drive letter will be assigned)' }))
     )
+    if ($null -ne $efiPlan) { $lines+=@(Get-RecoveryTuiEfiReviewLines -Plan $efiPlan) }
+    else { $lines+=('  EFI partition used for boot files: partition {0}{1}' -f $efi.Partition.PartitionNumber,$(if ($efi.Root) { ' ('+$efi.Root+')' } else { ' (drive letter will be assigned)' })) }
     Write-RecoveryTuiOverwriteReview -Heading 'FORMAT AND RESTORE - review' -Image $Image -Inspect $Inspect -Catalog $Catalog -TargetLines $lines
     $answer = ([string](Read-Host ('Format {0} and restore this image? [y/N]' -f $selected.Where))).Trim()
     if ($answer -notin @('y', 'yes')) { throw [OperationCanceledException]::new('Restore was cancelled. Nothing was erased or changed.') }
@@ -322,6 +380,11 @@ function Invoke-RecoveryTuiReformatRestore {
     }
     try {
         Write-Host '[OK] Partition formatted'
+        if ($null -ne $efiPlan) {
+            Assert-RecoveryTuiOverwriteSourceCurrent -State $State -Catalog $Catalog -Image $Image -Inspect $Inspect
+            $newEfiId=Invoke-RecoveryTuiEfiPlanExecution -State $State -Plan $efiPlan
+            $efi=[pscustomobject]@{Partition=[pscustomobject]@{StableId=$newEfiId}}
+        }
         $target = Get-RecoveryTuiPreparedTarget -State $State -DiskStableId ([string]$selected.Disk.StableId) `
             -WindowsPartitionStableId ([string]$selected.Partition.StableId) -EfiPartitionStableId ([string]$efi.Partition.StableId)
         $restorePlan = New-RecoveryTuiRestoreSimulation -State $State -Catalog $Catalog -Image $Image -Repo $Repo -RepoDisk $RepoDisk `

@@ -1,5 +1,15 @@
 # Roadmap
 
+November 25 EFI preparation: restore detects an existing EFI partition and
+assigns letters; when missing, it reviews creation in free space or a supported
+shrink of the selected empty Windows partition. It preserves restore capacity,
+other partitions and the external image repository. Option 2 performs creation
+after its approved format; option 3 retains its existing complete GPT layout.
+Source tests cover creation, shrinking, cancellation, geometry changes and
+partial failures. Native missing-EFI creation qualification remains pending.
+The November 25 build was stopped/discarded before payload completion to include
+this change, and is being rebuilt under the same release name.
+
 Queued restore validation optimization: one full image hash and one native WIM
 inspection per protected TUI attempt, reused through target preparation,
 planning and application. Fresh metadata/target checks and a pre-erase source

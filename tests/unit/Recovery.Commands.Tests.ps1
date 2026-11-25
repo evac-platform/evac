@@ -90,8 +90,8 @@ Describe 'Recovery.Commands' {
     }
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 58
-        @($catalog | Where-Object IsMutating).Count | Should -Be 15
+        $catalog.Count | Should -Be 60
+        @($catalog | Where-Object IsMutating).Count | Should -Be 16
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'
@@ -110,10 +110,12 @@ Describe 'Recovery.Commands' {
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 3
         $catalog.Name | Should -Contain 'operation.confirmation'
         $catalog.Name | Should -Contain 'boot-repair.diagnose'
-        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 10
+        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 11
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 5
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 14
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 15
+        $catalog.Name | Should -Contain 'restore.efi.simulate'
+        $catalog.Name | Should -Contain 'restore.efi.execute'
         @($catalog | Where-Object {
                 'OperationId' -in @($_.Parameters)
             }).Count | Should -Be 0

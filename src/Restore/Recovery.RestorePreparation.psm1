@@ -6,8 +6,9 @@ $ErrorActionPreference = 'Stop'
 # reason every other disk or partition was left out, builds the layout used to
 # wipe a whole disk, formats one existing Windows partition under a confirmed
 # plan, and gives the target partitions the drive letters Restore requires.
-# Whole-disk wiping itself stays in Recovery.LayoutExecution; this module only
-# prepares its input and never clears or partitions a disk.
+# Whole-disk wiping stays in Recovery.LayoutExecution. Missing-EFI preparation
+# creates only a reviewed free extent, optionally shrinking an empty Windows
+# target; it never clears a disk or formats an existing partition for EFI.
 $srcRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Core/Confirmation/Recovery.Confirmation.psd1') -ErrorAction Stop
@@ -18,6 +19,7 @@ $script:EfiPartitionBytes = [UInt64]260MB
 $script:MsrPartitionBytes = [UInt64]16MB
 $script:GptSlackBytes = [UInt64]2MB
 $script:MinimumWindowsBytes = [UInt64]1GB
+. (Join-Path $PSScriptRoot 'EfiPreparation.ps1')
 
 function Get-RecoveryRestorePrepValue {
     param ([AllowNull()][object]$InputObject, [Parameter(Mandatory)][string]$Name, [AllowNull()][object]$Default = $null)
@@ -204,8 +206,9 @@ function Get-RecoveryRestoreTargetCandidates {
         $efi = @($partitions | Where-Object {
                 $_.DiskNumber -eq $partition.DiskNumber -and $_.PartitionRole -eq 'EfiSystem' -and $_.FileSystem -eq 'FAT32'
             })
-        if (-not $reason -and $efi.Count -eq 0) {
-            $reason = 'its disk has no FAT32 EFI system partition (wipe the whole disk instead)'
+        if (-not $reason -and $efi.Count -eq 0 -and
+            @($partitions | Where-Object { $_.DiskNumber -eq $partition.DiskNumber -and $_.PartitionRole -eq 'EfiSystem' }).Count -gt 0) {
+            $reason = 'its existing EFI partition is not FAT32; it will not be reformatted automatically'
         }
         if ($reason) {
             $excludedPartitions.Add([pscustomobject]@{ Where = $where; Reason = $reason })
@@ -219,6 +222,7 @@ function Get-RecoveryRestoreTargetCandidates {
                 EfiPartitions = @($efi | ForEach-Object {
                         [pscustomobject]@{ Partition = $_; Root = Get-RecoveryRestoreDriveRoot $_ }
                     })
+                EfiNeedsCreation = ($efi.Count -eq 0)
             })
     }
     return [pscustomobject][ordered]@{
@@ -481,4 +485,6 @@ Export-ModuleMember -Function @(
     'New-RecoveryWindowsPartitionReformatPlan'
     'Invoke-RecoveryWindowsPartitionReformat'
     'Set-RecoveryRestoreTargetAccessPaths'
+    'New-RecoveryRestoreEfiPlan'
+    'Invoke-RecoveryRestoreEfiPreparation'
 )

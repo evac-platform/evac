@@ -172,6 +172,7 @@ Describe 'TUI guarded restore execution' {
             }
             Mock New-RecoveryTuiRestoreSimulation { $script:plan }
             Mock Invoke-RecoveryTuiConfirmedRestore { $State }
+            Mock Invoke-RecoveryTuiMissingEfiRestore { $State }
             Mock Invoke-RecoveryCommand {
                 switch ($Name) {
                     'images.catalog' { [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{RepositoryPath=$script:repoPath;RepositoryId='r';Entries=@([pscustomobject]@{State='Available';CaptureType='WindowsVolumeCapture';FriendlyName='Image';ImageSetId='i'})}} }
@@ -183,6 +184,11 @@ Describe 'TUI guarded restore execution' {
 
             [void](Invoke-RecoveryTuiRestorePlan -State $script:state)
 
+            if ($Scenario -eq 'Missing') {
+                Should -Invoke Invoke-RecoveryTuiMissingEfiRestore -Times 1 -Exactly -ParameterFilter { $Target.Disk.StableId -eq 'd1' -and $Target.Partition.StableId -eq 'win' }
+                Should -Invoke Get-RecoveryTuiPreparedTarget -Times 0
+                return
+            }
             if ($Scenario -in @('Cancelled','Missing','Unsafe')) {
                 Should -Invoke Get-RecoveryTuiPreparedTarget -Times 0
                 Should -Invoke New-RecoveryTuiRestoreSimulation -Times 0
