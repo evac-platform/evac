@@ -1,5 +1,13 @@
 # Roadmap
 
+November 25 physical milestone: the user reports that the uncompressed capture
+restored onto the laptop's empty Windows partition and the restored Windows
+installation booted successfully. This is the first reported successful
+physical restore-and-Windows-boot result in this test sequence, following r3
+delivery. Analytics and an exact booted-build identity were not supplied with
+the report. Compressed captures and missing-EFI creation/shrink remain separate
+qualification cases; do not infer them from this successful empty-target test.
+
 November 25 physical r2 follow-up: the cleaned disk reached wipe execution but
 `Clear-Disk` rejected its already-uninitialized RAW state. The Microsoft Storage
 provider now freshly inspects the explicit disk and skips native clearing only
@@ -10,7 +18,8 @@ and restore preparation tests pass with mocked storage mutations.
 `WinPE-Recovery-20261125-r3` includes the fix, passes all 18 artifact checks and
 boots to the TUI. On that exact ISO, guarded native RAW-to-GPT layout execution
 and all six separate layout checks passed on a newly created disposable 2 GiB
-VHDX. Physical image restore and restored Windows boot remain pending. See the
+VHDX. The subsequent physical empty-partition restore and Windows boot are
+user-reported successes as recorded above. See the
 [r3 qualification](qualification/2026-11-25-raw-disk-release.md).
 The latest delivered ISO is r3, checksum-verified on the home-server share.
 r2 is the local fallback; superseded share builds are archived.

@@ -53,7 +53,20 @@ Delivered to `\\TRUENAS\home-server\WinPE-Recovery-20261125-r3.iso` using
 the verified Z: mapping. The copied SHA-256 matches the local ISO. Superseded
 share ISOs were archived under `WinPE Recovery - Old Builds`. Local r2 remains
 the immediately preceding fallback and older r1 artifacts were removed.
-USB delivery was not requested for this rebuild.
+Subsequently, on explicit request, r3 was copied to
+`E:\WinPE\WinPE-Recovery-20261125-r3.iso` on the identified SanDisk Ventoy USB
+and its SHA-256 verified. USB r2 remains the fallback and r1 was removed.
 
-Native full-image application and restored Windows boot using r3 remain
-unqualified. Layout verification alone does not establish either outcome.
+## Physical restore and Windows boot -- user report
+
+After r3 USB delivery, the user reported that the image captured with no
+compression restored over the laptop's empty Windows partition and Windows
+booted successfully. This records a successful physical restore-and-boot test
+as reported by the operator. No new analytics, image identifier or explicit
+booted-build identity accompanied the report, so those details have not been
+independently verified. Earlier context identifies the test laptop as Framework.
+
+This result covers the uncompressed image and empty Windows target. It does
+not establish compressed-image restore, the missing-EFI creation/shrink branch,
+or which preparation mode was used in this successful attempt. The disposable
+RAW-to-GPT layout result above remains separately evidenced.
