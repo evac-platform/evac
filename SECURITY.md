@@ -9,12 +9,17 @@ credentials, recovery keys, or customer data.
 
 Maintainers will acknowledge a report when possible, assess scope, coordinate a
 fix, and publish remediation information after affected users can update. No
-specific response deadline is promised while the project is in its scaffold
-stage.
+specific response deadline is promised; maintenance is provided on a best-effort
+basis.
 
 ## Scope and operational safety
 
-No release is currently supported and no generated image is security-qualified.
-Treat future recovery media as privileged administrative software. Build only on
+The current 1.0.x source release is the supported release line. Report issues
+against the latest patch release. No generated image is security-qualified.
+Treat recovery media as privileged administrative software. Build only on
 a trusted Windows host, review inputs and logs, and test images on disposable
 systems before touching real equipment. See [docs/safety.md](docs/safety.md).
+
+The 1.0 scope is Windows-volume WIM capture and restore. Other workflows retain
+the qualification limits in the README and release notes. An accepted bug report
+or a successful test on one machine is not a guarantee for other hardware.

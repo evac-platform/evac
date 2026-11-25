@@ -1,0 +1,31 @@
+# Changelog
+
+## 1.0.0 -- 2026-11-25
+
+First source release, focused on offline Windows-volume capture and restore.
+
+- Windows PowerShell 5.1 console interface with grouped menus and numbered,
+  explicit repository, image and target selection.
+- Native DISM WIM capture, verification and gated repository publication.
+- Restore to an empty Windows partition, replace an existing Windows partition,
+  or rebuild a selected disk with EFI/MSR/Windows partitions.
+- Guarded EFI discovery and access-letter assignment, plus reviewed missing-EFI
+  creation from free space or supported shrinking of an empty Windows target.
+- Protected verification reuse within a restore attempt, compact progress,
+  wrapped errors, full-details paging, journals and analytics.
+- Empty-partition and already-RAW-disk handling fixes from physical restore tests.
+- Local ADK build, artifact provenance and checksum checks; opt-in bootable ISO.
+
+Qualification includes exact-ISO VM boot, native disposable RAW-disk layout
+execution and verification, and an operator-reported physical restore of an
+uncompressed capture onto an empty Windows partition followed by Windows boot.
+That physical report did not include a new analytics dump or exact build ID.
+
+Generalized deployment, standalone repair/layout pages, full-machine recovery,
+VHDX migration and EFI creation/shrink retain their documented qualification
+boundaries. Compressed-image physical restore and broad hardware compatibility
+are not established by the successful uncompressed-image test.
+
+Only project-authored source and build instructions are released. Windows PE,
+Windows/ADK components, drivers, optional third-party tools and generated images
+are not distributed. See [release notes](docs/releases/v1.0.0.md).

@@ -1,10 +1,18 @@
 # Project context
 
 This is the canonical summary of the WinPE Recovery Platform's purpose, current
-state and priorities. Surveyed 2026-10-28 against pushed `main` at `14a444f`
-(2026-10-21), source and retained qualification records. Historical investigations
-remain in the dated qualification documents; the current summary below supersedes
-their earlier pending-status statements without changing their recorded results.
+state and priorities. Updated for the 1.0.0 source release on 2026-11-25.
+The release focuses on offline Windows-volume WIM capture and restore. The user
+reports successful physical restore of an uncompressed image onto an empty
+Windows partition and subsequent Windows boot. The preceding r3 ISO passed
+artifact and VM boot checks plus native disposable RAW-disk layout verification.
+See the [1.0 release notes](releases/v1.0.0.md) for scope and evidence boundaries.
+
+The foundation survey below was recorded on 2026-10-28 against `14a444f`.
+Its earlier pending physical Windows-boot statements are superseded by the
+November 25 operator report, not by newly supplied analytics or a build-identity
+audit. Other workflow limitations remain in effect. Historical investigations
+remain in dated qualification documents without changing their recorded results.
 
 ## Purpose and boundaries
 

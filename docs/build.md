@@ -1,5 +1,16 @@
 # Build design
 
+## 1.0 source release -- 2026-11-25
+
+The platform configuration version is 1.0.0. Build instructions require your
+own local ADK/WinPE installation and licensed inputs; GitHub releases contain
+project source only. The preceding `WinPE-Recovery-20261125-r3` ISO passed 18
+artifact checks, exact-ISO VM boot and native RAW-disk layout execution and
+verification. The 1.0 version-label change does not constitute a new binary
+qualification. See [release notes](releases/v1.0.0.md) and the
+[r3 qualification record](qualification/2026-11-25-raw-disk-release.md).
+The dated candidate notes below preserve historical evidence.
+
 The 2026-11-04 [VHDX capture capability](vhdx-capture.md) adds the local ADK's
 WinPE-SecureStartup base and en-US packages after the existing PowerShell/storage
 baseline (14 CABs total). No ADK or Windows binary is redistributed in source.

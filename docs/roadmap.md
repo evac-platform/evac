@@ -1,5 +1,9 @@
 # Roadmap
 
+The 1.0.0 source release focuses on offline Windows-volume capture and restore;
+see the [release scope and limits](releases/v1.0.0.md). Additional capabilities
+below retain their documented qualification boundaries.
+
 November 25 physical milestone: the user reports that the uncompressed capture
 restored onto the laptop's empty Windows partition and the restored Windows
 installation booted successfully. This is the first reported successful
