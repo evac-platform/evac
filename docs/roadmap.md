@@ -4,6 +4,11 @@ The 1.0.0 source release focuses on offline Windows-volume capture and restore;
 see the [release scope and limits](releases/v1.0.0.md). Additional capabilities
 below retain their documented qualification boundaries.
 
+November 25 browser follow-up: the user reports successful proper testing of
+the browser during the physical laptop sequence. Specific sites, downloads and
+build identity were not supplied. This supplements the earlier exact-ISO VM
+browser evidence; it does not establish all browser scenarios or hardware.
+
 November 25 physical milestone: the user reports that the uncompressed capture
 restored onto the laptop's empty Windows partition and the restored Windows
 installation booted successfully. This is the first reported successful
@@ -11,6 +16,8 @@ physical restore-and-Windows-boot result in this test sequence, following r3
 delivery. Analytics and an exact booted-build identity were not supplied with
 the report. Compressed captures and missing-EFI creation/shrink remain separate
 qualification cases; do not infer them from this successful empty-target test.
+The operator subsequently confirmed Windows sign-in after the uncompressed
+restore and plans Maximum-compression capture/restore next; its result is pending.
 
 November 25 physical r2 follow-up: the cleaned disk reached wipe execution but
 `Clear-Disk` rejected its already-uninitialized RAW state. The Microsoft Storage

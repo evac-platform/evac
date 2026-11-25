@@ -45,6 +45,8 @@ selected by number. Diagnostic PowerShell and Command Prompt remain available.
   boot and native RAW-disk layout execution with six separate layout checks.
   The subsequent physical restore-and-boot result is operator-reported; its
   report did not include an exact build identity or a new analytics dump.
+  The operator also confirmed Windows sign-in after that restore and successful
+  physical testing of the optional browser. Maximum-compression testing is next.
 - **Limits:** compressed-image physical restore, missing-EFI creation/shrink
   and broader hardware coverage remain separate qualification cases. Genuine
   generalized-Windows deployment and VHDX Server-to-VM boot remain unqualified.

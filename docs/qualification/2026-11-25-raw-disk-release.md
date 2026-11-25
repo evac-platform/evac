@@ -61,7 +61,8 @@ and its SHA-256 verified. USB r2 remains the fallback and r1 was removed.
 
 After r3 USB delivery, the user reported that the image captured with no
 compression restored over the laptop's empty Windows partition and Windows
-booted successfully. This records a successful physical restore-and-boot test
+booted successfully. The user subsequently confirmed being signed into Windows
+after this uncompressed-image restore. This records a successful physical restore-and-boot test
 as reported by the operator. No new analytics, image identifier or explicit
 booted-build identity accompanied the report, so those details have not been
 independently verified. Earlier context identifies the test laptop as Framework.
@@ -70,3 +71,14 @@ This result covers the uncompressed image and empty Windows target. It does
 not establish compressed-image restore, the missing-EFI creation/shrink branch,
 or which preparation mode was used in this successful attempt. The disposable
 RAW-to-GPT layout result above remains separately evidenced.
+
+## Physical browser test -- user report
+
+On November 25, after the restore-and-boot report, the user also reported that
+the browser was properly tested and works. This records successful browser use
+in the ongoing physical laptop test sequence. No specific sites, download cases,
+browser version or exact booted-build identity were supplied, so those scenarios
+are not individually claimed as qualified.
+
+The operator plans Maximum-compression capture/restore next; no result for that
+test has been reported yet.
