@@ -8,6 +8,23 @@ Import-Module (Join-Path $srcRoot 'Core/Operations/Recovery.Core.psd1') -ErrorAc
 
 function Invoke-RecoveryLayoutDiskClear {
     param ([Parameter(Mandatory)][int]$DiskNumber)
+    $ProgressPreference = 'SilentlyContinue'
+    $disks = @(Get-Disk -Number $DiskNumber -ErrorAction Stop)
+    if ($disks.Count -ne 1 -or $disks[0].Number -ne $DiskNumber) {
+        throw 'The selected disk could not be uniquely reinspected before clearing.'
+    }
+    $disk = $disks[0]
+    # DiskPart clean already leaves RAW media. Clear-Disk rejects that state;
+    # leave it for the following GPT initialization in the confirmed plan.
+    if ([string]$disk.PartitionStyle -eq 'RAW') {
+        if ($null -eq $disk.NumberOfPartitions -or $disk.NumberOfPartitions -ne 0) {
+            throw 'The RAW disk does not report an empty partition table; clearing refused.'
+        }
+        return [pscustomobject]@{ DiskNumber = $DiskNumber; Cleared = $false; AlreadyRaw = $true }
+    }
+    if ([string]$disk.PartitionStyle -notin @('GPT', 'MBR')) {
+        throw 'The selected disk partition style is unknown; clearing refused.'
+    }
     Clear-Disk -Number $DiskNumber -RemoveData -RemoveOEM -Confirm:$false -ErrorAction Stop
     [pscustomobject]@{ DiskNumber = $DiskNumber; Cleared = $true }
 }
@@ -79,6 +96,7 @@ function New-RecoveryMicrosoftStorageLayoutProvider {
     [CmdletBinding()]
     param()
     $commands = @(
+        'Get-Disk'
         'Clear-Disk'
         'Initialize-Disk'
         'Get-Partition'

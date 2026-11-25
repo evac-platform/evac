@@ -8,6 +8,12 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
         Import-Module $modulePath -Force
         $providerModule = Get-Module Recovery.Layout.MicrosoftStorage
         & $providerModule {
+            if (-not (Get-Command Get-Disk -ErrorAction SilentlyContinue)) {
+                function script:Get-Disk {
+                    param($Number, $ErrorAction)
+                    throw 'Test shim must be mocked.'
+                }
+            }
             if (-not (Get-Command Get-Partition -ErrorAction SilentlyContinue)) {
                 function script:Get-Partition {
                     param($DiskNumber, $ErrorAction)
@@ -17,10 +23,19 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
         }
     }
 
+    BeforeEach {
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Get-Disk {
+            [pscustomobject]@{ Number = 7; PartitionStyle = 'GPT'; NumberOfPartitions = 3 }
+        }
+    }
+
     AfterAll {
         $providerModule = Get-Module Recovery.Layout.MicrosoftStorage
         if ($null -ne $providerModule) {
             & $providerModule {
+                if (Test-Path Function:\script:Get-Disk) {
+                    Remove-Item Function:\script:Get-Disk
+                }
                 if ((Test-Path Function:\script:Get-Partition) -and
                     -not (Get-Command Get-Partition -CommandType Cmdlet `
                         -ErrorAction SilentlyContinue)) {
@@ -124,6 +139,47 @@ Describe 'Recovery.Layout.MicrosoftStorage' {
                 $FileSystem -eq 'FAT32' -and $Force -and
                 $Confirm -eq $false
             }
+    }
+
+    It 'skips Clear-Disk on an empty RAW disk and continues to explicit GPT initialization' {
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Get-Disk {
+            [pscustomobject]@{ Number = 7; PartitionStyle = 'RAW'; NumberOfPartitions = 0 }
+        }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk { throw 'The disk has not been initialized.' }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Initialize-Disk {}
+        $provider = New-RecoveryMicrosoftStorageLayoutProvider
+        $result = & $provider.Handlers.ClearSelectedDisk -DiskNumber 7
+        [void](& $provider.Handlers.InitializeSelectedDiskGpt -DiskNumber 7)
+        $result.AlreadyRaw | Should -BeTrue
+        $result.Cleared | Should -BeFalse
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage Get-Disk -Times 1 -Exactly -ParameterFilter { $Number -eq 7 }
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk -Times 0
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage Initialize-Disk -Times 1 -Exactly -ParameterFilter { $Number -eq 7 -and $PartitionStyle -eq 'GPT' }
+    }
+
+    It 'still clears initialized media and propagates native failures' -ForEach @(
+        @{ Style = 'GPT' }; @{ Style = 'MBR' }
+    ) {
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Get-Disk {
+            [pscustomobject]@{ Number = 7; PartitionStyle = $Style; NumberOfPartitions = 0 }
+        }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk { throw 'Native clear failed.' }
+        $provider = New-RecoveryMicrosoftStorageLayoutProvider
+        { & $provider.Handlers.ClearSelectedDisk -DiskNumber 7 } | Should -Throw '*Native clear failed*'
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk -Times 1 -Exactly -ParameterFilter { $Number -eq 7 }
+    }
+
+    It 'refuses inconsistent RAW state, unknown style or wrong disk before clearing' -ForEach @(
+        @{ Disk = @{ Number = 7; PartitionStyle = 'RAW'; NumberOfPartitions = 1 } }
+        @{ Disk = @{ Number = 7; PartitionStyle = 'RAW'; NumberOfPartitions = $null } }
+        @{ Disk = @{ Number = 7; PartitionStyle = 'Unknown'; NumberOfPartitions = 0 } }
+        @{ Disk = @{ Number = 8; PartitionStyle = 'GPT'; NumberOfPartitions = 1 } }
+    ) {
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Get-Disk { [pscustomobject]$Disk }
+        Mock -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk {}
+        $provider = New-RecoveryMicrosoftStorageLayoutProvider
+        { & $provider.Handlers.ClearSelectedDisk -DiskNumber 7 } | Should -Throw
+        Should -Invoke -ModuleName Recovery.Layout.MicrosoftStorage Clear-Disk -Times 0
     }
 
     It 'treats a disk with no partitions as already normalized' {

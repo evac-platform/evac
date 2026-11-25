@@ -1,5 +1,15 @@
 # Windows volume recovery milestone
 
+November 25 cleaned-disk execution follow-up: after `diskpart clean`, target
+discovery accepts the empty RAW disk. The layout provider now treats fresh RAW
+state with zero partitions as already cleared, avoiding the native `Clear-Disk`
+"disk has not been initialized" error before GPT initialization. The explicit
+target, reviewed snapshot, confirmation and later layout verification remain
+required. GPT/MBR disks still go through native clearing; uncertain or inconsistent
+RAW state fails closed. Native clear progress repaint is suppressed locally.
+The provider fix has mocked Windows PowerShell 5.1 coverage but is not included
+in the delivered November 25 r2 ISO; native blank-disk retry remains pending.
+
 The physical `Windows-Test2` capture is a `WindowsVolumeCapture`, containing the
 Windows NTFS volume only. Preserve that type. Existing generalized deployment
 must continue rejecting it. A volume image is not a full disk backup, and source

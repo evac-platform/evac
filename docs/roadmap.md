@@ -1,5 +1,14 @@
 # Roadmap
 
+November 25 physical r2 follow-up: the cleaned disk reached wipe execution but
+`Clear-Disk` rejected its already-uninitialized RAW state. The Microsoft Storage
+provider now freshly inspects the explicit disk and skips native clearing only
+for RAW media reporting zero partitions, then proceeds to GPT initialization.
+GPT/MBR clearing and native failures retain their existing behavior; inconsistent
+RAW state stops. All 39 focused Windows PowerShell 5.1 provider, layout execution
+and restore preparation tests pass with mocked storage mutations. This source
+fix is not yet in an ISO and requires native blank-disk retry qualification.
+
 November 25 blank-disk restore follow-up: physical testing after DiskPart clean
 exposed mandatory-array binding rejecting a disk with zero partitions during
 target discovery. The snapshot helper now accepts an empty partition list.
