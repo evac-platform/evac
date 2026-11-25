@@ -24,6 +24,108 @@ function Get-RecoveryTuiPageDefinitions {
     )
 }
 
+function Get-RecoveryTuiMenuDefinitions {
+    <#
+    .SYNOPSIS
+    The menu tree. Pages stay a flat registry (Get-RecoveryTuiPageDefinitions);
+    menus only decide which pages are listed where. An item whose id names a
+    menu opens that submenu. Add future deployment workflows to
+    menu-deployment.
+    #>
+    [CmdletBinding()]
+    param()
+
+    return @(
+        [pscustomobject]@{ Id = 'root'; Title = 'Main Menu'
+            Items = @('tools', 'command-prompt', 'analytics', 'menu-capture',
+                'menu-deployment', 'menu-system', 'menu-tools') }
+        [pscustomobject]@{ Id = 'menu-capture'; Title = 'Capture'
+            Items = @('capture', 'capture-vhdx') }
+        [pscustomobject]@{ Id = 'menu-deployment'; Title = 'Deployment'
+            Items = @('restore', 'deploy', 'layout') }
+        [pscustomobject]@{ Id = 'menu-system'; Title = 'System Information'
+            Items = @('home', 'storage', 'network', 'diagnostics', 'providers', 'images') }
+        [pscustomobject]@{ Id = 'menu-tools'; Title = 'Maintenance & Tools'
+            Items = @('boot-repair', 'drivers', 'time', 'browser') }
+    )
+}
+
+function Get-RecoveryTuiMenuItems {
+    <#
+    .SYNOPSIS
+    Returns the items listed in the state's current menu, in display order.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $menus = @(Get-RecoveryTuiMenuDefinitions)
+    $menuId = [string](Get-RecoveryTuiPropertyValue $State 'MenuId' 'root')
+    $menu = @($menus | Where-Object Id -eq $menuId)
+    if ($menu.Count -ne 1) { throw "Unknown TUI menu: $menuId" }
+    $items = foreach ($itemId in @($menu[0].Items)) {
+        $submenu = @($menus | Where-Object Id -eq $itemId)
+        if ($submenu.Count -eq 1) {
+            [pscustomobject]@{ Id = $itemId; Title = ($submenu[0].Title + ' >')
+                Kind = 'Menu'; CacheSeconds = 0 }
+            continue
+        }
+        $page = @($State.Pages | Where-Object Id -eq $itemId)
+        if ($page.Count -ne 1) { throw "Menu $menuId lists unknown page: $itemId" }
+        [pscustomobject]@{ Id = $itemId; Title = [string]$page[0].Title
+            Kind = 'Page'; CacheSeconds = [int]$page[0].CacheSeconds }
+    }
+    return @($items)
+}
+
+function Get-RecoveryTuiSelectedItem {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    return @(Get-RecoveryTuiMenuItems -State $State)[$State.SelectedIndex]
+}
+
+function Set-RecoveryTuiMenuSelection {
+    <#
+    .SYNOPSIS
+    Moves the selection to a page or submenu id, switching to the menu that
+    lists it. Does not open anything.
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][string]$ItemId
+    )
+
+    $owner = @(Get-RecoveryTuiMenuDefinitions | Where-Object { $_.Items -contains $ItemId })
+    if ($owner.Count -lt 1) { throw "No TUI menu lists: $ItemId" }
+    Set-RecoveryTuiStateValue $State 'MenuId' ([string]$owner[0].Id)
+    $State.SelectedIndex = [array]::IndexOf(@($owner[0].Items), $ItemId)
+    return $State
+}
+
+function Open-RecoveryTuiMenu {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][string]$MenuId
+    )
+
+    $menu = @(Get-RecoveryTuiMenuDefinitions | Where-Object Id -eq $MenuId)
+    if ($menu.Count -ne 1) { throw "Unknown TUI menu: $MenuId" }
+    Set-RecoveryTuiStateValue $State 'MenuId' $MenuId
+    $State.SelectedIndex = 0
+    $State.CurrentPageId = $MenuId
+    Set-RecoveryTuiStateValue $State 'LastLoad' $null
+    $items = @(Get-RecoveryTuiMenuItems -State $State)
+    $State.CurrentViewModel = [pscustomobject][ordered]@{
+        PageId = $MenuId
+        Title = [string]$menu[0].Title
+        Status = 'Menu'
+        Lines = @($items | ForEach-Object { $_.Title }) + @('', 'Esc returns to the main menu.')
+    }
+    return $State
+}
+
 function New-RecoveryTuiState {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$PlatformContext)
@@ -47,6 +149,7 @@ function New-RecoveryTuiState {
     return [pscustomobject][ordered]@{
         PlatformContext = $PlatformContext
         Pages = @(Get-RecoveryTuiPageDefinitions)
+        MenuId = 'root'
         SelectedIndex = 0
         CurrentPageId = 'home'
         CurrentViewModel = $null

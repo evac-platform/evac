@@ -152,7 +152,7 @@ function Show-RecoveryTuiLoading {
     $pageId = switch ($Action) {
         'Home' { 'home' }
         'Refresh' { [string]$State.CurrentPageId }
-        default { [string]@($State.Pages)[$State.SelectedIndex].Id }
+        default { [string](Get-RecoveryTuiSelectedItem -State $State).Id }
     }
     $page = @($State.Pages | Where-Object Id -eq $pageId)
     if ($page.Count -ne 1 -or [int]$page[0].CacheSeconds -le 0) { return }
@@ -295,15 +295,16 @@ function Start-RecoveryTui {
             $digit = $action.Substring(6)
             $candidate = $state.NumberBuffer + $digit
             $number = 0
-            if ($candidate.Length -le $state.Pages.Count.ToString().Length -and
+            $itemCount = @(Get-RecoveryTuiMenuItems -State $state).Count
+            if ($candidate.Length -le $itemCount.ToString().Length -and
                     [int]::TryParse($candidate, [ref]$number) -and
-                    $number -ge 1 -and $number -le $state.Pages.Count) {
+                    $number -ge 1 -and $number -le $itemCount) {
                 $state.NumberBuffer = $candidate
                 $state.LastMessage = $null
             }
             else {
                 $state.NumberBuffer = ''
-                $state.LastMessage = "No option $candidate. Enter 1-$($state.Pages.Count)."
+                $state.LastMessage = "No option $candidate. Enter 1-$itemCount."
             }
         }
         elseif ($action -eq 'Backspace') {
@@ -322,12 +323,12 @@ function Start-RecoveryTui {
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
         }
         elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'analytics' -and
-                $state.Pages[$state.SelectedIndex].Id -eq 'analytics') {
+                (Get-RecoveryTuiSelectedItem -State $state).Id -eq 'analytics') {
             [void](Invoke-RecoveryTuiAnalyticsDump -State $state)
             [void](Clear-RecoveryTuiPageCache -State $state)
         }
         elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'drivers' -and
-                $state.Pages[$state.SelectedIndex].Id -eq 'drivers') {
+                (Get-RecoveryTuiSelectedItem -State $state).Id -eq 'drivers') {
             [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)
             [void](Clear-RecoveryTuiPageCache -State $state)
         }

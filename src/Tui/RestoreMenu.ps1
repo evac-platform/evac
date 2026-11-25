@@ -27,7 +27,7 @@ function Select-RecoveryTuiCatalogImage {
     })
     $empty='No available images were found in the selected repository.'
     if ($CaptureType -eq 'GeneralizedDeployment') {
-        $empty='No generalized deployment images are available. To restore an ordinary Windows capture, choose Restore Windows Volume (option 16).'
+        $empty='No generalized deployment images are available. To restore an ordinary Windows capture, choose Deployment > Restore Windows Volume.'
     }
     return Select-RecoveryTuiRestoreChoice -Choices $choices -Prompt 'Image number' -EmptyMessage $empty
 }

@@ -159,7 +159,10 @@ function Format-RecoveryTuiScreen {
                     -State $State -Width $innerWidth).PadRight($innerWidth)) + ' |')
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')
     $lines.Add('')
-    $pageCount = @($State.Pages).Count
+    $menuItems = @(Get-RecoveryTuiMenuItems -State $State)
+    $menuId = [string](Get-RecoveryTuiPropertyValue $State 'MenuId' 'root')
+    $menuTitle = @(Get-RecoveryTuiMenuDefinitions | Where-Object Id -eq $menuId)[0].Title
+    $pageCount = $menuItems.Count
     # Leave room for wrapped result text even in the smallest WinPE console.
     $navigationRows = [Math]::Min($pageCount, [Math]::Max(1, $Height - 17))
     $navigationStart = [Math]::Max(0, $State.SelectedIndex -
@@ -168,12 +171,12 @@ function Format-RecoveryTuiScreen {
         [Math]::Max(0, $pageCount - $navigationRows))
     $navigationEnd = [Math]::Min($pageCount - 1,
         $navigationStart + $navigationRows - 1)
-    $lines.Add(('Navigation ({0}-{1} of {2})' -f
+    $lines.Add(('{0} ({1}-{2} of {3})' -f $menuTitle,
             ($navigationStart + 1), ($navigationEnd + 1), $pageCount))
     for ($index = $navigationStart; $index -le $navigationEnd; $index++) {
         $marker = if ($index -eq $State.SelectedIndex) { '>' } else { ' ' }
         $lines.Add((Limit-RecoveryTuiText `
-                -Text ('{0} {1,2}. {2}' -f $marker, ($index + 1), $State.Pages[$index].Title) `
+                -Text ('{0} {1,2}. {2}' -f $marker, ($index + 1), $menuItems[$index].Title) `
                 -Width $Width))
     }
     $lines.Add('')
@@ -236,6 +239,6 @@ function Format-RecoveryTuiScreen {
     }
     else { "Option: $($State.NumberBuffer)_" }
     $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
-            "D details | $numberHint | Up/Down | Enter select | R refresh | Esc back | Q shutdown"))
+            "D details | $numberHint | Up/Down | Enter select | R refresh | Esc main menu | Q shutdown"))
     return $lines.ToArray()
 }

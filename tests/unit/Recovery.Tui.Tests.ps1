@@ -39,6 +39,35 @@ Describe 'Recovery.Tui' {
         $state.PSObject.Properties.Name | Should -Not -Contain 'ConfirmationText'
     }
 
+    It 'lists only terminals, analytics, capture and submenus at the top level' {
+        InModuleScope Recovery.Tui {
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
+            @(Get-RecoveryTuiMenuItems -State $state).Id | Should -Be @(
+                'tools', 'command-prompt', 'analytics', 'menu-capture',
+                'menu-deployment', 'menu-system', 'menu-tools')
+            # Every page is reachable from exactly one menu.
+            $listed = @(Get-RecoveryTuiMenuDefinitions | ForEach-Object { $_.Items } |
+                Where-Object { $_ -notlike 'menu-*' })
+            @($listed | Sort-Object) | Should -Be @($state.Pages.Id | Sort-Object)
+        }
+    }
+    It 'opens the Deployment submenu and returns to the main menu on Escape' {
+        InModuleScope Recovery.Tui {
+            $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'menu-deployment')
+            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+            $state.MenuId | Should -Be 'menu-deployment'
+            @(Get-RecoveryTuiMenuItems -State $state).Id | Should -Be @('restore', 'deploy', 'layout')
+            $state.SelectedIndex | Should -Be 0
+            [void](Format-RecoveryTuiScreen -State $state -Width 78)
+            [void](Invoke-RecoveryTuiAction -State $state -Action Down)
+            $state.SelectedIndex | Should -Be 1
+            Mock Update-RecoveryTuiViewModel { $State }
+            [void](Invoke-RecoveryTuiAction -State $state -Action Home)
+            $state.MenuId | Should -Be 'root'
+            $state.SelectedIndex | Should -Be 0
+        }
+    }
     It 'opens the browser only on selection and does not relaunch on refresh' {
         InModuleScope Recovery.Tui {
             Mock Write-Host {}
@@ -47,7 +76,7 @@ Describe 'Recovery.Tui' {
                 [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true};Errors=@()}
             }
             $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
-            $state.SelectedIndex=16
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'browser')
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
             $state.CurrentPageId | Should -Be browser
             $state.CurrentViewModel.Status | Should -Be Succeeded
@@ -69,7 +98,7 @@ Describe 'Recovery.Tui' {
                 [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true};Errors=@()}
             } -ParameterFilter {$Name -eq 'tools.browser'}
             $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
-            $state.SelectedIndex=16
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'browser')
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
             Should -Invoke Invoke-RecoveryCommand -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'tools.browser' -and $Parameters.ProfileRoot -eq 'E:\RecoveryBrowser'
@@ -97,7 +126,7 @@ Describe 'Recovery.Tui' {
                 [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Tool='Chromium';ReturnedToTui=$true};Errors=@()}
             } -ParameterFilter {$Name -eq 'tools.browser'}
             $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
-            $state.SelectedIndex=16
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'browser')
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
             Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {$Name -eq 'tools.browser.profile.create'}
             Should -Invoke Invoke-RecoveryCommand -Times 0 -ParameterFilter {$Name -eq 'tools.browser'}
@@ -123,7 +152,7 @@ Describe 'Recovery.Tui' {
                 })}
             }
             $state=New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
-            $state.SelectedIndex=16
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'browser')
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
             $state.CurrentViewModel.Lines -join ' ' | Should -Match 'Reason: Chromium is not included'
         }
@@ -161,7 +190,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 6
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'images')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -185,7 +214,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 6
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'images')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -227,7 +256,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 6
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'images')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -311,7 +340,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 7
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'capture')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -346,7 +375,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 7
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'capture')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -461,7 +490,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 8
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'deploy')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -527,7 +556,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 8
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'deploy')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -548,7 +577,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 8
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'deploy')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -647,7 +676,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 9
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'boot-repair')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -745,7 +774,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 9
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'boot-repair')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -816,7 +845,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 9
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'boot-repair')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -862,7 +891,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 9
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'boot-repair')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -887,7 +916,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 9
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'boot-repair')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -1022,7 +1051,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 10
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'layout')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -1094,7 +1123,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 10
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'layout')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -1113,7 +1142,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0'; SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 10
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'layout')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -1131,7 +1160,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{
                     ContextVersion='1.0';SessionId=[Guid]::NewGuid()
                 })
-            $state.SelectedIndex = 3
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'drivers')
 
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
@@ -1566,7 +1595,7 @@ Describe 'Recovery.Tui' {
 
         $screen[0].Length | Should -Be 60
         $screen -join "`n" | Should -Match 'WinPE Recovery Platform'
-        $screen -join "`n" | Should -Match '>\s+1\. Home / Platform Status'
+        $screen -join "`n" | Should -Match '>\s+1\. Open Diagnostic PowerShell'
         $screen -join "`n" | Should -Match 'Session is ready\.'
         $screen -join "`n" | Should -Not -Match '[^\x00-\x7F]'
     }
@@ -1683,14 +1712,14 @@ Describe 'Recovery.Tui' {
 
     It 'keeps the selected final option visible in a short console viewport' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-        $state.SelectedIndex = 14
-        $state.NumberBuffer = '15'
+        $state.SelectedIndex = 6
+        $state.NumberBuffer = '7'
 
         $screen = @(Format-RecoveryTuiScreen -State $state -Width 60 -Height 20)
 
         $screen.Count | Should -Be 20
-        $screen -join "`n" | Should -Match '>\s+15\. Dump Analytics'
-        $screen -join "`n" | Should -Match 'Option: 15_'
+        $screen -join "`n" | Should -Match '>\s+7\. Maintenance & Tools >'
+        $screen -join "`n" | Should -Match 'Option: 7_'
     }
 
     It 'writes fixed-frame padding rows without rejecting empty strings' {
@@ -1834,7 +1863,7 @@ Describe 'Recovery.Tui' {
 
             [void](Set-RecoveryTuiPage -State $state -PageId 'providers')
             $state.PageCache.Count | Should -Be 1
-            $state.SelectedIndex = [array]::IndexOf(@($state.Pages.Id), 'capture')
+            [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'capture')
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
 
             $state.PageCache.Count | Should -Be 0

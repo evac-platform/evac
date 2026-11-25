@@ -5,7 +5,7 @@ function Move-RecoveryTuiSelection {
         [Parameter(Mandatory)][ValidateSet(-1, 1)][int]$Direction
     )
 
-    $count = @($State.Pages).Count
+    $count = @(Get-RecoveryTuiMenuItems -State $State).Count
     $State.SelectedIndex = ($State.SelectedIndex + $Direction + $count) % $count
     return $State
 }
@@ -78,7 +78,10 @@ function Invoke-RecoveryTuiAction {
         'Up' { return Move-RecoveryTuiSelection -State $State -Direction -1 }
         'Down' { return Move-RecoveryTuiSelection -State $State -Direction 1 }
         'Open' {
-            $page = @($State.Pages)[$State.SelectedIndex]
+            $page = Get-RecoveryTuiSelectedItem -State $State
+            if ($page.Kind -eq 'Menu') {
+                return Open-RecoveryTuiMenu -State $State -MenuId $page.Id
+            }
             $workflows = @{
                 time = 'Invoke-RecoveryTuiTimeMenu'
                 analytics = 'Invoke-RecoveryTuiAnalyticsDump'
@@ -103,7 +106,11 @@ function Invoke-RecoveryTuiAction {
             }
             return Set-RecoveryTuiPage -State $State -PageId $page.Id
         }
-        'Home' { return Set-RecoveryTuiPage -State $State -PageId 'home' }
+        'Home' {
+            Set-RecoveryTuiStateValue $State 'MenuId' 'root'
+            $State.SelectedIndex = 0
+            return Set-RecoveryTuiPage -State $State -PageId 'home'
+        }
         'Refresh' {
             $current = @($State.Pages | Where-Object Id -eq $State.CurrentPageId)
             if ($current.Count -eq 1 -and

@@ -201,14 +201,14 @@ before search can discover it.
 
 ## Combined capture and restore candidate (2026-10-12)
 
-Restore Windows Volume (option 16) uses automatic repository search, numbered image/empty Windows/EFI selection, one full review and Y/N approval, then automatic structural verification. Existing source/target data is not erased. Repository search starts on entry throughout the TUI; S is retired.
+Restore Windows Volume (Deployment menu) uses automatic repository search, numbered image/empty Windows/EFI selection, one full review and Y/N approval, then automatic structural verification. Existing source/target data is not erased. Repository search starts on entry throughout the TUI; S is retired.
 
 ## Image selection (2026-11-24)
 
 Deployment and Bare-Metal Layout list available catalog images by friendly name,
 identity and capture type, and require a numbered selection instead of UUID entry.
 Deployment lists only generalized deployment images. When none exist, it directs
-ordinary Windows captures to Restore Windows Volume (option 16). Blank cancels;
+ordinary Windows captures to Restore Windows Volume (Deployment menu). Blank cancels;
 unavailable images cannot be selected and no single entry is chosen automatically.
 Layout eligibility is still validated after selection, before any layout plan.
 Prefer discovering and listing choices throughout future workflows; keep manual
@@ -233,3 +233,20 @@ back and Q closes the viewer. Viewing details never refreshes or reruns the
 operation. Closing preserves the original result and returns to the menu.
 The viewer uses the console dimensions and does not require scrollback or
 additional Windows applications.
+
+## Menu layout (v1)
+
+The main menu lists only the terminals, Dump Analytics and submenus. Pages stay
+a flat registry; `Get-RecoveryTuiMenuDefinitions` decides where each is listed.
+Number entry, Up/Down and Enter act on the current menu. Esc returns to the
+main menu and shows platform status.
+
+- Main Menu: Open Diagnostic PowerShell, Open Command Prompt, Dump Analytics,
+  Capture >, Deployment >, System Information >, Maintenance & Tools >
+- Capture: Capture, Capture Whole Disks to VHDX
+- Deployment: Restore Windows Volume, Deployment (generalized images),
+  Bare-Metal Layout Plan. Add future deployment workflows here.
+- System Information: Home / Platform Status, Storage, Network, Diagnostics,
+  Imaging Providers, Images
+- Maintenance & Tools: Boot Repair Plan, Automatic Driver Recovery, Time & Date,
+  Open Web Browser
