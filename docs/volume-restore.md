@@ -7,8 +7,11 @@ state with zero partitions as already cleared, avoiding the native `Clear-Disk`
 target, reviewed snapshot, confirmation and later layout verification remain
 required. GPT/MBR disks still go through native clearing; uncertain or inconsistent
 RAW state fails closed. Native clear progress repaint is suppressed locally.
-The provider fix has mocked Windows PowerShell 5.1 coverage but is not included
-in the delivered November 25 r2 ISO; native blank-disk retry remains pending.
+The provider fix is included in November 25 r3. It has mocked Windows PowerShell
+5.1 coverage and passed real guarded RAW-disk layout execution plus all six
+separate layout-verification checks on a new disposable VHDX using that exact
+ISO. Physical blank-disk image restore remains pending; see the
+[r3 qualification](qualification/2026-11-25-raw-disk-release.md).
 
 The physical `Windows-Test2` capture is a `WindowsVolumeCapture`, containing the
 Windows NTFS volume only. Preserve that type. Existing generalized deployment

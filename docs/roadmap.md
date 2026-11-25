@@ -6,8 +6,14 @@ provider now freshly inspects the explicit disk and skips native clearing only
 for RAW media reporting zero partitions, then proceeds to GPT initialization.
 GPT/MBR clearing and native failures retain their existing behavior; inconsistent
 RAW state stops. All 39 focused Windows PowerShell 5.1 provider, layout execution
-and restore preparation tests pass with mocked storage mutations. This source
-fix is not yet in an ISO and requires native blank-disk retry qualification.
+and restore preparation tests pass with mocked storage mutations.
+`WinPE-Recovery-20261125-r3` includes the fix, passes all 18 artifact checks and
+boots to the TUI. On that exact ISO, guarded native RAW-to-GPT layout execution
+and all six separate layout checks passed on a newly created disposable 2 GiB
+VHDX. Physical image restore and restored Windows boot remain pending. See the
+[r3 qualification](qualification/2026-11-25-raw-disk-release.md).
+The latest delivered ISO is r3, checksum-verified on the home-server share.
+r2 is the local fallback; superseded share builds are archived.
 
 November 25 blank-disk restore follow-up: physical testing after DiskPart clean
 exposed mandatory-array binding rejecting a disk with zero partitions during
