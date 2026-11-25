@@ -20,8 +20,8 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 ## Release status -- 1.0.0, 2026-11-25
 
 **1.0 focuses on offline Windows-volume WIM capture and restore.** The operator
-reports that an uncompressed capture restored onto the laptop's empty Windows
-partition and the restored Windows installation booted successfully. See the
+reports that an uncompressed capture restored after automatic whole-disk rebuild
+on the laptop, and the restored Windows installation booted successfully. See the
 [release notes](docs/releases/v1.0.0.md), [changelog](CHANGELOG.md) and
 [physical/native qualification record](docs/qualification/2026-11-25-raw-disk-release.md).
 This is a tested path on specific equipment, not a guarantee for all hardware.

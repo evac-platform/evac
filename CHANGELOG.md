@@ -18,7 +18,7 @@ First source release, focused on offline Windows-volume capture and restore.
 
 Qualification includes exact-ISO VM boot, native disposable RAW-disk layout
 execution and verification, and an operator-reported physical restore of an
-uncompressed capture onto an empty Windows partition followed by Windows boot.
+uncompressed capture after whole-disk rebuild followed by Windows boot and sign-in.
 That physical report did not include a new analytics dump or exact build ID.
 
 Generalized deployment, standalone repair/layout pages, full-machine recovery,

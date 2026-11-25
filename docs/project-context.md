@@ -3,8 +3,8 @@
 This is the canonical summary of the WinPE Recovery Platform's purpose, current
 state and priorities. Updated for the 1.0.0 source release on 2026-11-25.
 The release focuses on offline Windows-volume WIM capture and restore. The user
-reports successful physical restore of an uncompressed image onto an empty
-Windows partition and subsequent Windows boot. The preceding r3 ISO passed
+reports successful physical whole-disk rebuild, restore of an uncompressed image,
+Windows boot and sign-in. The preceding r3 ISO passed
 artifact and VM boot checks plus native disposable RAW-disk layout verification.
 See the [1.0 release notes](releases/v1.0.0.md) for scope and evidence boundaries.
 

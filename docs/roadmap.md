@@ -10,8 +10,10 @@ build identity were not supplied. This supplements the earlier exact-ISO VM
 browser evidence; it does not establish all browser scenarios or hardware.
 
 November 25 physical milestone: the user reports that the uncompressed capture
-restored onto the laptop's empty Windows partition and the restored Windows
-installation booted successfully. This is the first reported successful
+restored after whole-disk rebuild on the laptop and the restored Windows
+installation booted successfully. The operator clarified that the platform
+performed disk preparation; this was not merely a separately prepared partition.
+This is the first reported successful
 physical restore-and-Windows-boot result in this test sequence, following r3
 delivery. Analytics and an exact booted-build identity were not supplied with
 the report. Compressed captures and missing-EFI creation/shrink remain separate
@@ -29,7 +31,7 @@ and restore preparation tests pass with mocked storage mutations.
 `WinPE-Recovery-20261125-r3` includes the fix, passes all 18 artifact checks and
 boots to the TUI. On that exact ISO, guarded native RAW-to-GPT layout execution
 and all six separate layout checks passed on a newly created disposable 2 GiB
-VHDX. The subsequent physical empty-partition restore and Windows boot are
+VHDX. The subsequent physical whole-disk rebuild, restore and Windows boot are
 user-reported successes as recorded above. See the
 [r3 qualification](qualification/2026-11-25-raw-disk-release.md).
 The latest delivered ISO is r3, checksum-verified on the home-server share.
@@ -126,7 +128,7 @@ for evidence and the remote-keyboard limitation on native interaction testing.
 | Capture interaction | One review/Y approval runs capture, verification, evidence and publication; CaptureReady native VM test passed | Newer builds require their own physical workflow qualification |
 | Repository selection | Automatic search on entry, explicit numbered choice, manual paths and cancellation | No automatic selection; creation remains outside the TUI |
 | Prepared-target volume restore | CaptureRestore-20261012-r2 passed native apply, BCDBoot and structural/BCD verification in the disposable VM | Synthetic WinPE fixture; restored real Windows not boot-tested |
-| Partition replacement and whole-disk restore | OverwriteRestore-20261020-r3 passed native VM tests of both modes, structural checks and canary recovery | Physical qualification and genuine restored Windows boot outstanding |
+| Partition replacement and whole-disk restore | Native VM tests of both modes; November 25 operator-reported physical whole-disk rebuild, uncompressed-image restore, Windows boot and sign-in | Physical partition-replacement boot, compressed-image restore and broader hardware remain separate cases |
 | Generalized deployment | Guarded empty-target execution and separate verification; TUI cancellation/boot checks and dedicated harness exist | Genuine generalized-image application and Windows boot unqualified |
 | Boot repair and layout | Guarded shared services and marked harnesses; host VHDX layout test and Restore wipe-mode VM layout execution recorded | Standalone TUI pages remain planning-only; broader repair/layout qualification outstanding |
 
