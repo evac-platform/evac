@@ -13,6 +13,9 @@ November 25 physical milestone: the user reports that the uncompressed capture
 restored after whole-disk rebuild on the laptop and the restored Windows
 installation booted successfully. The operator clarified that the platform
 performed disk preparation; this was not merely a separately prepared partition.
+Specifically, the operator ran DiskPart clean and created nothing else by hand;
+the successful restore therefore also covers automatic EFI creation and boot
+setup in the whole-disk rebuild path.
 This is the first reported successful
 physical restore-and-Windows-boot result in this test sequence, following r3
 delivery. Analytics and an exact booted-build identity were not supplied with

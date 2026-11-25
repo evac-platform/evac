@@ -47,7 +47,8 @@ selected by number. Diagnostic PowerShell and Command Prompt remain available.
   report did not include an exact build identity or a new analytics dump.
   The operator also confirmed Windows sign-in after that restore and successful
   physical testing of the optional browser. Maximum-compression testing is next.
-- **Limits:** compressed-image physical restore, missing-EFI creation/shrink
+- **Limits:** compressed-image physical restore, EFI creation/shrink while
+  preserving an existing Windows target,
   and broader hardware coverage remain separate qualification cases. Genuine
   generalized-Windows deployment and VHDX Server-to-VM boot remain unqualified.
   Standalone Boot Repair and Bare-Metal Layout pages remain planning surfaces.
