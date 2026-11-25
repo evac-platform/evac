@@ -23,6 +23,7 @@ foreach ($privateFile in @(
         'Host.ps1'
         'TimeMenu.ps1'
         'VhdxCaptureMenu.ps1'
+        'MacriumRestoreMenu.ps1'
     )) {
     . (Join-Path $PSScriptRoot $privateFile)
 }

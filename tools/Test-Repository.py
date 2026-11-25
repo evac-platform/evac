@@ -48,7 +48,7 @@ tracked = subprocess.run(
     ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
 ).stdout.split(b"\0")
 prohibited_artifact_suffixes = {
-    ".wim", ".iso", ".vhd", ".vhdx", ".esd", ".swm", ".cab"
+    ".wim", ".iso", ".vhd", ".vhdx", ".esd", ".swm", ".cab", ".mrimg"
 }
 prohibited_generated_directories = {
     "artifacts", "mount", "out", "staging", "work", "testresults"

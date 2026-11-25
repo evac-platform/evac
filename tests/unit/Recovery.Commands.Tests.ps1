@@ -32,6 +32,27 @@ Describe 'Recovery.Commands' {
         }
     }
 
+    It 'routes Macrium image restore commands and keeps only execution mutating' {
+        $catalog = @(Get-RecoveryCommandCatalog)
+        foreach ($name in 'restore.macrium.images', 'restore.macrium.inspect', 'restore.macrium.targets', 'restore.macrium.plan') {
+            @($catalog | Where-Object Name -eq $name)[0].IsMutating | Should -BeFalse
+        }
+        @($catalog | Where-Object Name -eq 'restore.macrium.execute')[0].IsMutating | Should -BeTrue
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory { [pscustomobject]@{ Disks = @(); Partitions = @() } }
+        Mock -ModuleName Recovery.Commands New-RecoveryMacriumRestorePlan { [pscustomobject]@{ OperationType = 'RestoreMacriumDiskImage' } }
+        Mock -ModuleName Recovery.Commands Test-RecoveryMacriumImage { [pscustomobject]@{ FullVerification = 'Passed' } }
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryMacriumRestore { [pscustomobject]@{ WrittenBytes = 1 } }
+        $plan = Invoke-RecoveryCommand -Name restore.macrium.plan -Context (New-TestPlatformContext) -Parameters @{ ImagePath = 'E:\a.mrimg'; TargetDiskStableId = 'disk-id' }
+        $plan.Status | Should -Be Succeeded
+        Should -Invoke -ModuleName Recovery.Commands New-RecoveryMacriumRestorePlan -Times 1 -ParameterFilter { $ImagePath -eq 'E:\a.mrimg' -and $TargetDiskStableId -eq 'disk-id' }
+        (Invoke-RecoveryCommand -Name restore.macrium.inspect -Context (New-TestPlatformContext) -Parameters @{ ImagePath = 'E:\a.mrimg'; Full = $true }).Data.FullVerification | Should -Be Passed
+        $context = New-TestPlatformContext; $context.Environment.IsWinPE = $false
+        $refused = Invoke-RecoveryCommand -Name restore.macrium.execute -Context $context -Parameters @{ Plan = [pscustomobject]@{}; Challenge = [pscustomobject]@{}; ConfirmedPlanId = [Guid]::NewGuid(); ConfirmationText = 'Y' }
+        $refused.Status | Should -Be Failed
+        $refused.Errors[0].Code | Should -Be 'MacriumRestore.Rejected'
+        Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryMacriumRestore -Times 0
+    }
+
     It 'plans VHDX capture through its independent explicit-selection boundary' {
         Mock -ModuleName Recovery.Commands New-RecoveryVhdxCapturePlan {[pscustomobject]@{OperationType='CaptureWholeDisksVhdx'}}
         $result=Invoke-RecoveryCommand -Name capture.vhdx.plan -Context (New-TestPlatformContext) -Parameters @{
@@ -90,8 +111,8 @@ Describe 'Recovery.Commands' {
     }
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 60
-        @($catalog | Where-Object IsMutating).Count | Should -Be 16
+        $catalog.Count | Should -Be 65
+        @($catalog | Where-Object IsMutating).Count | Should -Be 17
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'
@@ -110,10 +131,10 @@ Describe 'Recovery.Commands' {
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 3
         $catalog.Name | Should -Contain 'operation.confirmation'
         $catalog.Name | Should -Contain 'boot-repair.diagnose'
-        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 11
+        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 12
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 5
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 15
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 16
         $catalog.Name | Should -Contain 'restore.efi.simulate'
         $catalog.Name | Should -Contain 'restore.efi.execute'
         @($catalog | Where-Object {

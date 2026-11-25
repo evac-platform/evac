@@ -41,7 +41,7 @@ Describe 'Repository safety conventions' {
         $tracked = & git -C $root ls-files
         @($tracked | Where-Object {
                 [System.IO.Path]::GetExtension($_) -in @(
-                    '.wim', '.swm', '.esd', '.iso', '.vhd', '.vhdx', '.cab'
+                    '.wim', '.swm', '.esd', '.iso', '.vhd', '.vhdx', '.cab', '.mrimg'
                 )
             }).Count | Should -Be 0
     }

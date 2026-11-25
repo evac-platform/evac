@@ -27,12 +27,12 @@ Describe 'Recovery.Tui' {
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics', 'restore', 'browser', 'capture-vhdx'
+            'command-prompt', 'time', 'analytics', 'restore', 'browser', 'restore-mrimg', 'capture-vhdx'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics', 'restore', 'browser', 'capture-vhdx'
+            'command-prompt', 'time', 'analytics', 'restore', 'browser', 'restore-mrimg', 'capture-vhdx'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -57,7 +57,7 @@ Describe 'Recovery.Tui' {
             [void](Set-RecoveryTuiMenuSelection -State $state -ItemId 'menu-deployment')
             [void](Invoke-RecoveryTuiAction -State $state -Action Open)
             $state.MenuId | Should -Be 'menu-deployment'
-            @(Get-RecoveryTuiMenuItems -State $state).Id | Should -Be @('restore', 'deploy', 'layout')
+            @(Get-RecoveryTuiMenuItems -State $state).Id | Should -Be @('restore', 'restore-mrimg', 'deploy', 'layout')
             $state.SelectedIndex | Should -Be 0
             [void](Format-RecoveryTuiScreen -State $state -Width 78)
             [void](Invoke-RecoveryTuiAction -State $state -Action Down)
@@ -1907,7 +1907,7 @@ Describe 'Recovery.Tui' {
             -Width 60
 
         $result.Initialized | Should -BeTrue
-        $result.PageCount | Should -Be 18
+        $result.PageCount | Should -Be 19
         $result.PageIds | Should -Contain 'tools'
         $result.PageIds | Should -Contain 'command-prompt'
         $result.RenderWidth | Should -Be 60

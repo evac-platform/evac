@@ -90,6 +90,7 @@ function Invoke-RecoveryTuiAction {
                 capture = 'Invoke-RecoveryTuiCapturePlan'
                 'capture-vhdx' = 'Invoke-RecoveryTuiVhdxCapture'
                 restore = 'Invoke-RecoveryTuiRestorePlan'
+                'restore-mrimg' = 'Invoke-RecoveryTuiMacriumRestore'
                 deploy = 'Invoke-RecoveryTuiDeploymentPlan'
                 'boot-repair' = 'Invoke-RecoveryTuiBootRepairPlan'
                 layout = 'Invoke-RecoveryTuiLayoutPlan'

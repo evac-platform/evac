@@ -59,6 +59,7 @@ contract. Command handlers do not invoke native Windows tools directly.
 | `drivers.external.search` | Inventory | Recursively searches one freshly listed drive for INFs matching devices missing drivers (including storage controllers) and ranks them. Read-only; loads nothing. |
 | `drivers.load.simulate` | Simulation | Hashes one explicit INF or top-level INF files from one technician-selected directory; optional hardware IDs produce diagnostic match/no-match evidence and never auto-select. |
 | `drivers.load.execute` | Execution | Revalidates the exact INF paths and hashes, validates the content-bound exact confirmation, then invokes `drvload` for the active WinPE session. |
+| `restore.macrium.execute` | Execution | WinPE only. Revalidates the exact plan and confirmation, checks every image block, clears the selected disk, writes partitions then the partition table, and reads every block back. See [Macrium Reflect image restore](macrium-reflect-image.md). |
 | `network.wifi.discover` | Execution | After driver load, rescans PnP, initializes WinPE networking, identifies wireless adapters, and reports whether the current recovery environment exposes WLAN commands. When available it lists visible SSIDs without associating. |
 | `network.recover` | Execution | Accepts a successful verified automatic or confirmed explicit driver-load result, rescans PnP, initializes WinPE networking, optionally associates a technician-selected wireless network, renews DHCP, refreshes inventory, tests explicit DNS/connectivity targets, then permits Time to attempt trusted synchronization. |
 
@@ -88,6 +89,9 @@ hash revalidation.
 | `images.layout` | Inventory | Reads the validated layout document for one explicit available Image Set. |
 | `restore.inspect` | Inventory | Reads and hashes one volume-capture image, runs native WIM inspection and reports the free space its restore needs. Read-only; run before anything is erased. |
 | `restore.targets` | Inventory | Lists the disks that could be wiped and the Windows partitions that could be formatted for a restore, with the reason every other one is excluded. Never selects a target. |
+| `restore.macrium.images` | Inventory | Searches connected drives (root and two folder levels) for Macrium Reflect `.mrimg` files and lists them; never selects one. |
+| `restore.macrium.inspect` | Inventory | Reads one explicit `.mrimg`, checks its index checksum and reports its disk layout; `Full` also decodes and checks every block. Read-only. |
+| `restore.macrium.targets` | Inventory | Lists disks a `.mrimg` could be restored to and why every other disk is excluded. Never selects a target. |
 | `analytics.destinations` | Inventory | Takes a fresh storage snapshot and returns explicitly identified external paths eligible for analytics output. |
 | `analytics.dump` | Tool | Runs the existing discovery collector plus selected parameterless read-only commands and writes timestamped JSON/text at an explicit validated destination. |
 | `platform.preflight` | Validation | Validates cached WinPE, PowerShell, storage, and imaging-provider prerequisites. |
@@ -100,6 +104,7 @@ hash revalidation.
 | `boot-repair.verify` | Verification | Read-only stable-target, UEFI-file, and BCD Windows-loader-reference verification. |
 | `layout.verify` | Verification | Read-only exact GPT partition, filesystem, type, and WinRE visibility verification. |
 | `capture.simulate` | Simulation | Returns a validated offline capture plan. |
+| `restore.macrium.plan` | Simulation | Returns a reviewed plan to restore one `.mrimg` to one explicitly selected whole disk, listing every partition it destroys. |
 | `capture.execute` | Execution | Runs an exactly confirmed and freshly revalidated single-WIM Windows-volume capture with immutable journal snapshots and optional stage-boundary cancellation. |
 | `deployment.execute` | Execution | Applies a WIM to an explicitly selected empty Windows partition, provisions UEFI boot files, and records bound evidence after exact confirmation and revalidation. |
 | `boot-repair.execute` | Execution | Rebuilds UEFI boot files for exactly confirmed and freshly revalidated Windows and system partitions. |

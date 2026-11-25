@@ -38,6 +38,7 @@ foreach ($serviceModule in @(
         'Repositories/Recovery.RepositoryLifecycle.psd1'
         'Restore/Recovery.RestoreInspection.psd1'
         'Restore/Recovery.RestorePreparation.psd1'
+        'Restore/Recovery.MacriumRestore.psd1'
         'MachineRecovery/Recovery.MachineAssessment.psd1'
         'MachineRecovery/Recovery.MachinePreparation.psd1'
         'Browser/Recovery.Browser.psd1'
@@ -247,6 +248,11 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'restore.reformat.simulate'; Phase = 'Simulation'; Category = 'Restore'; Description = 'Validate one existing Windows partition and return an immutable plan to format it, without executing it.'; IsMutating = $false; Parameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId'); RequiredParameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId') }
         [pscustomobject][ordered]@{ Name = 'restore.reformat.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Format one exactly confirmed NTFS Windows partition after fresh stable-identity revalidation; no other partition is changed.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'restore.target.access-paths'; Phase = 'Execution'; Category = 'Restore'; Description = 'Give the Windows and EFI partitions of one restore target a drive letter when they lack one. Changes drive letters only, never data.'; IsMutating = $true; Parameters = @('DiskStableId','WindowsPartitionStableId','SystemPartitionStableId'); RequiredParameters = @('DiskStableId','WindowsPartitionStableId','SystemPartitionStableId') }
+        [pscustomobject][ordered]@{ Name = 'restore.macrium.images'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read-only search of connected volumes for Macrium Reflect image files (.mrimg). Lists choices; never selects one.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'restore.macrium.inspect'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read one explicitly selected .mrimg, check its index checksum and report its disk layout; Full also checks every data block.'; IsMutating = $false; Parameters = @('ImagePath','Full'); RequiredParameters = @('ImagePath') }
+        [pscustomobject][ordered]@{ Name = 'restore.macrium.targets'; Phase = 'Inventory'; Category = 'Restore'; Description = 'List the disks a .mrimg could be restored to, with the reason every other disk is excluded. Never selects a target.'; IsMutating = $false; Parameters = @('ImagePath'); RequiredParameters = @('ImagePath') }
+        [pscustomobject][ordered]@{ Name = 'restore.macrium.plan'; Phase = 'Simulation'; Category = 'Restore'; Description = 'Plan restoring one .mrimg to one explicitly selected whole disk, listing every partition that will be destroyed.'; IsMutating = $false; Parameters = @('ImagePath','TargetDiskStableId'); RequiredParameters = @('ImagePath','TargetDiskStableId') }
+        [pscustomobject][ordered]@{ Name = 'restore.macrium.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Verify the image, erase the exactly confirmed disk, write the image partitions and partition table, and read every block back.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name='restore.efi.simulate';Phase='Simulation';Category='Restore';Description='Plan creating a missing EFI partition on the selected restore disk, using free space or a reviewed empty-Windows shrink.';IsMutating=$false;Parameters=@('TargetDiskStableId','TargetWindowsPartitionStableId','WindowsRoot','RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId','WindowsWillBeFormatted');RequiredParameters=@('TargetDiskStableId','TargetWindowsPartitionStableId','WindowsRoot','RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId') }
         [pscustomobject][ordered]@{ Name='restore.efi.execute';Phase='Execution';Category='Restore';Description='Execute an exactly confirmed missing-EFI preparation plan with fresh target checks.';IsMutating=$true;Parameters=@('Plan','Challenge','ConfirmedPlanId','ConfirmationText');RequiredParameters=@('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'capture.evidence.simulate'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Return a confirmation-ready plan for persisting exact successful verification evidence.'; IsMutating = $false; Parameters = @('VerificationPlan','VerificationResult'); RequiredParameters = @('VerificationPlan','VerificationResult') }
@@ -508,6 +514,35 @@ function Invoke-RecoveryCommand {
         } catch {
             return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed -Errors @(
                 (New-RecoveryOperationError -Code 'VhdxCapture.Rejected' -Category Safety -Stage $Name -Message $_.Exception.Message -SuggestedAction 'Use fresh explicit disk selections; preserve any .partial staging directory and inspect failure.json.'))
+        }
+    }
+    if ($Name -like 'restore.macrium.*') {
+        try {
+            $data = switch ($Name) {
+                'restore.macrium.images' { @(Find-RecoveryMacriumImageFile -Inventory (Get-RecoveryFreshStorageInventory)) }
+                'restore.macrium.inspect' {
+                    if ($Parameters.ContainsKey('Full') -and [bool]$Parameters.Full) { Test-RecoveryMacriumImage -ImagePath $Parameters.ImagePath }
+                    else { Get-RecoveryMacriumImage -ImagePath $Parameters.ImagePath }
+                }
+                'restore.macrium.targets' {
+                    Get-RecoveryMacriumRestoreTargets -Inventory (Get-RecoveryFreshStorageInventory) -Image (Get-RecoveryMacriumImage -ImagePath $Parameters.ImagePath)
+                }
+                'restore.macrium.plan' {
+                    New-RecoveryMacriumRestorePlan -ImagePath $Parameters.ImagePath -TargetDiskStableId $Parameters.TargetDiskStableId -Inventory (Get-RecoveryFreshStorageInventory)
+                }
+                'restore.macrium.execute' {
+                    if (-not $Context.Environment.IsWinPE) { throw 'Restoring a Macrium image requires WinPE.' }
+                    Invoke-RecoveryMacriumRestore @Parameters
+                }
+            }
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded -Data $data
+        } catch {
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed -Errors @(
+                (New-RecoveryOperationError -Code 'MacriumRestore.Rejected' -Category Safety -Stage $Name -Message $_.Exception.Message -SuggestedAction 'Check the image and disk selection. Reinspect the target if mutation began; review a fresh plan before retrying.')) -Data ([pscustomobject]@{
+                    Journal = $_.Exception.Data['RecoveryJournal']
+                    TargetMutationStarted = [bool]$_.Exception.Data['TargetMutationStarted']
+                    ReinspectionRequired = [bool]$_.Exception.Data['TargetMutationStarted']
+                })
         }
     }
     if ($Name -eq 'platform.preflight') {

@@ -15,6 +15,7 @@ work/
 *.vhd
 *.vhdx
 *.cab
+*.mrimg
 
 # Imported drivers and generated recovery repositories
 drivers/imported/
