@@ -898,7 +898,7 @@ function Invoke-RecoveryTuiConfirmedDeployment {
     }
     catch { $lines.Add($_.Exception.Message); $status = 'Failed' }
     $State.CurrentViewModel = [pscustomobject][ordered]@{
-        PageId = 'deploy'; Title = 'Deployment'; Status = $status; Lines = $lines.ToArray()
+        PageId = 'deploy'; Title = 'Deploy Generalized Image'; Status = $status; Lines = $lines.ToArray()
     }
     $State.LastOperationResult = [pscustomobject]@{
         Name = 'Deployment'; Status = $status; Detail = $lines -join ' '

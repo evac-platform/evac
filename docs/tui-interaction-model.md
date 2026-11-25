@@ -244,7 +244,7 @@ main menu and shows platform status.
 - Main Menu: Open Diagnostic PowerShell, Open Command Prompt, Dump Analytics,
   Capture >, Deployment >, System Information >, Maintenance & Tools >
 - Capture: Capture, Capture Whole Disks to VHDX
-- Deployment: Restore Windows Volume, Deployment (generalized images),
+- Deployment: Restore Windows Volume, Deploy Generalized Image,
   Bare-Metal Layout Plan. Add future deployment workflows here.
 - System Information: Home / Platform Status, Storage, Network, Diagnostics,
   Imaging Providers, Images

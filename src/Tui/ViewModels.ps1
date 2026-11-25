@@ -11,7 +11,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'providers'; Title = 'Imaging Providers'; Command = 'imaging.providers'; Wired = $true; CacheSeconds = 300 }
         [pscustomobject]@{ Id = 'images'; Title = 'Images'; Command = 'images.catalog'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'capture'; Title = 'Capture'; Command = 'capture.simulate'; Wired = $true; CacheSeconds = 0 }
-        [pscustomobject]@{ Id = 'deploy'; Title = 'Deployment'; Command = 'deployment.simulate'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'deploy'; Title = 'Deploy Generalized Image'; Command = 'deployment.simulate'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'boot-repair'; Title = 'Boot Repair Plan'; Command = 'boot-repair.diagnose'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'layout'; Title = 'Bare-Metal Layout Plan'; Command = 'layout.simulate'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'tools'; Title = 'Open Diagnostic PowerShell'; Command = 'platform.diagnostic-shell'; Wired = $true; CacheSeconds = 0 }
