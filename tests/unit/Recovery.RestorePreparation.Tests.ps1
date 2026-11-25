@@ -63,6 +63,28 @@ Describe 'Restore target preparation' {
         $plan.OperationType | Should -Be 'ReconstructGptDiskLayout'
         $plan.Parameters.RequiredConfirmation | Should -Be 'ERASE target-disk'
     }
+    It 'lists a cleaned RAW disk and builds its guarded wipe plan without existing partitions' {
+        $script:inventory.Disks[2].PartitionStyle = 'RAW'
+        $script:inventory.Partitions = @($script:inventory.Partitions | Where-Object DiskNumber -ne 2)
+        $imageSet = [Guid]::NewGuid()
+        $result = Get-RecoveryRestoreTargetCandidates -Inventory $script:inventory `
+            -RepositoryDiskStableId 'repo-disk' -RepositoryPartitionStableId 'repo-part' `
+            -RequiredWindowsBytes 10GB -ImageSetId $imageSet
+        $disk = @($result.Disks | Where-Object StableId -eq 'target-disk')
+        $disk.Count | Should -Be 1
+        @($disk[0].Partitions).Count | Should -Be 0
+        @($disk[0].Snapshot.Partitions).Count | Should -Be 0
+        $disk[0].Snapshot.PartitionStyle | Should -Be 'RAW'
+        @($result.WindowsPartitions).Count | Should -Be 0
+        @($result.ExcludedDisks.DiskNumber) | Should -Not -Contain 2
+        $plan = New-RecoveryBareMetalLayoutPlan -TargetDiskStableId 'target-disk' `
+            -TargetDiskSnapshot $disk[0].Snapshot -ImageSetId $imageSet `
+            -DesiredLayout $disk[0].DesiredLayout -ProviderId 'microsoft.storage'
+        $plan.OperationType | Should -Be 'ReconstructGptDiskLayout'
+        $plan.Parameters.RequiredConfirmation | Should -Be 'ERASE target-disk'
+        @($disk[0].DesiredLayout.Partitions.Role) | Should -Be @('EFI', 'MSR', 'Windows')
+        Should -Invoke Invoke-RecoveryPartitionReformatNative -ModuleName Recovery.RestorePreparation -Times 0
+    }
     It 'refuses a disk too small for the layout' {
         { New-RecoveryRestoreWipeLayoutDocument -ImageSetId ([Guid]::NewGuid()) -DiskSizeBytes 1GB } | Should -Throw '*too small*'
     }

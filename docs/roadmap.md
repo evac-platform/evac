@@ -1,5 +1,12 @@
 # Roadmap
 
+November 25 blank-disk restore follow-up: physical testing after DiskPart clean
+exposed mandatory-array binding rejecting a disk with zero partitions during
+target discovery. The snapshot helper now accepts an empty partition list.
+A regression test checks RAW-disk discovery and guarded EFI/MSR/Windows layout
+planning. All 22 preparation tests pass under Windows PowerShell 5.1. This fix
+requires a new ISO; the delivered November 25 r1 remains unchanged.
+
 November 25 EFI preparation: restore detects an existing EFI partition and
 assigns letters; when missing, it reviews creation in free space or a supported
 shrink of the selected empty Windows partition. It preserves restore capacity,

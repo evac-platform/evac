@@ -94,7 +94,7 @@ function New-RecoveryRestoreWipeLayoutDocument {
 function New-RecoveryRestoreDiskSnapshot {
     # The same shape Recovery.LayoutExecution rebuilds immediately before it
     # clears a disk, so its fingerprint matches at execution time.
-    param ([Parameter(Mandatory)][object]$Disk, [Parameter(Mandatory)][object[]]$Partitions)
+    param ([Parameter(Mandatory)][object]$Disk, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Partitions)
     return [pscustomobject]@{
         StableId = [string]$Disk.StableId
         SizeBytes = [UInt64]$Disk.SizeBytes
