@@ -114,6 +114,22 @@ cannot be used to read anywhere else on the host.
 
 ## Console screenshot and keyboard input
 
+For ISO qualification, use `Set-VMDvdDrive`, `Set-VMFirmware`, then
+`Start-VMFromDvd`. A plain `Start-VM` with no key at the DVD prompt can fall
+through to the restored WinPE fixture on an attached VHDX, even with DVD first
+in firmware. A bare `X:\Windows\System32>` prompt does not establish which
+image booted. Run `wpeutil UpdateBootInfo`, then query `PEBootType` under
+`HKLM\SYSTEM\CurrentControlSet\Control` from the guest command prompt.
+The ISO reports `Ramdisk:OpticalDrive`. Do not rely on plain `bcdedit /enum`:
+in the ISO session it can display a BCD store from an attached fixture disk.
+The fixture also contains `X:\canary.txt` from the October 20 rehearsal and
+its PowerShell can fail with a side-by-side error. Do not attribute that error
+to the attached ISO without verifying the running boot source. Microsoft
+documents the registry values in
+[Wpeutil UpdateBootInfo](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/wpeutil-command-line-options#updatebootinfo).
+See the
+[November 25 investigation](../../docs/qualification/2026-11-25-r2-boot-investigation.md).
+
 `Get-VMConsoleScreenshot`, `Send-VMKeyboardText`, `Send-VMKeyboardKey`, and
 `Send-VMCtrlAltDel` exist so a caller with no interactive desktop session —
 no VMConnect window, no RDP — can still see and drive the WinPE TUI during an

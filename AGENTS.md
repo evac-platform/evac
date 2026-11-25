@@ -30,6 +30,11 @@ These rules apply to the entire repository.
   adding any dependency or bundled tool. Apache-2.0 applies to contributions.
 - Keep generated content under ignored build, staging, mount, test-result, or
   `dist/` paths. Do not claim an artifact works until it is built and boot-tested.
+- For ISO boot qualification use the VM broker's `Start-VMFromDvd`; plain
+  `Start-VM` can time out at the DVD prompt and boot the old VHDX WinPE fixture.
+  Confirm the guest boot source with `wpeutil UpdateBootInfo` and `PEBootType`
+  (`Ramdisk:OpticalDrive` for DVD). A command prompt or recovery payload on a
+  disk does not establish that the attached ISO booted.
 - Use the build computer's local calendar date for the `yyyyMMdd` part of
   artifact names. WinPE, VM and analytics timestamps can be inaccurate.
 - User build retention/delivery preference (updated 2026-11-24): test only the latest

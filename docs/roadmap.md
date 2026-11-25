@@ -5,7 +5,12 @@ exposed mandatory-array binding rejecting a disk with zero partitions during
 target discovery. The snapshot helper now accepts an empty partition list.
 A regression test checks RAW-disk discovery and guarded EFI/MSR/Windows layout
 planning. All 22 preparation tests pass under Windows PowerShell 5.1. This fix
-requires a new ISO; the delivered November 25 r1 remains unchanged.
+is included in `WinPE-Recovery-20261125-r2`, which passed all 18 artifact checks
+and two explicit DVD boots to the reorganized TUI. An apparent PowerShell
+side-by-side failure was reproduced in the old virtual-disk WinPE fixture after
+the DVD prompt timed out, rather than in r2. See the
+[boot investigation](qualification/2026-11-25-r2-boot-investigation.md).
+The delivered November 25 r1 remains unchanged; r2 delivery is not recorded here.
 
 November 25 EFI preparation: restore detects an existing EFI partition and
 assigns letters; when missing, it reviews creation in free space or a supported
