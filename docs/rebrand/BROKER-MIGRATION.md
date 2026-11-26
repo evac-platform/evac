@@ -47,8 +47,10 @@ ones.
 
    ```powershell
    $old = Join-Path $env:TEMP 'evac-old-brokers'
-   New-Item -ItemType Directory -Path $old -Force | Out-Null
-   git archive 750677f broker | tar -x -C $old
+   Remove-Item $old -Recurse -Force -ErrorAction SilentlyContinue
+   New-Item -ItemType Directory -Path $old | Out-Null
+   git archive --format=zip -o "$old\old.zip" 750677f broker
+   Expand-Archive "$old\old.zip" -DestinationPath $old
    & "$old\broker\Install-CodexWinPEElevationBroker.ps1" -Uninstall
    & "$old\broker\VM\Install-CodexQualificationVMBroker.ps1" -Uninstall
    ```
