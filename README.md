@@ -17,12 +17,14 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 - Prefer Windows PowerShell 5.1 compatibility unless a component documents a
   different runtime.
 
-## Release status -- 1.0.0, 2026-11-25
+## Release status -- 1.1.0, 2026-11-25
 
-**1.0 focuses on offline Windows-volume WIM capture and restore.** The operator
-reports that an uncompressed capture restored after automatic whole-disk rebuild
-on the laptop, and the restored Windows installation booted successfully. See the
-[release notes](docs/releases/v1.0.0.md), [changelog](CHANGELOG.md) and
+**1.1 adds Macrium MRIMG restore, a guarded disk-wipe tool and terminal polish**
+to the existing native WIM capture/restore workflows. The operator reports
+successful MRIMG restores over an existing disk and to a wiped disk, and a
+successful laptop boot of candidate r5. The earlier uncompressed WIM restore
+also reached Windows boot and sign-in after automatic whole-disk rebuild. See the
+[release notes](docs/releases/v1.1.0.md), [changelog](CHANGELOG.md) and
 [physical/native qualification record](docs/qualification/2026-11-25-raw-disk-release.md).
 This is a tested path on specific equipment, not a guarantee for all hardware.
 
@@ -47,6 +49,9 @@ selected by number. Diagnostic PowerShell and Command Prompt remain available.
 - **Usability:** compact progress, wrapped errors and full-details paging,
   journals and analytics. Full verification is reused only within a protected
   restore attempt; a saved verification date alone never bypasses integrity checks.
+- **Wipe Disk:** Maintenance & Tools offers a reviewed quick partition clear
+  with one confirmation and post-rescan RAW verification. It does not zero every
+  sector or securely erase an SSD. See [Wipe Disk](docs/disk-wipe.md).
 - **Qualification:** the r3 candidate passed 18 artifact checks, exact-ISO VM
   boot and native RAW-disk layout execution with six separate layout checks.
   The subsequent physical restore-and-boot result is operator-reported; its
@@ -62,8 +67,9 @@ selected by number. Diagnostic PowerShell and Command Prompt remain available.
 
 This is a **source release**. Build your own media using locally installed
 Windows ADK/WinPE inputs. No generated Windows ISO/WIM, drivers or optional
-third-party binaries are distributed. The 1.0 source/configuration version does
-not relabel the previously tested r3 ISO as a newly qualified binary.
+third-party binaries are distributed. The 1.1 release media is rebuilt with
+version 1.1.0 from the r5 behavior; candidate hardware results and exact-release
+VM qualification are recorded separately in the release notes.
 
 See the canonical [project context](docs/project-context.md),
 [architecture](docs/architecture.md), [build](docs/build.md),

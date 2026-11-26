@@ -1,8 +1,18 @@
 # Roadmap
 
-The 1.0.0 source release focuses on offline Windows-volume capture and restore;
-see the [release scope and limits](releases/v1.0.0.md). Additional capabilities
+The 1.1.0 source release adds MRIMG restore, quick disk clearing and terminal
+polish to the existing WIM workflows; see the
+[release scope and limits](releases/v1.1.0.md). The operator reports both MRIMG
+restore paths successful and candidate r5 booted on the laptop. Versioned 1.1
+media receives separate artifact/VM checks before delivery. Additional capabilities
 below retain their documented qualification boundaries.
+
+Next development priorities are real-Windows VHDX capture/VM-boot qualification,
+a guarded VHDX-to-physical-disk restore workflow, then a persistent Windows VHDX
+workstation alongside WinPE. Shared recovery engines and provider contracts stay
+independent of the disposable and persistent host builds. The older Pathfinder
+priority below records its original motivation; the user completed that migration
+by another method. Current planning treats VHDX as a general recovery workflow.
 
 The local preview adds [Wipe Disk](disk-wipe.md) under Maintenance & Tools for
 reviewed quick partition clearing before blank-disk restore tests. It is

@@ -2,9 +2,8 @@
 
 This path is independent of the DISM/WIM engine. On November 25, the operator
 reported successful MRIMG restores both over an existing disk and to a wiped
-disk. The experimental label is removed for the next build. Support remains
-limited to the image formats listed below; this does not change the public 1.0
-release. Windows boot/sign-in results for these MRIMG runs were not separately
+disk. The experimental label is removed in 1.1.0. Support remains limited to
+the image formats listed below. Windows boot/sign-in results for these MRIMG runs were not separately
 reported.
 
 Deployment > **Restore Macrium Reflect Image (.mrimg)** restores a full disk

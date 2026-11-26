@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.0 -- 2026-11-25
+
 - Removed the MRIMG experimental menu label and test-only review warning after
   operator-reported successful restores over an existing disk and to a wiped
   disk. Supported-format restrictions and all verification/target guards remain.

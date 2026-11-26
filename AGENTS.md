@@ -65,11 +65,12 @@ These rules apply to the entire repository.
   writing, and report delivery pending if it is unavailable. Copy only the ISO
   to the share. Compare the copy's hash against `dist/` before
   reporting delivery.
-- User stable-release preference (2026-11-25): preserve the Ventoy 1.0 ISO
-  `/WinPE/winpe-revocery-platform.iso` and its display entry across preview
-  builds and routine retention. Replace it only when the user explicitly
-  designates a major successor (for example 2.0). Deliver MRIMG previews as
-  separate files; the stable 1.0 copy is exempt from preview retention.
+- User stable-release preference (2026-11-25): the user approved replacing
+  Ventoy's stable 1.0 with 1.1 after the r5 laptop boot test. Preserve the stable
+  ISO `/WinPE/winpe-revocery-platform.iso` and its display entry across preview
+  builds and routine retention. Replace it only for a user-approved release;
+  preview builds remain separate. The current stable copy is exempt from
+  preview retention.
 
 ## Contributions
 

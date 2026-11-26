@@ -67,7 +67,7 @@ jobs:
           if (-not (Get-Command Clear-Disk -ErrorAction SilentlyContinue)) {
               function global:Clear-Disk {
                   param(
-                      $Number, [switch]$RemoveData, [switch]$RemoveOEM,
+                      $InputObject, $Number, [switch]$RemoveData, [switch]$RemoveOEM,
                       [switch]$Confirm
                   )
                   throw 'CI shim must be mocked.'
