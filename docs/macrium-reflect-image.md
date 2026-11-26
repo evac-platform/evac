@@ -1,8 +1,11 @@
 # Macrium Reflect 8 image restore (.mrimg)
 
-**Experimental local-test integration.** This path is independent of the
-DISM/WIM engine. Native restore and Windows boot are pending the operator's
-local WinPE test; it is not a qualified Macrium replacement or a 1.0 release.
+This path is independent of the DISM/WIM engine. On November 25, the operator
+reported successful MRIMG restores both over an existing disk and to a wiped
+disk. The experimental label is removed for the next build. Support remains
+limited to the image formats listed below; this does not change the public 1.0
+release. Windows boot/sign-in results for these MRIMG runs were not separately
+reported.
 
 Deployment > **Restore Macrium Reflect Image (.mrimg)** restores a full disk
 image made by Macrium Reflect 8 to one explicitly selected whole disk, without
@@ -137,17 +140,17 @@ library, SDK, driver or original image is added to this repository.
 
 1. Keep a known-good backup and use a disposable spare target at least as large
    as the original disk. Keep the image on a different, identifiable local disk.
-2. Boot the exact experimental ISO and open Deployment > Restore Macrium
+2. Boot the exact ISO being tested and open Deployment > Restore Macrium
    Reflect Image. Select the discovered image and spare disk by number.
 3. Review the complete source and target layouts, model/capacity/serial/ID,
-   every partition to be destroyed and the experimental warning. Cancel if the
+   every partition to be destroyed and the warnings. Cancel if the
    target or source protection is unclear. A duplicate original GUID must be
    disconnected before this restore is offered.
 4. Confirm Y once. Let pre-erase block verification, restore, read-back and
    rescan finish. Preserve full errors/analytics and reinspect on any failure.
 5. Shut down, remove recovery media and boot the restored disk. Confirm Windows
    sign-in, known files, an application and a second restart. Until the operator
-   reports this result, native restore/Windows boot remain pending.
+   reports this result, Windows boot/sign-in verification remains pending.
 
 ## Commands
 

@@ -38,11 +38,12 @@ selected by number. Diagnostic PowerShell and Command Prompt remain available.
   or rebuild a selected disk with EFI/MSR/Windows partitions. Source integrity,
   expanded capacity and fresh disk identities are checked. Image application,
   boot-file creation and verification follow the approved preparation plan.
-- **Experimental Macrium images:** Deployment > Restore Macrium Reflect Image restores
+- **Macrium images:** Deployment > Restore Macrium Reflect Image restores
   a complete supported Reflect 8 GPT/512-byte `.mrimg` to one selected whole disk without Macrium
   software. It checks every block first, writes the partition table last and reads
   everything back. See [Macrium Reflect image restore](docs/macrium-reflect-image.md);
-  restore to a real disk in WinPE and the boot that follows are not qualified yet.
+  the operator reports successful existing-disk and wiped-disk restores on
+  hardware. Windows boot/sign-in for these MRIMG tests has not been separately reported.
 - **Usability:** compact progress, wrapped errors and full-details paging,
   journals and analytics. Full verification is reused only within a protected
   restore attempt; a saved verification date alone never bypasses integrity checks.

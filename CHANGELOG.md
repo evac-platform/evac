@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Removed the MRIMG experimental menu label and test-only review warning after
+  operator-reported successful restores over an existing disk and to a wiped
+  disk. Supported-format restrictions and all verification/target guards remain.
+
 - Maintenance & Tools > Wipe Disk offers a numbered disk picker, full partition
   review and one confirmation for a quick partition clear. WinPE-only execution
   refuses protected/uncertain disks and removable recovery media, rechecks native
@@ -12,14 +16,15 @@
   without requiring an image-ID prefix. Split-image and foreign-file dependency
   checks remain enforced independently of the file name.
 
-- Experimental restore of complete Reflect 8 GPT/512-byte disk images (`.mrimg`) to an explicitly selected
+- Restore of complete Reflect 8 GPT/512-byte disk images (`.mrimg`) to an explicitly selected
   whole disk from Deployment > Restore Macrium Reflect Image, without Macrium
   software. It uses an independent clean-room reader with per-block MD5 checks,
   verifies the whole image before erasing, writes the partition table last and
   reads every block back. Encrypted, incremental, differential, split and
   multi-disk images are refused with a reason. The handoff reports successful
-  decode and scratch-file restore of one operator-owned image. WinPE
-  physical-disk restore and boot remain to be qualified; see
+  decode and scratch-file restore of one operator-owned image. The operator
+  also reports successful hardware restores to existing and wiped disks;
+  Windows boot/sign-in verification remains separately pending. See
   [docs/macrium-reflect-image.md](docs/macrium-reflect-image.md).
 
 ## 1.0.0 -- 2026-11-25

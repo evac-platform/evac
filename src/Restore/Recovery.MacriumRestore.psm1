@@ -231,7 +231,7 @@ function Get-RecoveryMacriumImageDisk {
     # The disk that holds the image file, when the path is on a local drive letter.
     param([Parameter(Mandatory)][object]$Inventory, [Parameter(Mandatory)][string]$ImagePath)
     $full = [IO.Path]::GetFullPath($ImagePath)
-    if ($full -notmatch '^[A-Za-z]:\\') { throw 'Experimental Macrium restore requires an image on a separately inventoried local disk. UNC/network image sources are not qualified.' }
+    if ($full -notmatch '^[A-Za-z]:\\') { throw 'Macrium restore requires an image on a separately inventoried local disk. UNC/network image sources are not qualified.' }
     $root = $full.Substring(0, 3)
     $owners = @(@($Inventory.Partitions) | Where-Object {
             @(Get-RecoveryMacriumValue $_ 'AccessPaths' @()) | Where-Object { [string]$_ -ieq $root }
@@ -362,7 +362,6 @@ function New-RecoveryMacriumRestorePlan {
     $own = @(@($Inventory.Partitions) | Where-Object { $_.DiskNumber -eq $disk.DiskNumber })
     $snapshot = New-RecoveryMacriumTargetSnapshot -Disk $disk -Partitions $own
     $warnings = New-Object 'System.Collections.Generic.List[string]'
-    $warnings.Add('EXPERIMENTAL: native Macrium restore and Windows boot are not yet qualified. Use a disposable spare disk for this test.')
     $warnings.Add('Every partition on the selected disk is destroyed and replaced by the image''s partitions at their original positions.')
     if ([UInt64]$disk.SizeBytes -gt [UInt64]$image.OriginalDiskBytes -and $image.PartitionStyle -eq 'GPT') {
         $warnings.Add(('The target is {0:N1} GiB larger than the original disk; the extra space stays unallocated after the last partition.' -f (([UInt64]$disk.SizeBytes - [UInt64]$image.OriginalDiskBytes) / 1GB)))
