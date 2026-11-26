@@ -162,3 +162,22 @@ commit as the broker (`RecoveryPlatform` -> `EVAC`, `Start-Recovery.ps1` ->
   `tools/Build-RecoveryChromiumPdhFallback.ps1`, `WinPE-Recovery*` output/profile
   names, then a fresh Scout build and exact-image qualification (needs the
   reinstalled broker and an elevated/ADK session).
+
+## Step 6 - Scout rename and fresh media: complete (commits 258cc3e + qualification record)
+
+- Renamed: `Invoke-/New-/Test-Scout...` build scripts, `Prepare-ScoutChromium`,
+  `Prepare-ScoutWlan`, `Build-ScoutChromiumPdhFallback`, profile file
+  `build/profiles/EVAC-Scout.amd64.psd1`, default outputs `EVAC-Scout.wim/.iso`.
+- **Deliberately unchanged:** the build profile `Id` (`winpe-recovery-amd64-26100`;
+  provenance of existing artifacts records it, so changing it would break their
+  verification) and historical artifact names in docs.
+- Built `EVAC-Scout-1.1.0-20261126.{wim,iso}` with the renamed brokers; artifact
+  check valid; exact ISO booted in the VM, shows "EVAC Prime", `PEBootType`
+  `Ramdisk:OpticalDrive`, `evac scan` works. Record:
+  [qualification/2026-11-26-evac-scout-vm-boot.md](../qualification/2026-11-26-evac-scout-vm-boot.md).
+  Not a physical or restore qualification.
+- Existing `dist/` WinPE-Recovery media and the stable Ventoy ISO were not
+  touched or deleted (retention cleanup needs your approval).
+- Tests: 1126 passed, 0 failed.
+- Migration side effect: the old VM broker uninstall deleted its LogDisks; the
+  owner accepted the loss of old test log data.

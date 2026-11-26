@@ -117,3 +117,13 @@ denied" when the unelevated client started the task. The renamed installer now
 grants the technician read + execute on the task (the same descriptor the VM
 broker installer uses: SYSTEM and Administrators full control, technician
 read/execute only). Re-running the installer is idempotent.
+
+## Note: uninstall deletes the broker's LogDisks and ExportedLogs
+
+Each broker's `-Uninstall` removes its entire ProgramData folder, including the
+VM broker's `LogDisks` (VHDX files) and `ExportedLogs`. Back them up before
+uninstalling if you want them. Any VM disk still attached from the old
+`CodexQualificationVM\LogDisks` path then prevents the VM from starting;
+detach the dangling entries with `Remove-VMHardDiskDrive` (by controller
+location) before booting. This happened during the first migration: four old
+test disks were lost and detached; the VM's main disks were unaffected.
