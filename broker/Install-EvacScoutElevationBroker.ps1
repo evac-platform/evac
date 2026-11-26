@@ -191,7 +191,7 @@ if ($PSCmdlet.ShouldProcess($TaskName, 'Register scheduled task')) {
     # unelevated client can call Start-ScheduledTask after publishing a request.
     $scheduler = New-Object -ComObject 'Schedule.Service'
     $scheduler.Connect()
-    $registeredTask = $scheduler.GetFolder('').GetTask("\$TaskName")
+    $registeredTask = $scheduler.GetFolder('\').GetTask("\$TaskName")
     $taskSddl = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;{0})' -f `
         $technicianSid.Value
     $registeredTask.SetSecurityDescriptor($taskSddl, 0)
