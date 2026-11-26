@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Renamed the project from "WinPE Recovery Platform" to EVAC (Extract, Verify,
+  Archive, Capture): Prime (engine and TUI), Scout (WinPE environment and build
+  system), the `evac` command, renamed build entry points and default outputs,
+  and renamed elevation/VM brokers. The project is now licensed
+  GPL-3.0-or-later. Existing broker installs must be migrated; see
+  docs/rebrand/BROKER-MIGRATION.md.
+
 ## 1.1.0 -- 2026-11-25
 
 - Removed the MRIMG experimental menu label and test-only review warning after

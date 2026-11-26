@@ -8,12 +8,13 @@ EVAC is a format-independent recovery and imaging platform. Capture, verify,
 and restore disk images, including legacy formats like Macrium Reflect 8
 `.mrimg` backups.
 
-> **Naming transition.** This project was previously called "WinPE Recovery
-> Platform". The rename to EVAC is in progress; see
-> [docs/rebrand/](docs/rebrand/PROGRESS.md) for status. Code identifiers,
-> file names and historical records may still use the earlier name until the
-> rename steps complete. Historical release notes and qualification records are
-> kept as written.
+> **Formerly "WinPE Recovery Platform".** This project was renamed to EVAC in
+> November 2026. Commits before the rename, release notes, qualification
+> records and a few stable identifiers (for example the build profile Id and
+> the on-disk evidence markers) keep the earlier name on purpose. See
+> [docs/rebrand/](docs/rebrand/PROGRESS.md) for the record and
+> [BROKER-MIGRATION.md](docs/rebrand/BROKER-MIGRATION.md) for upgrading an
+> existing install.
 
 ## Architecture
 
