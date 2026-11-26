@@ -1,4 +1,4 @@
-function ConvertFrom-RecoveryTuiKey {
+function ConvertFrom-PrimeTuiKey {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$KeyInfo)
 
@@ -47,7 +47,7 @@ function ConvertFrom-RecoveryTuiKey {
     return $null
 }
 
-function Write-RecoveryTuiFrame {
+function Write-PrimeTuiFrame {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -67,7 +67,7 @@ function Write-RecoveryTuiFrame {
     for ($row = 0; $row -lt $Lines.Count; $row++) {
         $padded[$row] = ([string]$Lines[$row]).PadRight($Width)
     }
-    $previous = Get-RecoveryTuiPropertyValue $State 'LastFrame'
+    $previous = Get-PrimeTuiPropertyValue $State 'LastFrame'
     $canDiff = $State.RenderInitialized -and $null -ne $previous -and
         @($previous).Count -eq $padded.Length
     if ($canDiff) {
@@ -92,7 +92,7 @@ function Write-RecoveryTuiFrame {
                     System.Management.Automation.Host.Coordinates(
                         0, $padded.Length)
             }
-            Set-RecoveryTuiStateValue $State 'LastFrame' $padded
+            Set-PrimeTuiStateValue $State 'LastFrame' $padded
             $State.RenderedLineCount = $padded.Length
             return
         }
@@ -113,11 +113,11 @@ function Write-RecoveryTuiFrame {
         }
     }
     Write-Host ([string]::Join("`n", $padded))
-    Set-RecoveryTuiStateValue $State 'LastFrame' $padded
+    Set-PrimeTuiStateValue $State 'LastFrame' $padded
     $State.RenderedLineCount = $padded.Length
 }
 
-function Set-RecoveryTuiStateValue {
+function Set-PrimeTuiStateValue {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -133,7 +133,7 @@ function Set-RecoveryTuiStateValue {
     }
 }
 
-function Show-RecoveryTuiLoading {
+function Show-PrimeTuiLoading {
     <#
     .SYNOPSIS
     Paints an immediate "Loading..." frame before a slow page command runs so a
@@ -152,42 +152,42 @@ function Show-RecoveryTuiLoading {
     if ($Action -eq 'Home') { return }
     $pageId = switch ($Action) {
         'Refresh' { [string]$State.CurrentPageId }
-        default { [string](Get-RecoveryTuiSelectedItem -State $State).Id }
+        default { [string](Get-PrimeTuiSelectedItem -State $State).Id }
     }
     $page = @($State.Pages | Where-Object Id -eq $pageId)
     if ($page.Count -ne 1 -or [int]$page[0].CacheSeconds -le 0) { return }
     if ($Action -ne 'Refresh' -and
-            $null -ne (Get-RecoveryTuiCachedViewModel -State $State -Page $page[0])) {
+            $null -ne (Get-PrimeTuiCachedViewModel -State $State -Page $page[0])) {
         return
     }
     $State.LastMessage = 'Loading {0}...' -f $page[0].Title
-    $screen = @(Format-RecoveryTuiScreen -State $State -Width $Width -Height $Height)
-    Write-RecoveryTuiFrame -State $State -RawUI $RawUI -Lines $screen -Width $Width
+    $screen = @(Format-PrimeTuiScreen -State $State -Width $Width -Height $Height)
+    Write-PrimeTuiFrame -State $State -RawUI $RawUI -Lines $screen -Width $Width
 }
 
-function Start-RecoveryTuiConnectivityRefresh {
+function Start-PrimeTuiConnectivityRefresh {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
     if ($null -ne $State.ConnectivityRefresh) { return $State }
     $modulePath = Join-Path (Split-Path -Parent $PSScriptRoot) `
-        'Networking/Recovery.Networking.psd1'
+        'Networking/Prime.Networking.psd1'
     # One long-lived runspace: the module is imported on the first probe only,
     # instead of creating a runspace and re-importing the module every cycle.
-    $runspace = Get-RecoveryTuiPropertyValue $State 'ConnectivityRunspace'
+    $runspace = Get-PrimeTuiPropertyValue $State 'ConnectivityRunspace'
     if ($null -eq $runspace) {
         $runspace = [runspacefactory]::CreateRunspace()
         $runspace.Open()
-        Set-RecoveryTuiStateValue $State 'ConnectivityRunspace' $runspace
+        Set-PrimeTuiStateValue $State 'ConnectivityRunspace' $runspace
     }
     $worker = [PowerShell]::Create()
     $worker.Runspace = $runspace
     [void]$worker.AddScript({
             param($Path)
-            if (-not (Get-Module -Name 'Recovery.Networking')) {
+            if (-not (Get-Module -Name 'Prime.Networking')) {
                 Import-Module $Path -ErrorAction Stop
             }
-            Recovery.Networking\Get-RecoveryNetworkConnectivitySnapshot
+            Prime.Networking\Get-PrimeNetworkConnectivitySnapshot
         }).AddArgument($modulePath)
     $State.ConnectivityRefresh = [pscustomobject]@{
         Worker = $worker
@@ -196,7 +196,7 @@ function Start-RecoveryTuiConnectivityRefresh {
     return $State
 }
 
-function Complete-RecoveryTuiConnectivityRefresh {
+function Complete-PrimeTuiConnectivityRefresh {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
@@ -225,7 +225,7 @@ function Complete-RecoveryTuiConnectivityRefresh {
     return $true
 }
 
-function Read-RecoveryTuiKeyWithRefresh {
+function Read-PrimeTuiKeyWithRefresh {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -238,17 +238,17 @@ function Read-RecoveryTuiKeyWithRefresh {
         return $RawUI.ReadKey('NoEcho,IncludeKeyDown')
     }
     while ($true) {
-        $changed = Complete-RecoveryTuiConnectivityRefresh -State $State
+        $changed = Complete-PrimeTuiConnectivityRefresh -State $State
         if ($null -eq $State.ConnectivityRefresh -and
                 [DateTime]::UtcNow -ge $State.NextConnectivityRefreshAtUtc) {
-            [void](Start-RecoveryTuiConnectivityRefresh -State $State)
+            [void](Start-PrimeTuiConnectivityRefresh -State $State)
         }
-        $clock = Get-RecoveryTuiClockText -State $State
+        $clock = Get-PrimeTuiClockText -State $State
         if ($changed -or $clock -ne $State.LastClockText) {
             $State.LastClockText = $clock
-            $screen = @(Format-RecoveryTuiScreen -State $State `
+            $screen = @(Format-PrimeTuiScreen -State $State `
                     -Width $Width -Height $Height)
-            Write-RecoveryTuiFrame -State $State -RawUI $RawUI `
+            Write-PrimeTuiFrame -State $State -RawUI $RawUI `
                 -Lines $screen -Width $Width
         }
         try {
@@ -261,7 +261,7 @@ function Read-RecoveryTuiKeyWithRefresh {
     }
 }
 
-function Start-RecoveryTui {
+function Start-PrimeTui {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$PlatformContext)
 
@@ -269,7 +269,7 @@ function Start-RecoveryTui {
             $null -eq $Host.UI.RawUI) {
         throw 'A console host with keyboard input is required for the TUI.'
     }
-    $state = New-RecoveryTuiState -PlatformContext $PlatformContext
+    $state = New-PrimeTuiState -PlatformContext $PlatformContext
     $state.CurrentPageId = 'root'
     while ($state.IsRunning) {
         $screenWidth = 78
@@ -281,21 +281,21 @@ function Start-RecoveryTui {
             $screenHeight = [Math]::Max(16,
                 [Math]::Min(200, [int]$windowSize.Value.Height - 1))
         }
-        $screen = @(Format-RecoveryTuiScreen -State $state `
+        $screen = @(Format-PrimeTuiScreen -State $state `
                 -Width $screenWidth -Height $screenHeight)
-        Write-RecoveryTuiFrame -State $state -RawUI $Host.UI.RawUI `
+        Write-PrimeTuiFrame -State $state -RawUI $Host.UI.RawUI `
             -Lines $screen -Width $screenWidth
-        $key = Read-RecoveryTuiKeyWithRefresh -State $state `
+        $key = Read-PrimeTuiKeyWithRefresh -State $state `
             -RawUI $Host.UI.RawUI -Width $screenWidth -Height $screenHeight
-        $action = ConvertFrom-RecoveryTuiKey -KeyInfo $key
+        $action = ConvertFrom-PrimeTuiKey -KeyInfo $key
         if ($action -eq 'Details') {
-            Show-RecoveryTuiDetails -State $state -Width $screenWidth -Height $screenHeight
+            Show-PrimeTuiDetails -State $state -Width $screenWidth -Height $screenHeight
         }
         elseif ($action -like 'Digit:*') {
             $digit = $action.Substring(6)
             $candidate = $state.NumberBuffer + $digit
             $number = 0
-            $itemCount = @(Get-RecoveryTuiMenuItems -State $state).Count
+            $itemCount = @(Get-PrimeTuiMenuItems -State $state).Count
             if ($candidate.Length -le $itemCount.ToString().Length -and
                     [int]::TryParse($candidate, [ref]$number) -and
                     $number -ge 1 -and $number -le $itemCount) {
@@ -318,28 +318,28 @@ function Start-RecoveryTui {
             $state.NumberBuffer = ''
             $state.SelectedIndex = $selected
             $state.LastMessage = $null
-            Show-RecoveryTuiLoading -State $state -RawUI $Host.UI.RawUI `
+            Show-PrimeTuiLoading -State $state -RawUI $Host.UI.RawUI `
                 -Width $screenWidth -Height $screenHeight
-            [void](Invoke-RecoveryTuiAction -State $state -Action Open)
+            [void](Invoke-PrimeTuiAction -State $state -Action Open)
         }
         elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'analytics' -and
-                (Get-RecoveryTuiSelectedItem -State $state).Id -eq 'analytics') {
-            [void](Invoke-RecoveryTuiAnalyticsDump -State $state)
-            [void](Clear-RecoveryTuiPageCache -State $state)
+                (Get-PrimeTuiSelectedItem -State $state).Id -eq 'analytics') {
+            [void](Invoke-PrimeTuiAnalyticsDump -State $state)
+            [void](Clear-PrimeTuiPageCache -State $state)
         }
         elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'drivers' -and
-                (Get-RecoveryTuiSelectedItem -State $state).Id -eq 'drivers') {
-            [void](Invoke-RecoveryTuiAutomaticDriverRecovery -State $state)
-            [void](Clear-RecoveryTuiPageCache -State $state)
+                (Get-PrimeTuiSelectedItem -State $state).Id -eq 'drivers') {
+            [void](Invoke-PrimeTuiAutomaticDriverRecovery -State $state)
+            [void](Clear-PrimeTuiPageCache -State $state)
         }
         elseif ($null -ne $action) {
             $state.NumberBuffer = ''
             $state.LastMessage = $null
             if ($action -in @('Open', 'Home', 'Refresh')) {
-                Show-RecoveryTuiLoading -State $state -RawUI $Host.UI.RawUI `
+                Show-PrimeTuiLoading -State $state -RawUI $Host.UI.RawUI `
                     -Width $screenWidth -Height $screenHeight -Action $action
             }
-            [void](Invoke-RecoveryTuiAction -State $state -Action $action)
+            [void](Invoke-PrimeTuiAction -State $state -Action $action)
         }
     }
     if ($null -ne $state.ConnectivityRefresh) {
@@ -347,7 +347,7 @@ function Start-RecoveryTui {
         $state.ConnectivityRefresh.Worker.Dispose()
         $state.ConnectivityRefresh = $null
     }
-    $runspace = Get-RecoveryTuiPropertyValue $state 'ConnectivityRunspace'
+    $runspace = Get-PrimeTuiPropertyValue $state 'ConnectivityRunspace'
     if ($null -ne $runspace) {
         try { $runspace.Dispose() } catch {}
         $state.ConnectivityRunspace = $null
@@ -355,12 +355,12 @@ function Start-RecoveryTui {
     return $state
 }
 
-function Invoke-RecoveryTuiAutomaticDriverRecovery {
+function Invoke-PrimeTuiAutomaticDriverRecovery {
     <#
     .SYNOPSIS
     Finds and loads compatible drivers for every missing-driver device, not
     just network adapters, before falling back to the explicit NIC-focused
-    Invoke-RecoveryTuiDriverLoad flow for any target that remains unresolved.
+    Invoke-PrimeTuiDriverLoad flow for any target that remains unresolved.
     #>
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
@@ -371,7 +371,7 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
     if ($start -match '^(?i)n(?:o)?$') { return $State }
     Write-Host '[WORKING] Search this computer, then every connected drive, for compatible drivers'
     $recoverParameters = @{ IncludeConnectedDrives = $true }
-    $result = Recovery.Commands\Invoke-RecoveryCommand `
+    $result = Prime.Commands\Invoke-PrimeCommand `
         -Name 'drivers.auto.recover' -Context $State.PlatformContext `
         -Parameters $recoverParameters
     if ($result.Status -eq 'Failed' -and $null -eq $result.Data) {
@@ -416,7 +416,7 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
         $fallback = Read-Host `
             'Some targets remain unresolved. y = enter an INF path, N = stop'
         if ($fallback -match '^(?i)y(?:es)?$') {
-            return Invoke-RecoveryTuiDriverLoad -State $State
+            return Invoke-PrimeTuiDriverLoad -State $State
         }
     }
     if (@($result.Data.Devices | Where-Object {
@@ -429,7 +429,7 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
         }).Count -gt 0
     if ($networkRecovered) {
         Write-Host '[WORKING] Continue network and trusted-time initialization'
-        $network = Recovery.Commands\Invoke-RecoveryCommand `
+        $network = Prime.Commands\Invoke-PrimeCommand `
             -Name 'network.recover' -Context $State.PlatformContext `
             -Parameters @{
                 DriverLoadResult=$result.Data
@@ -469,7 +469,7 @@ function Invoke-RecoveryTuiAutomaticDriverRecovery {
     return $State
 }
 
-function Invoke-RecoveryTuiDriverLoad {
+function Invoke-PrimeTuiDriverLoad {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
@@ -498,7 +498,7 @@ function Invoke-RecoveryTuiDriverLoad {
     $driverPath = $null
     if ($hardwareCandidates.Length -gt 0) {
         Write-Host '[WORKING] Search offline Windows Driver Stores'
-        $offline = Recovery.Commands\Invoke-RecoveryCommand `
+        $offline = Prime.Commands\Invoke-PrimeCommand `
             -Name 'drivers.offline.discover' `
             -Context $State.PlatformContext `
             -Parameters @{ HardwareCandidate = $hardwareCandidates }
@@ -551,7 +551,7 @@ function Invoke-RecoveryTuiDriverLoad {
         $simulationParameters.HardwareId = $hardwareIds
         Write-Host '[WORKING] Search selected DriverStore path'
     }
-    $simulation = Recovery.Commands\Invoke-RecoveryCommand `
+    $simulation = Prime.Commands\Invoke-PrimeCommand `
         -Name 'drivers.load.simulate' `
         -Context $State.PlatformContext `
         -Parameters $simulationParameters
@@ -584,7 +584,7 @@ function Invoke-RecoveryTuiDriverLoad {
     foreach ($candidate in $candidatePlans) {
         $leaf = Split-Path -Leaf ([string]$candidate.Path)
         Write-Host "[WORKING] Load $leaf"
-        $candidateSimulation = Recovery.Commands\Invoke-RecoveryCommand `
+        $candidateSimulation = Prime.Commands\Invoke-PrimeCommand `
             -Name 'drivers.load.simulate' `
             -Context $State.PlatformContext `
             -Parameters @{ Path=[string]$candidate.Path; HardwareId=$hardwareIds }
@@ -592,7 +592,7 @@ function Invoke-RecoveryTuiDriverLoad {
             $progress.Add("[FAIL] CandidatePlanFailed: $leaf")
             continue
         }
-        $result = Recovery.Commands\Invoke-RecoveryCommand `
+        $result = Prime.Commands\Invoke-PrimeCommand `
             -Name 'drivers.load.execute' `
             -Context $State.PlatformContext `
             -Parameters @{ Plan = $candidateSimulation.Data }
@@ -611,7 +611,7 @@ function Invoke-RecoveryTuiDriverLoad {
             ConnectivityTarget = '1.1.1.1'
             DnsName = 'www.microsoft.com'
         }
-        $wifiDiscovery = Recovery.Commands\Invoke-RecoveryCommand `
+        $wifiDiscovery = Prime.Commands\Invoke-PrimeCommand `
             -Name 'network.wifi.discover' -Context $State.PlatformContext
         $wirelessProperty = if ($wifiDiscovery.Status -eq 'Succeeded' -and
                 $null -ne $wifiDiscovery.Data) {
@@ -653,7 +653,7 @@ function Invoke-RecoveryTuiDriverLoad {
         elseif ($isWireless) {
             Write-Host 'Wireless NIC detected, but this WinPE runtime has no supported WLAN association capability; use wired Ethernet.'
         }
-        $recovery = Recovery.Commands\Invoke-RecoveryCommand `
+        $recovery = Prime.Commands\Invoke-PrimeCommand `
             -Name 'network.recover' `
             -Context $State.PlatformContext `
             -Parameters $recoveryParameters
@@ -677,7 +677,7 @@ function Invoke-RecoveryTuiDriverLoad {
         $lastAttempt = @($attempts | Select-Object -Last 1)
         $lastData = if ($lastAttempt.Count -eq 1 -and
                 $null -ne $lastAttempt[0].Recovery) {
-            $lastAttempt[0].Recovery.Data
+            $lastAttempt[0].Prime.Data
         }
         else { $null }
         $finalCode = if ($null -ne $lastData) { $lastData.PnPCode } else { 'Unknown' }
@@ -734,12 +734,12 @@ function Invoke-RecoveryTuiDriverLoad {
     return $State
 }
 
-function Invoke-RecoveryTuiAnalyticsDump {
+function Invoke-PrimeTuiAnalyticsDump {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
     $State.RenderInitialized = $false
-    $destinations = Recovery.Commands\Invoke-RecoveryCommand `
+    $destinations = Prime.Commands\Invoke-PrimeCommand `
         -Name 'analytics.destinations' `
         -Context $State.PlatformContext
     if ($destinations.Status -ne 'Succeeded') {
@@ -785,7 +785,7 @@ function Invoke-RecoveryTuiAnalyticsDump {
         }
     }
 
-    $result = Recovery.Commands\Invoke-RecoveryCommand `
+    $result = Prime.Commands\Invoke-PrimeCommand `
         -Name 'analytics.dump' `
         -Context $State.PlatformContext `
         -Parameters @{ EvidenceDirectory = $directory }

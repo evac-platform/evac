@@ -49,9 +49,9 @@ if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
     $BuildProfilePath = Join-Path $PSScriptRoot `
         'profiles/WinPE-Recovery.amd64.psd1'
 }
-$buildPlanningPath = Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1'
-$imageBuildPath = Join-Path $PSScriptRoot 'Recovery.ImageBuild.psm1'
-$validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
+$buildPlanningPath = Join-Path $PSScriptRoot 'Scout.BuildPlanning.psd1'
+$imageBuildPath = Join-Path $PSScriptRoot 'Scout.ImageBuild.psm1'
+$validationPath = Join-Path $PSScriptRoot 'Scout.BuildValidation.psm1'
 
 Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $imageBuildPath -Force -ErrorAction Stop
@@ -61,12 +61,12 @@ $adkParameters = @{}
 if ($PSBoundParameters.ContainsKey('AdkRoot')) {
     $adkParameters.AdkRoot = $AdkRoot
 }
-$adkEnvironment = Resolve-RecoveryAdkEnvironment @adkParameters
+$adkEnvironment = Resolve-ScoutAdkEnvironment @adkParameters
 if ([string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
     $OptionalComponentRoot = $adkEnvironment.OptionalComponentRoot
 }
 
-$buildProfile = Import-RecoveryWinPEBuildProfile `
+$buildProfile = Import-ScoutWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
     -OptionalComponentRoot $OptionalComponentRoot
 
@@ -108,7 +108,7 @@ if ($PSBoundParameters.ContainsKey('OutputIso')) {
 if ($PSBoundParameters.ContainsKey('ChromiumRoot')) { $planParameters.ChromiumRoot = $ChromiumRoot }
 if ($PSBoundParameters.ContainsKey('WlanRoot')) { $planParameters.WlanRoot = $WlanRoot }
 
-$plan = New-RecoveryImageBuildPlan @planParameters
+$plan = New-ScoutImageBuildPlan @planParameters
 $payloadBytes = [UInt64]0
 foreach ($payloadFile in @($plan.PayloadFiles)) {
     $payloadBytes += [UInt64]$payloadFile.SizeBytes
@@ -116,14 +116,14 @@ foreach ($payloadFile in @($plan.PayloadFiles)) {
 foreach ($component in @($plan.OptionalComponents)) {
     $payloadBytes += [UInt64]$component.SizeBytes
 }
-$freeSpace = Test-RecoveryBuildFreeSpace `
+$freeSpace = Test-ScoutBuildFreeSpace `
     -WorkRoot $plan.WorkRoot `
     -SourceWimBytes $plan.SourceWim.SizeBytes `
     -PayloadBytes $payloadBytes
 if (-not $freeSpace.Passed) {
     throw "Insufficient build workspace space. Required $($freeSpace.RequiredBytes) bytes; available $($freeSpace.AvailableBytes) bytes."
 }
-$mountState = Test-RecoveryBuildMountState -MountPath $plan.MountPath
+$mountState = Test-ScoutBuildMountState -MountPath $plan.MountPath
 if (-not $mountState.Passed) {
     throw "The planned mount path is already registered as mounted. $($mountState.Guidance)"
 }
@@ -179,4 +179,4 @@ else {
     $invokeParameters.ConfirmedPlanId = $plan.PlanId
 }
 
-Invoke-RecoveryImageBuild @invokeParameters
+Invoke-ScoutImageBuild @invokeParameters

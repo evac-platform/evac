@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-catalog-1.0.json",
-  "title": "Disposable WinPE Recovery image catalog",
+  "$id": "https://evac-platform.github.io/evac/schemas/image-catalog-1.0.json",
+  "title": "Disposable EVAC image catalog",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "RepositoryId", "RepositoryPath", "GeneratedAtUtc", "IsDisposable", "Entries"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.image-catalog" },
+    "SchemaId": { "enum": ["evac.image-catalog", "winpe-recovery.image-catalog"] },
     "SchemaVersion": { "const": "1.0" },
     "RepositoryId": { "type": "string", "format": "uuid" },
     "RepositoryPath": { "type": "string" },

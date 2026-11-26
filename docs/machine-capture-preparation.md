@@ -2,7 +2,7 @@
 
 ## Implemented contract -- 2026-10-28
 
-`Recovery.MachinePreparation` exports `Get-RecoveryMachineCapturePreparation`.
+`Prime.MachinePreparation` exports `Get-PrimeMachineCapturePreparation`.
 The shared `machine.capture.prepare` command requires six explicit inputs:
 source disk stable identity, Windows partition stable identity, repository UUID,
 exact absolute repository directory, repository disk stable identity and
@@ -11,10 +11,10 @@ layout, capacity override, operation plan or execution approval.
 
 ```powershell
 $repositoryId = Read-Host 'Repository UUID from discovery'
-$repositoryRoot = Read-Host 'Exact absolute RecoveryImages directory'
+$repositoryRoot = Read-Host 'Exact absolute EvacImages directory'
 $repositoryDiskId = Read-Host 'Stable repository disk identity'
 $repositoryPartitionId = Read-Host 'Stable repository partition identity'
-$preparation = Invoke-RecoveryCommand -Name machine.capture.prepare `
+$preparation = Invoke-PrimeCommand -Name machine.capture.prepare `
     -Context $PlatformContext -Parameters @{
         SourceDiskStableId = $sourceDiskId
         WindowsPartitionStableId = $windowsPartitionId
@@ -53,7 +53,7 @@ This new command is a CLI/service surface; no new technician TUI action is added
    capacity. Reject changed bindings. Available space may change if the new
    value still meets the requirement; the returned record uses that fresh value.
 
-The root must be the exact `RecoveryImages` directory, not a parent that would
+The root must be the exact `EvacImages` directory, not a parent that would
 cause repository discovery to choose a child. Repository ancestry beneath the
 discovered volume root and the marker must not traverse reparse redirects. The
 marker must be a regular file of at most 64 KiB at inspection. Source paths and

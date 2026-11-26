@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/machine-capture-preparation-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/machine-capture-preparation-1.0.json",
   "title": "Read-only machine source, GPT metadata and repository binding; no capture authorization",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "Source", "Repository", "Partitions", "EstimatedPayloadBytes", "ScratchAndMetadataAllowanceBytes", "RequiredRepositoryBytes", "PrerequisitesBound", "AuthorizesMutation", "ReadyForCapture", "ExecutionSupported", "ContentVerified", "PreparationFingerprint"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.machine-capture-preparation" },
+    "SchemaId": { "enum": ["evac.machine-capture-preparation", "winpe-recovery.machine-capture-preparation"] },
     "SchemaVersion": { "const": "1.0" },
     "Source": {
       "type": "object",

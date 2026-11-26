@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-journal-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/operation-journal-1.0.json",
   "title": "Immutable recovery operation checkpoint journal snapshot",
   "type": "object",
   "required": [
@@ -21,7 +21,7 @@
     "Checkpoints"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.operation-journal" },
+    "SchemaId": { "enum": ["evac.operation-journal", "winpe-recovery.operation-journal"] },
     "SchemaVersion": { "const": "1.0" },
     "JournalId": {
       "type": "string",

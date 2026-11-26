@@ -1,4 +1,4 @@
-function Get-RecoveryTuiPageDefinitions {
+function Get-PrimeTuiPageDefinitions {
     [CmdletBinding()]
     param()
 
@@ -26,10 +26,10 @@ function Get-RecoveryTuiPageDefinitions {
     )
 }
 
-function Get-RecoveryTuiMenuDefinitions {
+function Get-PrimeTuiMenuDefinitions {
     <#
     .SYNOPSIS
-    The menu tree. Pages stay a flat registry (Get-RecoveryTuiPageDefinitions);
+    The menu tree. Pages stay a flat registry (Get-PrimeTuiPageDefinitions);
     menus only decide which pages are listed where. An item whose id names a
     menu opens that submenu. Add future deployment workflows to
     menu-deployment.
@@ -52,7 +52,7 @@ function Get-RecoveryTuiMenuDefinitions {
     )
 }
 
-function Get-RecoveryTuiMenuItems {
+function Get-PrimeTuiMenuItems {
     <#
     .SYNOPSIS
     Returns the items listed in the state's current menu, in display order.
@@ -60,8 +60,8 @@ function Get-RecoveryTuiMenuItems {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
-    $menus = @(Get-RecoveryTuiMenuDefinitions)
-    $menuId = [string](Get-RecoveryTuiPropertyValue $State 'MenuId' 'root')
+    $menus = @(Get-PrimeTuiMenuDefinitions)
+    $menuId = [string](Get-PrimeTuiPropertyValue $State 'MenuId' 'root')
     $menu = @($menus | Where-Object Id -eq $menuId)
     if ($menu.Count -ne 1) { throw "Unknown TUI menu: $menuId" }
     $items = foreach ($itemId in @($menu[0].Items)) {
@@ -79,14 +79,14 @@ function Get-RecoveryTuiMenuItems {
     return @($items)
 }
 
-function Get-RecoveryTuiSelectedItem {
+function Get-PrimeTuiSelectedItem {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
-    return @(Get-RecoveryTuiMenuItems -State $State)[$State.SelectedIndex]
+    return @(Get-PrimeTuiMenuItems -State $State)[$State.SelectedIndex]
 }
 
-function Set-RecoveryTuiMenuSelection {
+function Set-PrimeTuiMenuSelection {
     <#
     .SYNOPSIS
     Moves the selection to a page or submenu id, switching to the menu that
@@ -98,27 +98,27 @@ function Set-RecoveryTuiMenuSelection {
         [Parameter(Mandatory)][string]$ItemId
     )
 
-    $owner = @(Get-RecoveryTuiMenuDefinitions | Where-Object { $_.Items -contains $ItemId })
+    $owner = @(Get-PrimeTuiMenuDefinitions | Where-Object { $_.Items -contains $ItemId })
     if ($owner.Count -lt 1) { throw "No TUI menu lists: $ItemId" }
-    Set-RecoveryTuiStateValue $State 'MenuId' ([string]$owner[0].Id)
+    Set-PrimeTuiStateValue $State 'MenuId' ([string]$owner[0].Id)
     $State.SelectedIndex = [array]::IndexOf(@($owner[0].Items), $ItemId)
     return $State
 }
 
-function Open-RecoveryTuiMenu {
+function Open-PrimeTuiMenu {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
         [Parameter(Mandatory)][string]$MenuId
     )
 
-    $menu = @(Get-RecoveryTuiMenuDefinitions | Where-Object Id -eq $MenuId)
+    $menu = @(Get-PrimeTuiMenuDefinitions | Where-Object Id -eq $MenuId)
     if ($menu.Count -ne 1) { throw "Unknown TUI menu: $MenuId" }
-    Set-RecoveryTuiStateValue $State 'MenuId' $MenuId
+    Set-PrimeTuiStateValue $State 'MenuId' $MenuId
     $State.SelectedIndex = 0
     $State.CurrentPageId = $MenuId
-    Set-RecoveryTuiStateValue $State 'LastLoad' $null
-    $items = @(Get-RecoveryTuiMenuItems -State $State)
+    Set-PrimeTuiStateValue $State 'LastLoad' $null
+    $items = @(Get-PrimeTuiMenuItems -State $State)
     $State.CurrentViewModel = [pscustomobject][ordered]@{
         PageId = $MenuId
         Title = [string]$menu[0].Title
@@ -128,7 +128,7 @@ function Open-RecoveryTuiMenu {
     return $State
 }
 
-function New-RecoveryTuiState {
+function New-PrimeTuiState {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$PlatformContext)
 
@@ -145,12 +145,12 @@ function New-RecoveryTuiState {
                 $null -eq $inventory.PSObject.Properties['Adapters']) {
             $inventory = [pscustomobject]@{ Adapters=@(); IPConfigurations=@() }
         }
-        $cachedConnectivity = Recovery.Networking\Resolve-RecoveryNetworkConnectivityState `
+        $cachedConnectivity = Prime.Networking\Resolve-PrimeNetworkConnectivityState `
             -Inventory $inventory
     }
     return [pscustomobject][ordered]@{
         PlatformContext = $PlatformContext
-        Pages = @(Get-RecoveryTuiPageDefinitions)
+        Pages = @(Get-PrimeTuiPageDefinitions)
         MenuId = 'root'
         SelectedIndex = 0
         CurrentPageId = 'home'
@@ -176,7 +176,7 @@ function New-RecoveryTuiState {
     }
 }
 
-function ConvertTo-RecoveryTuiContentLines {
+function ConvertTo-PrimeTuiContentLines {
     [CmdletBinding()]
     param ([AllowNull()][object]$InputObject)
 
@@ -219,13 +219,13 @@ function ConvertTo-RecoveryTuiContentLines {
         })
 }
 
-function Format-RecoveryTuiByteSize {
+function Format-PrimeTuiByteSize {
     param ([AllowNull()][object]$Bytes)
     if ($null -eq $Bytes) { return '?' }
     return ('{0:N1} GiB' -f ([double]$Bytes / 1GB))
 }
 
-function Get-RecoveryTuiPropertyValue {
+function Get-PrimeTuiPropertyValue {
     param (
         [AllowNull()][object]$InputObject,
         [Parameter(Mandatory)][string]$Name,
@@ -237,7 +237,7 @@ function Get-RecoveryTuiPropertyValue {
     return $property.Value
 }
 
-function Format-RecoveryTuiStorageLines {
+function Format-PrimeTuiStorageLines {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$Inventory)
 
@@ -247,20 +247,20 @@ function Format-RecoveryTuiStorageLines {
     $lines.Add("Fresh snapshot: $($Inventory.DetectedAtUtc)  Disks: $($disks.Count)  Partitions: $($partitions.Count)")
     foreach ($disk in $disks) {
         $flags = @($disk.SafetyFlags | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
-        $protected = @(Get-RecoveryTuiPropertyValue $disk `
+        $protected = @(Get-PrimeTuiPropertyValue $disk `
             'ProtectedReasons' @() | Where-Object {
                 -not [string]::IsNullOrWhiteSpace([string]$_)
             })
         $lines.Add(('D{0} {1} {2} {3} {4}' -f
                 $disk.DiskNumber, $disk.BusType,
-                (Format-RecoveryTuiByteSize $disk.SizeBytes),
+                (Format-PrimeTuiByteSize $disk.SizeBytes),
                 $disk.PartitionStyle, $disk.FriendlyName))
         $lines.Add(('    Health={0}/{1}  ID[{2}]={3}' -f
                 $disk.HealthStatus, (@($disk.OperationalStatus) -join ','),
                 $disk.IdentityKind, $disk.StableId))
         $lines.Add(('    Serial={0}  Addressable={1}  Safety={2}' -f
                 $disk.SerialNumber,
-                (Get-RecoveryTuiPropertyValue $disk `
+                (Get-PrimeTuiPropertyValue $disk `
                     'AddressableForMutation' 'Unknown'),
                 $(if ($flags.Count) { $flags -join ',' } else { 'Clear' })))
         $lines.Add(('    Protected={0}' -f $(if ($protected.Count) {
@@ -271,7 +271,7 @@ function Format-RecoveryTuiStorageLines {
             $partitionFlags = @($partition.SafetyFlags | Where-Object {
                     -not [string]::IsNullOrWhiteSpace([string]$_)
                 })
-            $partitionProtected = @(Get-RecoveryTuiPropertyValue $partition `
+            $partitionProtected = @(Get-PrimeTuiPropertyValue $partition `
                 'ProtectedReasons' @() | Where-Object {
                     -not [string]::IsNullOrWhiteSpace([string]$_)
                 })
@@ -280,19 +280,19 @@ function Format-RecoveryTuiStorageLines {
                 }) -join ','
             $lines.Add(('    P{0} {1} {2} {3} Free={4} Health={5}/{6}' -f
                     $partition.PartitionNumber, $access, $partition.FileSystem,
-                    (Format-RecoveryTuiByteSize $partition.SizeBytes),
-                    (Format-RecoveryTuiByteSize $partition.SizeRemainingBytes),
+                    (Format-PrimeTuiByteSize $partition.SizeBytes),
+                    (Format-PrimeTuiByteSize $partition.SizeRemainingBytes),
                     $partition.VolumeHealthStatus,
                     (@($partition.VolumeOperationalStatus) -join ',')))
             $lines.Add(('        ID[{0}]={1}  Role={2}  VolumeState={3}' -f
-                    (Get-RecoveryTuiPropertyValue $partition `
+                    (Get-PrimeTuiPropertyValue $partition `
                         'IdentityKind' 'Unknown'), $partition.StableId,
-                    (Get-RecoveryTuiPropertyValue $partition `
+                    (Get-PrimeTuiPropertyValue $partition `
                         'PartitionRole' 'Unknown'),
-                    (Get-RecoveryTuiPropertyValue $partition `
+                    (Get-PrimeTuiPropertyValue $partition `
                         'VolumeSemanticState' 'Unknown')))
             $lines.Add(('        Addressable={0}  Safety={1}  Protected={2}' -f
-                    (Get-RecoveryTuiPropertyValue $partition `
+                    (Get-PrimeTuiPropertyValue $partition `
                         'AddressableForMutation' 'Unknown'),
                     $(if ($partitionFlags.Count) {
                             $partitionFlags -join ','
@@ -307,62 +307,62 @@ function Format-RecoveryTuiStorageLines {
     return $lines.ToArray()
 }
 
-function Format-RecoveryTuiStatusLines {
+function Format-PrimeTuiStatusLines {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$Status)
 
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("Session: $($Status.SessionId)")
     if ($null -ne $Status.Time) {
-        $legacyLocal = Get-RecoveryTuiPropertyValue $Status.Time `
+        $legacyLocal = Get-PrimeTuiPropertyValue $Status.Time `
             'LocalTime' 'Unavailable'
-        $legacyUtc = Get-RecoveryTuiPropertyValue $Status.Time `
+        $legacyUtc = Get-PrimeTuiPropertyValue $Status.Time `
             'UtcTime' 'Unavailable'
-        $runtimeLocal = Get-RecoveryTuiPropertyValue $Status.Time `
+        $runtimeLocal = Get-PrimeTuiPropertyValue $Status.Time `
             'RuntimeLocalTime' $legacyLocal
-        $runtimeUtc = Get-RecoveryTuiPropertyValue $Status.Time `
+        $runtimeUtc = Get-PrimeTuiPropertyValue $Status.Time `
             'RuntimeUtcTime' $legacyUtc
-        $source = Get-RecoveryTuiPropertyValue $Status.Time `
+        $source = Get-PrimeTuiPropertyValue $Status.Time `
             'TimeSource' 'Unknown'
-        $confidence = Get-RecoveryTuiPropertyValue $Status.Time `
+        $confidence = Get-PrimeTuiPropertyValue $Status.Time `
             'TimeSourceConfidence' 'Unknown'
-        $timeZoneId = Get-RecoveryTuiPropertyValue $Status.Time `
+        $timeZoneId = Get-PrimeTuiPropertyValue $Status.Time `
             'TimeZoneId' 'Unknown'
-        $trusted = Get-RecoveryTuiPropertyValue $Status.Time `
+        $trusted = Get-PrimeTuiPropertyValue $Status.Time `
             'TimestampsTrusted' $false
         $lines.Add(('Time: Local={0}  UTC={1}' -f $runtimeLocal, $runtimeUtc))
         $lines.Add(('Time source: {0}  Confidence={1}  TimestampsTrusted={2}' -f
                 $source, $confidence, $trusted))
         $lines.Add(('Network sync: Attempted={0}  Succeeded={1}  Mechanism={2}' -f
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'SynchronizationAttempted' $false),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'SynchronizationSucceeded' $false),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'SynchronizationMechanism' 'Unavailable')))
-        $referenceUtc = Get-RecoveryTuiPropertyValue $Status.Time `
+        $referenceUtc = Get-PrimeTuiPropertyValue $Status.Time `
             'NetworkReferenceUtcTime' $null
         if ($null -ne $referenceUtc) {
             $lines.Add(('Network reference: UTC={0}  Delta={1}  Provider={2}' -f
                     $referenceUtc,
-                    (Get-RecoveryTuiPropertyValue $Status.Time `
+                    (Get-PrimeTuiPropertyValue $Status.Time `
                         'NetworkTimeDelta' 'Unknown'),
-                    (Get-RecoveryTuiPropertyValue $Status.Time `
+                    (Get-PrimeTuiPropertyValue $Status.Time `
                         'NetworkTimeProvider' 'Unknown')))
         }
         $lines.Add(('Runtime zone: {0}  OffsetMinutes={1}  DST={2}' -f
                 $timeZoneId,
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'UtcOffsetMinutes' 'Unknown'),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'DstState' 'Unknown')))
-        $zoneSource = [string](Get-RecoveryTuiPropertyValue $Status.Time `
+        $zoneSource = [string](Get-PrimeTuiPropertyValue $Status.Time `
             'TimeZoneSource' '')
         if (-not [string]::IsNullOrWhiteSpace($zoneSource)) {
             $zoneSourceText = switch ($zoneSource) {
                 'OfflineWindows' { 'offline Windows installation' }
                 'NetworkLocation' {
-                    'network location ({0})' -f (Get-RecoveryTuiPropertyValue `
+                    'network location ({0})' -f (Get-PrimeTuiPropertyValue `
                         $Status.Time 'NetworkTimeZoneIanaId' 'unknown')
                 }
                 'ConfiguredDefault' { 'configured default (no Windows install or network zone)' }
@@ -371,33 +371,33 @@ function Format-RecoveryTuiStatusLines {
             $lines.Add("Zone source: $zoneSourceText")
         }
         $lines.Add(('RTC interpretation: {0} ({1})' -f
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'RtcInterpretation' 'Unknown'),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'RtcInterpretationState' 'Unavailable')))
         $lines.Add(('Offline Windows zone: {0}  State={1}  ExpectedOffsetMinutes={2}  DST={3}' -f
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'OfflineWindowsTimeZoneId' 'Unavailable'),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'OfflineWindowsTimeZoneState' 'Unavailable'),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'OfflineWindowsExpectedUtcOffsetMinutes' 'Unknown'),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'OfflineWindowsDstState' 'Unknown')))
-        if (Get-RecoveryTuiPropertyValue $Status.Time `
+        if (Get-PrimeTuiPropertyValue $Status.Time `
                 'OfflineWindowsTimeZoneMismatch' $false) {
             $lines.Add('WARNING: Offline Windows timezone differs from the initial runtime timezone; review timezone context and trust separately from clock correctness.')
         }
         $lines.Add(('Clock correction: Attempted={0}  Applied={1}  Source={2}  Delta={3}' -f
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'ClockCorrectionAttempted' $false),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'ClockCorrectionApplied' $false),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'ClockCorrectionSource' 'None'),
-                (Get-RecoveryTuiPropertyValue $Status.Time `
+                (Get-PrimeTuiPropertyValue $Status.Time `
                     'ClockCorrectionDelta' 'None')))
-        foreach ($warning in @(Get-RecoveryTuiPropertyValue `
+        foreach ($warning in @(Get-PrimeTuiPropertyValue `
                     $Status.Time 'Warnings' @())) {
             $lines.Add("WARNING: $warning")
         }
@@ -414,7 +414,7 @@ function Format-RecoveryTuiStatusLines {
     return $lines.ToArray()
 }
 
-function Get-RecoveryTuiViewModel {
+function Get-PrimeTuiViewModel {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$Page,
@@ -445,7 +445,7 @@ function Get-RecoveryTuiViewModel {
                 $detail = 'ERROR [{0}]: {1}' -f $_.Code, $_.Message
                 $reason = $null
                 if ([string]$_.Code -in @('Simulation.InputRejected', 'Browser.LaunchFailed')) {
-                    $technical = Get-RecoveryTuiPropertyValue $_ 'TechnicalDetails' ''
+                    $technical = Get-PrimeTuiPropertyValue $_ 'TechnicalDetails' ''
                     if (-not [string]::IsNullOrWhiteSpace([string]$technical)) {
                         $reason = 'Reason: ' + [string]$technical
                     }
@@ -459,10 +459,10 @@ function Get-RecoveryTuiViewModel {
             })
     }
     elseif ($Page.Id -eq 'home' -and $null -ne $data) {
-        @(Format-RecoveryTuiStatusLines -Status $data)
+        @(Format-PrimeTuiStatusLines -Status $data)
     }
     elseif ($Page.Id -eq 'storage' -and $null -ne $data) {
-        @(Format-RecoveryTuiStorageLines -Inventory $data)
+        @(Format-PrimeTuiStorageLines -Inventory $data)
     }
     elseif ($Page.Id -eq 'images' -and $null -ne $data) {
         $imageLines = New-Object System.Collections.Generic.List[string]
@@ -502,7 +502,7 @@ function Get-RecoveryTuiViewModel {
         $captureLines.Add(('Output: {0}  Strategy={1}' -f
                 $data.Parameters.Output.ImagePath,
                 $data.Parameters.Output.FormatStrategy))
-        $binding = Get-RecoveryTuiPropertyValue $data.Parameters 'PhysicalBinding'
+        $binding = Get-PrimeTuiPropertyValue $data.Parameters 'PhysicalBinding'
         if ($null -ne $binding -and $null -ne $binding.PSObject.Properties['RequiredFreeBytes']) {
             $captureLines.Add(('Space estimate: {0:N2} GiB required ({1}); actual WIM size may differ.' -f
                 ($binding.RequiredFreeBytes / 1GB), $binding.SpaceEstimateBasis))
@@ -547,9 +547,9 @@ function Get-RecoveryTuiViewModel {
     }
     elseif ($Page.Id -eq 'boot-repair' -and $null -ne $data) {
         $bootLines = New-Object System.Collections.Generic.List[string]
-        if ([string](Get-RecoveryTuiPropertyValue `
-                    $data 'SchemaId' '') -eq
-                'winpe-recovery.boot-diagnosis') {
+        if ([string](Get-PrimeTuiPropertyValue `
+                    $data 'SchemaId' '') -in
+                @('evac.boot-diagnosis','winpe-recovery.boot-diagnosis')) {
             $bootLines.Add('READ-ONLY DIAGNOSIS - no repair plan was created or executed.')
             $bootLines.Add(('State: {0}  Recommended action: {1}' -f
                     $data.State, $data.RecommendedAction))
@@ -595,15 +595,15 @@ function Get-RecoveryTuiViewModel {
         $layoutLines.Add("Plan: $($data.OperationId)  Provider=$($data.ProviderId)")
         $layoutLines.Add(('Target: {0}  Size={1}' -f
                 $data.Parameters.Target.DiskStableId,
-                (Format-RecoveryTuiByteSize $data.Parameters.Target.SizeBytes)))
+                (Format-PrimeTuiByteSize $data.Parameters.Target.SizeBytes)))
         $layoutLines.Add(('Image Set: {0}  Allocated={1}  Unallocated={2}' -f
                 $data.Parameters.ImageSetId,
-                (Format-RecoveryTuiByteSize $data.Parameters.AllocatedBytes),
-                (Format-RecoveryTuiByteSize $data.Parameters.UnallocatedBytes)))
+                (Format-PrimeTuiByteSize $data.Parameters.AllocatedBytes),
+                (Format-PrimeTuiByteSize $data.Parameters.UnallocatedBytes)))
         foreach ($partition in @($data.Parameters.PlannedPartitions)) {
             $layoutLines.Add(('Partition {0}: {1}  {2}  {3}' -f
                     $partition.Order, $partition.Role,
-                    (Format-RecoveryTuiByteSize $partition.SizeBytes),
+                    (Format-PrimeTuiByteSize $partition.SizeBytes),
                     $(if ([string]::IsNullOrWhiteSpace(
                                 [string]$partition.Filesystem)) {
                             '(no filesystem)'
@@ -627,7 +627,7 @@ function Get-RecoveryTuiViewModel {
             $candidateLines.Add(('{0}. {1}  {2}  Free={3}' -f
                     $index, $candidate.SuggestedDirectory,
                     $candidate.FileSystem,
-                    (Format-RecoveryTuiByteSize $candidate.SizeRemainingBytes)))
+                    (Format-PrimeTuiByteSize $candidate.SizeRemainingBytes)))
             $candidateLines.Add(('    Disk={0}  Partition={1}' -f
                     $candidate.DiskStableId, $candidate.PartitionStableId))
             $index++
@@ -653,7 +653,7 @@ function Get-RecoveryTuiViewModel {
         $driverLines.ToArray()
     }
     else {
-        @(ConvertTo-RecoveryTuiContentLines -InputObject $data)
+        @(ConvertTo-PrimeTuiContentLines -InputObject $data)
     }
     return [pscustomobject][ordered]@{
         PageId = $Page.Id

@@ -1,0 +1,1 @@
+@{ RootModule = 'Prime.ImageManagement.psm1'; ModuleVersion = '0.2.0'; GUID = '47fb4b27-a022-4697-beb8-c641a26896a2'; PowerShellVersion = '5.1'; FunctionsToExport = @('Get-PrimeWimMetadata'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }

@@ -1,0 +1,1 @@
+@{ RootModule = 'Prime.Repositories.psm1'; ModuleVersion = '0.3.0'; GUID = '97d189e2-9946-4b88-a035-937939e00ea6'; PowerShellVersion = '5.1'; FunctionsToExport = @('Find-PrimeImageRepository', 'Get-PrimeImageCatalog', 'Get-PrimeImageSetLayout', 'Get-PrimeImageSetStatus'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }

@@ -1,5 +1,5 @@
 @{
-    SchemaId = 'winpe-recovery.platform-config'
+    SchemaId = 'evac.platform-config'
     SchemaVersion = '1.0'
 
     Platform = @{

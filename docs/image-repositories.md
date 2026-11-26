@@ -2,8 +2,8 @@
 
 ## Repository marker
 
-An image repository is rooted at `RecoveryImages/` and identified by
-`RecoveryImages/repository.json`. The marker carries an immutable repository
+An image repository is rooted at `EvacImages/` and identified by
+`EvacImages/repository.json`. The marker carries an immutable repository
 UUID and declares one publication mode:
 
 - `AtomicRename` publishes a fully validated staging directory by renaming it
@@ -11,15 +11,15 @@ UUID and declares one publication mode:
 - `CommitMarker` publishes only after a `COMMITTED` marker is present in the
   final UUID-named directory.
 
-`Find-RecoveryImageRepository` accepts explicit search roots. For each root it
+`Find-PrimeImageRepository` accepts explicit search roots. For each root it
 checks only the known marker location. It does not recursively search a disk,
 infer a repository from a volume label, connect network storage, or select one
 repository when several are found.
 
 ```powershell
-Import-Module ./src/Repositories/Recovery.Repositories.psd1
-$repositories = @(Find-RecoveryImageRepository -SearchRoot @('D:\', 'E:\'))
-$catalog = Get-RecoveryImageCatalog `
+Import-Module ./src/Repositories/Prime.Repositories.psd1
+$repositories = @(Find-PrimeImageRepository -SearchRoot @('D:\', 'E:\'))
+$catalog = Get-PrimeImageCatalog `
     -RepositoryPath $repositories[0].RepositoryPath
 ```
 
@@ -33,12 +33,12 @@ are independently versioned:
 
 | File | Schema ID | Ownership |
 | --- | --- | --- |
-| `manifest.json` | `winpe-recovery.image-set-manifest` | Immutable capture and verification provenance |
-| `metadata.json` | `winpe-recovery.image-set-metadata` | Editable friendly name, version, description, and tags |
-| `checksums.json` | `winpe-recovery.image-set-checksums` | SHA-256 and size records |
-| `layout.json` | `winpe-recovery.image-set-layout` | Semantic recovery layout, not future target identity |
+| `manifest.json` | `evac.image-set-manifest` | Immutable capture and verification provenance |
+| `metadata.json` | `evac.image-set-metadata` | Editable friendly name, version, description, and tags |
+| `checksums.json` | `evac.image-set-checksums` | SHA-256 and size records |
+| `layout.json` | `evac.image-set-layout` | Semantic recovery layout, not future target identity |
 
-The manifest supports `GeneralizedDeployment`, `RecoverySnapshot`, and
+The manifest supports `GeneralizedDeployment`, `PrimeSnapshot`, and
 `WindowsVolumeCapture`. A generalized deployment manifest requires an explicit
 technician declaration; offline evidence alone is not treated as proof that
 Sysprep `/generalize` ran. Platform-created sets declare WIM, ESD, or split-WIM
@@ -50,11 +50,11 @@ record the old set as its parent.
 
 ## Disposable catalog
 
-`Get-RecoveryImageCatalog` enumerates only immediate Image Set directories in
+`Get-PrimeImageCatalog` enumerates only immediate Image Set directories in
 one explicit repository. It skips `.staging`, `.trash`, and reparse-point
 directories. In `CommitMarker` mode, directories without `COMMITTED` are not
 discoverable. The returned catalog has schema ID
-`winpe-recovery.image-catalog`, is explicitly marked disposable, and can always
+`evac.image-catalog`, is explicitly marked disposable, and can always
 be rebuilt from Image Sets.
 
 Catalog states are:
@@ -72,7 +72,7 @@ Catalog generation deliberately does not calculate file hashes, open WIMs, or
 recursively inventory content. Explicit integrity verification is a separate,
 potentially expensive operation.
 
-`Get-RecoveryImageSetLayout` resolves one explicit UUID only through that
+`Get-PrimeImageSetLayout` resolves one explicit UUID only through that
 bounded catalog and returns its validated `layout.json` contract only while the
 Image Set is `Available`. The shared `images.layout` command exposes the same
 read-only boundary to presentation clients; it never searches for another set
@@ -80,17 +80,17 @@ or mutates repository content.
 
 ## Guarded lifecycle operations
 
-`Recovery.RepositoryLifecycle` isolates mutations from read-only discovery and
+`Prime.RepositoryLifecycle` isolates mutations from read-only discovery and
 advertises the `builtin.repository-filesystem` provider. Publication, trash,
 and restoration
-begin with JSON-friendly `winpe-recovery.operation-plan` records. Plans bind the
+begin with JSON-friendly `evac.operation-plan` records. Plans bind the
 repository UUID, ImageSetId, publication mode, exact source/destination paths,
 and every planned filesystem mutation. Execution uses high-impact
 `ShouldProcess` and requires `ConfirmedPlanId` to exactly match the displayed
 plan.
 
 Publication accepts only
-`RecoveryImages/.staging/<CaptureOperationId>`. The staging directory must agree
+`EvacImages/.staging/<CaptureOperationId>`. The staging directory must agree
 with manifest provenance, its Image Set must have passed verification, and its
 actual files must match `checksums.json`. A plan snapshots every staged file;
 execution recalculates the snapshot immediately before publication.
@@ -101,13 +101,13 @@ execution recalculates the snapshot immediately before publication.
   verification fails, the uncommitted destination is preserved and remains
   invisible to the normal catalog for technician inspection.
 
-Normal deletion is `New-RecoveryImageSetTrashPlan` followed by a confirmed
-`Invoke-RecoveryImageSetTrash`. It revalidates repository and manifest identity,
+Normal deletion is `New-PrimeImageSetTrashPlan` followed by a confirmed
+`Invoke-PrimeImageSetTrash`. It revalidates repository and manifest identity,
 then atomically moves the exact UUID directory to
-`RecoveryImages/.trash/<ImageSetId>`. The result is explicitly recoverable.
+`EvacImages/.trash/<ImageSetId>`. The result is explicitly recoverable.
 
-Restoration uses `New-RecoveryImageSetRestorePlan` followed by a confirmed
-`Invoke-RecoveryImageSetRestore`. It binds the same UUID to the exact trash and
+Restoration uses `New-PrimeImageSetRestorePlan` followed by a confirmed
+`Invoke-PrimeImageSetRestore`. It binds the same UUID to the exact trash and
 canonical paths, snapshots and verifies the trashed content, refuses any
 destination collision, and revalidates everything immediately before its
 same-repository atomic move. Commit-marker repositories retain and require the
@@ -123,7 +123,7 @@ verification, evidence persistence, and publication command orchestration.
 ## Connected repository search
 
 Images, Capture, Deployment, and Bare-Metal Layout repository prompts accept
-`S` to search connected local partitions for `RecoveryImages/repository.json`.
+`S` to search connected local partitions for `EvacImages/repository.json`.
 The shared read-only `images.repositories` command uses fresh storage inventory,
 checks only known marker locations, prefers drive-letter access paths, and
 avoids duplicate entries for aliases of the same partition. It neither crawls

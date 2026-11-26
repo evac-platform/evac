@@ -9,7 +9,7 @@ using System.Text;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
-namespace Recovery.Vhdx {
+namespace Prime.Vhdx {
     public static class Probe {
         public static bool IsPlainNtfsHeader(byte[] header, uint sector) {
             return header!=null && header.Length>=512 &&

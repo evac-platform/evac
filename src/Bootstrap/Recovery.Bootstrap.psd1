@@ -1,1 +1,0 @@
-@{ RootModule = 'Recovery.Bootstrap.psm1'; ModuleVersion = '0.1.0'; GUID = 'ef80dc3b-d28b-4ab9-97f2-93dc1e51d854'; PowerShellVersion = '5.1'; FunctionsToExport = @('Start-RecoveryPlatform', 'Stop-RecoveryPlatform'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }

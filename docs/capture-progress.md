@@ -19,5 +19,5 @@ operation and its confirmation checks stay on the calling thread. Completion
 and errors stop and dispose the heartbeat; errors propagate unchanged. Status
 output does not become command result data or change verification decisions.
 
-The shared helper is src/Core/Progress/Recovery.Progress.psd1. This change is
+The shared helper is src/Core/Progress/Prime.Progress.psd1. This change is
 included and native-qualified in CaptureReady.

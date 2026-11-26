@@ -7,13 +7,13 @@ $ExecutionContext.SessionState.Module.OnRemove={
     }
 }
 
-function Start-RecoveryRestoreVerificationAttempt {
+function Start-PrimeRestoreVerificationAttempt {
     $id=[Guid]::NewGuid()
     $script:restoreVerificationAttempts[$id.ToString()]=@{Lease=$null;ImagePath='';MetadataKey='';Sha256='';Requirements=$null;ProviderId=''}
     return $id
 }
 
-function Stop-RecoveryRestoreVerificationAttempt {
+function Stop-PrimeRestoreVerificationAttempt {
     param([Guid]$AttemptId)
     $key=$AttemptId.ToString()
     if ($script:restoreVerificationAttempts.ContainsKey($key)) {
@@ -23,18 +23,18 @@ function Stop-RecoveryRestoreVerificationAttempt {
     }
 }
 
-function New-RecoveryRestoreImageReadLease {
+function New-PrimeRestoreImageReadLease {
     param([string]$ImagePath)
     # Unsupported hosts/filesystems safely retain full revalidation.
     try {
-        if ($null -eq ('Recovery.Restore.ImageReadLease' -as [type])) {
+        if ($null -eq ('Prime.Restore.ImageReadLease' -as [type])) {
             Add-Type -Path (Join-Path $PSScriptRoot 'RestoreImageReadLease.cs') -ErrorAction Stop
         }
-        return New-Object Recovery.Restore.ImageReadLease($ImagePath)
+        return New-Object Prime.Restore.ImageReadLease($ImagePath)
     } catch { return $null }
 }
 
-function Get-RecoveryRestoreImageSha256 {
+function Get-PrimeRestoreImageSha256 {
     param([string]$ImagePath,[string]$MetadataKey,[Guid]$VerificationAttemptId)
     $entry=$null
     if ($script:restoreVerificationAttempts.ContainsKey($VerificationAttemptId.ToString())) {
@@ -47,10 +47,10 @@ function Get-RecoveryRestoreImageSha256 {
         }
         if ($null -ne $entry.Lease) { $entry.Lease.Dispose() }
         $entry.Lease=$null; $entry.Sha256=''; $entry.Requirements=$null; $entry.ProviderId=''
-        $entry.Lease=New-RecoveryRestoreImageReadLease -ImagePath $ImagePath
+        $entry.Lease=New-PrimeRestoreImageReadLease -ImagePath $ImagePath
     }
     try {
-        $sha=Get-RecoveryFileSha256 -LiteralPath $ImagePath -Activity 'Checking restore source'
+        $sha=Get-PrimeFileSha256 -LiteralPath $ImagePath -Activity 'Checking restore source'
         if ($null -ne $entry -and $null -ne $entry.Lease -and $entry.Lease.IsCurrent()) {
             $entry.ImagePath=$ImagePath; $entry.MetadataKey=$MetadataKey; $entry.Sha256=$sha
         }

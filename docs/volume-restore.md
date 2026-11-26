@@ -20,8 +20,8 @@ checksum verification does not prove that restored Windows will boot.
 
 ## Implemented first slice -- read-only source inspection
 
-`src/Restore/Recovery.RestoreInspection.psd1` exports
-`Get-RecoveryWindowsVolumeRestoreSource`. Callers must explicitly supply the
+`src/Restore/Prime.RestoreInspection.psd1` exports
+`Get-PrimeWindowsVolumeRestoreSource`. Callers must explicitly supply the
 repository UUID, exact repository root and Image Set UUID. The service checks
 catalog availability and metadata contracts, requires one WIM at image index 1
 and one Windows NTFS volume, hashes the complete image, and binds hashes of the
@@ -32,7 +32,7 @@ Wrong identities, unsupported capture scope, ambiguous records, quarantine,
 unverified state, corruption, traversal and reparse points fail closed. It reads
 source content only; no target is discovered, selected, mounted or modified.
 
-The returned `winpe-recovery.volume-restore-source` record explicitly states
+The returned `evac.volume-restore-source` record explicitly states
 `AuthorizesMutation=false`, `NativeInspectionRequired=true` and
 `BootQualification=Pending`. Synthetic bytes can satisfy its checksum checks;
 this is deliberately not a native WIM validator. No executor may treat this
@@ -70,8 +70,8 @@ identities and access paths. Required Windows free space is expanded image bytes
 plus the larger of 1 GiB or ten percent. EFI requires 32 MiB free. Source volume
 requires 512 MiB free for disk-backed scratch and retained diagnostics.
 
-Public APIs New-RecoveryOfflineVolumeRestorePlan,
-Invoke-RecoveryOfflineVolumeRestore and Test-RecoveryOfflineVolumeRestore share
+Public APIs New-PrimeOfflineVolumeRestorePlan,
+Invoke-PrimeOfflineVolumeRestore and Test-PrimeOfflineVolumeRestore share
 private application machinery with deployment while preserving distinct
 RestoreOfflineWindows and VerifyOfflineVolumeRestore operation types. Generalized
 Deployment APIs still reject WindowsVolumeCapture and restore plans. Source
@@ -81,12 +81,12 @@ Deployment module APIs and public imaging/boot provider boundaries.
 Execution journals image application, BCDBoot and bound restore evidence. It
 refreshes target identities before boot files and evidence. Scratch, native
 restore-dism.log and immutable journal snapshots are retained at
-<repository-parent>/RecoveryRestore/<operation UUID>, outside published images.
+<repository-parent>/PrimeRestore/<operation UUID>, outside published images.
 Failures stop without automatic retries; partially applied targets require
 inspection and cannot be reused while nonempty. Evidence is written to
 <WindowsRoot>/RecoveryPlatform/restore-evidence.json. Its shared-engine
 DeploymentOperationId and DeploymentPlanFingerprint fields bind the restore
-operation, with SchemaId winpe-recovery.restore-evidence and OperationType
+operation, with SchemaId evac.restore-evidence and OperationType
 RestoreOfflineWindows identifying the separate workflow.
 
 Read-only verification checks bound evidence, fresh identities, Windows core

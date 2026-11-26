@@ -1,1 +1,0 @@
-@{ RootModule = 'Recovery.Environment.psm1'; ModuleVersion = '0.1.0'; GUID = '68579a42-66de-4b84-a2e8-e8fbf1d157a7'; PowerShellVersion = '5.1'; FunctionsToExport = @('Get-RecoveryEnvironment', 'Initialize-RecoveryEnvironment', 'Test-RecoveryWinPE'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }

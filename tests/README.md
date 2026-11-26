@@ -35,7 +35,7 @@ without creating image staging or mutating storage. These are source-level
 checks, not machine capture qualification; see
 [capture preparation](../docs/machine-capture-preparation.md).
 
-The `Recovery.GptLayout` tests use synthetic Windows ABI buffers and mocked
+The `Prime.GptLayout` tests use synthetic Windows ABI buffers and mocked
 before/after storage snapshots. The interop declarations compile without opening
 a device. These tests qualify decoding and identity binding only; native GPT
 device inspection still requires marked disposable VM qualification. See

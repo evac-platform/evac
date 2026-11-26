@@ -30,9 +30,9 @@ Describe 'Repository safety conventions' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 
         Test-Path (Join-Path $root 'modules') | Should -BeFalse
-        Test-Path (Join-Path $root 'src/Bootstrap/Recovery.Bootstrap.psd1') |
+        Test-Path (Join-Path $root 'src/Bootstrap/Prime.Bootstrap.psd1') |
             Should -BeTrue
-        Test-Path (Join-Path $root 'src/Imaging/Engine/Recovery.Imaging.psd1') |
+        Test-Path (Join-Path $root 'src/Imaging/Engine/Prime.Imaging.psd1') |
             Should -BeTrue
     }
 
@@ -59,7 +59,7 @@ Describe 'Repository safety conventions' {
     It 'keeps the initialized startup PowerShell process interactive' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $builder = Get-Content `
-            -LiteralPath (Join-Path $root 'build/Recovery.ImageBuild.psm1') `
+            -LiteralPath (Join-Path $root 'build/Scout.ImageBuild.psm1') `
             -Raw
 
         $builder | Should -Match '-NoExit'
@@ -71,12 +71,12 @@ Describe 'Repository safety conventions' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $runtimeModule = Get-Content `
             -LiteralPath (Join-Path $root `
-                'src/ImageManagement/Recovery.ImageManagement.psm1') `
+                'src/ImageManagement/Prime.ImageManagement.psm1') `
             -Raw
-        $buildManifest = Join-Path $root 'build/Recovery.BuildPlanning.psd1'
+        $buildManifest = Join-Path $root 'build/Scout.BuildPlanning.psd1'
 
-        $runtimeModule | Should -Not -Match 'function\s+New-RecoveryImageBuildPlan'
-        $runtimeModule | Should -Not -Match 'function\s+Import-RecoveryWinPEBuildProfile'
+        $runtimeModule | Should -Not -Match 'function\s+New-ScoutImageBuildPlan'
+        $runtimeModule | Should -Not -Match 'function\s+Import-ScoutWinPEBuildProfile'
         Test-Path -LiteralPath $buildManifest | Should -BeTrue
     }
 
@@ -101,23 +101,23 @@ Describe 'Repository safety conventions' {
     It 'tracks independent repository and Image Set schema contracts' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $contracts = @{
-            'repository.schema.json' = 'winpe-recovery.repository'
+            'repository.schema.json' = 'evac.repository'
             'image-set-manifest.schema.json' =
-                'winpe-recovery.image-set-manifest'
+                'evac.image-set-manifest'
             'image-set-metadata.schema.json' =
-                'winpe-recovery.image-set-metadata'
+                'evac.image-set-metadata'
             'image-set-checksums.schema.json' =
-                'winpe-recovery.image-set-checksums'
+                'evac.image-set-checksums'
             'image-set-layout.schema.json' =
-                'winpe-recovery.image-set-layout'
-            'image-catalog.schema.json' = 'winpe-recovery.image-catalog'
+                'evac.image-set-layout'
+            'image-catalog.schema.json' = 'evac.image-catalog'
             'build-provenance.schema.json' =
-                'winpe-recovery.build-provenance'
-            'log-event.schema.json' = 'winpe-recovery.log-event'
+                'evac.build-provenance'
+            'log-event.schema.json' = 'evac.log-event'
             'runtime-qualification.schema.json' =
-                'winpe-recovery.runtime-qualification'
+                'evac.runtime-qualification'
             'preflight-report.schema.json' =
-                'winpe-recovery.preflight-report'
+                'evac.preflight-report'
         }
 
         foreach ($name in $contracts.Keys) {
@@ -127,7 +127,8 @@ Describe 'Repository safety conventions' {
 
             $schema.'$schema' | Should -Be `
                 'https://json-schema.org/draft/2020-12/schema'
-            $schema.properties.SchemaId.const | Should -Be $contracts[$name]
+            $schema.properties.SchemaId.enum[0] | Should -Be $contracts[$name]
+            $schema.properties.SchemaId.enum | Should -Contain ($contracts[$name] -replace '^evac\.', 'winpe-recovery.')
             $expectedVersion = switch ($name) {
                 'build-provenance.schema.json' { '1.3' }
                 'runtime-qualification.schema.json' { '1.1' }

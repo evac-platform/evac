@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/repository-1.0.json",
-  "title": "WinPE Recovery image repository marker",
+  "$id": "https://evac-platform.github.io/evac/schemas/repository-1.0.json",
+  "title": "EVAC image repository marker",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "RepositoryId", "CreatedAtUtc", "PublicationMode"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.repository" },
+    "SchemaId": { "enum": ["evac.repository", "winpe-recovery.repository"] },
     "SchemaVersion": { "const": "1.0" },
     "RepositoryId": { "type": "string", "format": "uuid" },
     "CreatedAtUtc": { "type": "string", "format": "date-time" },

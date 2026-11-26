@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/gpt-disk-layout-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/gpt-disk-layout-1.0.json",
   "title": "Read-only Windows-reported GPT metadata bound to fresh discovery",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "DiskStableId", "DiskGuid", "DiskSizeBytes", "LogicalSectorSize", "PhysicalSectorSize", "StartingUsableOffsetBytes", "UsableLengthBytes", "MaximumPartitionCount", "ReportedEntryCount", "Partitions", "AuthorizesMutation", "ContentVerified", "NativeSource", "LayoutFingerprint"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.gpt-disk-layout" },
+    "SchemaId": { "enum": ["evac.gpt-disk-layout", "winpe-recovery.gpt-disk-layout"] },
     "SchemaVersion": { "const": "1.0" },
     "DiskStableId": { "type": "string", "minLength": 1 },
     "DiskGuid": { "type": "string", "format": "uuid" },

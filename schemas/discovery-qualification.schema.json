@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/discovery-qualification-2.1.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/discovery-qualification-2.1.json",
   "title": "Recovery discovery qualification evidence",
   "type": "object",
   "required": [
@@ -10,7 +10,7 @@
     "Preflight", "StorageInventory", "WindowsInstallations", "Errors", "Evidence"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.discovery-qualification" },
+    "SchemaId": { "enum": ["evac.discovery-qualification", "winpe-recovery.discovery-qualification"] },
     "SchemaVersion": { "const": "2.1" },
     "CollectedAtUtc": { "type": "string", "format": "date-time" },
     "Time": { "type": "object" },

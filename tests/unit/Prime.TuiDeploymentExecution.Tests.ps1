@@ -1,0 +1,105 @@
+#Requires -Version 5.1
+Describe 'TUI guarded deployment execution' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '../../src/Tui/Prime.Tui.psd1') -Force }
+    BeforeEach {
+        InModuleScope Prime.Tui {
+            $script:plan=[pscustomobject]@{
+                OperationId='22222222-2222-2222-2222-222222222222';ProviderId='microsoft.dism'
+                Parameters=[pscustomobject]@{
+                    Source=[pscustomobject]@{ImageSetId='image-set';ImageIndex=1;ImagePath='R:\image.wim';RepositoryPath='R:\EvacImages';RepositoryDiskStableId='repo-disk';RepositoryPartitionStableId='repo-partition'}
+                    Target=[pscustomobject]@{DiskStableId='target-disk';WindowsPartitionStableId='windows-partition';WindowsRoot='W:\';SystemPartitionStableId='efi-partition';SystemRoot='S:\'}
+                }
+                PlannedMutations=@([pscustomobject]@{Sequence=1;Action='ApplyImage';Source='R:\image.wim';Target='W:\'},[pscustomobject]@{Sequence=2;Action='ProvisionBootFiles';Source='W:\';Target='S:\'})
+            }
+            $script:challenge=[pscustomobject]@{OperationId=$script:plan.OperationId;RequiredPhrase='DEPLOY target-disk';Warnings=@('Empty target required')}
+            $script:phrase='DEPLOY target-disk';$script:confirmationStatus='Succeeded';$script:executionStatus='SucceededWithWarnings';$script:verificationStatus='Succeeded';$script:passed=$true
+            $script:verificationPlan=[pscustomobject]@{OperationId='verify'}
+            $script:state=New-PrimeTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[Guid]::NewGuid()})
+            Mock Write-Host {}
+            Mock Read-Host { $script:phrase }
+            Mock Invoke-PrimeCommand {
+                switch ($Name) {
+                    'operation.confirmation' { return [pscustomobject]@{Status=$script:confirmationStatus;Data=$script:challenge;Errors=@()} }
+                    'deployment.execute' { return [pscustomobject]@{Status=$script:executionStatus;Data=[pscustomobject]@{EvidencePath='W:\evidence.json';VerificationPlan=$script:verificationPlan};Errors=@()} }
+                    'deployment.verify' { return [pscustomobject]@{Status=$script:verificationStatus;Data=[pscustomobject]@{Passed=$script:passed;BootTested=$false};Errors=@()} }
+                    default { throw "Unexpected command $Name" }
+                }
+            }
+        }
+    }
+    It 'binds execution to the exact plan and challenge, then verifies the returned plan without claiming Windows boot' {
+        InModuleScope Prime.Tui {
+            [void](Invoke-PrimeTuiConfirmedDeployment $script:state $script:plan)
+            $script:state.CurrentViewModel.Status | Should -Be 'SucceededWithWarnings'
+            $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'verification passed.*boot has not been tested'
+            Should -Invoke Invoke-PrimeCommand -Times 1 -ParameterFilter { $Name -eq 'deployment.execute' -and $Parameters.Plan -eq $script:plan -and $Parameters.Challenge -eq $script:challenge -and $Parameters.ConfirmedPlanId -eq $script:plan.OperationId -and $Parameters.ConfirmationText -ceq 'DEPLOY target-disk' }
+            Should -Invoke Invoke-PrimeCommand -Times 1 -ParameterFilter { $Name -eq 'deployment.verify' -and $Parameters.VerificationPlan -eq $script:verificationPlan }
+            Should -Invoke Write-Host -ParameterFilter { $Object -match 'Windows partition: windows-partition.*W:' }
+            Should -Invoke Write-Host -ParameterFilter { $Object -match 'EFI partition: efi-partition.*S:' }
+            Should -Invoke Write-Host -ParameterFilter { $Object -match 'Repository disk: repo-disk.*repo-partition' }
+            Should -Invoke Write-Host -ParameterFilter { $Object -match 'ProvisionBootFiles.*W:.*S:' }
+            $script:state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
+            $script:state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
+        }
+    }
+    It 'cancels without mutation or verification for a non-exact phrase' -ForEach @(@{Phrase=''},@{Phrase='deploy target-disk'},@{Phrase='DEPLOY target-disk '},@{Phrase='yes'}) {
+        InModuleScope Prime.Tui -Parameters @{Phrase=$Phrase} {
+            param($Phrase)
+            $script:phrase=$Phrase
+            [void](Invoke-PrimeTuiConfirmedDeployment $script:state $script:plan)
+            $script:state.CurrentViewModel.Status | Should -Be 'Cancelled'
+            Should -Invoke Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'deployment.execute' -or $Name -eq 'deployment.verify' }
+        }
+    }
+    It 'stops when confirmation preparation fails' {
+        InModuleScope Prime.Tui {
+            $script:confirmationStatus='Failed'
+            [void](Invoke-PrimeTuiConfirmedDeployment $script:state $script:plan)
+            $script:state.CurrentViewModel.Status | Should -Be 'Failed'
+            Should -Invoke Read-Host -Times 0
+            Should -Invoke Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'deployment.execute' }
+        }
+    }
+    It 'rejects another operation challenge before prompting' {
+        InModuleScope Prime.Tui {
+            $script:challenge.OperationId='other'
+            [void](Invoke-PrimeTuiConfirmedDeployment $script:state $script:plan)
+            $script:state.CurrentViewModel.Status | Should -Be 'Failed'
+            Should -Invoke Read-Host -Times 0
+        }
+    }
+    It 'does not verify after failed execution and warns about partial changes' {
+        InModuleScope Prime.Tui {
+            $script:executionStatus='Failed'
+            [void](Invoke-PrimeTuiConfirmedDeployment $script:state $script:plan)
+            $script:state.CurrentViewModel.Status | Should -Be 'Failed'
+            $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'partial changes may remain'
+            Should -Invoke Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'deployment.verify' }
+        }
+    }
+    It 'stops on cancelled execution without trying verification' {
+        InModuleScope Prime.Tui {
+            $script:executionStatus='Cancelled'
+            [void](Invoke-PrimeTuiConfirmedDeployment $script:state $script:plan)
+            $script:state.CurrentViewModel.Status | Should -Be 'Cancelled'
+            $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'partial changes may remain'
+            Should -Invoke Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'deployment.verify' }
+        }
+    }
+    It 'fails if execution omits its verification plan' {
+        InModuleScope Prime.Tui {
+            $script:verificationPlan=$null
+            [void](Invoke-PrimeTuiConfirmedDeployment $script:state $script:plan)
+            $script:state.CurrentViewModel.Status | Should -Be 'Failed'
+            Should -Invoke Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'deployment.verify' }
+        }
+    }
+    It 'reports verification failure' {
+        InModuleScope Prime.Tui {
+            $script:passed=$false
+            [void](Invoke-PrimeTuiConfirmedDeployment $script:state $script:plan)
+            $script:state.CurrentViewModel.Status | Should -Be 'Failed'
+            $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'verification failed'
+        }
+    }
+}

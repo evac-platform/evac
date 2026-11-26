@@ -25,8 +25,8 @@ param (
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$buildPlanningPath = Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1'
-$validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
+$buildPlanningPath = Join-Path $PSScriptRoot 'Scout.BuildPlanning.psd1'
+$validationPath = Join-Path $PSScriptRoot 'Scout.BuildValidation.psm1'
 
 Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
@@ -35,7 +35,7 @@ $adkParameters = @{}
 if ($PSBoundParameters.ContainsKey('AdkRoot')) {
     $adkParameters.AdkRoot = $AdkRoot
 }
-$adkEnvironment = Resolve-RecoveryAdkEnvironment @adkParameters
+$adkEnvironment = Resolve-ScoutAdkEnvironment @adkParameters
 
 if ([string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
     $OptionalComponentRoot = $adkEnvironment.OptionalComponentRoot
@@ -45,7 +45,7 @@ if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
         $PSScriptRoot `
         'profiles/WinPE-Recovery.amd64.psd1'
 }
-$buildProfile = Import-RecoveryWinPEBuildProfile `
+$buildProfile = Import-ScoutWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
     -OptionalComponentRoot $OptionalComponentRoot `
     -AllowMissingPackages
@@ -64,5 +64,5 @@ elseif ($PassThru) {
     $result
 }
 else {
-    Format-RecoveryBuildQualificationReport -InputObject $result
+    Format-ScoutBuildQualificationReport -InputObject $result
 }

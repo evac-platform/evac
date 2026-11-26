@@ -1,11 +1,11 @@
-function Set-RecoveryConsoleMaximized {
+function Set-PrimeConsoleMaximized {
     [CmdletBinding()]
     param()
 
     try {
-        $nativeType = 'RecoveryPlatform.ConsoleNativeMethods' -as [type]
+        $nativeType = 'Prime.ConsoleNativeMethods' -as [type]
         if ($null -eq $nativeType) {
-            $nativeType = Add-Type -Namespace RecoveryPlatform `
+            $nativeType = Add-Type -Namespace Prime `
                 -Name ConsoleNativeMethods `
                 -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("kernel32.dll")]

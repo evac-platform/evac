@@ -92,7 +92,7 @@ foreach($name in @('NativeWifiP','EapHost','WlanSvc','NetAdapterCx','WifiCx','Wd
 
 $build=(Get-Item -LiteralPath (Join-Path $system32 'wlansvc.dll')).VersionInfo.ProductVersion
 $manifest=[ordered]@{
-    SchemaId='winpe-recovery.wlan-package';SchemaVersion='1.0';Architecture='amd64'
+    SchemaId='evac.wlan-package';SchemaVersion='1.0';Architecture='amd64'
     SourceBuild=($build -replace '[^\d.].*$','')
     PreparedAtUtc=[DateTime]::UtcNow.ToString('o')
     Notice='Microsoft binaries from a licensed Windows install. Local use only; do not commit or redistribute.'

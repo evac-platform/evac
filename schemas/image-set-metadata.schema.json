@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-set-metadata-1.0.json",
-  "title": "Editable WinPE Recovery Image Set metadata",
+  "$id": "https://evac-platform.github.io/evac/schemas/image-set-metadata-1.0.json",
+  "title": "Editable EVAC Image Set metadata",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "ImageSetId", "FriendlyName", "UpdatedAtUtc", "Tags"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.image-set-metadata" },
+    "SchemaId": { "enum": ["evac.image-set-metadata", "winpe-recovery.image-set-metadata"] },
     "SchemaVersion": { "const": "1.0" },
     "ImageSetId": { "type": "string", "format": "uuid" },
     "FriendlyName": { "type": "string", "minLength": 1, "maxLength": 200 },

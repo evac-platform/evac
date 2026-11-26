@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-progress-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/operation-progress-1.0.json",
   "title": "Recovery operation progress",
   "type": "object",
   "required": [
@@ -19,7 +19,7 @@
     "TimestampUtc"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.operation-progress" },
+    "SchemaId": { "enum": ["evac.operation-progress", "winpe-recovery.operation-progress"] },
     "SchemaVersion": { "const": "1.0" },
     "OperationId": {
       "type": "string",

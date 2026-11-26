@@ -1,16 +1,16 @@
-function Move-RecoveryTuiSelection {
+function Move-PrimeTuiSelection {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
         [Parameter(Mandatory)][ValidateSet(-1, 1)][int]$Direction
     )
 
-    $count = @(Get-RecoveryTuiMenuItems -State $State).Count
+    $count = @(Get-PrimeTuiMenuItems -State $State).Count
     $State.SelectedIndex = ($State.SelectedIndex + $Direction + $count) % $count
     return $State
 }
 
-function Get-RecoveryTuiCachedViewModel {
+function Get-PrimeTuiCachedViewModel {
     <#
     .SYNOPSIS
     Returns the cached read-only view for a page while it is younger than the
@@ -22,9 +22,9 @@ function Get-RecoveryTuiCachedViewModel {
         [Parameter(Mandatory)][object]$Page
     )
 
-    $lifetime = [int](Get-RecoveryTuiPropertyValue $Page 'CacheSeconds' 0)
+    $lifetime = [int](Get-PrimeTuiPropertyValue $Page 'CacheSeconds' 0)
     if ($lifetime -le 0) { return $null }
-    $cache = Get-RecoveryTuiPropertyValue $State 'PageCache'
+    $cache = Get-PrimeTuiPropertyValue $State 'PageCache'
     if ($null -eq $cache -or -not $cache.ContainsKey([string]$Page.Id)) {
         return $null
     }
@@ -35,7 +35,7 @@ function Get-RecoveryTuiCachedViewModel {
     return $entry
 }
 
-function Clear-RecoveryTuiPageCache {
+function Clear-PrimeTuiPageCache {
     <#
     .SYNOPSIS
     Drops every cached read-only view. Called after any interactive workflow,
@@ -44,12 +44,12 @@ function Clear-RecoveryTuiPageCache {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
-    $cache = Get-RecoveryTuiPropertyValue $State 'PageCache'
+    $cache = Get-PrimeTuiPropertyValue $State 'PageCache'
     if ($null -ne $cache) { $cache.Clear() }
     return $State
 }
 
-function Set-RecoveryTuiPage {
+function Set-PrimeTuiPage {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -61,10 +61,10 @@ function Set-RecoveryTuiPage {
         throw "Unknown TUI page: $PageId"
     }
     $State.CurrentPageId = $PageId
-    return Update-RecoveryTuiViewModel -State $State -Force:$Force
+    return Update-PrimeTuiViewModel -State $State -Force:$Force
 }
 
-function Invoke-RecoveryTuiAction {
+function Invoke-PrimeTuiAction {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -74,55 +74,55 @@ function Invoke-RecoveryTuiAction {
     )
 
     switch ($Action) {
-        'Details' { Show-RecoveryTuiDetails -State $State; return $State }
-        'Up' { return Move-RecoveryTuiSelection -State $State -Direction -1 }
-        'Down' { return Move-RecoveryTuiSelection -State $State -Direction 1 }
+        'Details' { Show-PrimeTuiDetails -State $State; return $State }
+        'Up' { return Move-PrimeTuiSelection -State $State -Direction -1 }
+        'Down' { return Move-PrimeTuiSelection -State $State -Direction 1 }
         'Open' {
-            $page = Get-RecoveryTuiSelectedItem -State $State
+            $page = Get-PrimeTuiSelectedItem -State $State
             if ($page.Kind -eq 'Menu') {
-                return Open-RecoveryTuiMenu -State $State -MenuId $page.Id
+                return Open-PrimeTuiMenu -State $State -MenuId $page.Id
             }
             $workflows = @{
-                time = 'Invoke-RecoveryTuiTimeMenu'
-                analytics = 'Invoke-RecoveryTuiAnalyticsDump'
-                drivers = 'Invoke-RecoveryTuiAutomaticDriverRecovery'
-                images = 'Invoke-RecoveryTuiImageCatalog'
-                capture = 'Invoke-RecoveryTuiCapturePlan'
-                'capture-vhdx' = 'Invoke-RecoveryTuiVhdxCapture'
-                restore = 'Invoke-RecoveryTuiRestorePlan'
-                'restore-mrimg' = 'Invoke-RecoveryTuiMacriumRestore'
-                'wipe-disk' = 'Invoke-RecoveryTuiDiskWipe'
-                deploy = 'Invoke-RecoveryTuiDeploymentPlan'
-                'boot-repair' = 'Invoke-RecoveryTuiBootRepairPlan'
-                layout = 'Invoke-RecoveryTuiLayoutPlan'
-                browser = 'Invoke-RecoveryTuiBrowser'
+                time = 'Invoke-PrimeTuiTimeMenu'
+                analytics = 'Invoke-PrimeTuiAnalyticsDump'
+                drivers = 'Invoke-PrimeTuiAutomaticDriverRecovery'
+                images = 'Invoke-PrimeTuiImageCatalog'
+                capture = 'Invoke-PrimeTuiCapturePlan'
+                'capture-vhdx' = 'Invoke-PrimeTuiVhdxCapture'
+                restore = 'Invoke-PrimeTuiRestorePlan'
+                'restore-mrimg' = 'Invoke-PrimeTuiMacriumRestore'
+                'wipe-disk' = 'Invoke-PrimeTuiDiskWipe'
+                deploy = 'Invoke-PrimeTuiDeploymentPlan'
+                'boot-repair' = 'Invoke-PrimeTuiBootRepairPlan'
+                layout = 'Invoke-PrimeTuiLayoutPlan'
+                browser = 'Invoke-PrimeTuiBrowser'
             }
             if ($workflows.ContainsKey([string]$page.Id)) {
                 try { return & $workflows[[string]$page.Id] -State $State }
                 finally {
                     # A workflow may have changed what the read-only pages show,
                     # and its prompts leave text below the frame: repaint clean.
-                    [void](Clear-RecoveryTuiPageCache -State $State)
-                    Set-RecoveryTuiStateValue $State 'RenderInitialized' $false
+                    [void](Clear-PrimeTuiPageCache -State $State)
+                    Set-PrimeTuiStateValue $State 'RenderInitialized' $false
                 }
             }
-            return Set-RecoveryTuiPage -State $State -PageId $page.Id
+            return Set-PrimeTuiPage -State $State -PageId $page.Id
         }
         'Home' {
-            Set-RecoveryTuiStateValue $State 'MenuId' 'root'
+            Set-PrimeTuiStateValue $State 'MenuId' 'root'
             $State.SelectedIndex = 0
             # The first screen is just the menu: no status text underneath.
             # Platform Status stays available under System Information.
             $State.CurrentPageId = 'root'
             $State.CurrentViewModel = $null
-            Set-RecoveryTuiStateValue $State 'LastLoad' $null
+            Set-PrimeTuiStateValue $State 'LastLoad' $null
             return $State
         }
         'Refresh' {
             $current = @($State.Pages | Where-Object Id -eq $State.CurrentPageId)
             if ($current.Count -eq 1 -and
-                    [int](Get-RecoveryTuiPropertyValue $current[0] 'CacheSeconds' 0) -gt 0) {
-                return Set-RecoveryTuiPage -State $State -PageId $current[0].Id -Force
+                    [int](Get-PrimeTuiPropertyValue $current[0] 'CacheSeconds' 0) -gt 0) {
+                return Set-PrimeTuiPage -State $State -PageId $current[0].Id -Force
             }
             $State.LastMessage = 'Nothing to refresh on this screen.'
             return $State

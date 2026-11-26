@@ -40,7 +40,7 @@ elevation broker is unchanged: no System32 or registry edits happen at build tim
 
 ## Runtime behavior
 
-`Install-RecoveryWlanStack` (module `Recovery.Wlan`) runs only when a technician
+`Install-PrimeWlanStack` (module `Prime.Wlan`) runs only when a technician
 starts `network.wifi.discover` or `network.recover` with a Wi-Fi SSID. It
 re-verifies the package, copies files into `%SystemRoot%` without replacing any
 existing file, registers allowlisted services (never replacing an existing one,

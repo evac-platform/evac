@@ -1,12 +1,12 @@
-function Select-RecoveryTuiRepository {
+function Select-PrimeTuiRepository {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
     Write-Host 'Finding connected recovery image repositories...'
     $choices=@()
     try {
-        $result=Recovery.Commands\Invoke-RecoveryCommand -Name 'images.repositories' -Context $State.PlatformContext
+        $result=Prime.Commands\Invoke-PrimeCommand -Name 'images.repositories' -Context $State.PlatformContext
         if ($result.Status -ne 'Succeeded') { throw 'Automatic repository discovery failed.' }
-        foreach($warning in @(Get-RecoveryTuiPropertyValue $result.Data 'SearchWarnings' @())) { Write-Host $warning }
+        foreach($warning in @(Get-PrimeTuiPropertyValue $result.Data 'SearchWarnings' @())) { Write-Host $warning }
         $choices=@($result.Data.Repositories | Where-Object CanSelect -eq $true)
         foreach($entry in @($result.Data.Repositories | Where-Object CanSelect -ne $true)) {
             Write-Host ("Unavailable: {0} - {1} {2}" -f $entry.RepositoryPath,$entry.State,$entry.Reason)
@@ -33,7 +33,7 @@ function Select-RecoveryTuiRepository {
     return [pscustomobject]@{RepositoryPath=$answer;RepositoryId=$null;DiskStableId=$null;PartitionStableId=$null}
 }
 
-function Invoke-RecoveryTuiPageCommand {
+function Invoke-PrimeTuiPageCommand {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$Page,
@@ -43,18 +43,18 @@ function Invoke-RecoveryTuiPageCommand {
     if (-not $Page.Wired) {
         return $null
     }
-    return Recovery.Commands\Invoke-RecoveryCommand `
+    return Prime.Commands\Invoke-PrimeCommand `
         -Name $Page.Command `
         -Context $PlatformContext
 }
 
-function Invoke-RecoveryTuiImageCatalog {
+function Invoke-PrimeTuiImageCatalog {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
     $page = @($State.Pages | Where-Object Id -eq 'images')[0]
     try {
-        $repositorySelection = Select-RecoveryTuiRepository -State $State
+        $repositorySelection = Select-PrimeTuiRepository -State $State
         $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
     catch {
@@ -77,11 +77,11 @@ function Invoke-RecoveryTuiImageCatalog {
 
     $State.LastImageRepositoryPath = $repositoryPath
     try {
-        $result = Recovery.Commands\Invoke-RecoveryCommand `
+        $result = Prime.Commands\Invoke-PrimeCommand `
             -Name 'images.catalog' `
             -Context $State.PlatformContext `
             -Parameters @{ RepositoryPath = $repositoryPath }
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page `
             -CommandResult $result
     }
@@ -97,11 +97,11 @@ function Invoke-RecoveryTuiImageCatalog {
     return $State
 }
 
-function Select-RecoveryTuiWindowsInstallation {
+function Select-PrimeTuiWindowsInstallation {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
-    $result = Recovery.Commands\Invoke-RecoveryCommand `
+    $result = Prime.Commands\Invoke-PrimeCommand `
         -Name 'windows.installations' -Context $State.PlatformContext
     if ([string]$result.Status -ne 'Succeeded') {
         throw 'Windows discovery failed. Return to Storage Inventory and refresh before retrying.'
@@ -121,7 +121,7 @@ function Select-RecoveryTuiWindowsInstallation {
         $entry = $choices[$index]
         Write-Host ('{0}. {1} Windows - Disk {2}, Partition {3}, {4}' -f
             ($index + 1), $entry.RootPath, $entry.DiskNumber, $entry.PartitionNumber,
-            (Format-RecoveryTuiByteSize $entry.SizeBytes))
+            (Format-PrimeTuiByteSize $entry.SizeBytes))
     }
     if ($choices.Count -eq 0) {
         throw 'No accessible offline Windows installations with stable identities were found. Locked or unmounted volumes may need attention in Storage Inventory.'
@@ -135,11 +135,11 @@ function Select-RecoveryTuiWindowsInstallation {
     return [pscustomobject]@{ Installation = $choices[$number - 1]; Inventory = $data.Inventory }
 }
 
-function Invoke-RecoveryTuiCapturePlan {
+function Invoke-PrimeTuiCapturePlan {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
-    try { return Invoke-RecoveryTuiCapturePlanCore -State $State }
+    try { return Invoke-PrimeTuiCapturePlanCore -State $State }
     finally {
         # Retain the displayed outcome, never execution plans or confirmations.
         if ($null -ne $State.PlatformContext) {
@@ -157,7 +157,7 @@ function Invoke-RecoveryTuiCapturePlan {
     }
 }
 
-function Select-RecoveryTuiCaptureCompression {
+function Select-PrimeTuiCaptureCompression {
     Write-Host 'Capture priority:'
     Write-Host '1. Speed / testing - no compression, largest image (default)'
     Write-Host '2. Balanced - light compression'
@@ -173,13 +173,13 @@ function Select-RecoveryTuiCaptureCompression {
     }
 }
 
-function Invoke-RecoveryTuiCapturePlanCore {
+function Invoke-PrimeTuiCapturePlanCore {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
     $page = @($State.Pages | Where-Object Id -eq 'capture')[0]
     $State.CurrentPageId = 'capture'
-    try { $selection = Select-RecoveryTuiWindowsInstallation -State $State }
+    try { $selection = Select-PrimeTuiWindowsInstallation -State $State }
     catch {
         $State.CurrentViewModel = [pscustomobject]@{
             PageId='capture'; Title=$page.Title; Status='Failed'; Lines=@($_.Exception.Message)
@@ -202,7 +202,7 @@ function Invoke-RecoveryTuiCapturePlanCore {
     [UInt64]$sourceSizeBytes = $source.SizeBytes
 
     try {
-        $repositorySelection = Select-RecoveryTuiRepository -State $State
+        $repositorySelection = Select-PrimeTuiRepository -State $State
         $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
     catch {
@@ -222,7 +222,7 @@ function Invoke-RecoveryTuiCapturePlanCore {
     }
 
     try {
-        $catalogResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $catalogResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'images.catalog' `
             -Context $State.PlatformContext `
             -Parameters @{ RepositoryPath = $repositoryPath }
@@ -236,7 +236,7 @@ function Invoke-RecoveryTuiCapturePlanCore {
         return $State
     }
     if ([string]$catalogResult.Status -ne 'Succeeded') {
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page -CommandResult $catalogResult
         return $State
     }
@@ -276,7 +276,7 @@ function Invoke-RecoveryTuiCapturePlanCore {
         $values[$field.Name] = $value.Trim()
     }
 
-    try { $compression = Select-RecoveryTuiCaptureCompression }
+    try { $compression = Select-PrimeTuiCaptureCompression }
     catch {
         $State.CurrentViewModel = [pscustomobject]@{
             PageId='capture';Title=$page.Title;Status='Failed';Lines=@($_.Exception.Message)
@@ -304,7 +304,7 @@ function Invoke-RecoveryTuiCapturePlanCore {
         Compression = $compression
     }
     try {
-        $result = Recovery.Commands\Invoke-RecoveryCommand `
+        $result = Prime.Commands\Invoke-PrimeCommand `
             -Name 'capture.simulate' `
             -Context $State.PlatformContext `
             -Parameters $parameters
@@ -317,16 +317,16 @@ function Invoke-RecoveryTuiCapturePlanCore {
         }
         return $State
     }
-    $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+    $State.CurrentViewModel = Get-PrimeTuiViewModel `
         -Page $page `
         -CommandResult $result
     if ([string]$result.Status -eq 'Succeeded') {
-        return Invoke-RecoveryTuiConfirmedCapture -State $State -Plan $result.Data
+        return Invoke-PrimeTuiConfirmedCapture -State $State -Plan $result.Data
     }
     return $State
 }
 
-function Invoke-RecoveryTuiConfirmedCapture {
+function Invoke-PrimeTuiConfirmedCapture {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -336,7 +336,7 @@ function Invoke-RecoveryTuiConfirmedCapture {
     $lines = New-Object System.Collections.Generic.List[string]
     $status = 'Failed'
     try {
-        $prepared = Recovery.Commands\Invoke-RecoveryCommand `
+        $prepared = Prime.Commands\Invoke-PrimeCommand `
             -Name 'operation.confirmation' -Context $State.PlatformContext `
             -Parameters @{ Plan = $Plan }
         if ([string]$prepared.Status -ne 'Succeeded') {
@@ -353,7 +353,7 @@ function Invoke-RecoveryTuiConfirmedCapture {
         Write-Host "Source disk: $($Plan.Parameters.Source.DiskStableId)"
         Write-Host "Source partition: $($Plan.Parameters.Source.PartitionStableId)"
         Write-Host "Repository: $($Plan.Parameters.Repository.RepositoryPath)"
-        Write-Host "Capture priority: $(Get-RecoveryTuiPropertyValue $Plan.Parameters 'Compression' 'Balanced')"
+        Write-Host "Capture priority: $(Get-PrimeTuiPropertyValue $Plan.Parameters 'Compression' 'Balanced')"
         foreach ($mutation in @($Plan.PlannedMutations)) {
             Write-Host ('{0}. {1}: {2} -> {3}' -f $mutation.Sequence,
                 $mutation.Action, $mutation.Source, $mutation.Target)
@@ -369,30 +369,30 @@ function Invoke-RecoveryTuiConfirmedCapture {
             $lines.Add('Capture was cancelled. No capture was executed.')
         }
         else {
-            $capture = Recovery.Commands\Invoke-RecoveryCommand `
+            $capture = Prime.Commands\Invoke-PrimeCommand `
                 -Name 'capture.execute' -Context $State.PlatformContext `
                 -Parameters @{
                     Plan = $Plan; Challenge = $challenge
                     ConfirmedPlanId = $Plan.OperationId; ConfirmationText = [string]$challenge.RequiredPhrase
                 }
             $status = [string]$capture.Status
-            $staging = Get-RecoveryTuiPropertyValue $capture.Data 'StagingPath' ''
+            $staging = Get-PrimeTuiPropertyValue $capture.Data 'StagingPath' ''
             if (-not [string]::IsNullOrWhiteSpace([string]$staging)) {
                 $lines.Add("Staged capture: $staging")
             }
             if ($status -in @('Succeeded', 'SucceededWithWarnings')) {
-                $verificationPlan = Get-RecoveryTuiPropertyValue $capture.Data 'VerificationPlan'
+                $verificationPlan = Get-PrimeTuiPropertyValue $capture.Data 'VerificationPlan'
                 if ($null -eq $verificationPlan) { throw 'Capture returned no verification plan.' }
-                Assert-RecoveryTuiCaptureContinuation -ApprovedCapturePlan $Plan -Plan $verificationPlan -Kind Verification
+                Assert-PrimeTuiCaptureContinuation -ApprovedCapturePlan $Plan -Plan $verificationPlan -Kind Verification
                 Write-Host 'Verifying captured image...'
-                $verified = Recovery.Commands\Invoke-RecoveryCommand `
+                $verified = Prime.Commands\Invoke-PrimeCommand `
                     -Name 'capture.verify' -Context $State.PlatformContext `
                     -Parameters @{ VerificationPlan = $verificationPlan }
                 if ([string]$verified.Status -in @('Succeeded', 'SucceededWithWarnings') -and
-                    (Get-RecoveryTuiPropertyValue $verified.Data 'Passed' $false) -eq $true) {
+                    (Get-PrimeTuiPropertyValue $verified.Data 'Passed' $false) -eq $true) {
                     $status = 'SucceededWithWarnings'
                     $lines.Add('Read-only verification passed.')
-                    $completion = Invoke-RecoveryTuiCapturePublication -State $State `
+                    $completion = Invoke-PrimeTuiCapturePublication -State $State `
                         -VerificationPlan $verificationPlan -VerificationResult $verified -ApprovedCapturePlan $Plan
                     foreach ($line in @($completion.Lines)) { $lines.Add([string]$line) }
                     $status = $completion.Status
@@ -403,14 +403,14 @@ function Invoke-RecoveryTuiConfirmedCapture {
                 }
                 foreach ($errorRecord in @($verified.Errors)) {
                     $lines.Add([string]$errorRecord.Message)
-                    $detail = Get-RecoveryTuiPropertyValue $errorRecord 'TechnicalDetails' ''
+                    $detail = Get-PrimeTuiPropertyValue $errorRecord 'TechnicalDetails' ''
                     if ($detail) { $lines.Add([string]$detail) }
                 }
             }
             else { $lines.Add('Capture did not complete. Inspect preserved staging before retrying.') }
             foreach ($errorRecord in @($capture.Errors)) {
                     $lines.Add([string]$errorRecord.Message)
-                    $detail = Get-RecoveryTuiPropertyValue $errorRecord 'TechnicalDetails' ''
+                    $detail = Get-PrimeTuiPropertyValue $errorRecord 'TechnicalDetails' ''
                     if ($detail) { $lines.Add([string]$detail) }
                 }
         }
@@ -425,7 +425,7 @@ function Invoke-RecoveryTuiConfirmedCapture {
     return $State
 }
 
-function Assert-RecoveryTuiCaptureContinuation {
+function Assert-PrimeTuiCaptureContinuation {
     param([object]$ApprovedCapturePlan, [object]$Plan,
         [ValidateSet('Verification','Evidence','Publication')][string]$Kind)
     $approved = $ApprovedCapturePlan.Parameters
@@ -452,11 +452,11 @@ function Assert-RecoveryTuiCaptureContinuation {
     }
 }
 
-function Invoke-RecoveryTuiApprovedCaptureMutation {
+function Invoke-PrimeTuiApprovedCaptureMutation {
     param([object]$State, [object]$ApprovedCapturePlan, [object]$Plan,
         [ValidateSet('Evidence','Publication')][string]$Kind)
-    Assert-RecoveryTuiCaptureContinuation -ApprovedCapturePlan $ApprovedCapturePlan -Plan $Plan -Kind $Kind
-    $prepared = Recovery.Commands\Invoke-RecoveryCommand -Name 'operation.confirmation' `
+    Assert-PrimeTuiCaptureContinuation -ApprovedCapturePlan $ApprovedCapturePlan -Plan $Plan -Kind $Kind
+    $prepared = Prime.Commands\Invoke-PrimeCommand -Name 'operation.confirmation' `
         -Context $State.PlatformContext -Parameters @{Plan=$Plan}
     if ([string]$prepared.Status -ne 'Succeeded' -or
         [string]$prepared.Data.OperationId -cne [string]$Plan.OperationId -or
@@ -464,13 +464,13 @@ function Invoke-RecoveryTuiApprovedCaptureMutation {
         throw 'Capture continuation confirmation does not match its plan.'
     }
     $command = if ($Kind -eq 'Evidence') { 'capture.evidence.execute' } else { 'capture.publish.execute' }
-    return Recovery.Commands\Invoke-RecoveryCommand -Name $command -Context $State.PlatformContext -Parameters @{
+    return Prime.Commands\Invoke-PrimeCommand -Name $command -Context $State.PlatformContext -Parameters @{
         Plan=$Plan; Challenge=$prepared.Data; ConfirmedPlanId=$Plan.OperationId
         ConfirmationText=[string]$prepared.Data.RequiredPhrase
     }
 }
 
-function Invoke-RecoveryTuiCapturePublication {
+function Invoke-PrimeTuiCapturePublication {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -481,24 +481,24 @@ function Invoke-RecoveryTuiCapturePublication {
     $lines = New-Object System.Collections.Generic.List[string]
     $status = 'Failed'
     try {
-        Assert-RecoveryTuiCaptureContinuation -ApprovedCapturePlan $ApprovedCapturePlan -Plan $VerificationPlan -Kind Verification
+        Assert-PrimeTuiCaptureContinuation -ApprovedCapturePlan $ApprovedCapturePlan -Plan $VerificationPlan -Kind Verification
         if ([string]$VerificationResult.Status -notin @('Succeeded','SucceededWithWarnings') -or
-            (Get-RecoveryTuiPropertyValue $VerificationResult.Data 'Passed' $false) -ne $true) {
+            (Get-PrimeTuiPropertyValue $VerificationResult.Data 'Passed' $false) -ne $true) {
             throw 'Verification must pass before evidence recording and publication.'
         }
         Write-Host 'Recording verification evidence...'
-        $planned = Recovery.Commands\Invoke-RecoveryCommand -Name 'capture.evidence.simulate' `
+        $planned = Prime.Commands\Invoke-PrimeCommand -Name 'capture.evidence.simulate' `
             -Context $State.PlatformContext -Parameters @{VerificationPlan=$VerificationPlan; VerificationResult=$VerificationResult}
         if ([string]$planned.Status -ne 'Succeeded') { throw 'Evidence persistence planning failed.' }
-        $recorded = Invoke-RecoveryTuiApprovedCaptureMutation -State $State -ApprovedCapturePlan $ApprovedCapturePlan -Plan $planned.Data -Kind Evidence
+        $recorded = Invoke-PrimeTuiApprovedCaptureMutation -State $State -ApprovedCapturePlan $ApprovedCapturePlan -Plan $planned.Data -Kind Evidence
         if ([string]$recorded.Status -notin @('Succeeded','SucceededWithWarnings')) {
             foreach ($errorRecord in @($recorded.Errors)) { $lines.Add([string]$errorRecord.Message); $lines.Add([string]$errorRecord.TechnicalDetails) }
             throw 'Evidence recording failed.'
         }
-        $publicationPlan = Get-RecoveryTuiPropertyValue $recorded.Data 'PublicationPlan'
+        $publicationPlan = Get-PrimeTuiPropertyValue $recorded.Data 'PublicationPlan'
         if ($null -eq $publicationPlan) { throw 'Evidence recording returned no publication plan.' }
         Write-Host 'Publishing verified image...'
-        $published = Invoke-RecoveryTuiApprovedCaptureMutation -State $State -ApprovedCapturePlan $ApprovedCapturePlan -Plan $publicationPlan -Kind Publication
+        $published = Invoke-PrimeTuiApprovedCaptureMutation -State $State -ApprovedCapturePlan $ApprovedCapturePlan -Plan $publicationPlan -Kind Publication
         if ([string]$published.Status -notin @('Succeeded','SucceededWithWarnings')) {
             foreach ($errorRecord in @($published.Errors)) { $lines.Add([string]$errorRecord.Message); $lines.Add([string]$errorRecord.TechnicalDetails) }
             throw 'Publication failed.'
@@ -513,7 +513,7 @@ function Invoke-RecoveryTuiCapturePublication {
     return [pscustomobject]@{ Status=$status; Lines=$lines.ToArray() }
 }
 
-function Invoke-RecoveryTuiConfirmedMutation {
+function Invoke-PrimeTuiConfirmedMutation {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -523,7 +523,7 @@ function Invoke-RecoveryTuiConfirmedMutation {
         [string[]]$ReviewLines = @()
     )
 
-    $prepared = Recovery.Commands\Invoke-RecoveryCommand `
+    $prepared = Prime.Commands\Invoke-PrimeCommand `
         -Name 'operation.confirmation' -Context $State.PlatformContext -Parameters @{ Plan = $Plan }
     if ([string]$prepared.Status -ne 'Succeeded') { throw "Could not prepare confirmation to $Label." }
     $challenge = $prepared.Data
@@ -544,21 +544,21 @@ function Invoke-RecoveryTuiConfirmedMutation {
     if ($phrase -cne [string]$challenge.RequiredPhrase) {
         return [pscustomobject]@{ Status = 'Cancelled'; Data = $null }
     }
-    return Recovery.Commands\Invoke-RecoveryCommand `
+    return Prime.Commands\Invoke-PrimeCommand `
         -Name $CommandName -Context $State.PlatformContext -Parameters @{
             Plan = $Plan; Challenge = $challenge
             ConfirmedPlanId = $Plan.OperationId; ConfirmationText = $phrase
         }
 }
 
-function Invoke-RecoveryTuiDeploymentPlan {
+function Invoke-PrimeTuiDeploymentPlan {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
     $page = @($State.Pages | Where-Object Id -eq 'deploy')[0]
     $State.CurrentPageId = 'deploy'
     try {
-        $repositorySelection = Select-RecoveryTuiRepository -State $State
+        $repositorySelection = Select-PrimeTuiRepository -State $State
         $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
     catch {
@@ -578,7 +578,7 @@ function Invoke-RecoveryTuiDeploymentPlan {
     }
 
     try {
-        $catalogResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $catalogResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'images.catalog' `
             -Context $State.PlatformContext `
             -Parameters @{ RepositoryPath = $repositoryPath }
@@ -592,7 +592,7 @@ function Invoke-RecoveryTuiDeploymentPlan {
         return $State
     }
     if ([string]$catalogResult.Status -ne 'Succeeded') {
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page -CommandResult $catalogResult
         return $State
     }
@@ -608,7 +608,7 @@ function Invoke-RecoveryTuiDeploymentPlan {
 
     $values = [ordered]@{}
     try {
-        $selectedImage = Select-RecoveryTuiCatalogImage -Catalog $catalogResult.Data -CaptureType GeneralizedDeployment
+        $selectedImage = Select-PrimeTuiCatalogImage -Catalog $catalogResult.Data -CaptureType GeneralizedDeployment
         $values.ImageSetId = [string]$selectedImage.ImageSetId
     }
     catch {
@@ -676,7 +676,7 @@ function Invoke-RecoveryTuiDeploymentPlan {
     }
 
     try {
-        $inventoryResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $inventoryResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'storage.inventory' `
             -Context $State.PlatformContext
     }
@@ -689,7 +689,7 @@ function Invoke-RecoveryTuiDeploymentPlan {
         return $State
     }
     if ([string]$inventoryResult.Status -ne 'Succeeded') {
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page -CommandResult $inventoryResult
         return $State
     }
@@ -725,27 +725,27 @@ function Invoke-RecoveryTuiDeploymentPlan {
         $windowsPartitions[0].DiskNumber -eq $targetDisks[0].DiskNumber -and
         $systemPartitions[0].DiskNumber -eq $targetDisks[0].DiskNumber -and
         [string]$systemPartitions[0].PartitionRole -eq 'EfiSystem' -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'AddressableForMutation' $false) -eq $true -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsBoot' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsSystem' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsOffline' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsReadOnly' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $windowsPartitions[0] `
+        (Get-PrimeTuiPropertyValue $windowsPartitions[0] `
             'AddressableForMutation' $false) -eq $true -and
-        (Get-RecoveryTuiPropertyValue $windowsPartitions[0] `
+        (Get-PrimeTuiPropertyValue $windowsPartitions[0] `
             'IsBoot' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $windowsPartitions[0] `
+        (Get-PrimeTuiPropertyValue $windowsPartitions[0] `
             'IsSystem' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $systemPartitions[0] `
+        (Get-PrimeTuiPropertyValue $systemPartitions[0] `
             'AddressableForMutation' $false) -eq $true -and
-        (Get-RecoveryTuiPropertyValue $systemPartitions[0] `
+        (Get-PrimeTuiPropertyValue $systemPartitions[0] `
             'IsBoot' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $systemPartitions[0] `
+        (Get-PrimeTuiPropertyValue $systemPartitions[0] `
             'IsSystem' $true) -ne $true -and
         [UInt64]$targetDisks[0].SizeBytes -gt 0 -and
         [UInt64]$windowsPartitions[0].SizeBytes -gt 0
@@ -790,7 +790,7 @@ function Invoke-RecoveryTuiDeploymentPlan {
         )
     }
     try {
-        $planResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $planResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'deployment.simulate' `
             -Context $State.PlatformContext `
             -Parameters @{
@@ -825,19 +825,19 @@ function Invoke-RecoveryTuiDeploymentPlan {
         }
         return $State
     }
-    $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+    $State.CurrentViewModel = Get-PrimeTuiViewModel `
         -Page $page -CommandResult $planResult
     if ([string]$planResult.Status -eq 'Succeeded') {
         foreach ($line in @($State.CurrentViewModel.Lines)) { Write-Host $line }
         $action = [string](Read-Host 'Enter E to review deployment to a prepared empty target; blank keeps this plan only')
         if ($action -ceq 'E') {
-            return Invoke-RecoveryTuiConfirmedDeployment -State $State -Plan $planResult.Data
+            return Invoke-PrimeTuiConfirmedDeployment -State $State -Plan $planResult.Data
         }
     }
     return $State
 }
 
-function Invoke-RecoveryTuiConfirmedDeployment {
+function Invoke-PrimeTuiConfirmedDeployment {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -859,7 +859,7 @@ function Invoke-RecoveryTuiConfirmedDeployment {
             "EFI partition: $($target.SystemPartitionStableId)  Root: $($target.SystemRoot)"
             'The Windows target must be empty. This operation does not clear or format it.'
         )
-        $executed = Invoke-RecoveryTuiConfirmedMutation -State $State -Plan $Plan `
+        $executed = Invoke-PrimeTuiConfirmedMutation -State $State -Plan $Plan `
             -CommandName 'deployment.execute' -Label 'deploy Windows' -ReviewLines $review
         $status = [string]$executed.Status
         if ($status -eq 'Cancelled') {
@@ -871,18 +871,18 @@ function Invoke-RecoveryTuiConfirmedDeployment {
             }
         }
         else {
-            $evidencePath = Get-RecoveryTuiPropertyValue $executed.Data 'EvidencePath' ''
+            $evidencePath = Get-PrimeTuiPropertyValue $executed.Data 'EvidencePath' ''
             if (-not [string]::IsNullOrWhiteSpace([string]$evidencePath)) {
                 $lines.Add("Deployment evidence: $evidencePath")
             }
             if ($status -in @('Succeeded', 'SucceededWithWarnings')) {
-                $verificationPlan = Get-RecoveryTuiPropertyValue $executed.Data 'VerificationPlan'
+                $verificationPlan = Get-PrimeTuiPropertyValue $executed.Data 'VerificationPlan'
                 if ($null -eq $verificationPlan) { throw 'Deployment returned no verification plan.' }
-                $verified = Recovery.Commands\Invoke-RecoveryCommand `
+                $verified = Prime.Commands\Invoke-PrimeCommand `
                     -Name 'deployment.verify' -Context $State.PlatformContext `
                     -Parameters @{ VerificationPlan = $verificationPlan }
                 if ([string]$verified.Status -in @('Succeeded', 'SucceededWithWarnings') -and
-                    (Get-RecoveryTuiPropertyValue $verified.Data 'Passed' $false) -eq $true) {
+                    (Get-PrimeTuiPropertyValue $verified.Data 'Passed' $false) -eq $true) {
                     $status = 'SucceededWithWarnings'
                     $lines.Add('Offline structural deployment verification passed. Windows boot has not been tested.')
                 }
@@ -906,14 +906,14 @@ function Invoke-RecoveryTuiConfirmedDeployment {
     return $State
 }
 
-function Invoke-RecoveryTuiBootRepairPlan {
+function Invoke-PrimeTuiBootRepairPlan {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
     $page = @($State.Pages | Where-Object Id -eq 'boot-repair')[0]
     $State.CurrentPageId = 'boot-repair'
     try {
-        $selection = Select-RecoveryTuiWindowsInstallation -State $State
+        $selection = Select-PrimeTuiWindowsInstallation -State $State
         if ($null -eq $selection) {
             $State.CurrentViewModel = [pscustomobject]@{
                 PageId='boot-repair'; Title=$page.Title; Status='Cancelled'
@@ -1010,7 +1010,7 @@ function Invoke-RecoveryTuiBootRepairPlan {
         )
     }
     try {
-        $diagnosisResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $diagnosisResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'boot-repair.diagnose' `
             -Context $State.PlatformContext `
             -Parameters @{
@@ -1032,7 +1032,7 @@ function Invoke-RecoveryTuiBootRepairPlan {
     }
     if ([string]$diagnosisResult.Status -ne 'Succeeded' -or
             [string]$diagnosisResult.Data.State -ne 'Repairable') {
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page -CommandResult $diagnosisResult
         return $State
     }
@@ -1052,7 +1052,7 @@ function Invoke-RecoveryTuiBootRepairPlan {
     }
 
     try {
-        $planResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $planResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'boot-repair.simulate' `
             -Context $State.PlatformContext `
             -Parameters @{
@@ -1070,19 +1070,19 @@ function Invoke-RecoveryTuiBootRepairPlan {
         }
         return $State
     }
-    $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+    $State.CurrentViewModel = Get-PrimeTuiViewModel `
         -Page $page -CommandResult $planResult
     return $State
 }
 
-function Invoke-RecoveryTuiLayoutPlan {
+function Invoke-PrimeTuiLayoutPlan {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
     $page = @($State.Pages | Where-Object Id -eq 'layout')[0]
     $State.CurrentPageId = 'layout'
     try {
-        $repositorySelection = Select-RecoveryTuiRepository -State $State
+        $repositorySelection = Select-PrimeTuiRepository -State $State
         $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
     catch {
@@ -1102,7 +1102,7 @@ function Invoke-RecoveryTuiLayoutPlan {
     }
 
     try {
-        $catalogResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $catalogResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'images.catalog' `
             -Context $State.PlatformContext `
             -Parameters @{ RepositoryPath = $repositoryPath }
@@ -1116,7 +1116,7 @@ function Invoke-RecoveryTuiLayoutPlan {
         return $State
     }
     if ([string]$catalogResult.Status -ne 'Succeeded') {
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page -CommandResult $catalogResult
         return $State
     }
@@ -1131,7 +1131,7 @@ function Invoke-RecoveryTuiLayoutPlan {
     $State.LastImageRepositoryPath = $repositoryPath
 
     try {
-        $selectedImage = Select-RecoveryTuiCatalogImage -Catalog $catalogResult.Data
+        $selectedImage = Select-PrimeTuiCatalogImage -Catalog $catalogResult.Data
         $enteredImageSetId = [string]$selectedImage.ImageSetId
     }
     catch {
@@ -1173,7 +1173,7 @@ function Invoke-RecoveryTuiLayoutPlan {
     }
 
     try {
-        $layoutResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $layoutResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'images.layout' `
             -Context $State.PlatformContext `
             -Parameters @{
@@ -1190,13 +1190,13 @@ function Invoke-RecoveryTuiLayoutPlan {
         return $State
     }
     if ([string]$layoutResult.Status -ne 'Succeeded') {
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page -CommandResult $layoutResult
         return $State
     }
 
     try {
-        $inventoryResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $inventoryResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'storage.inventory' `
             -Context $State.PlatformContext
     }
@@ -1209,7 +1209,7 @@ function Invoke-RecoveryTuiLayoutPlan {
         return $State
     }
     if ([string]$inventoryResult.Status -ne 'Succeeded') {
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page -CommandResult $inventoryResult
         return $State
     }
@@ -1217,23 +1217,23 @@ function Invoke-RecoveryTuiLayoutPlan {
             [string]$_.StableId -ieq $targetDiskStableId.Trim()
         })
     $targetIsSafe = $targetDisks.Count -eq 1 -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'AddressableForMutation' $false) -eq $true -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsBoot' $null) -is [bool] -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsBoot' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsSystem' $null) -is [bool] -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsSystem' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsReadOnly' $null) -is [bool] -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsReadOnly' $true) -ne $true -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsOffline' $null) -is [bool] -and
-        (Get-RecoveryTuiPropertyValue $targetDisks[0] `
+        (Get-PrimeTuiPropertyValue $targetDisks[0] `
             'IsOffline' $true) -ne $true
     if (-not $targetIsSafe) {
         $State.CurrentViewModel = [pscustomobject][ordered]@{
@@ -1267,7 +1267,7 @@ function Invoke-RecoveryTuiLayoutPlan {
             })
     }
     try {
-        $planResult = Recovery.Commands\Invoke-RecoveryCommand `
+        $planResult = Prime.Commands\Invoke-PrimeCommand `
             -Name 'layout.simulate' `
             -Context $State.PlatformContext `
             -Parameters @{
@@ -1286,12 +1286,12 @@ function Invoke-RecoveryTuiLayoutPlan {
         }
         return $State
     }
-    $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+    $State.CurrentViewModel = Get-PrimeTuiViewModel `
         -Page $page -CommandResult $planResult
     return $State
 }
 
-function Update-RecoveryTuiViewModel {
+function Update-PrimeTuiViewModel {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -1303,14 +1303,14 @@ function Update-RecoveryTuiViewModel {
         throw "Unknown TUI page: $($State.CurrentPageId)"
     }
     # The immediate "Loading..." acknowledgement is only valid until this runs.
-    if ([string](Get-RecoveryTuiPropertyValue $State 'LastMessage' '') -like 'Loading *') {
+    if ([string](Get-PrimeTuiPropertyValue $State 'LastMessage' '') -like 'Loading *') {
         $State.LastMessage = $null
     }
     if (-not $Force) {
-        $cached = Get-RecoveryTuiCachedViewModel -State $State -Page $page[0]
+        $cached = Get-PrimeTuiCachedViewModel -State $State -Page $page[0]
         if ($null -ne $cached) {
             $State.CurrentViewModel = $cached.ViewModel
-            Set-RecoveryTuiStateValue $State 'LastLoad' ([pscustomobject]@{
+            Set-PrimeTuiStateValue $State 'LastLoad' ([pscustomobject]@{
                     PageId = [string]$page[0].Id
                     Seconds = $cached.LoadSeconds
                     FromCache = $true
@@ -1321,10 +1321,10 @@ function Update-RecoveryTuiViewModel {
     }
     $stopwatch = [Diagnostics.Stopwatch]::StartNew()
     try {
-        $result = Invoke-RecoveryTuiPageCommand `
+        $result = Invoke-PrimeTuiPageCommand `
             -Page $page[0] `
             -PlatformContext $State.PlatformContext
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel `
+        $State.CurrentViewModel = Get-PrimeTuiViewModel `
             -Page $page[0] `
             -CommandResult $result
     }
@@ -1341,18 +1341,18 @@ function Update-RecoveryTuiViewModel {
     # Only read-only display pages report a load time. Pages that launch a
     # console (Diagnostic PowerShell, Command Prompt) would otherwise report how
     # long the technician kept that console open.
-    if ([int](Get-RecoveryTuiPropertyValue $page[0] 'CacheSeconds' 0) -gt 0) {
-        Set-RecoveryTuiStateValue $State 'LastLoad' ([pscustomobject]@{
+    if ([int](Get-PrimeTuiPropertyValue $page[0] 'CacheSeconds' 0) -gt 0) {
+        Set-PrimeTuiStateValue $State 'LastLoad' ([pscustomobject]@{
                 PageId = [string]$page[0].Id
                 Seconds = $stopwatch.Elapsed.TotalSeconds
                 FromCache = $false
                 LoadedAtUtc = $loadedAt
             })
     }
-    else { Set-RecoveryTuiStateValue $State 'LastLoad' $null }
+    else { Set-PrimeTuiStateValue $State 'LastLoad' $null }
     # Only successful read-only views are reusable; failures are always retried.
-    $cache = Get-RecoveryTuiPropertyValue $State 'PageCache'
-    if ([int](Get-RecoveryTuiPropertyValue $page[0] 'CacheSeconds' 0) -gt 0 -and
+    $cache = Get-PrimeTuiPropertyValue $State 'PageCache'
+    if ([int](Get-PrimeTuiPropertyValue $page[0] 'CacheSeconds' 0) -gt 0 -and
             $null -ne $cache -and
             [string]$State.CurrentViewModel.Status -ne 'Failed') {
         $cache[[string]$page[0].Id] = [pscustomobject]@{
@@ -1364,13 +1364,13 @@ function Update-RecoveryTuiViewModel {
     return $State
 }
 
-function Format-RecoveryTuiBytes {
+function Format-PrimeTuiBytes {
     param([object]$Bytes)
     if ($null -eq $Bytes) { return 'free space unknown' }
     return ('{0:N1} GB free' -f ([double]$Bytes / 1GB))
 }
 
-function Select-RecoveryTuiBrowserProfile {
+function Select-PrimeTuiBrowserProfile {
     <#
     .SYNOPSIS
     Lists saved browser profiles found on connected drives and returns the
@@ -1381,9 +1381,9 @@ function Select-RecoveryTuiBrowserProfile {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
     Write-Host 'Finding saved browser profiles on connected drives...'
-    $result = Recovery.Commands\Invoke-RecoveryCommand -Name 'tools.browser.profiles' -Context $State.PlatformContext
+    $result = Prime.Commands\Invoke-PrimeCommand -Name 'tools.browser.profiles' -Context $State.PlatformContext
     if ($result.Status -ne 'Succeeded') { throw 'Saved browser profiles could not be listed.' }
-    foreach ($warning in @(Get-RecoveryTuiPropertyValue $result.Data 'SearchWarnings' @())) { Write-Host $warning }
+    foreach ($warning in @(Get-PrimeTuiPropertyValue $result.Data 'SearchWarnings' @())) { Write-Host $warning }
     $profiles = @($result.Data.Profiles | Where-Object CanSelect -eq $true)
     foreach ($entry in @($result.Data.Profiles | Where-Object CanSelect -ne $true)) {
         Write-Host ('Unavailable: {0} - {1} {2}' -f $entry.ProfileRoot, $entry.State, $entry.Reason)
@@ -1396,7 +1396,7 @@ function Select-RecoveryTuiBrowserProfile {
     if ($profiles.Count -eq 0) { Write-Host 'No saved browser profiles were found.' }
     $answer = ([string](Read-Host 'Profile number, N to create a new profile, or blank to cancel')).Trim()
     if ([string]::IsNullOrWhiteSpace($answer)) { return '' }
-    if ($answer -ieq 'N') { return (New-RecoveryTuiBrowserProfile -State $State -Listing $result.Data) }
+    if ($answer -ieq 'N') { return (New-PrimeTuiBrowserProfile -State $State -Listing $result.Data) }
     [int]$number = 0
     if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $profiles.Count) {
         throw 'Select a displayed profile number.'
@@ -1404,7 +1404,7 @@ function Select-RecoveryTuiBrowserProfile {
     return [string]$profiles[$number - 1].ProfileRoot
 }
 
-function New-RecoveryTuiBrowserProfile {
+function New-PrimeTuiBrowserProfile {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State, [Parameter(Mandatory)][object]$Listing)
     $drives = @($Listing.Drives | Where-Object CanCreate -eq $true)
@@ -1415,7 +1415,7 @@ function New-RecoveryTuiBrowserProfile {
     for ($i = 0; $i -lt $drives.Count; $i++) {
         $drive = $drives[$i]
         Write-Host ('{0}. {1} {2} [{3}] {4} (Disk {5}, Partition {6})' -f ($i + 1), $drive.Root, $drive.Label,
-            $drive.FileSystem, (Format-RecoveryTuiBytes $drive.FreeBytes), $drive.DiskNumber, $drive.PartitionNumber)
+            $drive.FileSystem, (Format-PrimeTuiBytes $drive.FreeBytes), $drive.DiskNumber, $drive.PartitionNumber)
     }
     $answer = ([string](Read-Host 'Drive number for the new profile (blank to cancel)')).Trim()
     if ([string]::IsNullOrWhiteSpace($answer)) { return '' }
@@ -1427,20 +1427,20 @@ function New-RecoveryTuiBrowserProfile {
     $name = ([string](Read-Host 'Profile name (letters, numbers, spaces, . _ -; blank to cancel)')).Trim()
     if ([string]::IsNullOrWhiteSpace($name)) { return '' }
     if ($name -notmatch '^[A-Za-z0-9 _.-]{1,64}$') { throw 'Profile names may use letters, numbers, spaces, . _ and - (up to 64 characters).' }
-    Write-Host ('This creates {0}RecoveryBrowser on Disk {1}, Partition {2}. Browsing history, bookmarks and settings saved there are readable by anyone with the drive.' -f
+    Write-Host ('This creates {0}EvacBrowser on Disk {1}, Partition {2}. Browsing history, bookmarks and settings saved there are readable by anyone with the drive.' -f
         $drive.Root, $drive.DiskNumber, $drive.PartitionNumber)
     $confirm = ([string](Read-Host 'Create this profile? (Y/N)')).Trim()
     if ($confirm -ine 'Y') { return '' }
-    $created = Recovery.Commands\Invoke-RecoveryCommand -Name 'tools.browser.profile.create' `
+    $created = Prime.Commands\Invoke-PrimeCommand -Name 'tools.browser.profile.create' `
         -Context $State.PlatformContext -Parameters @{ Root = [string]$drive.Root; FriendlyName = $name }
     if ($created.Status -ne 'Succeeded') {
-        $detail = @($created.Errors | ForEach-Object { Get-RecoveryTuiPropertyValue $_ 'TechnicalDetails' '' }) -join ' '
+        $detail = @($created.Errors | ForEach-Object { Get-PrimeTuiPropertyValue $_ 'TechnicalDetails' '' }) -join ' '
         throw ('The browser profile could not be created. {0}' -f $detail)
     }
     return [string]$created.Data.ProfileRoot
 }
 
-function Set-RecoveryTuiBrowserCancelled {
+function Set-PrimeTuiBrowserCancelled {
     param([object]$State, [object]$Page)
     $State.CurrentViewModel = [pscustomobject][ordered]@{
         PageId = 'browser'; Title = $Page.Title; Status = 'Cancelled'
@@ -1449,7 +1449,7 @@ function Set-RecoveryTuiBrowserCancelled {
     return $State
 }
 
-function Invoke-RecoveryTuiBrowser {
+function Invoke-PrimeTuiBrowser {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
@@ -1461,21 +1461,21 @@ function Invoke-RecoveryTuiBrowser {
         Write-Host '2. Saved profile on a drive (bookmarks, history and settings are kept)'
         $mode = ([string](Read-Host 'Browser session number (blank to cancel)')).Trim()
         switch ($mode) {
-            '' { return (Set-RecoveryTuiBrowserCancelled -State $State -Page $page) }
+            '' { return (Set-PrimeTuiBrowserCancelled -State $State -Page $page) }
             '1' { }
             '2' {
-                $profileRoot = Select-RecoveryTuiBrowserProfile -State $State
+                $profileRoot = Select-PrimeTuiBrowserProfile -State $State
                 if ([string]::IsNullOrWhiteSpace($profileRoot)) {
-                    return (Set-RecoveryTuiBrowserCancelled -State $State -Page $page)
+                    return (Set-PrimeTuiBrowserCancelled -State $State -Page $page)
                 }
                 $parameters.ProfileRoot = $profileRoot
                 Write-Host 'Close the browser before shutting down so the profile is saved cleanly.'
             }
             default { throw 'Select 1 or 2.' }
         }
-        $result = Recovery.Commands\Invoke-RecoveryCommand -Name 'tools.browser' `
+        $result = Prime.Commands\Invoke-PrimeCommand -Name 'tools.browser' `
             -Context $State.PlatformContext -Parameters $parameters
-        $State.CurrentViewModel = Get-RecoveryTuiViewModel -Page $page -CommandResult $result
+        $State.CurrentViewModel = Get-PrimeTuiViewModel -Page $page -CommandResult $result
     }
     catch {
         $State.CurrentViewModel = [pscustomobject][ordered]@{

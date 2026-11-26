@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://winpe-recovery.example/schemas/vhdx-capture-set.schema.json",
+  "$id": "https://evac.example/schemas/vhdx-capture-set.schema.json",
   "title": "Verified offline whole-disk VHDX capture set",
   "type": "object",
   "additionalProperties": false,
   "required": ["SchemaId", "SchemaVersion", "OperationId", "Name", "CapturedAtUtc", "CaptureType", "Status", "CleanShutdownAcknowledged", "SourceFlagsRestored", "BootTested", "ApplicationTested", "RuntimeIdentity", "ProviderId", "Disks"],
   "properties": {
-    "SchemaId": {"const": "winpe-recovery.vhdx-capture-set"},
+    "SchemaId": { "enum": ["evac.vhdx-capture-set", "winpe-recovery.vhdx-capture-set"] },
     "SchemaVersion": {"const": "1.0"},
     "OperationId": {"type": "string", "format": "uuid"},
     "Name": {"type": "string", "minLength": 1, "maxLength": 120},
@@ -21,7 +21,7 @@
       "type": "object",
       "required": ["SchemaId", "PlatformVersion"],
       "properties": {
-        "SchemaId": {"const": "winpe-recovery.runtime-build"},
+        "SchemaId": { "enum": ["evac.runtime-build", "winpe-recovery.runtime-build"] },
         "PlatformVersion": {"type": "string", "minLength": 1}
       }
     },

@@ -2,7 +2,7 @@
 
 ## Current increment -- 2026-10-28
 
-`src/MachineRecovery/Recovery.MachineAssessment` implements read-only source
+`src/MachineRecovery/Prime.MachineAssessment` implements read-only source
 assessment through `machine.capture.assess`. The command uses fresh storage
 inventory with protection assessment and fresh Windows discovery, requiring
 explicit stable source-disk and Windows-partition identities. Results follow the
@@ -19,7 +19,7 @@ From an initialized CLI session with an explicit `PlatformContext`:
 ```powershell
 $sourceDiskId = Read-Host 'Stable source disk identity from fresh discovery'
 $windowsPartitionId = Read-Host 'Native Windows partition identity from discovery'
-$result = Invoke-RecoveryCommand -Name machine.capture.assess `
+$result = Invoke-PrimeCommand -Name machine.capture.assess `
     -Context $PlatformContext -Parameters @{
         SourceDiskStableId = $sourceDiskId
         WindowsPartitionStableId = $windowsPartitionId
@@ -101,7 +101,7 @@ validation only; no new WIM/ISO or machine backup is qualified by these tests.
    and recovery keys out of metadata/logs.
 2. Qualify capture/apply of EFI and WinRE contents behind public provider
    capabilities, separate from Windows-only imaging assumptions.
-3. Add one operation-owned multi-payload `RecoverySnapshot` staging set with
+3. Add one operation-owned multi-payload `PrimeSnapshot` staging set with
    exact partition-to-image bindings. Existing semantic-layout planning alone
    does not prove full content coverage. Verify every payload, preserve failed
    staging and publish atomically only after complete verification.

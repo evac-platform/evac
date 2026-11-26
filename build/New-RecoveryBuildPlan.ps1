@@ -39,7 +39,7 @@ param (
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$modulePath = Join-Path $PSScriptRoot 'Recovery.BuildPlanning.psd1'
+$modulePath = Join-Path $PSScriptRoot 'Scout.BuildPlanning.psd1'
 
 if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) {
     throw "Build planning module was not found: $modulePath"
@@ -54,7 +54,7 @@ if (-not [string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
             $PSScriptRoot `
             'profiles/WinPE-Recovery.amd64.psd1'
     }
-    $buildProfile = Import-RecoveryWinPEBuildProfile `
+    $buildProfile = Import-ScoutWinPEBuildProfile `
         -ProfilePath $BuildProfilePath `
         -OptionalComponentRoot $OptionalComponentRoot
 }
@@ -83,7 +83,7 @@ if ($PSBoundParameters.ContainsKey('OutputIso')) {
     $parameters.OutputIso = $OutputIso
 }
 
-$plan = New-RecoveryImageBuildPlan @parameters
+$plan = New-ScoutImageBuildPlan @parameters
 if ($AsJson) {
     $plan | ConvertTo-Json -Depth 8
 }

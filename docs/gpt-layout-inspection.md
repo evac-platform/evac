@@ -2,7 +2,7 @@
 
 ## Implemented source contract -- 2026-10-28
 
-`src/Storage/Recovery.GptLayout` exports `Get-RecoveryGptDiskLayout`. The shared
+`src/Storage/Prime.GptLayout` exports `Get-PrimeGptDiskLayout`. The shared
 command `storage.gpt-layout` accepts only an explicit `DiskStableId`, never a
 drive letter, path, disk-number override or default disk. It obtains fresh
 Storage discovery before and after one bounded native layout query. The selected
@@ -11,7 +11,7 @@ and every partition must match both discovery snapshots.
 
 ```powershell
 $diskId = Read-Host 'Explicit stable disk identity from discovery'
-$result = Invoke-RecoveryCommand -Name storage.gpt-layout `
+$result = Invoke-PrimeCommand -Name storage.gpt-layout `
     -Context $PlatformContext -Parameters @{DiskStableId = $diskId}
 $result.Data
 ```
@@ -39,7 +39,7 @@ not request exclusive ownership. `OPEN_EXISTING` prevents file creation. It send
 only `IOCTL_DISK_GET_DRIVE_LAYOUT_EX` with no input buffer. There is no write
 access, arbitrary caller-selected IOCTL, layout-setting API, mount, drive-letter
 assignment or unlock operation. The native call is behind the mockable private
-`Invoke-RecoveryGptLayoutQuery` boundary.
+`Invoke-PrimeGptLayoutQuery` boundary.
 
 The buffer grows from 64 KiB to at most 1 MiB only for native buffer-size errors.
 Other failures, including access denial, propagate. The decoder rejects invalid

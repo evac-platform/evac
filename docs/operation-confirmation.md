@@ -1,6 +1,6 @@
 # Content-bound operation confirmation
 
-`Recovery.Confirmation` creates and verifies confirmation challenges for
+`Prime.Confirmation` creates and verifies confirmation challenges for
 provider-bound mutating operation plans. It does not invoke an operation.
 
 A challenge binds all of the following:
@@ -18,7 +18,7 @@ workflow-specific phrase such as
 a workflow has no stronger phrase, the challenge uses
 `CONFIRM <OperationId>`.
 
-`Test-RecoveryOperationConfirmation` returns true only when the challenge is
+`Test-PrimeOperationConfirmation` returns true only when the challenge is
 supported, the challenge and supplied confirmation both name the same plan,
 the plan fingerprint is unchanged, the challenge phrase was not altered, and
 the technician text exactly matches. Every mismatch throws and there is no

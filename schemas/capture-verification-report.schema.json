@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/capture-verification-report-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/capture-verification-report-1.0.json",
   "title": "Read-only staged capture verification report",
   "type": "object",
   "required": [
@@ -17,7 +17,7 @@
     "ProposedEvidence"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.capture-verification-report" },
+    "SchemaId": { "enum": ["evac.capture-verification-report", "winpe-recovery.capture-verification-report"] },
     "SchemaVersion": { "const": "1.0" },
     "OperationId": { "type": "string", "format": "uuid" },
     "CaptureOperationId": { "type": "string", "format": "uuid" },

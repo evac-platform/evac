@@ -1,6 +1,6 @@
 # Offline capture planning
 
-`Recovery.CapturePlanning` defines read-only planning contracts for future
+`Prime.CapturePlanning` defines read-only planning contracts for future
 offline Windows capture. It does not execute DISM or create repository content.
 Every mutating capture plan binds an explicit provider, source root, stable
 partition identity, repository UUID/path, operation UUID, and Image Set UUID.
@@ -10,12 +10,12 @@ The supported planning modes are:
 
 - `GeneralizedDeployment`: requires an affirmative technician declaration.
   Conflicting evidence requires a separate explicit override.
-- `RecoverySnapshot`: requires an explicit stable disk identity and semantic
+- `PrimeSnapshot`: requires an explicit stable disk identity and semantic
   partition-layout snapshot in addition to the captured Windows volume.
 - `WindowsVolumeCapture`: captures an explicitly selected offline Windows
   volume without claiming generalization or whole-disk reconstruction data.
 
-Plans stage beneath `RecoveryImages/.staging/<OperationId>` and never publish
+Plans stage beneath `EvacImages/.staging/<OperationId>` and never publish
 directly. Balanced compression and a single WIM are defaults. When a repository
 advertises a maximum file size smaller than the conservative source-size input,
 the plan selects split-WIM output. Capture and verification are separate
@@ -26,11 +26,11 @@ Example planning flow:
 ```powershell
 $sourceRoot = Read-Host 'Explicit offline Windows root'
 $partitionId = Read-Host 'Stable source partition identity'
-$repositoryPath = Read-Host 'Explicit RecoveryImages repository path'
+$repositoryPath = Read-Host 'Explicit EvacImages repository path'
 $repositoryId = Read-Host 'Repository UUID shown by discovery'
 
-Import-Module ./src/Capture/Recovery.CapturePlanning.psd1
-$capture = New-RecoveryOfflineCapturePlan `
+Import-Module ./src/Capture/Prime.CapturePlanning.psd1
+$capture = New-PrimeOfflineCapturePlan `
     -CaptureType WindowsVolumeCapture `
     -SourceRoot $sourceRoot `
     -SourcePartitionStableId $partitionId `
@@ -40,7 +40,7 @@ $capture = New-RecoveryOfflineCapturePlan `
     -ProviderId microsoft.dism `
     -FriendlyName 'Explicitly selected Windows volume'
 
-$verification = New-RecoveryCaptureVerificationPlan -CapturePlan $capture
+$verification = New-PrimeCaptureVerificationPlan -CapturePlan $capture
 ```
 
 The byte count in this example is deliberately supplied rather than inferred;
@@ -54,7 +54,7 @@ publication, confirmation, or journal responsibility. Capture execution is
 exposed through the shared command layer described below; physical qualification
 is still pending.
 
-`Recovery.CaptureExecution` implements the first service-level execution
+`Prime.CaptureExecution` implements the first service-level execution
 envelope for `WindowsVolumeCapture` with single-WIM output. Before any mutation,
 it validates the exact confirmation challenge, embedded runtime identity,
 repository UUID/state, offline Windows source, fresh source and destination
@@ -65,19 +65,19 @@ write unverified Image Set metadata. It returns a separate verification plan
 and never publishes the result. Failed owned staging is preserved for explicit
 inspection and future marker-bound rollback.
 
-`Recovery.CaptureVerification` implements the corresponding read-only
+`Prime.CaptureVerification` implements the corresponding read-only
 verification service for the initial single-WIM `WindowsVolumeCapture` path.
 It requires the exact verification plan returned by capture execution,
 revalidates the repository UUID and staging location, checks the capture marker
 against the canonical capture-plan fingerprint, validates all staged document
 identities and source-layout evidence, opens the WIM through the provider fixed
 by the plan, and calculates its SHA-256 hash. The result uses the versioned
-`winpe-recovery.capture-verification-report` contract and contains proposed
+`evac.capture-verification-report` contract and contains proposed
 `checksums.json` and passed-manifest documents.
 
 Verification deliberately does not write those proposed documents or publish
 the Image Set. Persisting verification evidence changes staging and therefore
-uses `Recovery.CaptureEvidence`: a separate two-stage mutation plan, exact
+uses `Prime.CaptureEvidence`: a separate two-stage mutation plan, exact
 content-bound confirmation, fresh provider verification, immediate manifest
 and image-hash revalidation, and an in-memory checkpoint journal. It writes
 `checksums.json` first and records `VerificationStatus: Passed` last. A partial
@@ -103,6 +103,6 @@ the read-only catalog command; and displays the returned mutation summary and
 warnings. The presentation layer retains only rendered text, never the plan or
 a confirmation challenge, and does not invoke `capture.execute`.
 
-`GeneralizedDeployment`, `RecoverySnapshot`, and split-WIM execution remain
+`GeneralizedDeployment`, `PrimeSnapshot`, and split-WIM execution remain
 blocked until their execution metadata, staging, and verification contracts
 are implemented.

@@ -13,10 +13,10 @@ an image hash or WIM size inspection; arbitrary or serialized IDs fall back to
 fresh validation. The TUI owns the attempt lifecycle and releases it on all exit
 paths. This ID is not an authorization token, and no file handle is serialized.
 
-`Recovery.Commands` is the product-facing orchestration boundary. The CLI,
+`Prime.Commands` is the product-facing orchestration boundary. The CLI,
 TUI, plugins, and automation are clients of the same catalog and dispatcher.
 The launcher boots the runtime, retains an explicit `PlatformContext`, and
-hands it to the presentation-only `Recovery.Tui` module. The initial TUI wires
+hands it to the presentation-only `Prime.Tui` module. The initial TUI wires
 status/inventory pages, explicit image-repository catalog browsing, the
 analytics dump, diagnostic shells, and automatic runtime-driver recovery; its
 remaining destinations do not invent
@@ -117,7 +117,7 @@ hash revalidation.
 | `boot-repair.simulate` | Simulation | Returns a validated UEFI boot-repair plan. |
 | `layout.simulate` | Simulation | Returns a validated bare-metal GPT/UEFI layout plan. |
 
-`platform.preflight` delegates to `Recovery.Validation`. That service evaluates
+`platform.preflight` delegates to `Prime.Validation`. That service evaluates
 only supplied cached state and returns a versioned preflight report. It performs
 no host discovery, network access, planning, simulation, or mutation. Failed
 required checks become normalized validation errors in the command result.
@@ -135,7 +135,7 @@ workflow discriminator. This keeps parameter contracts bounded and permits
 clients and plugins to request only the workflows they understand.
 
 `capture.verify` accepts only the exact read-only verification plan produced
-for a capture. It delegates to `Recovery.CaptureVerification`, uses the imaging
+for a capture. It delegates to `Prime.CaptureVerification`, uses the imaging
 providers already retained in `PlatformContext`, and returns a content-bound
 report plus proposed evidence documents. It never writes `checksums.json`,
 changes `manifest.json`, or publishes staging.
@@ -179,7 +179,7 @@ exact required phrase. It never accepts confirmation text and never executes a
 plan. Confirmation text belongs only in the future immediate execution request
 so it is not retained as ambient session state.
 
-`Recovery.Core` owns the canonical plan-fingerprint function. Confirmation and
+`Prime.Core` owns the canonical plan-fingerprint function. Confirmation and
 journaling use that same implementation, preventing separate clients or
 services from adopting incompatible custody hashes.
 

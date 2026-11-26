@@ -1,13 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/platform-config-1.0.json",
-  "title": "WinPE Recovery Platform configuration",
+  "$id": "https://evac-platform.github.io/evac/schemas/platform-config-1.0.json",
+  "title": "EVAC Platform configuration",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion"],
   "properties": {
-    "SchemaId": {
-      "const": "winpe-recovery.platform-config"
-    },
+    "SchemaId": { "enum": ["evac.platform-config", "winpe-recovery.platform-config"] },
     "SchemaVersion": {
       "const": "1.0"
     },

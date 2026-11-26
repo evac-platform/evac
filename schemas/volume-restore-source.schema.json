@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/volume-restore-source-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/volume-restore-source-1.0.json",
   "title": "Read-only Windows volume restore source integrity record",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "IsReadOnly", "AuthorizesMutation", "RepositoryId", "RepositoryPath", "ImageSetId", "CaptureType", "Scope", "FriendlyName", "ImagePath", "ImageIndex", "StoredSizeBytes", "Sha256", "IntegrityPassed", "MetadataSha256", "OriginalWindowsVolumeSizeBytes", "NativeInspectionRequired", "BootQualification", "ExcludedPartitionRoles"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.volume-restore-source" },
+    "SchemaId": { "enum": ["evac.volume-restore-source", "winpe-recovery.volume-restore-source"] },
     "SchemaVersion": { "const": "1.0" },
     "IsReadOnly": { "const": true },
     "AuthorizesMutation": { "const": false },

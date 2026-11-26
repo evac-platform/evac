@@ -9,12 +9,12 @@ try {
     $consoleHostScript = Join-Path $PSScriptRoot 'ConsoleHost.ps1'
     if (Test-Path -LiteralPath $consoleHostScript -PathType Leaf) {
         . $consoleHostScript
-        [void](Set-RecoveryConsoleMaximized)
+        [void](Set-PrimeConsoleMaximized)
     }
 
     $bootstrapModule = Join-Path `
         $platformRoot `
-        'src\Bootstrap\Recovery.Bootstrap.psd1'
+        'src\Bootstrap\Prime.Bootstrap.psd1'
 
     if (-not (Test-Path -LiteralPath $bootstrapModule)) {
         throw "Recovery bootstrap module was not found: $bootstrapModule"
@@ -22,7 +22,7 @@ try {
 
     Import-Module $bootstrapModule -Force -ErrorAction Stop
 
-    $contexts = @(Start-RecoveryPlatform `
+    $contexts = @(Start-PrimePlatform `
             -PlatformRoot $platformRoot `
             -LauncherRoot $PSScriptRoot)
     if ($contexts.Count -ne 1) {
@@ -32,21 +32,21 @@ try {
 
     $commandModule = Join-Path `
         $platformRoot `
-        'src\Commands\Recovery.Commands.psd1'
+        'src\Commands\Prime.Commands.psd1'
     Import-Module $commandModule -Force -ErrorAction Stop
-    $global:CommandCatalog = @(Get-RecoveryCommandCatalog)
+    $global:CommandCatalog = @(Get-PrimeCommandCatalog)
 
     if (-not $NoTui) {
         try {
             $tuiModule = Join-Path `
                 $platformRoot `
-                'src\Tui\Recovery.Tui.psd1'
+                'src\Tui\Prime.Tui.psd1'
             Import-Module $tuiModule -Force -ErrorAction Stop
-            $tuiResult = Start-RecoveryTui -PlatformContext $global:PlatformContext
+            $tuiResult = Start-PrimeTui -PlatformContext $global:PlatformContext
             if ($null -ne $tuiResult -and
                     [string]$tuiResult.ExitAction -eq 'Shutdown') {
                 Write-Host 'Shutting down WinPE...'
-                Stop-RecoveryPlatform -Context $global:PlatformContext | Out-Null
+                Stop-PrimePlatform -Context $global:PlatformContext | Out-Null
                 return
             }
         }
@@ -62,9 +62,9 @@ try {
         }).Count
     Write-Host "$($global:CommandCatalog.Count) commands are available; $mutatingCommandCount can change runtime or persistent state."
     Write-Host 'Destructive and persistent operations require exact confirmation; bounded runtime recovery uses its declared approval policy.'
-    Write-Host 'Use $PlatformContext, Get-RecoveryCommandCatalog, and Invoke-RecoveryCommand from this PowerShell process.'
+    Write-Host 'Use $PlatformContext, Get-PrimeCommandCatalog, and Invoke-PrimeCommand from this PowerShell process.'
     Write-Host 'Run the repo-owned read-only discovery command:'
-    Write-Host "& (Join-Path `$PlatformContext.PlatformRoot 'src\Qualification\Invoke-RecoveryDiscoveryQualification.ps1') -PlatformContext `$PlatformContext"
+    Write-Host "& (Join-Path `$PlatformContext.PlatformRoot 'src\Qualification\Invoke-PrimeDiscoveryQualification.ps1') -PlatformContext `$PlatformContext"
 }
 catch {
     Write-Host ''

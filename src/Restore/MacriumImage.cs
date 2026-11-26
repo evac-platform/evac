@@ -17,7 +17,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-namespace Recovery.Macrium {
+namespace Prime.Macrium {
     public sealed class MrimgFormatException : Exception {
         public MrimgFormatException(string message) : base(message) { }
     }

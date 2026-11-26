@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/preflight-report-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/preflight-report-1.0.json",
   "title": "Recovery runtime preflight report",
   "type": "object",
   "required": [
@@ -12,7 +12,7 @@
     "Checks"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.preflight-report" },
+    "SchemaId": { "enum": ["evac.preflight-report", "winpe-recovery.preflight-report"] },
     "SchemaVersion": { "const": "1.0" },
     "Profile": { "const": "Runtime" },
     "EvaluatedAtUtc": { "type": "string", "format": "date-time" },

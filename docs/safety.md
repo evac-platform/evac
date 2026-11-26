@@ -171,7 +171,7 @@ initialization, functional device verification, and bounded DNS/connectivity
 tests. Time confidence is upgraded only if external connectivity and DNS are
 both established and synchronization itself succeeds.
 
-Repository browsing probes only `RecoveryImages/repository.json` beneath
+Repository browsing probes only `EvacImages/repository.json` beneath
 explicit roots and enumerates only immediate Image Set directories. It does not
 recursively crawl volumes, hash WIMs, or inspect user content. `.staging` and
 `.trash` are excluded, and a commit-marker repository never exposes an Image

@@ -40,3 +40,54 @@ Next: Step 2 (docs and license).
 - Tests: full unit run 1116 passed, 1 failed (Repository.Tests README assertion for the removed intro sentence). Sentence restored under Scout; Repository.Tests re-run 10/10. Full suite not re-run after that one-line README fix. Syntax check passed.
 
 Next: Step 3 (engine rename).
+
+## Step 3 - Engine rename (Prime): complete
+
+Decisions (confirmed with the user): Prime prefix for functions and modules
+(`Get-RecoveryImage` -> `Get-PrimeImage`, `Recovery.Core` -> `Prime.Core`);
+`EVAC_*` env vars, `evac.*` schema IDs, `Evac*` folders.
+
+- Done by a scripted pass (not by hand-editing): 270 files rewritten, 187 files
+  renamed with `git mv`. Modules `Recovery.X` -> `Prime.X`; C# namespaces
+  `Recovery.{Macrium,Restore,Vhdx}` and `RecoveryPlatform` -> `Prime.*`; function
+  and type tokens `Recovery*` -> `Prime*`; env vars `RECOVERY_*` -> `EVAC_*`;
+  schema IDs `winpe-recovery.*` -> `evac.*`; folders `RecoveryImages` ->
+  `EvacImages`, `RecoveryBrowser` -> `EvacBrowser`, `RecoveryVhdxCaptures` ->
+  `EvacVhdxCaptures`; log files `Recovery-*.log` -> `Evac-*.log`.
+- **Deviation from the handoff order (judgement call):** identifiers belonging to
+  the TUI (`RecoveryTui*`, `Recovery.Tui*`) and to the build system were renamed
+  in this same pass (`PrimeTui*`, `Prime.Tui`; build modules/functions became
+  `Scout.*` / `Scout*`) because one consistent token rule was safer than
+  hand-maintained exclusion lists. Steps 4 and 6 therefore cover only the
+  user-visible surfaces (strings, launcher/entry-script names, outputs, payload
+  path).
+- **Backward compatibility:** every SchemaId check now accepts both `evac.X` and
+  `winpe-recovery.X` (`-in`/`-notin @(new, old)`); JSON schemas use an `enum` of
+  both IDs; repository discovery finds `RecoveryImages` in place (and prefers
+  `EvacImages` when both exist); browser-profile discovery finds `RecoveryBrowser`
+  in place and refuses to create a second folder. Nothing is moved or rewritten.
+  New tests cover legacy repository and browser profile discovery.
+- **Deliberately unchanged until later steps:** `RecoveryPlatform` payload/evidence
+  path, `Start-Recovery.ps1`, entry scripts `Invoke-RecoveryBuild.ps1`,
+  `New-RecoveryBuildPlan.ps1`, `Test-RecoveryBuildArtifact.ps1`,
+  `Test-RecoveryBuildPrerequisite.ps1`, `Prepare-RecoveryChromium.ps1`,
+  `Prepare-RecoveryWlan.ps1`, `Build-RecoveryChromiumPdhFallback.ps1`; the broker
+  directory entirely; `Set-RecoveryStartnet` operation name;
+  `RECOVERY_ELEVATION_BROKER_CLIENT`; `WinPE-Recovery*` artifact/profile names;
+  `C:\WinPE-Recovery-Integration`; UI strings such as "WinPE Recovery Platform".
+  Historical docs (releases, qualification, decisions, CHANGELOG) were not
+  rewritten.
+- `PlatformData` is a config key with no folder on disk yet; it was left as is.
+- No hashes were hand-edited. The PDH adapter source/license pins from step 2 are
+  unchanged by this step (verified with sha256sum).
+- Tests: 1119 passed, 0 failed (pwsh 7.7, Pester 6.1); syntax check passed.
+  Windows PowerShell 5.1 was not run.
+
+### Flag for step 6
+The installed elevation broker writes `startnet.cmd` itself with the hard-coded
+path `%SystemDrive%\RecoveryPlatform\launcher\Start-Recovery.ps1`, and the build
+refuses any other payload path. Building EVAC Scout media with a renamed payload
+path therefore needs the broker reinstalled first, which the handoff schedules
+for step 7 (after step 6). Step 6 needs your decision on how to order this.
+
+Next: Step 4 (Prime TUI surfaces: launcher script, console strings, shell vars).

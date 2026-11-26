@@ -20,6 +20,7 @@ work/
 # Imported drivers and generated recovery repositories
 drivers/imported/
 RecoveryImages/
+EvacImages/
 PlatformData/credentials/
 
 # Test and analysis output

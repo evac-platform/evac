@@ -1,4 +1,4 @@
-function Limit-RecoveryTuiText {
+function Limit-PrimeTuiText {
     param ([AllowNull()][string]$Text, [int]$Width)
     if ($null -eq $Text) { return '' }
     if ($Text.Length -le $Width) { return $Text }
@@ -6,7 +6,7 @@ function Limit-RecoveryTuiText {
     return $Text.Substring(0, $Width - 3) + '...'
 }
 
-function Split-RecoveryTuiText {
+function Split-PrimeTuiText {
     [CmdletBinding()]
     param([AllowNull()][AllowEmptyString()][string]$Text,
         [ValidateRange(1,240)][int]$Width)
@@ -27,7 +27,7 @@ function Split-RecoveryTuiText {
     return $rows.ToArray()
 }
 
-function Show-RecoveryTuiDetails {
+function Show-PrimeTuiDetails {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$State,
         [ValidateRange(40,240)][int]$Width=78,
@@ -46,7 +46,7 @@ function Show-RecoveryTuiDetails {
     }
     if (-not [string]::IsNullOrWhiteSpace([string]$State.LastMessage)) { $text.Add([string]$State.LastMessage) }
     if ($text.Count -eq 0) { $text.Add('No details are available yet.') }
-    $rows=@(foreach ($line in $text) { Split-RecoveryTuiText -Text $line -Width $Width })
+    $rows=@(foreach ($line in $text) { Split-PrimeTuiText -Text $line -Width $Width })
     $capacity=$Height-3
     $pages=[int][Math]::Ceiling($rows.Count/[double]$capacity)
     $page=0
@@ -68,10 +68,10 @@ function Show-RecoveryTuiDetails {
             }
         }
     }
-    finally { Set-RecoveryTuiStateValue $State 'RenderInitialized' $false }
+    finally { Set-PrimeTuiStateValue $State 'RenderInitialized' $false }
 }
 
-function Get-RecoveryTuiTimeZoneAbbreviation {
+function Get-PrimeTuiTimeZoneAbbreviation {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][DateTime]$LocalTime)
 
@@ -92,7 +92,7 @@ function Get-RecoveryTuiTimeZoneAbbreviation {
         [Math]::Abs($offset.Hours), [Math]::Abs($offset.Minutes)
 }
 
-function Get-RecoveryTuiClockText {
+function Get-PrimeTuiClockText {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -109,12 +109,12 @@ function Get-RecoveryTuiClockText {
         if ($null -ne $trustedProperty) { $trusted = [bool]$trustedProperty.Value }
     }
     $text = '{0} {1}' -f $now.ToString('h:mm tt'),
-        (Get-RecoveryTuiTimeZoneAbbreviation -LocalTime $now)
+        (Get-PrimeTuiTimeZoneAbbreviation -LocalTime $now)
     if (-not $trusted) { $text += ' [UNVERIFIED]' }
     return $text
 }
 
-function Get-RecoveryTuiNetworkText {
+function Get-PrimeTuiNetworkText {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
@@ -131,19 +131,19 @@ function Get-RecoveryTuiNetworkText {
     return $parts -join ' | '
 }
 
-function Format-RecoveryTuiStatusHeader {
+function Format-PrimeTuiStatusHeader {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State, [int]$Width)
 
-    $network = Get-RecoveryTuiNetworkText -State $State
-    $clock = Get-RecoveryTuiClockText -State $State
+    $network = Get-PrimeTuiNetworkText -State $State
+    $clock = Get-PrimeTuiClockText -State $State
     if (($network.Length + $clock.Length + 2) -le $Width) {
         return $network + (' ' * ($Width - $network.Length - $clock.Length)) + $clock
     }
-    return Limit-RecoveryTuiText -Text ("$network | $clock") -Width $Width
+    return Limit-PrimeTuiText -Text ("$network | $clock") -Width $Width
 }
 
-function Format-RecoveryTuiScreen {
+function Format-PrimeTuiScreen {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$State,
@@ -155,13 +155,13 @@ function Format-RecoveryTuiScreen {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')
     $lines.Add('| ' + ('WinPE Recovery Platform'.PadRight($innerWidth)) + ' |')
-    $lines.Add('| ' + ((Format-RecoveryTuiStatusHeader `
+    $lines.Add('| ' + ((Format-PrimeTuiStatusHeader `
                     -State $State -Width $innerWidth).PadRight($innerWidth)) + ' |')
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')
     $lines.Add('')
-    $menuItems = @(Get-RecoveryTuiMenuItems -State $State)
-    $menuId = [string](Get-RecoveryTuiPropertyValue $State 'MenuId' 'root')
-    $menuTitle = @(Get-RecoveryTuiMenuDefinitions | Where-Object Id -eq $menuId)[0].Title
+    $menuItems = @(Get-PrimeTuiMenuItems -State $State)
+    $menuId = [string](Get-PrimeTuiPropertyValue $State 'MenuId' 'root')
+    $menuTitle = @(Get-PrimeTuiMenuDefinitions | Where-Object Id -eq $menuId)[0].Title
     $pageCount = $menuItems.Count
     # Leave room for wrapped result text even in the smallest WinPE console.
     $navigationRows = [Math]::Min($pageCount, [Math]::Max(1, $Height - 17))
@@ -175,7 +175,7 @@ function Format-RecoveryTuiScreen {
             ($navigationStart + 1), ($navigationEnd + 1), $pageCount))
     for ($index = $navigationStart; $index -le $navigationEnd; $index++) {
         $marker = if ($index -eq $State.SelectedIndex) { '>' } else { ' ' }
-        $lines.Add((Limit-RecoveryTuiText `
+        $lines.Add((Limit-PrimeTuiText `
                 -Text ('{0} {1,2}. {2}' -f $marker, ($index + 1), $menuItems[$index].Title) `
                 -Width $Width))
     }
@@ -185,9 +185,9 @@ function Format-RecoveryTuiScreen {
         $lines.Add('Select a destination and press Enter.')
     }
     else {
-        $lines.Add((Limit-RecoveryTuiText -Text $viewModel.Title -Width $Width))
+        $lines.Add((Limit-PrimeTuiText -Text $viewModel.Title -Width $Width))
         $statusText = 'Status: ' + $viewModel.Status
-        $load = Get-RecoveryTuiPropertyValue $State 'LastLoad'
+        $load = Get-PrimeTuiPropertyValue $State 'LastLoad'
         if ($null -ne $load -and [string]$load.PageId -eq [string]$viewModel.PageId) {
             if ($load.FromCache) {
                 $age = [int][Math]::Max(0,
@@ -198,10 +198,10 @@ function Format-RecoveryTuiScreen {
                 $statusText += '  (loaded in {0:N1}s)' -f $load.Seconds
             }
         }
-        $lines.Add((Limit-RecoveryTuiText -Text $statusText -Width $Width))
+        $lines.Add((Limit-PrimeTuiText -Text $statusText -Width $Width))
         $lines.Add('-' * $Width)
         $contentLines = @(foreach ($line in @($viewModel.Lines)) {
-            Split-RecoveryTuiText -Text ([string]$line) -Width $Width
+            Split-PrimeTuiText -Text ([string]$line) -Width $Width
         })
         $contentCapacity = [Math]::Max(0, $Height - $lines.Count - 3)
         $visibleContentCount = [Math]::Min($contentLines.Count, $contentCapacity)
@@ -209,12 +209,12 @@ function Format-RecoveryTuiScreen {
             $visibleContentCount = [Math]::Max(0, $contentCapacity - 1)
         }
         for ($contentIndex = 0; $contentIndex -lt $visibleContentCount; $contentIndex++) {
-            $lines.Add((Limit-RecoveryTuiText `
+            $lines.Add((Limit-PrimeTuiText `
                     -Text ([string]$contentLines[$contentIndex]) -Width $Width))
         }
         if ($contentLines.Count -gt $visibleContentCount -and
                 $lines.Count -lt ($Height - 3)) {
-            $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
+            $lines.Add((Limit-PrimeTuiText -Width $Width -Text `
                     ('... ({0} more line(s)) - D: full details' -f
                         ($contentLines.Count - $visibleContentCount))))
         }
@@ -228,17 +228,17 @@ function Format-RecoveryTuiScreen {
         }
         $lastText
     }
-    $lines.Add((Limit-RecoveryTuiText -Text $lastResult -Width $Width))
+    $lines.Add((Limit-PrimeTuiText -Text $lastResult -Width $Width))
     $message = if ([string]::IsNullOrWhiteSpace([string]$State.LastMessage)) {
         ''
     }
     else { [string]$State.LastMessage }
-    $lines.Add((Limit-RecoveryTuiText -Text $message -Width $Width))
+    $lines.Add((Limit-PrimeTuiText -Text $message -Width $Width))
     $numberHint = if ([string]::IsNullOrWhiteSpace([string]$State.NumberBuffer)) {
         'Number+Enter'
     }
     else { "Option: $($State.NumberBuffer)_" }
-    $lines.Add((Limit-RecoveryTuiText -Width $Width -Text `
+    $lines.Add((Limit-PrimeTuiText -Width $Width -Text `
             "D details | $numberHint | Up/Down | Enter select | R refresh | Esc main menu | Q shutdown"))
     return $lines.ToArray()
 }

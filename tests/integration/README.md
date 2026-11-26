@@ -23,7 +23,7 @@ broker-owned VHDX fixtures; it cannot attach a physical drive.
 
 ## Staged WIM build integration
 
-`Invoke-RecoveryImageBuildIntegration.ps1` accepts any operator-supplied WIM;
+`Invoke-ScoutImageBuildIntegration.ps1` accepts any operator-supplied WIM;
 it does not default to, discover, or preferentially select a repository
 `boot.wim`. The source must be outside the disposable integration root and is
 hashed before and after the build.
@@ -48,7 +48,7 @@ $sourceWim = Read-Host 'Path to your source WIM'
     -SourceWim $sourceWim `
     -ImageIndex 1
 
-./tests/integration/Invoke-RecoveryImageBuildIntegration.ps1 `
+./tests/integration/Invoke-ScoutImageBuildIntegration.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -IntegrationRoot $integrationRoot `
@@ -73,7 +73,7 @@ PowerShell runtime self-test evidence.
 
 ## Disposable GPT layout integration
 
-`Invoke-RecoveryLayoutIntegration.ps1` creates a new dynamic VHDX at one fixed
+`Invoke-PrimeLayoutIntegration.ps1` creates a new dynamic VHDX at one fixed
 path beneath a separately marked directory. It never chooses an existing disk
 by number or order. Preparation reports the exact stable identity; execution is
 a separate invocation requiring that identity and the exact `ERASE <id>` phrase.
@@ -88,7 +88,7 @@ Set-Content `
     -LiteralPath (Join-Path $layoutRoot '.winpe-recovery-layout-integration') `
     -Value 'WINPE_RECOVERY_DISPOSABLE_LAYOUT_ROOT' `
     -NoNewline
-./tests/integration/Invoke-RecoveryLayoutIntegration.ps1 `
+./tests/integration/Invoke-PrimeLayoutIntegration.ps1 `
     -IntegrationRoot $layoutRoot -Mode Prepare -ConfirmIntegrationRun
 ```
 
@@ -99,7 +99,7 @@ it for inspection, supports EFI/MSR/Windows only, and makes no boot claim.
 
 ## Disposable Windows-volume capture integration
 
-`Invoke-RecoveryCaptureIntegration.ps1` creates a synthetic offline source on
+`Invoke-PrimeCaptureIntegration.ps1` creates a synthetic offline source on
 a new fixed-path VHDX and a separate image repository beneath a dedicated,
 marked directory. The fixture is intentionally not a bootable Windows
 installation; it qualifies exact source identity, guarded DISM capture,
@@ -115,7 +115,7 @@ Set-Content `
     -LiteralPath (Join-Path $captureRoot '.winpe-recovery-capture-integration') `
     -Value 'WINPE_RECOVERY_DISPOSABLE_CAPTURE_ROOT' `
     -NoNewline
-./tests/integration/Invoke-RecoveryCaptureIntegration.ps1 `
+./tests/integration/Invoke-PrimeCaptureIntegration.ps1 `
     -IntegrationRoot $captureRoot -Mode Prepare -ConfirmIntegrationRun
 ```
 
@@ -135,7 +135,7 @@ Each plan is retained as CLIXML and existing plan files are never replaced.
 
 ## Disposable existing-layout deployment integration
 
-`Invoke-RecoveryDeploymentIntegration.ps1` creates one new fixed-path VHDX,
+`Invoke-PrimeDeploymentIntegration.ps1` creates one new fixed-path VHDX,
 formats only its new EFI and Windows partitions, and binds a caller-selected
 available `GeneralizedDeployment` Image Set to their stable identities. The
 source repository must be explicit and outside the disposable target root.
@@ -146,7 +146,7 @@ target from an elevated Windows PowerShell 5.1 session:
 
 ```powershell
 $deploymentRoot = Read-Host 'Path to an empty disposable deployment-test directory'
-$repositoryPath = Read-Host 'Path to the explicit RecoveryImages repository'
+$repositoryPath = Read-Host 'Path to the explicit EvacImages repository'
 $imageSetId = New-Object -TypeName System.Guid `
     -ArgumentList (Read-Host 'GeneralizedDeployment Image Set UUID')
 New-Item -Path $deploymentRoot -ItemType Directory
@@ -154,7 +154,7 @@ Set-Content `
     -LiteralPath (Join-Path $deploymentRoot '.winpe-recovery-deployment-integration') `
     -Value 'WINPE_RECOVERY_DISPOSABLE_DEPLOYMENT_ROOT' `
     -NoNewline
-./tests/integration/Invoke-RecoveryDeploymentIntegration.ps1 `
+./tests/integration/Invoke-PrimeDeploymentIntegration.ps1 `
     -IntegrationRoot $deploymentRoot `
     -Mode Prepare `
     -RepositoryPath $repositoryPath `
@@ -174,7 +174,7 @@ the retained target VHDX.
 
 ## Disposable UEFI boot-repair integration
 
-`Invoke-RecoveryBootRepairIntegration.ps1` takes only a completed, structurally
+`Invoke-PrimeBootRepairIntegration.ps1` takes only a completed, structurally
 verified deployment harness VHDX. The source VHDX must be detached and remains
 unchanged. `Prepare` copies it to a separate marked root, verifies the copy's
 SHA-256, mounts only that fixed copied path, and recoverably renames its BCD
@@ -190,7 +190,7 @@ Set-Content `
     -LiteralPath (Join-Path $repairRoot '.winpe-recovery-boot-repair-integration') `
     -Value 'WINPE_RECOVERY_DISPOSABLE_BOOT_REPAIR_ROOT' `
     -NoNewline
-./tests/integration/Invoke-RecoveryBootRepairIntegration.ps1 `
+./tests/integration/Invoke-PrimeBootRepairIntegration.ps1 `
     -IntegrationRoot $repairRoot `
     -Mode Prepare `
     -SourceDeploymentRoot $deploymentRoot `

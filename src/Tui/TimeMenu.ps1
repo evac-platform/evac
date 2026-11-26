@@ -1,8 +1,8 @@
-function Invoke-RecoveryTuiTimeMenu {
+function Invoke-PrimeTuiTimeMenu {
     [CmdletBinding()]
     param ([Parameter(Mandatory)][object]$State)
 
-    Import-Module (Join-Path $PSScriptRoot '../Core/Time/Recovery.Time.psd1') -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot '../Core/Time/Prime.Time.psd1') -ErrorAction Stop
     $State.RenderInitialized = $false
     while ($true) {
         Write-Host 'Time & Date: 1. Set Date  2. Set Time  3. Set Time Zone'
@@ -10,7 +10,7 @@ function Invoke-RecoveryTuiTimeMenu {
         $choice = Read-Host 'Option'
         if ($choice -in @('6', 'q', '')) { return $State }
         try {
-            $status = Recovery.Time\Get-RecoveryTimeStatus
+            $status = Prime.Time\Get-PrimeTimeStatus
             switch ($choice) {
                 '1' {
                     $value = Read-Host 'Date (yyyy-MM-dd; blank cancels)'
@@ -29,14 +29,14 @@ function Invoke-RecoveryTuiTimeMenu {
                 '3' {
                     $zone = Read-Host 'Windows timezone ID (blank cancels)'
                     if ([string]::IsNullOrWhiteSpace($zone)) { continue }
-                    $change = Recovery.Time\Set-RecoveryRuntimeTimeZone -TimeZoneId $zone
-                    $status = Recovery.Time\Get-RecoveryTimeStatus
+                    $change = Prime.Time\Set-PrimeRuntimeTimeZone -TimeZoneId $zone
+                    $status = Prime.Time\Get-PrimeTimeStatus
                     $status | Add-Member -NotePropertyName TimeZoneProvenance -NotePropertyValue ([pscustomobject]@{
                         Source='TechnicianSupplied'; Change=$change
                     }) -Force
                 }
                 '4' {
-                    $status = Recovery.Time\Initialize-RecoveryTime -Force -SynchronizeFromNetwork
+                    $status = Prime.Time\Initialize-PrimeTime -Force -SynchronizeFromNetwork
                     $syncStatus = if ($status.SynchronizationSucceeded) { 'Succeeded' } else { 'Failed' }
                     Write-Host ("Network time sync: {0}. {1}" -f $syncStatus,$status.SynchronizationDetail)
                     $State.LastOperationResult = [pscustomobject]@{
@@ -53,12 +53,12 @@ function Invoke-RecoveryTuiTimeMenu {
                     throw 'This local time is invalid or ambiguous at a DST transition. Use an explicit DateTimeOffset in the diagnostic shell.'
                 }
                 $correct = New-Object DateTimeOffset($local, $zoneInfo.GetUtcOffset($local))
-                $plan = Recovery.Time\New-RecoveryManualTimeCorrectionPlan `
+                $plan = Prime.Time\New-PrimeManualTimeCorrectionPlan `
                     -CorrectTime $correct -Reason 'Technician Time & Date menu'
                 $plan | Format-List CurrentRuntimeUtcTime,TargetUtcTime,RequiredConfirmation | Out-Host
                 $confirmation = Read-Host 'Type the exact confirmation (blank cancels)'
                 if ([string]::IsNullOrWhiteSpace($confirmation)) { continue }
-                $status = Recovery.Time\Set-RecoveryManualTime -Plan $plan -ConfirmationText $confirmation
+                $status = Prime.Time\Set-PrimeManualTime -Plan $plan -ConfirmationText $confirmation
             }
             $State.PlatformContext | Add-Member -NotePropertyName Time -NotePropertyValue $status -Force
         }

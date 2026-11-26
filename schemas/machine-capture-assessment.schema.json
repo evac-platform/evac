@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/machine-capture-assessment-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/machine-capture-assessment-1.0.json",
   "title": "Read-only machine capture source assessment; not a backup or execution plan",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "SourceDiskStableId", "WindowsPartitionStableId", "PartitionStyle", "DiskSizeBytes", "LogicalSectorSize", "PhysicalSectorSize", "SourceLayoutSupported", "AuthorizesMutation", "ExecutionSupported", "ReadyForCapture", "BootQualified", "EstimatedCaptureBytes", "Partitions", "Blockers", "RequiredNextSteps"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.machine-capture-assessment" },
+    "SchemaId": { "enum": ["evac.machine-capture-assessment", "winpe-recovery.machine-capture-assessment"] },
     "SchemaVersion": { "const": "1.0" },
     "SourceDiskStableId": { "type": "string", "minLength": 1 },
     "WindowsPartitionStableId": { "type": "string", "minLength": 1 },

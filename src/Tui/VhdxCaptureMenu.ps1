@@ -1,11 +1,11 @@
-function Invoke-RecoveryTuiVhdxCapture {
+function Invoke-PrimeTuiVhdxCapture {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$State)
     $State.CurrentPageId = 'capture-vhdx'
     $plan = $null
     $status = 'Cancelled'; $lines = @('Whole-disk capture cancelled; no capture was started.')
     try {
-        $inventoryResult = Recovery.Commands\Invoke-RecoveryCommand -Name capture.vhdx.inventory -Context $State.PlatformContext
+        $inventoryResult = Prime.Commands\Invoke-PrimeCommand -Name capture.vhdx.inventory -Context $State.PlatformContext
         if ($inventoryResult.Status -ne 'Succeeded') { throw ($inventoryResult.Errors.Message -join '; ') }
         $inventory = $inventoryResult.Data
         $disks = @($inventory.Disks)
@@ -49,9 +49,9 @@ function Invoke-RecoveryTuiVhdxCapture {
             '2' { 'WholeDisk' }
             default { throw 'Select capture mode 1 or 2.' }
         }
-        $planned = Recovery.Commands\Invoke-RecoveryCommand -Name capture.vhdx.plan -Context $State.PlatformContext -Parameters @{
+        $planned = Prime.Commands\Invoke-PrimeCommand -Name capture.vhdx.plan -Context $State.PlatformContext -Parameters @{
             SourceDiskStableId=@($selected.StableId); DestinationDiskStableId=$destination.ParentDiskStableId
-            DestinationPartitionStableId=$destination.StableId; DestinationRoot=(Join-Path $access[0] 'RecoveryVhdxCaptures'); Name=$name; Mode=$mode
+            DestinationPartitionStableId=$destination.StableId; DestinationRoot=(Join-Path $access[0] 'EvacVhdxCaptures'); Name=$name; Mode=$mode
         }
         if ($planned.Status -ne 'Succeeded') { throw ($planned.Errors.Message -join '; ') }
         $plan = $planned.Data
@@ -68,11 +68,11 @@ function Invoke-RecoveryTuiVhdxCapture {
         Write-Host ('Required free space: {0:N2} GiB including overhead.' -f ($plan.Parameters.RequiredFreeBytes/1GB))
         foreach ($mutation in @($plan.PlannedMutations)) { Write-Host ($mutation.Sequence.ToString()+'. '+$mutation.Description) }
         foreach ($warning in @($plan.Warnings)) { Write-Host $warning }
-        $challenge = Recovery.Commands\Invoke-RecoveryCommand -Name operation.confirmation -Context $State.PlatformContext -Parameters @{Plan=$plan}
+        $challenge = Prime.Commands\Invoke-PrimeCommand -Name operation.confirmation -Context $State.PlatformContext -Parameters @{Plan=$plan}
         if ($challenge.Status -ne 'Succeeded') { throw 'Could not bind the review to this capture plan.' }
         $answer = ([string](Read-Host 'Was Windows cleanly shut down, and should capture, verification and publication proceed? Y to start; anything else cancels')).Trim()
         if ($answer -ine 'Y') { return $State }
-        $result = Recovery.Commands\Invoke-RecoveryCommand -Name capture.vhdx.execute -Context $State.PlatformContext -Parameters @{
+        $result = Prime.Commands\Invoke-PrimeCommand -Name capture.vhdx.execute -Context $State.PlatformContext -Parameters @{
             Plan=$plan;Challenge=$challenge.Data;ConfirmedPlanId=$plan.OperationId;ConfirmationText='Y';CleanShutdownConfirmed=$true
         }
         $status = $result.Status

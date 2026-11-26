@@ -1,6 +1,6 @@
 # Core operation contracts
 
-`Recovery.Core` owns the JSON-friendly contracts shared by command hosts,
+`Prime.Core` owns the JSON-friendly contracts shared by command hosts,
 capability modules, providers, logging, and journals. The records remain plain
 ordered PowerShell objects compatible with Windows PowerShell 5.1.
 
@@ -18,7 +18,7 @@ Command-surface simulation returns these plans as detached result data. The
 simulation command is non-mutating even when the plan describes mutations, and
 successful simulation grants no execution authority.
 
-`Get-RecoveryOperationPlanFingerprint` is the canonical plan-custody hash used
+`Get-PrimeOperationPlanFingerprint` is the canonical plan-custody hash used
 by confirmation and journaling. It hashes the complete JSON-friendly plan at
 the contract's fixed serialization depth. A changed plan therefore cannot use
 an earlier challenge or journal lineage.

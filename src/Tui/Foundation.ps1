@@ -1,14 +1,14 @@
-function Test-RecoveryTuiFoundation {
+function Test-PrimeTuiFoundation {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$PlatformContext,
         [ValidateRange(40, 240)][int]$Width = 78
     )
 
-    # Exercise the same state factory and renderer used by Start-RecoveryTui,
+    # Exercise the same state factory and renderer used by Start-PrimeTui,
     # without opening a page, clearing the console, or reading keyboard input.
-    $state = New-RecoveryTuiState -PlatformContext $PlatformContext
-    $screen = @(Format-RecoveryTuiScreen -State $state -Width $Width)
+    $state = New-PrimeTuiState -PlatformContext $PlatformContext
+    $screen = @(Format-PrimeTuiScreen -State $state -Width $Width)
     $requiredPageIds = @('home', 'storage', 'network', 'drivers', 'diagnostics',
         'providers', 'images', 'capture', 'deploy', 'boot-repair',
         'tools', 'command-prompt', 'analytics')

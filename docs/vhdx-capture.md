@@ -67,7 +67,7 @@ bytes with omitted areas replaced by zeros.
    or restoring source flags; a blocked storage driver can delay cancellation.
    Staging is retained on failure or cancellation.
 
-Output goes to `RecoveryVhdxCaptures` on the explicitly selected partition.
+Output goes to `EvacVhdxCaptures` on the explicitly selected partition.
 Each operation creates `.vhdx-<operation UUID>.partial`; only after every disk
 verifies and source flags restore does a same-volume rename publish
 `VhdxCapture-<operation UUID>`. Existing output is never overwritten or resumed.
@@ -80,7 +80,7 @@ returning the physical server to service.
 - `disk-001.vhdx`, `disk-002.vhdx`, etc., in explicit selection order.
 - `plan.json` records the reviewed identities, original flags and mutations.
 - `verified-disks.json` preserves completed disk evidence if a later disk fails.
-- `capture-set.json`, schema `winpe-recovery.vhdx-capture-set` version `1.0`,
+- `capture-set.json`, schema `evac.vhdx-capture-set` version `1.0`,
   records source layouts, geometry, verification, file SHA-256 and runtime
   provenance. `BootTested` and `ApplicationTested` remain false. It is not a WIM
   repository image-set manifest.
@@ -163,7 +163,7 @@ Execution requires the unchanged plan, content-bound challenge, matching plan ID
 affirmative `Y`, explicit `CleanShutdownConfirmed`, valid runtime build identity,
 and an independent WinPE check. Disks are never inferred from letters or ordering.
 
-`Recovery.VhdxCapture` owns planning and orchestration. `VhdxNative.cs` uses
+`Prime.VhdxCapture` owns planning and orchestration. `VhdxNative.cs` uses
 Windows inbox VirtDisk/kernel APIs on amd64 and compiles in memory under
 Windows PowerShell 5.1/.NET. No Hyper-V module, Disk2vhd, third-party binary or
 new redistribution dependency is added. Manage-volume privilege is thread-scoped

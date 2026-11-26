@@ -6,7 +6,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace Recovery.Vhdx {
+namespace Prime.Vhdx {
     public sealed class AllocatedRange {
         public long Offset { get; private set; }
         public long Length { get; private set; }

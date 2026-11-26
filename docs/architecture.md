@@ -13,15 +13,19 @@
   service family. These are not yet unified behind a stable mode SDK, and no
   third-party mode interface should be assumed.
 
-Module and file names in the sections below still use the pre-EVAC "Recovery"
-names until the rename steps recorded in [rebrand progress](rebrand/PROGRESS.md)
-are complete.
+Modules use the `Prime.*` names (the build system uses `Scout.*`) and exported
+functions use `Prime`/`Scout` nouns. Older sections and historical records may
+still mention the pre-EVAC `Recovery.*` names; the rename status is in
+[rebrand progress](rebrand/PROGRESS.md). Readers still accept pre-EVAC
+`winpe-recovery.*` schema IDs and discover the older `RecoveryImages` and
+`RecoveryBrowser` folders in place; new documents and folders use `evac.*`,
+`EvacImages` and `EvacBrowser`.
 
 ## Component notes
 
 `Restore/EfiPreparation.ps1` owns bounded missing-EFI plans and execution.
 It creates only an explicitly reviewed extent and may shrink only the selected
-empty NTFS Windows target. Full disk wiping stays in `Recovery.LayoutExecution`.
+empty NTFS Windows target. Full disk wiping stays in `Prime.LayoutExecution`.
 Native resize/create/format operations are mockable boundaries; new EFI formatting
 is bound to the just-created GUID/offset/size. The TUI combines EFI preparation
 and restore in one review and uses fresh selected identities afterward.
@@ -122,13 +126,13 @@ snapshot remains startup evidence. See [shared command surface](command-surface.
 | `src/Deployment` | Guarded existing-layout UEFI deployment and separate Windows-volume restore APIs, empty-target apply, evidence and offline verification |
 | `src/Restore` | Read-only volume-capture source inspection and restore preparation; partition replacement and reuse of guarded layout execution for whole-disk restore |
 | `src/MachineRecovery` | Read-only full-machine source assessment and partition-content blueprint; no capture/restore mutation or publication authority |
-| `src/MachineRecovery/Recovery.MachinePreparation` | Fresh source/GPT/repository binding and aggregate capacity checks; detached preparation record, no staging or execution authority |
-| `src/Storage/Recovery.GptLayout` | Read-only native GPT reconstruction metadata bound to before/after discovery; no caller-selected IOCTL or write access |
-| `src/Storage/Recovery.DiskWipe` | Independent WinPE-only quick partition clear with reviewed disk identity, shared confirmation, fresh native checks, journal and post-rescan RAW verification; no DISM/MRIMG dependency |
+| `src/MachineRecovery/Prime.MachinePreparation` | Fresh source/GPT/repository binding and aggregate capacity checks; detached preparation record, no staging or execution authority |
+| `src/Storage/Prime.GptLayout` | Read-only native GPT reconstruction metadata bound to before/after discovery; no caller-selected IOCTL or write access |
+| `src/Storage/Prime.DiskWipe` | Independent WinPE-only quick partition clear with reviewed disk identity, shared confirmation, fresh native checks, journal and post-rescan RAW verification; no DISM/MRIMG dependency |
 | `src/BootRepair` | Bounded diagnosis, immutable planning, confirmed one-stage BCDBoot execution, and separate read-only verification |
 | `src/Layout` | Exact GPT/UEFI planning, guarded EFI/MSR/Windows execution, and read-only verification |
-| `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
-| `src/Repositories/Recovery.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
+| `src/Repositories/Prime.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |
+| `src/Repositories/Prime.RepositoryLifecycle` | Provider-bound publication, trash, and restoration plans with confirmed filesystem execution |
 | `src/Environment`, `Storage`, `Networking`, `Drivers`, `Diagnostics` | Capability discovery, explicit provider state, SNTP time validation, and bounded runtime driver recovery with post-load verification |
 | `src/Qualification` | Runtime/discovery evidence collection and read-only structured regression comparison |
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext`, including trusted embedded runtime identity when present |
@@ -137,9 +141,9 @@ snapshot remains startup evidence. See [shared command surface](command-surface.
 | `broker/` | Source for the Codex WinPE elevation broker: an installable SYSTEM-run service `build/*.psm1` uses for every DISM mount/service/inspect operation, so builds need no elevated session |
 | `plugins/` | Official plugin source and public-contract consumers; currently a reserved boundary |
 
-`build/Recovery.BuildPlanning.psd1` owns build profiles and read-only build-plan
+`build/Scout.BuildPlanning.psd1` owns build profiles and read-only build-plan
 construction; runtime modules do not depend on build code. `build/*.psm1`
-inspects and mounts WIMs through `Recovery.BuildElevationBroker` (the
+inspects and mounts WIMs through `Scout.BuildElevationBroker` (the
 [`broker/`](../broker/README.md) client), not the elevated `Get-WindowsImage`
 cmdlets ImageManagement's own contract wraps for runtime callers. Runtime WIM
 inspection remains routed through Imaging, so provider details do not leak
@@ -196,13 +200,13 @@ the bundled PowerShell data file uses the same schema identity and version.
 
 ## Image Sets and repositories
 
-A repository marker is stored at `RecoveryImages/repository.json`. Discovery
+A repository marker is stored at `EvacImages/repository.json`. Discovery
 checks only that known location beneath technician-supplied roots (or directly
-inside an explicitly supplied `RecoveryImages` path); it never recursively
+inside an explicitly supplied `EvacImages` path); it never recursively
 crawls a volume. A native Image Set has a permanent UUID and is published as:
 
 ```text
-RecoveryImages/<ImageSetId>/
+EvacImages/<ImageSetId>/
 |-- manifest.json
 |-- metadata.json
 |-- checksums.json
@@ -219,7 +223,7 @@ and derivation record rather than silently migrating in place.
 Repositories have a persistent UUID and `repository.json`. Discovery checks
 known markers on attached volumes rather than recursively crawling disks.
 Image Sets are the source of truth; any catalog is disposable. Publication is
-staged under `RecoveryImages/.staging/<OperationId>` and becomes discoverable
+staged under `EvacImages/.staging/<OperationId>` and becomes discoverable
 only by atomic rename or a `COMMITTED` marker. Crash-state staging is preserved.
 Normal deletion moves to repository-local `.trash/<ImageSetId>`.
 
@@ -321,7 +325,7 @@ share private application machinery in Deployment modules, preserving operation
 and capture-type boundaries. The TUI offers numbered target choices and one Y/N
 review. In addition to the default empty prepared target, Restore can format one
 selected Windows partition or wipe/rebuild a selected disk before restore.
-`Recovery.RestorePreparation` checks image integrity/capacity before erase,
+`Prime.RestorePreparation` checks image integrity/capacity before erase,
 plans/journals partition formatting, delegates whole-disk mutation to the
 existing layout executor and assigns checked access paths. Internal service
 challenges preserve exact plan/identity binding within the approved sequence.
@@ -344,7 +348,7 @@ Reference: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileap
 `src/Browser` owns explicit package verification and native Chromium launch.
 The command layer exposes `tools.browser` (optional explicit `ProfileRoot`), read-only `tools.browser.profiles` and mutating `tools.browser.profile.create`; the console TUI remains the launcher.
 Build planning accepts an optional bundle without coupling bootstrap to browser
-state. Profiles live outside the immutable package, in runtime temporary storage or an explicitly selected `RecoveryBrowser` folder on another drive.
+state. Profiles live outside the immutable package, in runtime temporary storage or an explicitly selected `EvacBrowser` folder on another drive.
 The optional, source-built PDH adapter is local to the browser package and
 reports performance counters unavailable. A pinned compatibility profile binds
 it to the reviewed Chromium DLL and selects software desktop-output arguments.

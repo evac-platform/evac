@@ -1,6 +1,6 @@
 # Bare-metal layout planning
 
-`Recovery.LayoutPlanning` creates destructive plans for one bounded target:
+`Prime.LayoutPlanning` creates destructive plans for one bounded target:
 reconstructing an exact GPT/UEFI partition layout on a technician-selected
 disk. Planning and verification do not execute storage mutation commands. A
 separate execution service and provider implement the initial EFI/MSR/Windows
@@ -44,15 +44,15 @@ reference for later result correlation. The plan states that all existing data
 will be destroyed and records the exact future confirmation phrase
 `ERASE <TargetDiskStableId>`.
 
-`New-RecoveryLayoutVerificationPlan` separately plans stable disk identity,
+`New-PrimeLayoutVerificationPlan` separately plans stable disk identity,
 partition style, order, role, size, type GUID, filesystem, and WinRE attribute
 checks. `DiskLayoutVerification: Passed` covers layout only; it does not imply
-that an image was deployed or booted. `Recovery.LayoutVerification` executes
+that an image was deployed or booted. `Prime.LayoutVerification` executes
 those read-only checks against normalized disk, partition, volume-filesystem,
 GPT-type, and WinRE visibility metadata. It requires exact partition count,
 offset order, size, type, and filesystem matches.
 
-`Recovery.LayoutExecution` requires the exact content-bound confirmation and
+`Prime.LayoutExecution` requires the exact content-bound confirmation and
 revalidates a unique stable disk identity, complete snapshot, size, and safe
 state before `ShouldProcess`. `microsoft.storage` then clears and initializes
 only the derived disk number and formats only partition objects created by the

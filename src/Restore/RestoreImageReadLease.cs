@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace Recovery.Restore {
+namespace Prime.Restore {
     // Holds ordinary writers/deleters out between verification and application.
     // This is attempt-local custody, never persisted verification authority.
     public sealed class ImageReadLease : IDisposable {

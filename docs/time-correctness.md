@@ -99,7 +99,7 @@ offset compensation, does not set UTC, and does not count the context change as
 a clock correction. Evidence records `OfflineWindows / LocallyAuthoritative`
 while timestamps remain explicitly untrusted until a clock source is confirmed.
 
-`Set-RecoveryRuntimeTimeZone` contains no clock setter. The long-term invariant is:
+`Set-PrimeRuntimeTimeZone` contains no clock setter. The long-term invariant is:
 
 > Timezone context alone can never authorize an absolute clock correction.
 
@@ -111,13 +111,13 @@ and require its exact confirmation. Ambiguous or invalid DST times require an
 explicit DateTimeOffset through the diagnostic shell. Manual timezone changes
 record technician timezone provenance separately from absolute-clock trust.
 
-The Home page and `Get-RecoveryTimeStatus` expose current local and UTC values,
+The Home page and `Get-PrimeTimeStatus` expose current local and UTC values,
 RTC interpretation, runtime and offline timezone/DST context, source,
 confidence, trust, and correction state. Normal discovery never prompts.
 
 When a technician has an independent correct time, use
-`New-RecoveryManualTimeCorrectionPlan` with a `DateTimeOffset`. Review its
-current and target UTC values and reason, then call `Set-RecoveryManualTime`
+`New-PrimeManualTimeCorrectionPlan` with a `DateTimeOffset`. Review its
+current and target UTC values and reason, then call `Set-PrimeManualTime`
 while manually typing its exact `SET TIME ...Z` confirmation. The executor
 rejects an invalid identity, changed target, inconsistent offset/UTC pair, or
 non-exact confirmation before invoking `Set-Date`.

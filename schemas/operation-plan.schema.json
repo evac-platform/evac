@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-plan-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/operation-plan-1.0.json",
   "title": "Recovery operation plan",
   "type": "object",
   "required": [
@@ -16,7 +16,7 @@
     "Warnings"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.operation-plan" },
+    "SchemaId": { "enum": ["evac.operation-plan", "winpe-recovery.operation-plan"] },
     "SchemaVersion": { "const": "1.0" },
     "OperationId": {
       "type": "string",

@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-set-layout-1.0.json",
-  "title": "WinPE Recovery Image Set semantic layout",
+  "$id": "https://evac-platform.github.io/evac/schemas/image-set-layout-1.0.json",
+  "title": "EVAC Image Set semantic layout",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "ImageSetId", "LayoutKind", "Partitions"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.image-set-layout" },
+    "SchemaId": { "enum": ["evac.image-set-layout", "winpe-recovery.image-set-layout"] },
     "SchemaVersion": { "const": "1.0" },
     "ImageSetId": { "type": "string", "format": "uuid" },
     "LayoutKind": { "enum": ["NotApplicable", "WindowsVolume", "SemanticDisk"] },

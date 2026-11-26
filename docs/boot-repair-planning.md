@@ -1,9 +1,9 @@
 # Boot-repair diagnosis and planning
 
-`Recovery.BootRepairPlanning` separates bounded diagnosis, immutable planning,
+`Prime.BootRepairPlanning` separates bounded diagnosis, immutable planning,
 approval, mutation, and separate verification. Planning remains read-only.
-`Recovery.BootRepairExecution` runs only a confirmed BCDBoot operation, while
-`Recovery.BootRepairVerification` uses file checks and read-only BCDEdit
+`Prime.BootRepairExecution` runs only a confirmed BCDBoot operation, while
+`Prime.BootRepairVerification` uses file checks and read-only BCDEdit
 enumeration. Neither service runs a storage-layout or registry-loading command.
 
 ## Explicit target contract
@@ -46,7 +46,7 @@ requires a separate exact acknowledgement before simulation.
 
 ## Repair plan
 
-`New-RecoveryBootRepairPlan` accepts only a `Repairable` diagnosis and binds its
+`New-PrimeBootRepairPlan` accepts only a `Repairable` diagnosis and binds its
 identity and evidence fingerprint. The plan declares one mutation: create or
 replace UEFI boot files on the selected system partition using the selected
 offline Windows installation. It explicitly declares that no partition is
@@ -66,7 +66,7 @@ fields must exactly match the parameters used by BCDBoot.
 
 ## Verification boundary
 
-`New-RecoveryBootRepairVerificationPlan` creates a separate non-mutating plan
+`New-PrimeBootRepairVerificationPlan` creates a separate non-mutating plan
 for stable target identity, the Windows loader, UEFI boot manager, BCD store,
 and a BCD Windows-loader path. Its success assertion is
 `OfflineBootRepairVerification: Passed`, which does not mean Windows booted.

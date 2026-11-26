@@ -19,7 +19,7 @@ param (
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$validationPath = Join-Path $PSScriptRoot 'Recovery.BuildValidation.psm1'
+$validationPath = Join-Path $PSScriptRoot 'Scout.BuildValidation.psm1'
 
 Import-Module $validationPath -Force -ErrorAction Stop
 

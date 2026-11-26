@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/operation-error-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/operation-error-1.0.json",
   "title": "Recovery operation error",
   "type": "object",
   "required": [
@@ -19,7 +19,7 @@
     "TimestampUtc"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.operation-error" },
+    "SchemaId": { "enum": ["evac.operation-error", "winpe-recovery.operation-error"] },
     "SchemaVersion": { "const": "1.0" },
     "Code": { "type": "string", "minLength": 1 },
     "Category": {

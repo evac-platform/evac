@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/image-set-checksums-1.0.json",
-  "title": "WinPE Recovery Image Set checksums",
+  "$id": "https://evac-platform.github.io/evac/schemas/image-set-checksums-1.0.json",
+  "title": "EVAC Image Set checksums",
   "type": "object",
   "required": ["SchemaId", "SchemaVersion", "ImageSetId", "Algorithm", "Files"],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.image-set-checksums" },
+    "SchemaId": { "enum": ["evac.image-set-checksums", "winpe-recovery.image-set-checksums"] },
     "SchemaVersion": { "const": "1.0" },
     "ImageSetId": { "type": "string", "format": "uuid" },
     "Algorithm": { "const": "SHA-256" },

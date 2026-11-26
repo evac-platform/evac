@@ -1,6 +1,6 @@
 # Operation checkpoint journals
 
-`Recovery.Journaling` provides a closed, versioned checkpoint state machine for
+`Prime.Journaling` provides a closed, versioned checkpoint state machine for
 provider-bound mutating operation plans. Creating and advancing a journal is
 in-memory and returns a new value rather than altering the supplied value.
 
@@ -26,7 +26,7 @@ module exposes no resume executor.
 
 ## Immutable persistence
 
-`Save-RecoveryOperationJournalSnapshot` writes only beneath an explicit,
+`Save-PrimeOperationJournalSnapshot` writes only beneath an explicit,
 existing, non-reparse-point root. Snapshots are stored as
 `<OperationId>/<checkpoint-count>.json`. A flushed temporary file is renamed to
 the final path, existing snapshots are never overwritten, and each snapshot

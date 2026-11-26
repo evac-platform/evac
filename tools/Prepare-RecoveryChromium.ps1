@@ -89,11 +89,11 @@ $records=@(Get-ChildItem -LiteralPath $destinationPath -File -Recurse | Sort-Obj
         SizeBytes=[UInt64]$_.Length;Sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
 })
 $manifest=[pscustomobject][ordered]@{
-    SchemaId='winpe-recovery.chromium-package';SchemaVersion='1.0';Architecture='amd64';Version=$profile.Version
+    SchemaId='evac.chromium-package';SchemaVersion='1.0';Architecture='amd64';Version=$profile.Version
     PackageRelease=$profile.PackageRelease;SourceUri=$profile.SourceUri;ArchiveSha256=$profile.ArchiveSha256
     Files=$records
 }
 if($null -ne $compatibility){$manifest | Add-Member -NotePropertyName Compatibility -NotePropertyValue $compatibility}
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $destinationPath 'chromium-package.json') -Encoding UTF8
-Import-Module (Join-Path $repositoryRoot 'src/Browser/Recovery.Browser.psd1') -Force
-Get-RecoveryChromiumPackage -Root $destinationPath
+Import-Module (Join-Path $repositoryRoot 'src/Browser/Prime.Browser.psd1') -Force
+Get-PrimeChromiumPackage -Root $destinationPath

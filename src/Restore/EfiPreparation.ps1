@@ -1,8 +1,8 @@
 # EFI creation is bound to a selected GPT disk and Windows partition. No disk
 # clear is used; only an explicitly reviewed empty Windows target may shrink.
-function Get-RecoveryRestoreEfiState {
+function Get-PrimeRestoreEfiState {
     param([string]$DiskStableId,[string]$WindowsStableId,[string]$RepositoryDiskStableId,[string]$RepositoryPartitionStableId,[string]$WindowsRoot,[switch]$AllowNonEmpty)
-    $inventory=Get-RecoveryStorageInventory
+    $inventory=Get-PrimeStorageInventory
     $disk=@($inventory.Disks | Where-Object { [string]$_.StableId -ieq $DiskStableId })
     $windows=@($inventory.Partitions | Where-Object { [string]$_.StableId -ieq $WindowsStableId })
     $repo=@($inventory.Partitions | Where-Object { [string]$_.StableId -ieq $RepositoryPartitionStableId })
@@ -10,7 +10,7 @@ function Get-RecoveryRestoreEfiState {
     if ($disk.Count -ne 1 -or $windows.Count -ne 1 -or $repo.Count -ne 1 -or $repoDisk.Count -ne 1) { throw 'EFI preparation requires unique fresh disk and partition identities.' }
     if ($windows[0].DiskNumber -ne $disk[0].DiskNumber -or $repo[0].DiskNumber -ne $repoDisk[0].DiskNumber -or
         $disk[0].DiskNumber -eq $repo[0].DiskNumber) { throw 'EFI preparation requires a selected Windows partition and an image repository on a different disk.' }
-    $unsafe=Get-RecoveryRestoreUnsafeReason @($disk[0],$windows[0])
+    $unsafe=Get-PrimeRestoreUnsafeReason @($disk[0],$windows[0])
     if ($unsafe) { throw "EFI target is unsafe: $unsafe" }
     if ($disk[0].PartitionStyle -ne 'GPT' -or $windows[0].PartitionRole -ne 'BasicData' -or $windows[0].FileSystem -ne 'NTFS') { throw 'EFI preparation requires a basic NTFS Windows partition on GPT.' }
     $own=@($inventory.Partitions | Where-Object DiskNumber -eq $disk[0].DiskNumber | Sort-Object OffsetBytes)
@@ -29,18 +29,18 @@ function Get-RecoveryRestoreEfiState {
     return [pscustomobject]@{Disk=$disk[0];Windows=$windows[0];Partitions=$snapshot}
 }
 
-function Get-RecoveryRestoreShrinkMinimumNative {
+function Get-PrimeRestoreShrinkMinimumNative {
     param([int]$DiskNumber,[int]$PartitionNumber)
     return [UInt64](Get-PartitionSupportedSize -DiskNumber $DiskNumber -PartitionNumber $PartitionNumber -ErrorAction Stop).SizeMin
 }
 
-function New-RecoveryRestoreEfiPlan {
+function New-PrimeRestoreEfiPlan {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$TargetDiskStableId,[Parameter(Mandatory)][string]$TargetWindowsPartitionStableId,
         [Parameter(Mandatory)][string]$WindowsRoot,[Parameter(Mandatory)][string]$RepositoryDiskStableId,
         [Parameter(Mandatory)][string]$RepositoryPartitionStableId,[Parameter(Mandatory)][UInt64]$RequiredWindowsBytes,
         [Parameter(Mandatory)][Guid]$ImageSetId,[switch]$WindowsWillBeFormatted,[Guid]$OperationId=[Guid]::NewGuid())
-    $live=Get-RecoveryRestoreEfiState -DiskStableId $TargetDiskStableId -WindowsStableId $TargetWindowsPartitionStableId `
+    $live=Get-PrimeRestoreEfiState -DiskStableId $TargetDiskStableId -WindowsStableId $TargetWindowsPartitionStableId `
         -RepositoryDiskStableId $RepositoryDiskStableId -RepositoryPartitionStableId $RepositoryPartitionStableId -WindowsRoot $WindowsRoot -AllowNonEmpty:$WindowsWillBeFormatted
     [UInt64]$offset=0; [UInt64]$cursor=1MB
     foreach ($p in $live.Partitions) {
@@ -54,7 +54,7 @@ function New-RecoveryRestoreEfiPlan {
         $windowsSize=[UInt64]([Math]::Floor(([double]$windowsSize-262MB)/1MB))*[UInt64]1MB
         if ([decimal]$windowsSize -lt [decimal]$RequiredWindowsBytes+64MB -or [UInt64]$live.Windows.OffsetBytes % 1MB -ne 0) { throw 'Creating EFI would leave insufficient or unsupported Windows capacity.' }
         if (-not $WindowsWillBeFormatted) {
-            $minimum=Get-RecoveryRestoreShrinkMinimumNative -DiskNumber $live.Disk.DiskNumber -PartitionNumber $live.Windows.PartitionNumber
+            $minimum=Get-PrimeRestoreShrinkMinimumNative -DiskNumber $live.Disk.DiskNumber -PartitionNumber $live.Windows.PartitionNumber
             if ($windowsSize -lt $minimum) { throw 'Windows cannot safely shrink the selected empty partition enough for EFI.' }
         }
         $offset=[UInt64]$live.Windows.OffsetBytes+$windowsSize
@@ -67,13 +67,13 @@ function New-RecoveryRestoreEfiPlan {
     $mutations.Add([pscustomobject]@{Sequence=$mutations.Count+1;Action='CreateEfiPartition';Target=$TargetDiskStableId;OffsetBytes=$offset;SizeBytes=[UInt64]260MB})
     $mutations.Add([pscustomobject]@{Sequence=$mutations.Count+1;Action='FormatNewEfiFat32';Target=$TargetDiskStableId})
     $mutations.Add([pscustomobject]@{Sequence=$mutations.Count+1;Action='AssignRestoreAccessPaths';Target=$TargetDiskStableId})
-    New-RecoveryOperationPlan -OperationId $OperationId -OperationType PrepareRestoreEfi -IsMutating $true -ProviderId microsoft.storage `
+    New-PrimeOperationPlan -OperationId $OperationId -OperationType PrepareRestoreEfi -IsMutating $true -ProviderId microsoft.storage `
         -Parameters @{RequiredConfirmation=('PREPARE EFI '+$TargetDiskStableId);ImageSetId=$ImageSetId;RepositoryDiskStableId=$RepositoryDiskStableId;RepositoryPartitionStableId=$RepositoryPartitionStableId;
             Target=[pscustomobject]@{DiskStableId=$TargetDiskStableId;DiskSizeBytes=[UInt64]$live.Disk.SizeBytes;WindowsPartitionStableId=$TargetWindowsPartitionStableId;WindowsRoot=$WindowsRoot;WindowsSizeBytes=$windowsSize;RequiredWindowsBytes=$RequiredWindowsBytes;EfiOffsetBytes=$offset;EfiSizeBytes=[UInt64]260MB;Partitions=$live.Partitions}} `
         -PlannedMutations $mutations.ToArray() -Warnings @('Only the selected empty Windows partition may shrink. Existing partitions are never formatted to create EFI. An EFI creation failure can leave the disk partly prepared; inspect it before retrying.')
 }
 
-function Assert-RecoveryRestoreEfiGeometry {
+function Assert-PrimeRestoreEfiGeometry {
     param([object]$Plan,[object]$Live,[UInt64]$WindowsSize)
     $target=$Plan.Parameters.Target
     if ([UInt64]$Live.Disk.SizeBytes -ne [UInt64]$target.DiskSizeBytes -or $Live.Partitions.Count -ne @($target.Partitions).Count) { throw 'EFI target disk geometry changed after review.' }
@@ -89,17 +89,17 @@ function Assert-RecoveryRestoreEfiGeometry {
     }
 }
 
-function Invoke-RecoveryRestoreWindowsShrinkNative {
+function Invoke-PrimeRestoreWindowsShrinkNative {
     param([int]$DiskNumber,[int]$PartitionNumber,[string]$StableId,[UInt64]$SizeBytes)
     $p=Get-Partition -DiskNumber $DiskNumber -PartitionNumber $PartitionNumber -ErrorAction Stop
     if (([string]$p.Guid).Trim('{}') -ine $StableId.Trim('{}')) { throw 'Windows partition identity changed before shrinking.' }
     [void](Resize-Partition -InputObject $p -Size $SizeBytes -Confirm:$false -ErrorAction Stop)
 }
-function Invoke-RecoveryRestoreEfiCreateNative {
+function Invoke-PrimeRestoreEfiCreateNative {
     param([int]$DiskNumber,[UInt64]$OffsetBytes)
     return New-Partition -DiskNumber $DiskNumber -Offset $OffsetBytes -Size 260MB -GptType '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}' -ErrorAction Stop
 }
-function Invoke-RecoveryRestoreNewEfiFormatNative {
+function Invoke-PrimeRestoreNewEfiFormatNative {
     param([object]$Partition)
     $fresh=Get-Partition -DiskNumber $Partition.DiskNumber -PartitionNumber $Partition.PartitionNumber -ErrorAction Stop
     if ([string]$fresh.Guid -ine [string]$Partition.Guid -or $fresh.Offset -ne $Partition.Offset -or $fresh.Size -ne 260MB -or
@@ -107,22 +107,22 @@ function Invoke-RecoveryRestoreNewEfiFormatNative {
     [void](Format-Volume -Partition $fresh -FileSystem FAT32 -NewFileSystemLabel System -Force -Confirm:$false -ErrorAction Stop)
 }
 
-function Invoke-RecoveryRestoreEfiPreparation {
+function Invoke-PrimeRestoreEfiPreparation {
     [CmdletBinding(SupportsShouldProcess,ConfirmImpact='High')]
     param([Parameter(Mandatory)][object]$Plan,[Parameter(Mandatory)][object]$Challenge,[Parameter(Mandatory)][Guid]$ConfirmedPlanId,[Parameter(Mandatory)][AllowEmptyString()][string]$ConfirmationText)
-    if ($Plan.SchemaId -ne 'winpe-recovery.operation-plan' -or $Plan.SchemaVersion -ne '1.0' -or
+    if ($Plan.SchemaId -notin @('evac.operation-plan','winpe-recovery.operation-plan') -or $Plan.SchemaVersion -ne '1.0' -or
         $Plan.OperationType -ne 'PrepareRestoreEfi' -or -not $Plan.IsMutating -or $Plan.ProviderId -ne 'microsoft.storage' -or
         [string]$Plan.Parameters.RequiredConfirmation -cne ('PREPARE EFI '+[string]$Plan.Parameters.Target.DiskStableId)) { throw 'An exact EFI preparation plan is required.' }
-    [void](Test-RecoveryOperationConfirmation -OperationPlan $Plan -Challenge $Challenge -ConfirmedPlanId $ConfirmedPlanId -ConfirmationText $ConfirmationText)
+    [void](Test-PrimeOperationConfirmation -OperationPlan $Plan -Challenge $Challenge -ConfirmedPlanId $ConfirmedPlanId -ConfirmationText $ConfirmationText)
     $t=$Plan.Parameters.Target
-    $live=Get-RecoveryRestoreEfiState -DiskStableId $t.DiskStableId -WindowsStableId $t.WindowsPartitionStableId -RepositoryDiskStableId $Plan.Parameters.RepositoryDiskStableId -RepositoryPartitionStableId $Plan.Parameters.RepositoryPartitionStableId -WindowsRoot $t.WindowsRoot
+    $live=Get-PrimeRestoreEfiState -DiskStableId $t.DiskStableId -WindowsStableId $t.WindowsPartitionStableId -RepositoryDiskStableId $Plan.Parameters.RepositoryDiskStableId -RepositoryPartitionStableId $Plan.Parameters.RepositoryPartitionStableId -WindowsRoot $t.WindowsRoot
     $original=@($t.Partitions | Where-Object StableId -eq $t.WindowsPartitionStableId)
     if ($original.Count -ne 1 -or [UInt64]$t.WindowsSizeBytes -gt [UInt64]$original[0].SizeBytes -or [UInt64]$t.WindowsSizeBytes -lt [UInt64]$t.RequiredWindowsBytes) { throw 'The planned Windows resize is invalid.' }
     # Validate exact mutation declarations and the extent after the proposed shrink.
     $projected=[pscustomobject]@{Disk=$live.Disk;Partitions=@($live.Partitions | ForEach-Object {
         [pscustomobject]@{StableId=$_.StableId;OffsetBytes=$_.OffsetBytes;SizeBytes=$(if ($_.StableId -eq $t.WindowsPartitionStableId) { [UInt64]$t.WindowsSizeBytes } else { $_.SizeBytes });Role=$_.Role}
     })}
-    Assert-RecoveryRestoreEfiGeometry -Plan $Plan -Live $projected -WindowsSize $t.WindowsSizeBytes
+    Assert-PrimeRestoreEfiGeometry -Plan $Plan -Live $projected -WindowsSize $t.WindowsSizeBytes
     foreach ($p in $live.Partitions) {
         $expected=@($t.Partitions | Where-Object StableId -eq $p.StableId)
         if ($expected.Count -ne 1 -or $expected[0].OffsetBytes -ne $p.OffsetBytes -or $expected[0].SizeBytes -ne $p.SizeBytes) { throw 'EFI target geometry changed after review.' }
@@ -138,33 +138,33 @@ function Invoke-RecoveryRestoreEfiPreparation {
         if ($m.Action -eq 'CreateEfiPartition' -and ($m.SizeBytes -ne 260MB -or $m.OffsetBytes -ne $t.EfiOffsetBytes)) { throw 'Displayed EFI extent differs from execution.' }
     }
     if (-not $PSCmdlet.ShouldProcess($t.DiskStableId,'Prepare EFI for the selected Windows restore')) { return [pscustomobject]@{Status='WhatIf'} }
-    $journal=New-RecoveryOperationJournal -OperationPlan $Plan -ResumePolicy ReinspectRequired
-    $journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event OperationStarted
+    $journal=New-PrimeOperationJournal -OperationPlan $Plan -ResumePolicy ReinspectRequired
+    $journal=Add-PrimeOperationCheckpoint -Journal $journal -Event OperationStarted
     try {
         $step=0
         if ($t.WindowsSizeBytes -lt $original[0].SizeBytes) {
-            if ([UInt64]$t.WindowsSizeBytes -lt (Get-RecoveryRestoreShrinkMinimumNative -DiskNumber $live.Disk.DiskNumber -PartitionNumber $live.Windows.PartitionNumber)) { throw 'Windows no longer supports the planned shrink.' }
-            $step++;$journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event MutationStarted -MutationSequence $step
-            Invoke-RecoveryRestoreWindowsShrinkNative -DiskNumber $live.Disk.DiskNumber -PartitionNumber $live.Windows.PartitionNumber -StableId $t.WindowsPartitionStableId -SizeBytes $t.WindowsSizeBytes
-            $journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event MutationCompleted -MutationSequence $step
+            if ([UInt64]$t.WindowsSizeBytes -lt (Get-PrimeRestoreShrinkMinimumNative -DiskNumber $live.Disk.DiskNumber -PartitionNumber $live.Windows.PartitionNumber)) { throw 'Windows no longer supports the planned shrink.' }
+            $step++;$journal=Add-PrimeOperationCheckpoint -Journal $journal -Event MutationStarted -MutationSequence $step
+            Invoke-PrimeRestoreWindowsShrinkNative -DiskNumber $live.Disk.DiskNumber -PartitionNumber $live.Windows.PartitionNumber -StableId $t.WindowsPartitionStableId -SizeBytes $t.WindowsSizeBytes
+            $journal=Add-PrimeOperationCheckpoint -Journal $journal -Event MutationCompleted -MutationSequence $step
         }
-        $live=Get-RecoveryRestoreEfiState -DiskStableId $t.DiskStableId -WindowsStableId $t.WindowsPartitionStableId -RepositoryDiskStableId $Plan.Parameters.RepositoryDiskStableId -RepositoryPartitionStableId $Plan.Parameters.RepositoryPartitionStableId -WindowsRoot $t.WindowsRoot
-        Assert-RecoveryRestoreEfiGeometry -Plan $Plan -Live $live -WindowsSize $t.WindowsSizeBytes
-        $step++;$journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event MutationStarted -MutationSequence $step
-        $efi=Invoke-RecoveryRestoreEfiCreateNative -DiskNumber $live.Disk.DiskNumber -OffsetBytes $t.EfiOffsetBytes
+        $live=Get-PrimeRestoreEfiState -DiskStableId $t.DiskStableId -WindowsStableId $t.WindowsPartitionStableId -RepositoryDiskStableId $Plan.Parameters.RepositoryDiskStableId -RepositoryPartitionStableId $Plan.Parameters.RepositoryPartitionStableId -WindowsRoot $t.WindowsRoot
+        Assert-PrimeRestoreEfiGeometry -Plan $Plan -Live $live -WindowsSize $t.WindowsSizeBytes
+        $step++;$journal=Add-PrimeOperationCheckpoint -Journal $journal -Event MutationStarted -MutationSequence $step
+        $efi=Invoke-PrimeRestoreEfiCreateNative -DiskNumber $live.Disk.DiskNumber -OffsetBytes $t.EfiOffsetBytes
         if ($null -eq $efi -or $efi.DiskNumber -ne $live.Disk.DiskNumber -or $efi.Offset -ne $t.EfiOffsetBytes -or $efi.Size -ne 260MB -or [string]::IsNullOrWhiteSpace([string]$efi.Guid)) { throw 'New EFI identity or geometry is invalid.' }
-        $journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event MutationCompleted -MutationSequence $step
-        $step++;$journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event MutationStarted -MutationSequence $step
-        Invoke-RecoveryRestoreNewEfiFormatNative -Partition $efi
-        $journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event MutationCompleted -MutationSequence $step
-        $step++;$journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event MutationStarted -MutationSequence $step
-        $roots=Set-RecoveryRestoreTargetAccessPaths -DiskStableId $t.DiskStableId -WindowsPartitionStableId $t.WindowsPartitionStableId -SystemPartitionStableId ([string]$efi.Guid).Trim('{}')
-        $journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event MutationCompleted -MutationSequence $step
-        $journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event OperationCompleted
-        return New-RecoveryOperationResult -OperationId $Plan.OperationId -OperationType PrepareRestoreEfi -Status Succeeded -ProviderId microsoft.storage -Data ([pscustomobject]@{Journal=$journal;EfiStableId=([string]$efi.Guid).Trim('{}');WindowsRoot=$roots.WindowsRoot;SystemRoot=$roots.SystemRoot})
+        $journal=Add-PrimeOperationCheckpoint -Journal $journal -Event MutationCompleted -MutationSequence $step
+        $step++;$journal=Add-PrimeOperationCheckpoint -Journal $journal -Event MutationStarted -MutationSequence $step
+        Invoke-PrimeRestoreNewEfiFormatNative -Partition $efi
+        $journal=Add-PrimeOperationCheckpoint -Journal $journal -Event MutationCompleted -MutationSequence $step
+        $step++;$journal=Add-PrimeOperationCheckpoint -Journal $journal -Event MutationStarted -MutationSequence $step
+        $roots=Set-PrimeRestoreTargetAccessPaths -DiskStableId $t.DiskStableId -WindowsPartitionStableId $t.WindowsPartitionStableId -SystemPartitionStableId ([string]$efi.Guid).Trim('{}')
+        $journal=Add-PrimeOperationCheckpoint -Journal $journal -Event MutationCompleted -MutationSequence $step
+        $journal=Add-PrimeOperationCheckpoint -Journal $journal -Event OperationCompleted
+        return New-PrimeOperationResult -OperationId $Plan.OperationId -OperationType PrepareRestoreEfi -Status Succeeded -ProviderId microsoft.storage -Data ([pscustomobject]@{Journal=$journal;EfiStableId=([string]$efi.Guid).Trim('{}');WindowsRoot=$roots.WindowsRoot;SystemRoot=$roots.SystemRoot})
     } catch {
-        if ($journal.State -eq 'Running') { $journal=Add-RecoveryOperationCheckpoint -Journal $journal -Event OperationFailed -ErrorCode Restore.EfiPreparationFailed }
-        return New-RecoveryOperationResult -OperationId $Plan.OperationId -OperationType PrepareRestoreEfi -Status Failed -ProviderId microsoft.storage -Data ([pscustomobject]@{Journal=$journal}) `
-            -Errors @((New-RecoveryOperationError -Code Restore.EfiPreparationFailed -Category Storage -Stage PrepareRestoreEfi -Message 'EFI preparation failed; the disk may be partly prepared. Inspect it before retrying; do not wipe it again.' -TechnicalDetails $_.Exception.Message -ProviderId microsoft.storage))
+        if ($journal.State -eq 'Running') { $journal=Add-PrimeOperationCheckpoint -Journal $journal -Event OperationFailed -ErrorCode Restore.EfiPreparationFailed }
+        return New-PrimeOperationResult -OperationId $Plan.OperationId -OperationType PrepareRestoreEfi -Status Failed -ProviderId microsoft.storage -Data ([pscustomobject]@{Journal=$journal}) `
+            -Errors @((New-PrimeOperationError -Code Restore.EfiPreparationFailed -Category Storage -Stage PrepareRestoreEfi -Message 'EFI preparation failed; the disk may be partly prepared. Inspect it before retrying; do not wipe it again.' -TechnicalDetails $_.Exception.Message -ProviderId microsoft.storage))
     }
 }

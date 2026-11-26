@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/confirmation-challenge-1.0.json",
+  "$id": "https://evac-platform.github.io/evac/schemas/confirmation-challenge-1.0.json",
   "title": "Content-bound recovery operation confirmation challenge",
   "type": "object",
   "required": [
@@ -18,7 +18,7 @@
     "CreatedAtUtc"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.confirmation-challenge" },
+    "SchemaId": { "enum": ["evac.confirmation-challenge", "winpe-recovery.confirmation-challenge"] },
     "SchemaVersion": { "const": "1.0" },
     "ChallengeId": {
       "type": "string",

@@ -176,7 +176,7 @@ capture, deployment, or boot behavior on additional hardware.
 ## Connected repository search
 
 Images, Capture, Deployment, and Bare-Metal Layout repository prompts accept
-`S` to search connected local partitions for `RecoveryImages/repository.json`.
+`S` to search connected local partitions for `EvacImages/repository.json`.
 The shared read-only `images.repositories` command uses fresh storage inventory,
 checks only known marker locations, prefers drive-letter access paths, and
 avoids duplicate entries for aliases of the same partition. It neither crawls
@@ -237,7 +237,7 @@ additional Windows applications.
 ## Menu layout (v1)
 
 The main menu lists only the terminals and submenus. Pages stay
-a flat registry; `Get-RecoveryTuiMenuDefinitions` decides where each is listed.
+a flat registry; `Get-PrimeTuiMenuDefinitions` decides where each is listed.
 Number entry, Up/Down and Enter act on the current menu. Esc returns to the
 main menu. First boot and Esc show only the menu, with no status text
 underneath; Platform Status is under System Information.

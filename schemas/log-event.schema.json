@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://conoaks.github.io/winpe-recovery-platform/schemas/log-event-1.0.json",
-  "title": "WinPE Recovery Platform log event",
+  "$id": "https://evac-platform.github.io/evac/schemas/log-event-1.0.json",
+  "title": "EVAC Platform log event",
   "type": "object",
   "required": [
     "SchemaId",
@@ -14,7 +14,7 @@
     "ProcessId"
   ],
   "properties": {
-    "SchemaId": { "const": "winpe-recovery.log-event" },
+    "SchemaId": { "enum": ["evac.log-event", "winpe-recovery.log-event"] },
     "SchemaVersion": { "const": "1.0" },
     "TimestampUtc": { "type": "string", "format": "date-time" },
     "Level": { "enum": ["Debug", "Information", "Warning", "Error"] },

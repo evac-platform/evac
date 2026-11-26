@@ -53,7 +53,7 @@ disk, and console screenshot/keyboard input), see the
 [qualification VM broker](../broker/VM/README.md); it is independent of the
 [DISM/WinPE elevation broker](../broker/README.md) used to build the WIM
 itself. Run the embedded
-`src/Qualification/Test-RecoveryPlatform.ps1` self-test to verify Windows
+`src/Qualification/Test-PrimePlatform.ps1` self-test to verify Windows
 PowerShell startup/version, Storage and DISM modules/cmdlets, WMI/CIM queries,
 core platform-module imports, raw keyboard input, plain-text console rendering,
 and TUI state/render initialization. Also verify `wpeinit`, bootstrap,
@@ -69,7 +69,7 @@ The TUI foundation probe uses the production state factory and plain-text
 renderer without clearing the console or consuming keyboard input. Failed checks
 include structured error-record and recursive exception diagnostics so a saved
 analytics dump preserves actionable source and stack information.
-`src/Qualification/Invoke-RecoveryDiscoveryQualification.ps1` records failed
+`src/Qualification/Invoke-PrimeDiscoveryQualification.ps1` records failed
 qualification, preflight, fresh storage discovery, and offline-Windows discovery as
 separate phases so one read-only failure does not conceal independent evidence.
 Its schema 2.1 flattens runtime identity, disks, partitions, volume health,
@@ -111,8 +111,8 @@ otherwise it preserves wired recovery and records the limitation instead of
 collecting credentials or pretending DHCP can follow an association.
 
 Structured physical results can be compared with
-`Compare-RecoveryQualificationEvidence` from
-`src/Qualification/Recovery.QualificationComparison.psd1`. The report separates
+`Compare-PrimeQualificationEvidence` from
+`src/Qualification/Prime.QualificationComparison.psd1`. The report separates
 capabilities added/removed/changed, warnings, provider changes, thresholded
 timing regressions, safety-state regressions and timestamp-trust changes. It
 accepts discovery or analytics JSON paths and does not modify either input.
@@ -159,7 +159,7 @@ coverage.
 
 Analytics JSON now wraps the original evidence in `Document` and stores repeated
 objects in `SharedObjects`. A sole `$ref` object names a shared-object key.
-`Expand-RecoveryAnalyticsEvidence` restores the original evidence; qualification
+`Expand-PrimeAnalyticsEvidence` restores the original evidence; qualification
 comparison expands schema 2.0 automatically and still accepts older evidence.
 The formatted text contains the same reference map. Standalone discovery files
 retain their existing schema. Validate both expansion equivalence and reduced

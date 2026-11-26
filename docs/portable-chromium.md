@@ -11,12 +11,12 @@ and first asks for a session type:
    temporary directory, removed on exit when possible; cleanup failure is
    reported. The disk cache is capped at 8 MB because that directory lives in
    the small WinPE scratch space.
-2. **Saved profile:** an explicitly selected `RecoveryBrowser` folder on a
-   connected drive. Discovery checks only `<drive>:\RecoveryBrowser\profile.json`
+2. **Saved profile:** an explicitly selected `EvacBrowser` folder on a
+   connected drive. Discovery checks only `<drive>:\EvacBrowser\profile.json`
    and never crawls a volume or selects a profile on its own. A new profile can
    be created on an explicitly selected eligible drive (not the runtime drive,
    read-only, system or boot partitions) after a name and Y/N confirmation.
-   Browser data lives in `RecoveryBrowser\UserData`, the disk cache is capped at
+   Browser data lives in `EvacBrowser\UserData`, the disk cache is capped at
    256 MB, and the folder is never deleted automatically.
 
 Neither mode uses `--incognito` any more. Saved profiles keep bookmarks,

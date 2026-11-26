@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
-namespace Recovery.Vhdx {
+namespace Prime.Vhdx {
     // Populate a new Windows-created dynamic VHDX while it is closed and
     // unpublished. No writable virtual disk attachment is needed.
     public static class SparseWriter {

@@ -87,7 +87,7 @@ performs a fixed set of operations on behalf of an unelevated caller. See
 [`broker/README.md`](../broker/README.md) for what it does, its security
 model, and the one-time install step
 (`broker/Install-CodexWinPEElevationBroker.ps1`, run elevated once per build
-host). `build/Recovery.BuildElevationBroker.psm1` is the build layer's only
+host). `build/Scout.BuildElevationBroker.psm1` is the build layer's only
 dependency on it, translating its raw `dism.exe` output back into the same
 shape the rest of `build/*.psm1` already expected from native
 `Get-WindowsImage`/`Get-WindowsPackage` cmdlets.
@@ -237,7 +237,7 @@ source and profile files are provided, the verifier checks both hashes. When
 `Get-WindowsImage` is available, it confirms the recorded index is inspectable.
 
 The opt-in Windows integration harness is
-`tests/integration/Invoke-RecoveryImageBuildIntegration.ps1`. It requires an
+`tests/integration/Invoke-ScoutImageBuildIntegration.ps1`. It requires an
 existing disposable directory carrying the exact documented marker, keeps the
 source WIM outside that directory, performs preflight, and requires
 `-ConfirmIntegrationRun`. See `tests/integration/README.md` for usage. It is not

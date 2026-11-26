@@ -1,9 +1,9 @@
 # Offline deployment planning
 
-`Recovery.DeploymentPlanning` creates immutable plans for one deliberately
+`Prime.DeploymentPlanning` creates immutable plans for one deliberately
 bounded workflow: applying a verified generalized image to an existing Windows
 partition and creating UEFI boot files on an existing EFI system partition.
-`Recovery.DeploymentExecution` can execute the bounded empty-target form of
+`Prime.DeploymentExecution` can execute the bounded empty-target form of
 that plan. It never partitions or formats a disk, clears an existing Windows
 installation, or claims that Windows booted.
 
@@ -65,7 +65,7 @@ clearing workflow enumerates every deletion.
 
 ## Separate verification
 
-`New-RecoveryOfflineDeploymentVerificationPlan` produces a non-mutating plan
+`New-PrimeOfflineDeploymentVerificationPlan` produces a non-mutating plan
 for image metadata, Windows files, offline registry and OS state, UEFI boot
 files and BCD, and boot-critical drivers. Its success assertion is
 `OfflineDeploymentVerification: Passed`. That assertion means only that the
