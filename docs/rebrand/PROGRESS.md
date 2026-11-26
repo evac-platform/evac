@@ -4,7 +4,7 @@ Source of truth for resuming across sessions. Handoff: Phase 2 execution
 (8 steps, one commit each). `docs/rebrand/PHASE1-AUDIT.md` was not present in
 the repository when Phase 2 started.
 
-## Step 1 - Baseline: complete
+## Step 1 - Baseline: complete (commit a27aa0d)
 
 - Base commit: `07e3b22`.
 - Pester 6.1.0 on PowerShell 7.7.0, `tests/unit`: 1117 passed, 0 failed,
@@ -18,7 +18,7 @@ the repository when Phase 2 started.
 
 Next: Step 2 (docs and license).
 
-## Step 2 - Docs and license: complete
+## Step 2 - Docs and license: complete (commit 8b582c0)
 
 - LICENSE replaced with the unmodified GPL-3.0 text (copied from the local Git
   for Windows xz license directory; no download). Manifests, C#/C headers,
@@ -41,7 +41,7 @@ Next: Step 2 (docs and license).
 
 Next: Step 3 (engine rename).
 
-## Step 3 - Engine rename (Prime): complete
+## Step 3 - Engine rename (Prime): complete (commit 05d2bbe)
 
 Decisions (confirmed with the user): Prime prefix for functions and modules
 (`Get-RecoveryImage` -> `Get-PrimeImage`, `Recovery.Core` -> `Prime.Core`);
@@ -92,7 +92,7 @@ for step 7 (after step 6). Step 6 needs your decision on how to order this.
 
 Next: Step 4 (Prime TUI surfaces: launcher script, console strings, shell vars).
 
-## Step 4 - Prime TUI surfaces: complete (partial by design)
+## Step 4 - Prime TUI surfaces: complete (partial by design) (commit dd5f304)
 
 - Console/banner/bootstrap/log/error strings now say "EVAC Prime" / "EVAC"
   (title bar, startup and failure messages, config `Name`, diagnostic command
@@ -109,4 +109,40 @@ Next: Step 4 (Prime TUI surfaces: launcher script, console strings, shell vars).
   change as one unit (see the step 3 flag).
 - Tests: 1119 passed, 0 failed.
 
-Next: Step 5 (`evac` dispatcher with `scan` and `rollout`).
+
+## Step 5 - `evac` dispatcher: complete
+
+- `launcher/evac.ps1` with exactly two commands, `scan` and `rollout`. Anything
+  else prints usage (exit 2). No other commands, stubs or help text exist.
+- `evac scan` -> `Invoke-PrimeTuiScan`: fresh `storage.inventory` through the
+  command layer, same formatter as the TUI; `-IncludeWindows` adds the existing
+  read-only `windows.installations` discovery. Nothing is mutated.
+- `evac rollout` -> `Invoke-PrimeTuiRollout`: numbered choice (or `-Mode
+  Wim|Deployment|Mrimg`) that calls the existing TUI workflows
+  (`Invoke-PrimeTuiRestorePlan`, `Invoke-PrimeTuiDeploymentPlan`,
+  `Invoke-PrimeTuiMacriumRestore`) unchanged, so image-type restrictions, target
+  selection, the single review and confirmation, and verification are exactly
+  those of the console menus. Both functions live in `src/Tui/EvacCommands.ps1`.
+- New tests `tests/unit/Evac.Cli.Tests.ps1` (7) cover the two-command surface,
+  usage output, scan behavior and mode dispatch. The destructive paths were not
+  exercised against real disks (mocked only), consistent with repo rules.
+- Tests: 1126 passed, 0 failed; syntax check passed.
+
+## STOP before step 6 - needs your decision
+
+Step 6 (build fresh EVAC Scout media and qualify that exact image) cannot be done
+safely in the handoff order:
+
+1. The installed elevation broker writes `startnet.cmd` itself, hard-coded to
+   `%SystemDrive%\RecoveryPlatform\launcher\Start-Recovery.ps1`, and the build
+   refuses any other payload path. Renaming the payload path/launcher in step 6
+   makes the build fail, or produces media that boots to a missing script, until
+   the broker is reinstalled (step 7, which comes later).
+2. The broker allowlists `C:\Dev\winpe-recovery-platform` and
+   `C:\WinPE-Recovery-Integration`; building also needs an elevated, approved
+   session and the local ADK, which I should not drive unattended.
+
+Options: (a) swap so step 7 (broker rename/reinstall, performed by you from the
+written instructions) happens before step 6; (b) keep the payload path
+`RecoveryPlatform` and launcher name for this release and rename them together
+with the broker later; (c) something else. Steps 6-8 are untouched.

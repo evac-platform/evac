@@ -25,6 +25,7 @@ foreach ($privateFile in @(
         'VhdxCaptureMenu.ps1'
         'MacriumRestoreMenu.ps1'
         'DiskWipeMenu.ps1'
+        'EvacCommands.ps1'
     )) {
     . (Join-Path $PSScriptRoot $privateFile)
 }
@@ -33,6 +34,8 @@ Export-ModuleMember -Function @(
     'Format-PrimeTuiScreen'
     'Get-PrimeTuiViewModel'
     'Invoke-PrimeTuiAction'
+    'Invoke-PrimeTuiRollout'
+    'Invoke-PrimeTuiScan'
     'Move-PrimeTuiSelection'
     'New-PrimeTuiState'
     'Set-PrimeTuiPage'

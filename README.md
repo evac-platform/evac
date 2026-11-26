@@ -128,6 +128,17 @@ See the canonical [project context](docs/project-context.md),
 the [Windows volume restore contract](docs/volume-restore.md),
 and the [roadmap](docs/roadmap.md).
 
+## Command line
+
+`launcher/evac.ps1` is the `evac` dispatcher. It has exactly two commands:
+
+- `evac scan` takes a fresh, read-only storage inventory; add `-IncludeWindows`
+  to also list existing offline Windows installations.
+- `evac rollout` chooses a Native DISM/WIM restore, a generalized deployment or a
+  Macrium Reflect 8 `.mrimg` restore (by number, or `-Mode Wim|Deployment|Mrimg`)
+  and runs the same Prime TUI workflow as the console menus, so image-type
+  restrictions, explicit target selection, review and confirmation are unchanged.
+
 ## Prerequisites
 
 Cross-platform documentation and source checks run on Linux. Actual image

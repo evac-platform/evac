@@ -7,6 +7,8 @@
         'Format-PrimeTuiScreen'
         'Get-PrimeTuiViewModel'
         'Invoke-PrimeTuiAction'
+        'Invoke-PrimeTuiRollout'
+        'Invoke-PrimeTuiScan'
         'Move-PrimeTuiSelection'
         'New-PrimeTuiState'
         'Set-PrimeTuiPage'
