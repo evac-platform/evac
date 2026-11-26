@@ -182,7 +182,7 @@ generated scratch copies with `blocked by policy`; manual removal was requested:
 - `work/WinPE-VhdxQualification-20261104-r1.iso`
 
 At the initial blocked attempt no boot/clone success was claimed. The marked
-[qualification harness](../../tests/qualification/Invoke-RecoveryVhdxCaptureQualification.ps1)
+[qualification harness](../../tests/qualification/Invoke-PrimeVhdxCaptureQualification.ps1)
 requires explicit source identities, separate destination identities, disposable
 Hyper-V/WinPE infrastructure and affirmative fixture/capture switches. It will
 create GPT EFI/MSR/NTFS/recovery and MBR/active-NTFS fixtures, seed file and
