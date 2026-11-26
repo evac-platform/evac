@@ -185,6 +185,16 @@ if ($PSCmdlet.ShouldProcess($TaskName, 'Register scheduled task')) {
         -Settings $settings `
         -Description 'Restricted SYSTEM broker for allowlisted WinPE DISM operations submitted through a protected queue.' `
         -Force | Out-Null
+
+    # Register-ScheduledTask defaults this SYSTEM-owned task to administrators.
+    # The technician also needs read + execute on the task object itself so the
+    # unelevated client can call Start-ScheduledTask after publishing a request.
+    $scheduler = New-Object -ComObject 'Schedule.Service'
+    $scheduler.Connect()
+    $registeredTask = $scheduler.GetFolder('').GetTask("\$TaskName")
+    $taskSddl = 'O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;{0})' -f `
+        $technicianSid.Value
+    $registeredTask.SetSecurityDescriptor($taskSddl, 0)
 }
 
 Write-Host "[OK] Broker installed at $BrokerRoot" -ForegroundColor Green

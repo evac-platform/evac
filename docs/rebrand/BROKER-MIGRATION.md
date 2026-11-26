@@ -107,3 +107,13 @@ Images already built or delivered (including the stable Ventoy ISO) are not
 touched: they contain the old payload path and keep booting. Do not point
 `X:\EVAC` qualification scripts at them. Fresh EVAC Scout media is built in step
 6 and qualified as its own exact image.
+
+## Note: task start permission
+
+The previous elevation installer never set a security descriptor on its
+scheduled task; it only worked because an earlier registration's permissions
+survived re-registration. A fresh install therefore failed with "Access is
+denied" when the unelevated client started the task. The renamed installer now
+grants the technician read + execute on the task (the same descriptor the VM
+broker installer uses: SYSTEM and Administrators full control, technician
+read/execute only). Re-running the installer is idempotent.
