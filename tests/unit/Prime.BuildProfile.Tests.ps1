@@ -6,9 +6,9 @@ Describe 'WinPE recovery build profile' {
         $modulePath = Join-Path $root 'build/Scout.BuildPlanning.psd1'
         $profilePath = Join-Path `
             $root `
-            'build/profiles/WinPE-Recovery.amd64.psd1'
-        $planScriptPath = Join-Path $root 'build/New-RecoveryBuildPlan.ps1'
-        $buildScriptPath = Join-Path $root 'build/Invoke-RecoveryBuild.ps1'
+            'build/profiles/EVAC-Scout.amd64.psd1'
+        $planScriptPath = Join-Path $root 'build/New-ScoutBuildPlan.ps1'
+        $buildScriptPath = Join-Path $root 'build/Invoke-ScoutBuild.ps1'
 
         function New-TestOptionalComponentRoot {
             param (

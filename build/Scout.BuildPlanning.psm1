@@ -705,7 +705,7 @@ function New-ScoutImageBuildPlan {
     if ([string]::IsNullOrWhiteSpace($WorkRoot)) {
         $WorkRoot = Join-Path `
             (Join-Path $platformPath 'work') `
-            'WinPE-Recovery'
+            'EVAC-Scout'
     }
     $workPath = Resolve-ScoutImagePath `
         -Path $WorkRoot `
@@ -714,7 +714,7 @@ function New-ScoutImageBuildPlan {
     if ([string]::IsNullOrWhiteSpace($OutputWim)) {
         $OutputWim = Join-Path `
             (Join-Path $platformPath 'dist') `
-            'WinPE-Recovery.wim'
+            'EVAC-Scout.wim'
     }
     $outputWimPath = Resolve-ScoutImagePath `
         -Path $OutputWim `
@@ -734,7 +734,7 @@ function New-ScoutImageBuildPlan {
         if ([string]::IsNullOrWhiteSpace($OutputIso)) {
             $OutputIso = Join-Path `
                 (Join-Path $platformPath 'dist') `
-                'WinPE-Recovery.iso'
+                'EVAC-Scout.iso'
         }
         $outputIsoPath = Resolve-ScoutImagePath `
             -Path $OutputIso `

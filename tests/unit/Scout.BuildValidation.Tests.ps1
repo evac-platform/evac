@@ -8,10 +8,10 @@ Describe 'Scout.BuildValidation' {
             'build/Scout.BuildValidation.psm1'
         $preflightScriptPath = Join-Path `
             $root `
-            'build/Test-RecoveryBuildPrerequisite.ps1'
+            'build/Test-ScoutBuildPrerequisite.ps1'
         $artifactScriptPath = Join-Path `
             $root `
-            'build/Test-RecoveryBuildArtifact.ps1'
+            'build/Test-ScoutBuildArtifact.ps1'
         $integrationScriptPath = Join-Path `
             $root `
             'tests/integration/Invoke-ScoutImageBuildIntegration.ps1'
@@ -116,7 +116,7 @@ Describe 'Scout.BuildValidation' {
                 }
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $userWim `
             -ImageIndex 3
 
@@ -164,7 +164,7 @@ Describe 'Scout.BuildValidation' {
                 }
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $sourceWim `
             -ImageIndex 1 `
             -BuildProfile $profile
@@ -206,7 +206,7 @@ Describe 'Scout.BuildValidation' {
                 }
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $sourceWim `
             -ImageIndex 1
         $check = $result.Checks |
@@ -237,7 +237,7 @@ Describe 'Scout.BuildValidation' {
     It 'reports failed preflight checks without creating a missing source' {
         $missingWim = Join-Path $TestDrive 'missing.wim'
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $missingWim `
             -ImageIndex 1
 
@@ -287,7 +287,7 @@ Describe 'Scout.BuildValidation' {
                 }
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $sourceWim `
             -ImageIndex 1 `
             -BuildProfile $profile `
@@ -375,7 +375,7 @@ Describe 'Scout.BuildValidation' {
                 throw 'CAB is missing.'
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $sourceWim `
             -ImageIndex 1 `
             -BuildProfile $profile `
@@ -430,7 +430,7 @@ Describe 'Scout.BuildValidation' {
                 throw 'Language CAB is missing.'
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $sourceWim `
             -ImageIndex 1 `
             -BuildProfile $profile `
@@ -477,7 +477,7 @@ Describe 'Scout.BuildValidation' {
                 }
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $sourceWim `
             -ImageIndex 1 `
             -BuildProfile $profile `
@@ -521,7 +521,7 @@ Describe 'Scout.BuildValidation' {
                 }
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $sourceWim `
             -ImageIndex 1 `
             -BuildProfile $profile `
@@ -566,7 +566,7 @@ Describe 'Scout.BuildValidation' {
                 }
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $sourceWim `
             -ImageIndex 1 `
             -BuildProfile $profile `
@@ -665,7 +665,7 @@ Describe 'Scout.BuildValidation' {
                 throw 'The Scout elevation broker client was not found.'
             }
 
-        $result = Test-RecoveryBuildPrerequisite `
+        $result = Test-ScoutBuildPrerequisite `
             -SourceWim $userWim `
             -ImageIndex 1 `
             -BuildProfile $buildProfile
@@ -794,7 +794,7 @@ Describe 'Scout.BuildValidation' {
         Mock -ModuleName Scout.BuildValidation `
             Test-ScoutBuildValidationCommand { $false }
 
-        $result = Test-RecoveryBuildArtifact `
+        $result = Test-ScoutBuildArtifact `
             -OutputWim $outputWim `
             -SourceWim $sourceWim
 
@@ -836,7 +836,7 @@ Describe 'Scout.BuildValidation' {
                 }
             }
 
-        $result = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $result = Test-ScoutBuildArtifact -OutputWim $outputWim
         $imageIndexCheck = $result.Checks |
             Where-Object Name -eq 'OutputImageIndex'
 
@@ -884,7 +884,7 @@ Describe 'Scout.BuildValidation' {
         Mock -ModuleName Scout.BuildValidation `
             Test-ScoutBuildValidationCommand { $false }
 
-        $result = Test-RecoveryBuildArtifact `
+        $result = Test-ScoutBuildArtifact `
             -OutputWim $outputWim `
             -BuildProfilePath $profilePath
 
@@ -897,7 +897,7 @@ Describe 'Scout.BuildValidation' {
             }).Passed | Should -BeTrue
 
         [System.IO.File]::WriteAllText($profilePath, 'changed')
-        $changedResult = Test-RecoveryBuildArtifact `
+        $changedResult = Test-ScoutBuildArtifact `
             -OutputWim $outputWim `
             -BuildProfilePath $profilePath
         $changedResult.IsValid | Should -BeFalse
@@ -941,7 +941,7 @@ Describe 'Scout.BuildValidation' {
         Mock -ModuleName Scout.BuildValidation `
             Test-ScoutBuildValidationCommand { $false }
 
-        $result = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $result = Test-ScoutBuildArtifact -OutputWim $outputWim
 
         $result.IsValid | Should -BeTrue
         ($result.Checks | Where-Object Name -eq 'BuildIdentity').Passed |
@@ -952,7 +952,7 @@ Describe 'Scout.BuildValidation' {
             Should -BeTrue
 
         [System.IO.File]::WriteAllText("$outputWim.sha256", 'invalid')
-        $invalidChecksum = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $invalidChecksum = Test-ScoutBuildArtifact -OutputWim $outputWim
         $invalidChecksum.IsValid | Should -BeFalse
         ($invalidChecksum.Checks |
                 Where-Object Name -eq 'ChecksumSidecar').Passed |
@@ -1030,7 +1030,7 @@ Describe 'Scout.BuildValidation' {
         Mock -ModuleName Scout.BuildValidation `
             Test-ScoutBuildValidationCommand { $false }
 
-        $valid = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $valid = Test-ScoutBuildArtifact -OutputWim $outputWim
         $valid.IsValid | Should -BeTrue
         ($valid.Checks | Where-Object Name -eq 'RequiredPowerShellBaseline').Passed |
             Should -BeTrue
@@ -1040,7 +1040,7 @@ Describe 'Scout.BuildValidation' {
             })
         $manifest | ConvertTo-Json -Depth 8 |
             Set-Content -LiteralPath "$outputWim.provenance.json"
-        $invalid = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $invalid = Test-ScoutBuildArtifact -OutputWim $outputWim
         $invalid.IsValid | Should -BeFalse
         ($invalid.Checks | Where-Object Name -eq 'RequiredPowerShellBaseline').Passed |
             Should -BeFalse
@@ -1063,7 +1063,7 @@ Describe 'Scout.BuildValidation' {
         Mock -ModuleName Scout.BuildValidation `
             Test-ScoutBuildValidationCommand { $false }
 
-        $result = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $result = Test-ScoutBuildArtifact -OutputWim $outputWim
 
         $result.IsValid | Should -BeFalse
         ($result.Checks |
@@ -1083,7 +1083,7 @@ Describe 'Scout.BuildValidation' {
         Mock -ModuleName Scout.BuildValidation `
             Test-ScoutBuildValidationCommand { $false }
 
-        $result = Test-RecoveryBuildArtifact -OutputWim $outputWim
+        $result = Test-ScoutBuildArtifact -OutputWim $outputWim
 
         $result.IsValid | Should -BeFalse
         ($result.Checks |

@@ -26,7 +26,7 @@ param (
 $ErrorActionPreference = 'Stop'
 
 if (-not $ValidateOnly) {
-    throw 'Build.ps1 is a validation-only compatibility entry. Use Invoke-RecoveryBuild.ps1 for a confirmed build.'
+    throw 'Build.ps1 is a validation-only compatibility entry. Use Invoke-ScoutBuild.ps1 for a confirmed build.'
 }
 
 $parameters = @{
@@ -44,4 +44,4 @@ if ($PSBoundParameters.ContainsKey('BuildProfilePath')) {
     $parameters.BuildProfilePath = $BuildProfilePath
 }
 
-& (Join-Path $PSScriptRoot 'Test-RecoveryBuildPrerequisite.ps1') @parameters
+& (Join-Path $PSScriptRoot 'Test-ScoutBuildPrerequisite.ps1') @parameters

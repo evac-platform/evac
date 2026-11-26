@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 
 # Experimental, unqualified prototype. The stock WinPE image has no WLAN
 # service. An explicitly prepared, hash-verified bundle (copied from a licensed
-# Windows install by tools/Prepare-RecoveryWlan.ps1) is carried in the payload
+# Windows install by tools/Prepare-ScoutWlan.ps1) is carried in the payload
 # and, only when a technician starts Wi-Fi discovery or association, copied into
 # the WinPE RAM disk and registered there. Nothing is written to a disk volume.
 $script:WlanManifestName='wlan-package.json'

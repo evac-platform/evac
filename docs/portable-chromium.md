@@ -73,7 +73,7 @@ Export the exact binary's complete `chrome://credits` HTML on an ordinary Window
 host; reject placeholder pages. Preparation never downloads or executes a browser:
 
 ```powershell
-.\tools\Prepare-RecoveryChromium.ps1 `
+.\tools\Prepare-ScoutChromium.ps1 `
   -ArchivePath .\work\browser.zip `
   -ChromiumLicensePath .\work\LICENSE.chromium `
   -PackagingLicensePath .\work\LICENSE.packaging `
@@ -88,7 +88,7 @@ Build planning, mounted-payload validation and launch each verify that manifest;
 unlisted files and reparse points are rejected.
 
 Pass `-ChromiumRoot .\work\portable-chromium\bundle` to
-`build/New-RecoveryBuildPlan.ps1` or `build/Invoke-RecoveryBuild.ps1` along with
+`build/New-ScoutBuildPlan.ps1` or `build/Invoke-ScoutBuild.ps1` along with
 the usual source WIM, index and output arguments. The explicit review includes
 copying the package to `tools/chromium` inside the platform payload. Its bytes
 and hashes participate in normal payload capacity/provenance checks. Omit the
@@ -98,7 +98,7 @@ For the experimental WinPE software-output mode, first build the independent
 PDH unavailable-counter adapter using an explicitly supplied, reviewed compiler:
 
 ```powershell
-.\tools\Build-RecoveryChromiumPdhFallback.ps1 `
+.\tools\Build-ScoutChromiumPdhFallback.ps1 `
   -ZigPath C:\Tools\zig-x86_64-windows-0.14.1\zig.exe `
   -Destination .\work\pdh-fallback
 ```

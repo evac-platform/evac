@@ -13,7 +13,7 @@ this client never sends a VM name.
 .\Invoke-ElevatedQualificationVM.ps1 -Operation Get-VM
 
 .EXAMPLE
-.\Invoke-ElevatedQualificationVM.ps1 -Operation Set-VMDvdDrive -IsoPath 'C:\Dev\winpe-recovery-platform\dist\WinPE-Recovery.iso'
+.\Invoke-ElevatedQualificationVM.ps1 -Operation Set-VMDvdDrive -IsoPath 'C:\Dev\winpe-recovery-platform\dist\EVAC-Scout.iso'
 
 .EXAMPLE
 .\Invoke-ElevatedQualificationVM.ps1 -Operation Set-VMFirmware

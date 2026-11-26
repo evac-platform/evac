@@ -37,7 +37,7 @@ if ($PSBoundParameters.ContainsKey('ChecksumPath')) {
     $parameters.ChecksumPath = $ChecksumPath
 }
 
-$result = Test-RecoveryBuildArtifact @parameters
+$result = Test-ScoutBuildArtifact @parameters
 if ($AsJson) {
     $result | ConvertTo-Json -Depth 8
 }

@@ -2,12 +2,12 @@
 
 `dist/` is reserved for release candidates and contains no tracked artifacts.
 
-- `dist/WinPE-Recovery.wim` — primary planned release artifact.
-- `dist/WinPE-Recovery.wim.provenance.json` — source/output hashes and declared
+- `dist/EVAC-Scout.wim` — primary planned release artifact.
+- `dist/EVAC-Scout.wim.provenance.json` — source/output hashes and declared
   build inputs for the generated WIM.
-- `dist/WinPE-Recovery.wim.sha256` — checksum sidecar for independent output
+- `dist/EVAC-Scout.wim.sha256` — checksum sidecar for independent output
   verification.
-- `dist/WinPE-Recovery.iso` — optional future artifact.
+- `dist/EVAC-Scout.iso` — optional future artifact.
 
 Both files are build output and are ignored by Git. The tracked `.gitkeep`
 preserves this convention. Do not place licensed source images, ADK content,
@@ -16,9 +16,9 @@ drivers, secrets, logs, mount directories, or customer data in `dist/`.
 Verify a candidate without modifying it:
 
 ```powershell
-./build/Test-RecoveryBuildArtifact.ps1 `
-    -OutputWim ./dist/WinPE-Recovery.wim `
-    -BuildProfilePath ./build/profiles/WinPE-Recovery.amd64.psd1
+./build/Test-ScoutBuildArtifact.ps1 `
+    -OutputWim ./dist/EVAC-Scout.wim `
+    -BuildProfilePath ./build/profiles/EVAC-Scout.amd64.psd1
 ```
 
 Supplying `-SourceWim` additionally confirms that the operator-selected source

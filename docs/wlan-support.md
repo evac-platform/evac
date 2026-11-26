@@ -17,7 +17,7 @@ package adds the missing pieces from a Windows install you are licensed to use.
 From Windows PowerShell 5.1 on the Windows install to copy from:
 
 ```powershell
-./tools/Prepare-RecoveryWlan.ps1
+./tools/Prepare-ScoutWlan.ps1
 # optional: -WindowsRoot D:\Windows  -Destination work\wlan-package\bundle
 ```
 
@@ -31,7 +31,7 @@ newer host build is a version-skew risk to confirm on hardware.
 ## Building
 
 ```powershell
-./build/Invoke-RecoveryBuild.ps1 ... -WlanRoot work\wlan-package\bundle
+./build/Invoke-ScoutBuild.ps1 ... -WlanRoot work\wlan-package\bundle
 ```
 
 Planning verifies the package and hashes every file into the payload under

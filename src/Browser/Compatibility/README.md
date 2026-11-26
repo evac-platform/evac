@@ -17,7 +17,7 @@ implementation of Windows performance counters or a Microsoft DLL.
 Build with the reviewed Windows AMD64 Zig 0.14.1 compiler:
 
 ```powershell
-.\tools\Build-RecoveryChromiumPdhFallback.ps1 `
+.\tools\Build-ScoutChromiumPdhFallback.ps1 `
   -ZigPath C:\Tools\zig-x86_64-windows-0.14.1\zig.exe `
   -Destination .\work\pdh-fallback
 ```
@@ -31,7 +31,7 @@ The PowerShell controller supports 5.1; compiling this C component requires the
 specified Windows native toolchain. No native build is added to Linux checks.
 
 Pass the resulting directory as `-PdhFallbackRoot` to
-`tools/Prepare-RecoveryChromium.ps1`. That opt-in copies only the reviewed
+`tools/Prepare-ScoutChromium.ps1`. That opt-in copies only the reviewed
 adapter, source and license, and records compatibility metadata. Runtime
 validation pins the Chromium DLL and adapter hashes, checks all package files,
 and rejects unreviewed PDH or Windows graphics DLLs. Never install the adapter

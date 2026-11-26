@@ -537,7 +537,7 @@ function Test-ScoutBuildProfilePackages {
 }
 
 
-function Test-RecoveryBuildPrerequisite {
+function Test-ScoutBuildPrerequisite {
     <#
     .SYNOPSIS
     Performs read-only preflight checks for a user-supplied source WIM.
@@ -730,7 +730,7 @@ function Test-RecoveryBuildPrerequisite {
     $repositoryPrerequisites = @(
         (Join-Path $repositoryRoot 'launcher/Start-Prime.ps1')
         (Join-Path $repositoryRoot 'src')
-        (Join-Path $PSScriptRoot 'profiles/WinPE-Recovery.amd64.psd1')
+        (Join-Path $PSScriptRoot 'profiles/EVAC-Scout.amd64.psd1')
     )
     $repositoryReady = @($repositoryPrerequisites | Where-Object {
             -not (Test-Path -LiteralPath $_)
@@ -1121,7 +1121,7 @@ function Test-ScoutBuildMountState {
 }
 
 
-function Test-RecoveryBuildArtifact {
+function Test-ScoutBuildArtifact {
     <#
     .SYNOPSIS
     Verifies a generated WIM against its provenance manifest.
@@ -1597,8 +1597,8 @@ function Test-RecoveryBuildArtifact {
 Export-ModuleMember -Function @(
     'Format-ScoutBuildQualificationReport'
     'Resolve-ScoutAdkEnvironment'
-    'Test-RecoveryBuildArtifact'
+    'Test-ScoutBuildArtifact'
     'Test-ScoutBuildFreeSpace'
     'Test-ScoutBuildMountState'
-    'Test-RecoveryBuildPrerequisite'
+    'Test-ScoutBuildPrerequisite'
 )

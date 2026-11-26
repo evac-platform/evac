@@ -43,14 +43,14 @@ if ([string]::IsNullOrWhiteSpace($OptionalComponentRoot)) {
 if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
     $BuildProfilePath = Join-Path `
         $PSScriptRoot `
-        'profiles/WinPE-Recovery.amd64.psd1'
+        'profiles/EVAC-Scout.amd64.psd1'
 }
 $buildProfile = Import-ScoutWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
     -OptionalComponentRoot $OptionalComponentRoot `
     -AllowMissingPackages
 
-$result = Test-RecoveryBuildPrerequisite `
+$result = Test-ScoutBuildPrerequisite `
     -SourceWim $SourceWim `
     -ImageIndex $ImageIndex `
     -BuildProfile $buildProfile `

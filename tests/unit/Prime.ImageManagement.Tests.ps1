@@ -9,7 +9,7 @@ Describe 'Prime.ImageManagement' {
         $buildPlanningPath = Join-Path `
             $root `
             'build/Scout.BuildPlanning.psd1'
-        $scriptPath = Join-Path $root 'build/New-RecoveryBuildPlan.ps1'
+        $scriptPath = Join-Path $root 'build/New-ScoutBuildPlan.ps1'
     }
 
     BeforeEach {
@@ -145,7 +145,7 @@ Describe 'Prime.ImageManagement' {
             -PlatformRoot $platformRoot `
             -IncludeIso
 
-        $plan.OutputIso | Should -Match 'WinPE-Recovery\.iso$'
+        $plan.OutputIso | Should -Match 'EVAC-Scout\.iso$'
         $plan.PlannedMutations.Action | Should -Contain 'WriteOutputIso'
     }
 

@@ -90,13 +90,13 @@ Describe 'Portable recovery browser' {
             ChromiumLicensePath=(Join-Path $script:bundle 'LICENSE.chromium.txt')
             PackagingLicensePath=(Join-Path $script:bundle 'LICENSE.packaging.txt')
             ThirdPartyNoticesPath=(Join-Path $script:bundle 'THIRD_PARTY_NOTICES.html')}
-        $prepared=& (Join-Path $root 'tools/Prepare-RecoveryChromium.ps1') @arguments
+        $prepared=& (Join-Path $root 'tools/Prepare-ScoutChromium.ps1') @arguments
         $prepared.Version | Should -Be '156.0.8078.47'
         Test-Path (Join-Path $prepared.Root 'D3DCompiler_47.dll') | Should -BeFalse
         Test-Path (Join-Path $prepared.Root 'setup.exe') | Should -BeFalse
-        {& (Join-Path $root 'tools/Prepare-RecoveryChromium.ps1') @arguments} | Should -Throw '*already exists*'
+        {& (Join-Path $root 'tools/Prepare-ScoutChromium.ps1') @arguments} | Should -Throw '*already exists*'
         Add-Content -LiteralPath $archive -Value 'tamper'
-        {& (Join-Path $root 'tools/Prepare-RecoveryChromium.ps1') @arguments} | Should -Throw '*SHA-256*'
+        {& (Join-Path $root 'tools/Prepare-ScoutChromium.ps1') @arguments} | Should -Throw '*SHA-256*'
     }
     It 'rejects changed runtime files before launching' {
         Add-Content -LiteralPath (Join-Path $script:bundle 'chrome.dll') -Value 'changed'

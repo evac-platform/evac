@@ -47,7 +47,7 @@ if ([string]::IsNullOrWhiteSpace($PlatformRoot)) {
 }
 if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
     $BuildProfilePath = Join-Path $PSScriptRoot `
-        'profiles/WinPE-Recovery.amd64.psd1'
+        'profiles/EVAC-Scout.amd64.psd1'
 }
 $buildPlanningPath = Join-Path $PSScriptRoot 'Scout.BuildPlanning.psd1'
 $imageBuildPath = Join-Path $PSScriptRoot 'Scout.ImageBuild.psm1'
@@ -71,7 +71,7 @@ $buildProfile = Import-ScoutWinPEBuildProfile `
     -OptionalComponentRoot $OptionalComponentRoot
 
 if (-not $WhatIfPreference) {
-    $preflight = Test-RecoveryBuildPrerequisite `
+    $preflight = Test-ScoutBuildPrerequisite `
         -SourceWim $SourceWim `
         -ImageIndex $ImageIndex `
         -BuildProfile $buildProfile `

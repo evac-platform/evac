@@ -32,7 +32,7 @@ It defaults to granting broker access to the current interactive user; pass
 
 To remove it: `.\broker\Install-EvacScoutElevationBroker.ps1 -Uninstall`.
 
-After installation, every build (`build\Invoke-RecoveryBuild.ps1`) runs from
+After installation, every build (`build\Invoke-ScoutBuild.ps1`) runs from
 an ordinary, unelevated PowerShell 5.1 session with no further prompts.
 
 ## A precision tradeoff: WIM version strings
@@ -40,8 +40,8 @@ an ordinary, unelevated PowerShell 5.1 session with no further prompts.
 `dism.exe /Get-WimInfo /Index:N` reports a WIM's version as a bare three-part
 build number (`10.0.26100`), unlike the PowerShell `Get-WindowsImage` cmdlet,
 which also includes the revision/UBR component (`10.0.26100.1`). Build-profile
-compatibility checking (`Assert-RecoveryBuildProfileImage` in
-`build/Recovery.BuildPlanning.psm1`) accounts for this and accepts either
+compatibility checking (`Assert-ScoutBuildProfileImage` in
+`build/Scout.BuildPlanning.psm1`) accounts for this and accepts either
 shape. Provenance and runtime build identity therefore record the broker's
 three-part build number, not the fourth-component revision, for images built
 through it.

@@ -44,7 +44,7 @@ Run preflight and review its checks before integration:
 
 ```powershell
 $sourceWim = Read-Host 'Path to your source WIM'
-./build/Test-RecoveryBuildPrerequisite.ps1 `
+./build/Test-ScoutBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1
 

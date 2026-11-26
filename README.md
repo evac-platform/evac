@@ -153,7 +153,7 @@ support nonstandard installations. The repository supplies no ADK packages.
 ```powershell
 # Read-only validation; does not produce or copy an image.
 $sourceWim = Read-Host 'Path to your source WIM'
-./build/Test-RecoveryBuildPrerequisite.ps1 `
+./build/Test-ScoutBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1
 ```
@@ -166,8 +166,8 @@ resolves the canonical ADK/WinPE tree itself; `copype.cmd` and
 nonstandard ADK installation.
 
 Generated artifacts belong under `dist/` and are never committed. The canonical
-defaults are `dist/WinPE-Recovery.wim` and, only when requested,
-`dist/WinPE-Recovery.iso`. Qualification builds use versioned filenames. After
+defaults are `dist/EVAC-Scout.wim` and, only when requested,
+`dist/EVAC-Scout.iso`. Qualification builds use versioned filenames. After
 replacement artifact verification and boot testing, retain the current build and
 exactly one previous fallback. Keep WIM/checksum/provenance locally; deliver only
 ISOs to your chosen delivery location, comparing their hashes against `dist/`. Verify USB

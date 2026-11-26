@@ -97,7 +97,7 @@ Windows PowerShell 5.1 session -- no further UAC prompts.
 
 ## Current state
 
-`build/Test-RecoveryBuildPrerequisite.ps1` is the canonical read-only preflight.
+`build/Test-ScoutBuildPrerequisite.ps1` is the canonical read-only preflight.
 It accepts an explicit operator-supplied WIM, verifies its hash and selected
 image index, and checks Windows PowerShell 5.1, Windows, the elevation broker
 (or an elevated session), the pinned ADK version, the matching WinPE add-on,
@@ -110,12 +110,12 @@ JSON output uses the versioned
 
 ```powershell
 $sourceWim = Read-Host 'Path to your source WIM'
-./build/Test-RecoveryBuildPrerequisite.ps1 `
+./build/Test-ScoutBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1
 
 # Retain structured qualification evidence at an explicit destination.
-./build/Test-RecoveryBuildPrerequisite.ps1 `
+./build/Test-ScoutBuildPrerequisite.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -AsJson | Set-Content -LiteralPath C:\Qualification\environment.json
@@ -136,14 +136,14 @@ There is intentionally no default `boot.wim`. A user may keep the input inside
 or outside the repository, but must select it explicitly. Planning, preflight,
 and execution treat it as immutable.
 
-`build/New-RecoveryBuildPlan.ps1` is cross-platform and read-only. Given an
+`build/New-ScoutBuildPlan.ps1` is cross-platform and read-only. Given an
 explicit source WIM and image index, it hashes the source and describes staging,
 mount, payload, output, and optional ISO actions without performing them. A plan
 is not approval to execute and cannot be used to infer a storage target.
 
 ```powershell
 $ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
-./build/New-RecoveryBuildPlan.ps1 `
+./build/New-ScoutBuildPlan.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -OptionalComponentRoot $ocRoot
@@ -151,7 +151,7 @@ $ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
 
 PowerShell is mandatory core infrastructure for every supported official
 build. There is no switch to disable it. The default repository profile is
-`build/profiles/WinPE-Recovery.amd64.psd1`. It targets patched ADK
+`build/profiles/EVAC-Scout.amd64.psd1`. It targets patched ADK
 `10.1.26100.2454`, AMD64 Windows PE build `10.0.26100`, and `en-US`. The ordered
 package set is WMI, NetFX, Scripting, PowerShell, DismCmdlets, and StorageWMI,
 with each neutral CAB immediately followed by its matching language CAB. The
@@ -165,7 +165,7 @@ derive it from the ADK root when omitted. Additional `-OptionalComponentPath`
 values are explicit supplemental packages installed after the required profile
 packages.
 
-`build/Invoke-RecoveryBuild.ps1` is the guarded Windows-only executor. Its WIM
+`build/Invoke-ScoutBuild.ps1` is the guarded Windows-only executor. Its WIM
 and opt-in ISO paths have mocked unit coverage and have passed Windows/ADK
 integration plus disposable UEFI VM boot qualification. Normal execution
 requires the Scout elevation broker client
@@ -175,23 +175,23 @@ additionally requires `-AllowOutputReplacement`.
 
 ```powershell
 # Review every mutation without changing anything.
-./build/Invoke-RecoveryBuild.ps1 `
+./build/Invoke-ScoutBuild.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -WhatIf
 
 # Run only after reviewing the plan above on an isolated Windows build host.
-./build/Invoke-RecoveryBuild.ps1 `
+./build/Invoke-ScoutBuild.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -ConfirmBuild
 
 # Also publish bootable ADK media while keeping the WIM as the primary artifact.
-./build/Invoke-RecoveryBuild.ps1 `
+./build/Invoke-ScoutBuild.ps1 `
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -IncludeIso `
-    -OutputIso ./dist/WinPE-Recovery.iso `
+    -OutputIso ./dist/EVAC-Scout.iso `
     -ConfirmBuild
 ```
 
@@ -218,10 +218,10 @@ discard fails, the workspace is preserved for manual recovery.
 After a build, verify the generated WIM and provenance independently:
 
 ```powershell
-./build/Test-RecoveryBuildArtifact.ps1 `
-    -OutputWim ./dist/WinPE-Recovery.wim `
+./build/Test-ScoutBuildArtifact.ps1 `
+    -OutputWim ./dist/EVAC-Scout.wim `
     -SourceWim $sourceWim `
-    -BuildProfilePath ./build/profiles/WinPE-Recovery.amd64.psd1
+    -BuildProfilePath ./build/profiles/EVAC-Scout.amd64.psd1
 ```
 
 The verifier checks the provenance schema and output SHA-256. New builds use
@@ -263,8 +263,8 @@ The guarded executor implements these steps:
    and query the mounted image to prove every mandatory package is installed;
 4. copy the canonical `src/` runtime, launcher, and approved plugin payloads;
 5. configure startup, validate content, and safely unmount;
-6. write `dist/WinPE-Recovery.wim` as the primary artifact; and
-7. optionally write `dist/WinPE-Recovery.iso` only when explicitly requested.
+6. write `dist/EVAC-Scout.wim` as the primary artifact; and
+7. optionally write `dist/EVAC-Scout.iso` only when explicitly requested.
 
 The pipeline never modifies source media in place or automatically downloads
 ADK, WinPE, drivers, Windows images, or third-party binaries. Intermediate and
@@ -355,7 +355,7 @@ The 2026-10-12 CaptureRestore candidate combines CaptureReady improvements with 
 
 ## Optional experimental Wi-Fi package
 
-`-WlanRoot` accepts a package prepared by `tools/Prepare-RecoveryWlan.ps1` from
+`-WlanRoot` accepts a package prepared by `tools/Prepare-ScoutWlan.ps1` from
 a licensed Windows install (ignored `work/` only; not redistributable). It is
 hashed into the payload like the browser. See [Wi-Fi support](wlan-support.md).
 

@@ -312,7 +312,7 @@ any destination was freshly verified during this documentation survey.
 
 ## Experimental Wi-Fi package -- added 2026-11-02
 
-Prototype only: `tools/Prepare-RecoveryWlan.ps1`, `-WlanRoot` planning and build
+Prototype only: `tools/Prepare-ScoutWlan.ps1`, `-WlanRoot` planning and build
 inclusion, and runtime injection (`Prime.Wlan`) are implemented and unit
 tested. No image has been built or booted with it. Pending: VM service start,
 hardware association with a real adapter, WifiCx driver packaging, and

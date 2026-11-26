@@ -38,7 +38,7 @@ $repositoryRoot = [System.IO.Path]::GetFullPath(
 if ([string]::IsNullOrWhiteSpace($BuildProfilePath)) {
     $BuildProfilePath = Join-Path `
         $repositoryRoot `
-        'build/profiles/WinPE-Recovery.amd64.psd1'
+        'build/profiles/EVAC-Scout.amd64.psd1'
 }
 
 function Resolve-IntegrationPath {
@@ -97,7 +97,7 @@ $imageManagementPath = Join-Path `
     'Prime.ImageManagement.psd1'
 $buildPlanningPath = Join-Path $repositoryRoot 'build/Scout.BuildPlanning.psd1'
 $validationPath = Join-Path $repositoryRoot 'build/Scout.BuildValidation.psm1'
-$buildScript = Join-Path $repositoryRoot 'build/Invoke-RecoveryBuild.ps1'
+$buildScript = Join-Path $repositoryRoot 'build/Invoke-ScoutBuild.ps1'
 
 Import-Module $imageManagementPath -Force -ErrorAction Stop
 Import-Module $buildPlanningPath -Force -ErrorAction Stop
@@ -115,7 +115,7 @@ $buildProfile = Import-ScoutWinPEBuildProfile `
     -ProfilePath $BuildProfilePath `
     -OptionalComponentRoot $OptionalComponentRoot
 
-$preflight = Test-RecoveryBuildPrerequisite `
+$preflight = Test-ScoutBuildPrerequisite `
     -SourceWim $resolvedSource `
     -ImageIndex $ImageIndex `
     -BuildProfile $buildProfile `
@@ -136,7 +136,7 @@ if (-not $preflight.Ready) {
 
 $sourceHashBefore = $preflight.SourceMetadata.Sha256
 $workRoot = Join-Path $resolvedRoot 'work'
-$outputWim = Join-Path (Join-Path $resolvedRoot 'dist') 'WinPE-Recovery.wim'
+$outputWim = Join-Path (Join-Path $resolvedRoot 'dist') 'EVAC-Scout.wim'
 
 Write-Host ''
 Write-Host 'Marked Windows integration build' -ForegroundColor Cyan
@@ -182,7 +182,7 @@ if ($sourceMetadataAfter.Sha256 -ne $sourceHashBefore) {
     throw 'The user-supplied source WIM changed during integration execution.'
 }
 
-$verification = Test-RecoveryBuildArtifact `
+$verification = Test-ScoutBuildArtifact `
     -OutputWim $outputWim `
     -SourceWim $resolvedSource `
     -BuildProfilePath $BuildProfilePath
