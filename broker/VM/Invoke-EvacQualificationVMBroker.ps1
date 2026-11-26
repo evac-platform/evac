@@ -5,7 +5,7 @@
 Processes allowlisted Hyper-V qualification-VM requests from a protected queue as SYSTEM.
 
 .DESCRIPTION
-This script is installed at C:\ProgramData\CodexQualificationVM and invoked by
+This script is installed at C:\ProgramData\EvacQualificationVM and invoked by
 a scheduled task with a fixed command line. It never accepts a command, script
 path, or request path as an argument. Requests are claimed into a SYSTEM-only
 directory before they are parsed. Every Hyper-V and WMI call in this script is
@@ -20,8 +20,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $BrokerVersion = '1.0.4'
-$VMName = 'WinPE-Qualification'
-$BrokerRoot = 'C:\ProgramData\CodexQualificationVM'
+$VMName = 'EVAC-Scout-Qualification'
+$BrokerRoot = 'C:\ProgramData\EvacQualificationVM'
 $QueueRoot = Join-Path $BrokerRoot 'Queue'
 $ProcessingRoot = Join-Path $BrokerRoot 'Processing'
 $ResultRoot = Join-Path $BrokerRoot 'Results'

@@ -90,7 +90,7 @@ function Get-ScoutBuildFileHash {
 function Get-ScoutBuildSourceMetadata {
     <#
     .SYNOPSIS
-    Reads WIM index metadata through the WinPE elevation broker.
+    Reads WIM index metadata through the Scout elevation broker.
 
     .DESCRIPTION
     Plain Get-WindowsImage requires an elevated session on Windows, which is
@@ -114,7 +114,7 @@ function New-ScoutStartnetContent {
     )
 
     $runtimePath = $PayloadRelativePath.TrimStart('\', '/') -replace '/', '\'
-    $launcher = '%SystemDrive%\{0}\launcher\Start-Recovery.ps1' -f $runtimePath
+    $launcher = '%SystemDrive%\{0}\launcher\Start-Prime.ps1' -f $runtimePath
 
     return @(
         '@echo off'
@@ -130,14 +130,14 @@ function New-ScoutStartnetContent {
 function Set-ScoutMountedStartnet {
     <#
     .SYNOPSIS
-    Writes the mounted image's startnet.cmd through the WinPE elevation broker.
+    Writes the mounted image's startnet.cmd through the Scout elevation broker.
 
     .DESCRIPTION
     The mounted startnet.cmd is a pre-existing WIM-projected file, so writing
     it (unlike the brand-new payload directories copied earlier) needs the
-    broker's dedicated Set-RecoveryStartnet operation and its ACL repair
+    broker's dedicated Set-ScoutStartnet operation and its ACL repair
     fallback; see broker/README.md. Its content is fixed to the
-    'RecoveryPlatform' payload path, so this refuses any other planned path
+    'EVAC' payload path, so this refuses any other planned path
     rather than silently writing mismatched content.
     #>
     [CmdletBinding()]
@@ -149,12 +149,12 @@ function Set-ScoutMountedStartnet {
         [string]$ExpectedContent
     )
 
-    if ($Plan.PayloadRelativePath -ne 'RecoveryPlatform') {
-        throw "The WinPE elevation broker can only write the fixed startnet.cmd for PayloadRelativePath 'RecoveryPlatform'; the plan specifies '$($Plan.PayloadRelativePath)'."
+    if ($Plan.PayloadRelativePath -ne 'EVAC') {
+        throw "The Scout elevation broker can only write the fixed startnet.cmd for PayloadRelativePath 'EVAC'; the plan specifies '$($Plan.PayloadRelativePath)'."
     }
 
     [void] (Invoke-ScoutElevationBrokerOperation `
-            -Operation 'Set-RecoveryStartnet' `
+            -Operation 'Set-ScoutStartnet' `
             -MountPath $Plan.MountPath `
             -TimeoutSeconds 300)
 
@@ -425,7 +425,7 @@ function Assert-ScoutMountedImageContent {
 
     $launcherPath = Join-Path `
         (Join-Path $Plan.MountedPayloadPath 'launcher') `
-        'Start-Recovery.ps1'
+        'Start-Prime.ps1'
     if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) {
         throw "Mounted image is missing the recovery launcher: $launcherPath"
     }
@@ -496,7 +496,7 @@ function Invoke-ScoutMountStagedImage {
         [object]$Plan
     )
 
-    Write-Host "[INFO] Mounting via WinPE elevation broker: $($Plan.StagedWim) (index $($Plan.ImageIndex)) -> $($Plan.MountPath)" -ForegroundColor DarkGray
+    Write-Host "[INFO] Mounting via Scout elevation broker: $($Plan.StagedWim) (index $($Plan.ImageIndex)) -> $($Plan.MountPath)" -ForegroundColor DarkGray
 
     $mountTimer = [Diagnostics.Stopwatch]::StartNew()
     $mountResult = Invoke-ScoutElevationBrokerOperation `
@@ -1345,7 +1345,7 @@ function Invoke-ScoutImageBuild {
         throw 'Recovery image execution requires Windows and a local DISM provider.'
     }
     if (-not (Test-ScoutElevationBrokerAvailable)) {
-        throw 'Recovery image execution requires the WinPE elevation broker client. Install it once with broker/Install-CodexWinPEElevationBroker.ps1 (see broker/README.md).'
+        throw 'Recovery image execution requires the Scout elevation broker client. Install it once with broker/Install-EvacScoutElevationBroker.ps1 (see broker/README.md).'
     }
     if (-not $Plan.ImageIndexValidated) {
         throw 'The image index must be validated before execution.'

@@ -5,8 +5,8 @@
 Submits an allowlisted Hyper-V qualification-VM operation to the SYSTEM broker.
 
 .DESCRIPTION
-Thin, unelevated client for broker/VM/Invoke-CodexQualificationVMBroker.ps1.
-Every operation is scoped server-side to the fixed 'WinPE-Qualification' VM;
+Thin, unelevated client for broker/VM/Invoke-EvacQualificationVMBroker.ps1.
+Every operation is scoped server-side to the fixed 'EVAC-Scout-Qualification' VM;
 this client never sends a VM name.
 
 .EXAMPLE
@@ -153,10 +153,10 @@ if ($PSBoundParameters.ContainsKey('FileName') -and $FileName -notmatch '^[A-Za-
     throw 'FileName must be a bare *.vhdx filename with no path separators.'
 }
 
-$BrokerRoot = 'C:\ProgramData\CodexQualificationVM'
+$BrokerRoot = 'C:\ProgramData\EvacQualificationVM'
 $QueueRoot = Join-Path $BrokerRoot 'Queue'
 $ResultRoot = Join-Path $BrokerRoot 'Results'
-$TaskName = 'Codex WinPE Qualification VM Broker'
+$TaskName = 'EVAC Qualification VM Broker'
 
 foreach ($requiredDirectory in @($QueueRoot, $ResultRoot)) {
     if (-not (Test-Path -LiteralPath $requiredDirectory -PathType Container)) {

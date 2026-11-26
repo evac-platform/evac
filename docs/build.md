@@ -76,17 +76,17 @@ native synthetic capture, evidence recording, and publication in the disposable 
 scope are retained in the
 [qualification record](qualification/2026-10-06-capture-publish-tui-vm.md).
 
-## The WinPE elevation broker
+## The Scout elevation broker
 
 Every DISM operation the build layer needs -- mounting, servicing, and even
 read-only image inspection -- requires an elevated Windows session, which
 normally means a UAC prompt for every test build. `build/*.psm1` avoids that
-by routing all of it through the Codex WinPE elevation broker: a small,
+by routing all of it through the EVAC Scout elevation broker: a small,
 allowlisted service that runs as SYSTEM via an on-demand scheduled task and
 performs a fixed set of operations on behalf of an unelevated caller. See
 [`broker/README.md`](../broker/README.md) for what it does, its security
 model, and the one-time install step
-(`broker/Install-CodexWinPEElevationBroker.ps1`, run elevated once per build
+(`broker/Install-EvacScoutElevationBroker.ps1`, run elevated once per build
 host). `build/Scout.BuildElevationBroker.psm1` is the build layer's only
 dependency on it, translating its raw `dism.exe` output back into the same
 shape the rest of `build/*.psm1` already expected from native
@@ -168,7 +168,7 @@ packages.
 `build/Invoke-RecoveryBuild.ps1` is the guarded Windows-only executor. Its WIM
 and opt-in ISO paths have mocked unit coverage and have passed Windows/ADK
 integration plus disposable UEFI VM boot qualification. Normal execution
-requires the WinPE elevation broker client
+requires the Scout elevation broker client
 (or an elevated session), a validated image index, an unchanged source hash,
 and the explicit `-ConfirmBuild` switch. Existing output replacement
 additionally requires `-AllowOutputReplacement`.

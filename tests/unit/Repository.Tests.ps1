@@ -49,7 +49,7 @@ Describe 'Repository safety conventions' {
     It 'retains PlatformContext in the launcher handoff' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
         $launcher = Get-Content `
-            -LiteralPath (Join-Path $root 'launcher/Start-Recovery.ps1') `
+            -LiteralPath (Join-Path $root 'launcher/Start-Prime.ps1') `
             -Raw
 
         $launcher | Should -Match '\$global:PlatformContext\s*='

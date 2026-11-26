@@ -1,4 +1,4 @@
-# Codex WinPE qualification VM broker
+# EVAC qualification VM broker
 
 Hyper-V VM control (`Start-VM`, `Stop-VM`, changing the boot ISO, attaching a
 disk) and reading the guest's console normally require an elevated session or
@@ -8,13 +8,13 @@ filtering even for a member of that group. This broker removes the per-call
 prompt for automated qualification runs. It is a small, allowlisted service
 that runs as SYSTEM via an on-demand scheduled task and performs a fixed set
 of Hyper-V and WMI operations against **one fixed virtual machine**,
-`WinPE-Qualification`, on behalf of an unelevated caller, communicating
+`EVAC-Scout-Qualification`, on behalf of an unelevated caller, communicating
 through a filesystem queue that only SYSTEM and Administrators can see once a
 request is claimed.
 
 This broker is entirely independent of the sibling
-[DISM/WinPE elevation broker](../README.md) one directory up: separate
-`C:\ProgramData\CodexQualificationVM` root, separate scheduled task, separate
+[DISM/Scout elevation broker](../README.md) one directory up: separate
+`C:\ProgramData\EvacQualificationVM` root, separate scheduled task, separate
 queue. Install both if you build images and qualify them in the same VM;
 either can be installed or uninstalled without touching the other.
 
@@ -31,23 +31,23 @@ overwrite testing as outstanding gates. These records do not authorize new
 disk mutations or expand the broker allowlist.
 
 - The Hyper-V role must already be installed on this host.
-- A virtual machine named exactly `WinPE-Qualification` must already exist,
+- A virtual machine named exactly `EVAC-Scout-Qualification` must already exist,
   provisioned out of band (Hyper-V Manager or your own script), with:
   - Exactly one DVD drive (any controller/location; the broker discovers it).
     `Set-VMDvdDrive`/`Set-VMFirmware` fail closed if there isn't exactly one.
   - Generation 2 recommended, so the ISO's own UEFI WinPE boot path is
     exercised the same way real hardware boots it.
-  - `Set-VM -Name WinPE-Qualification -CheckpointType Standard` if you intend
+  - `Set-VM -Name EVAC-Scout-Qualification -CheckpointType Standard` if you intend
     to use `Checkpoint-VM`/`Restore-VMSnapshot`: WinPE has no VSS writer, so
     a production checkpoint attempt against it fails.
 - Nothing about the VM's name is client-supplied anywhere in this broker.
-  Every Hyper-V and WMI call in `Invoke-CodexQualificationVMBroker.ps1` is
-  hardcoded to `WinPE-Qualification`; a request cannot target another VM.
+  Every Hyper-V and WMI call in `Invoke-EvacQualificationVMBroker.ps1` is
+  hardcoded to `EVAC-Scout-Qualification`; a request cannot target another VM.
 
 ## Install (one time, elevated)
 
 ```powershell
-.\broker\VM\Install-CodexQualificationVMBroker.ps1
+.\broker\VM\Install-EvacQualificationVMBroker.ps1
 ```
 
 Run this once, from an elevated Windows PowerShell 5.1 session, on the
@@ -56,9 +56,9 @@ change, to redeploy them and refresh the scheduled task. It defaults to
 granting broker access to the current interactive user; pass
 `-TechnicianAccount DOMAIN\User` to grant a different account.
 
-To remove it: `.\broker\VM\Install-CodexQualificationVMBroker.ps1 -Uninstall`.
+To remove it: `.\broker\VM\Install-EvacQualificationVMBroker.ps1 -Uninstall`.
 This deletes the broker's own directory (queued/completed requests, log
-disks, exported logs) but never touches the `WinPE-Qualification` VM itself.
+disks, exported logs) but never touches the `EVAC-Scout-Qualification` VM itself.
 
 After installation, every qualification run drives the VM from an ordinary,
 unelevated PowerShell 5.1 session with no further prompts, using
@@ -185,7 +185,7 @@ maintenance does not delete qualification evidence.
 ## Updating the broker
 
 Edit the scripts in this directory (never the deployed copies under
-`C:\ProgramData\CodexQualificationVM` directly — they get overwritten on the
+`C:\ProgramData\EvacQualificationVM` directly — they get overwritten on the
 next install) and re-run the installer. The scheduled task definition and
 both scripts are replaced in place; queued/completed requests, log disks, and
 exported logs are untouched.

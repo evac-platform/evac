@@ -30,7 +30,7 @@ the evidence to explicitly selected removable or network storage:
 ```powershell
 $evidencePath = Read-Host 'Explicit path for runtime qualification evidence'
 powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `
-    "%SystemDrive%\RecoveryPlatform\src\Qualification\Test-PrimePlatform.ps1" `
+    "%SystemDrive%\EVAC\src\Qualification\Test-PrimePlatform.ps1" `
     -EvidencePath $evidencePath
 ```
 

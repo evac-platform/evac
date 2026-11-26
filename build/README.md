@@ -40,13 +40,13 @@ AMD64 profile in `profiles/` against an explicit local WinPE optional-component
 root. `Scout.BuildPlanning` owns profiles and immutable plans,
 `Scout.ImageBuild` executes a confirmed plan, and
 `Scout.BuildElevationBroker` is their shared client for the
-[Codex WinPE elevation broker](../broker/README.md), which performs every
+[EVAC Scout elevation broker](../broker/README.md), which performs every
 DISM operation as SYSTEM so none of this needs an elevated session. See
 [`docs/build.md`](../docs/build.md).
 
 The build commands run from an ordinary, unelevated Windows PowerShell 5.1
-session once the [Codex WinPE elevation broker](../broker/README.md) is
-installed (`broker/Install-CodexWinPEElevationBroker.ps1`, elevated, one time
+session once the [EVAC Scout elevation broker](../broker/README.md) is
+installed (`broker/Install-EvacScoutElevationBroker.ps1`, elevated, one time
 per build host) — see [`docs/build.md`](../docs/build.md#the-winpe-elevation-broker).
 `Scout.BuildElevationBroker.psm1` is the shared client every other
 `build/*.psm1` module uses for mounting, servicing, and inspecting WIMs, so

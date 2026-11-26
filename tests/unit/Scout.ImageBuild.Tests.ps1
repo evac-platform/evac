@@ -56,12 +56,12 @@ Describe 'Scout.ImageBuild' {
     It 'generates startup content without a fixed drive letter' {
         InModuleScope Scout.ImageBuild {
             $content = New-ScoutStartnetContent `
-                -PayloadRelativePath 'RecoveryPlatform'
+                -PayloadRelativePath 'EVAC'
 
             $content | Should -Match '(?m)^wpeinit\r?$'
-            $content | Should -Match '%SystemDrive%\\RecoveryPlatform'
+            $content | Should -Match '%SystemDrive%\\EVAC'
             $content | Should -Not -Match '[Xx]:\\'
-            $content | Should -Match 'Start-Recovery\.ps1'
+            $content | Should -Match 'Start-Prime\.ps1'
             $content | Should -Match '-NoExit'
             $content | Should -Match '%SystemRoot%\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe'
             $content | Should -Match '(?m)^set "PATH='
@@ -80,7 +80,7 @@ Describe 'Scout.ImageBuild' {
                     -ItemType Directory `
                     -Force)
             [System.IO.File]::WriteAllText(
-                (Join-Path $ValidationPlan.MountedPayloadPath 'launcher/Start-Recovery.ps1'),
+                (Join-Path $ValidationPlan.MountedPayloadPath 'launcher/Start-Prime.ps1'),
                 'launcher'
             )
             foreach ($modulePath in @($ValidationPlan.ModulePayloads)) {
@@ -348,7 +348,7 @@ Describe 'Scout.ImageBuild' {
                 (Join-Path $RuntimePlan.MountedPayloadPath 'launcher')
             )
             [System.IO.File]::WriteAllText(
-                (Join-Path $RuntimePlan.MountedPayloadPath 'launcher/Start-Recovery.ps1'),
+                (Join-Path $RuntimePlan.MountedPayloadPath 'launcher/Start-Prime.ps1'),
                 'launcher'
             )
             foreach ($modulePath in @($RuntimePlan.ModulePayloads)) {

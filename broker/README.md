@@ -1,4 +1,4 @@
-# Codex WinPE elevation broker
+# EVAC Scout elevation broker
 
 Windows requires an elevated (Administrator) session for almost every DISM
 operation used to build a WinPE recovery image — not just mounting and
@@ -9,7 +9,7 @@ This broker removes that per-build prompt. It is a small, allowlisted service
 that runs as SYSTEM via an on-demand scheduled task and performs a fixed set
 of DISM operations on behalf of an unelevated technician session, communicating
 through a filesystem queue that only SYSTEM and Administrators can see once a
-request is claimed. [`build/Recovery.ImageBuild.psm1`](../build/Recovery.ImageBuild.psm1)
+request is claimed. [`build/Scout.ImageBuild.psm1`](../build/Scout.ImageBuild.psm1)
 and the other `build/*.psm1` modules use it for every mount, dismount,
 package, and image-inspection operation. See [`docs/build.md`](../docs/build.md)
 for how the build layer consumes it.
@@ -21,7 +21,7 @@ own queue and scheduled task, scoped to one fixed VM.
 ## Install (one time, elevated)
 
 ```powershell
-.\broker\Install-CodexWinPEElevationBroker.ps1
+.\broker\Install-EvacScoutElevationBroker.ps1
 ```
 
 Run this once, from an elevated Windows PowerShell 5.1 session, on the
@@ -30,7 +30,7 @@ directory's scripts change, to redeploy them and refresh the scheduled task.
 It defaults to granting broker access to the current interactive user; pass
 `-TechnicianAccount DOMAIN\User` to grant a different account.
 
-To remove it: `.\broker\Install-CodexWinPEElevationBroker.ps1 -Uninstall`.
+To remove it: `.\broker\Install-EvacScoutElevationBroker.ps1 -Uninstall`.
 
 After installation, every build (`build\Invoke-RecoveryBuild.ps1`) runs from
 an ordinary, unelevated PowerShell 5.1 session with no further prompts.
@@ -53,7 +53,7 @@ allowlist enforced server-side (not just by the client):
 
 | Operation | Purpose | Mutates? |
 | --- | --- | --- |
-| `Mount-Wim` | Mount a staged WIM under `Recovery.ImageBuild`'s working root | Mounts only |
+| `Mount-Wim` | Mount a staged WIM under `Scout.ImageBuild`'s working root | Mounts only |
 | `Dismount-Wim-Save` / `Dismount-Wim-Discard` | Commit or discard a mount | Mounted image only |
 | `Cleanup-Wim` | `dism /Cleanup-Wim` | Orphaned mount state only |
 | `Get-MountedWim` | List currently mounted images | No |
@@ -61,7 +61,7 @@ allowlist enforced server-side (not just by the client):
 | `Get-Packages` | List packages installed in a mounted image | No |
 | `Add-Package` | Install one or more explicit `.cab`/`.msu` files into a mount | Mounted image only |
 | `Get-PackageInfo` | Inspect one explicit `.cab`/`.msu` file (`dism /Online /Get-PackageInfo`) | No |
-| `Set-RecoveryStartnet` | Write this platform's fixed, hardcoded `startnet.cmd` into a mount | One fixed file only |
+| `Set-ScoutStartnet` | Write this platform's fixed, hardcoded `startnet.cmd` into a mount | One fixed file only |
 
 Writable image and mount paths are restricted to this repository, plus two
 integration-test roots (`C:\WinPE-Recovery-Integration`,
@@ -71,21 +71,21 @@ accept explicit `.cab`/`.msu` file paths, never a directory, so DISM cannot
 discover packages beyond what was asked for. Every path is re-validated
 immediately before use and rejected if any part of it is a reparse point or
 junction. There is no operation to write arbitrary file content anywhere:
-`Set-RecoveryStartnet`'s content is fixed in the broker's own source, not
+`Set-ScoutStartnet`'s content is fixed in the broker's own source, not
 supplied by the caller.
 
 See the inline comments in
-[`Invoke-CodexElevationBroker.ps1`](Invoke-CodexElevationBroker.ps1) for the
+[`Invoke-EvacScoutElevationBroker.ps1`](Invoke-EvacScoutElevationBroker.ps1) for the
 full validation logic.
 
 ## How it works
 
-1. [`Client/Invoke-ElevatedWinPE.ps1`](Client/Invoke-ElevatedWinPE.ps1) writes
-   a request JSON file into `C:\ProgramData\CodexWinPEElevation\Queue`, then
-   starts the `Codex WinPE Elevation Broker` scheduled task (`Start-ScheduledTask`
+1. [`Client/Invoke-ElevatedScout.ps1`](Client/Invoke-ElevatedScout.ps1) writes
+   a request JSON file into `C:\ProgramData\EvacScoutElevation\Queue`, then
+   starts the `EVAC Scout Elevation Broker` scheduled task (`Start-ScheduledTask`
    does not itself require elevation for a task the caller has permission to
    start) and polls for a matching result file.
-2. The scheduled task runs [`Invoke-CodexElevationBroker.ps1`](Invoke-CodexElevationBroker.ps1)
+2. The scheduled task runs [`Invoke-EvacScoutElevationBroker.ps1`](Invoke-EvacScoutElevationBroker.ps1)
    as SYSTEM. It claims the oldest queued request into a SYSTEM/Administrators-only
    `Processing` directory (so a second request can queue behind it safely —
    `MultipleInstancesPolicy=Queue` — without two runs racing the same files),
@@ -114,6 +114,6 @@ request that is already running.
 ## Updating the broker
 
 Edit the scripts in this directory (never the deployed copies under
-`C:\ProgramData\CodexWinPEElevation` directly — they get overwritten on the
+`C:\ProgramData\EvacScoutElevation` directly — they get overwritten on the
 next install) and re-run the installer. The scheduled task definition and
 both scripts are replaced in place; queued/completed requests are untouched.

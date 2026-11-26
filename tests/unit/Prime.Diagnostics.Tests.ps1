@@ -93,7 +93,7 @@ Describe 'Prime.Diagnostics' {
             [pscustomobject]@{ Id = 4242; ExitCode = 0 }
         }
 
-        $platformRoot = Join-Path $TestDrive 'RecoveryPlatform'
+        $platformRoot = Join-Path $TestDrive 'EVAC'
         $context = [pscustomobject]@{
             PlatformRoot = $platformRoot
             SessionId = [Guid]::NewGuid()
@@ -106,7 +106,7 @@ Describe 'Prime.Diagnostics' {
         $result.ContextAvailable | Should -BeTrue
         $result.ContextMode | Should -Be 'FreshLauncherContext'
         $result.ReturnedToTui | Should -BeTrue
-        $result.LauncherPath | Should -Match 'Start-Recovery\.ps1'
+        $result.LauncherPath | Should -Match 'Start-Prime\.ps1'
         Should -Invoke -ModuleName Prime.Diagnostics Start-Process -Times 1 `
             -ParameterFilter {
                 $FilePath -match 'powershell\.exe$' -and $PassThru -and $Wait -and
@@ -121,7 +121,7 @@ Describe 'Prime.Diagnostics' {
             [pscustomobject]@{ Id = 4343; ExitCode = 0 }
         }
 
-        $platformRoot = Join-Path $TestDrive 'RecoveryPlatform'
+        $platformRoot = Join-Path $TestDrive 'EVAC'
         $context = [pscustomobject]@{
             PlatformRoot = $platformRoot
             SessionId = [Guid]::NewGuid()

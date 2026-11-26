@@ -163,7 +163,7 @@ repository.
 The same functions can be used directly from Diagnostic PowerShell:
 
 ```powershell
-Import-Module X:\RecoveryPlatform\src\Restore\Prime.MacriumRestore.psd1
+Import-Module X:\EVAC\src\Restore\Prime.MacriumRestore.psd1
 Get-PrimeMacriumImage -ImagePath 'E:\Backups\example-00-00.mrimg'
 Test-PrimeMacriumImage -ImagePath 'E:\Backups\example-00-00.mrimg'
 ```

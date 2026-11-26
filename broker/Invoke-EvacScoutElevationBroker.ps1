@@ -5,7 +5,7 @@
 Processes allowlisted WinPE/DISM requests from a protected queue as SYSTEM.
 
 .DESCRIPTION
-This script is installed at C:\ProgramData\CodexWinPEElevation and invoked by
+This script is installed at C:\ProgramData\EvacScoutElevation and invoked by
 a scheduled task with a fixed command line. It never accepts a command, script
 path, or request path as an argument. Requests are claimed into a SYSTEM-only
 directory before they are parsed.
@@ -18,7 +18,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $BrokerVersion = '1.4.0'
-$BrokerRoot = 'C:\ProgramData\CodexWinPEElevation'
+$BrokerRoot = 'C:\ProgramData\EvacScoutElevation'
 $QueueRoot = Join-Path $BrokerRoot 'Queue'
 $ProcessingRoot = Join-Path $BrokerRoot 'Processing'
 $ResultRoot = Join-Path $BrokerRoot 'Results'
@@ -27,7 +27,7 @@ $LogFile = Join-Path $LogRoot 'broker.log'
 $DismPath = Join-Path $env:SystemRoot 'System32\dism.exe'
 $script:ActiveRequestId = '-'
 
-# Paths Codex may use for WIM files that can later be committed.
+# Paths the broker may use for WIM files that can later be committed.
 $WritableImageRoots = @(
     'C:\Dev\winpe-recovery-platform',
     'C:\WinPE-Recovery-Integration',
@@ -83,7 +83,7 @@ $AllowedOperations = @(
     'Get-Packages',
     'Add-Package',
     'Get-PackageInfo',
-    'Set-RecoveryStartnet'
+    'Set-ScoutStartnet'
 )
 
 $AllowedRequestProperties = @(
@@ -415,11 +415,11 @@ function Assert-RequestShape {
         throw "Operation is not approved: $operation"
     }
 
-    if ($operation -eq 'Set-RecoveryStartnet') {
+    if ($operation -eq 'Set-ScoutStartnet') {
         $allowedProperties = @('Id', 'Operation', 'MountPath', 'CreatedAt')
         foreach ($property in $Request.PSObject.Properties) {
             if ($property.Name -notin $allowedProperties) {
-                throw "Set-RecoveryStartnet accepts only MountPath; unexpected request property: $($property.Name)"
+                throw "Set-ScoutStartnet accepts only MountPath; unexpected request property: $($property.Name)"
             }
         }
     }
@@ -525,7 +525,7 @@ function Get-ActiveMountedImageRecord {
     return $matchingRecord
 }
 
-function Repair-RecoveryStartnetAcl {
+function Repair-ScoutStartnetAcl {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -555,7 +555,7 @@ function Repair-RecoveryStartnetAcl {
     }
 }
 
-function Assert-RecoveryStartnetTarget {
+function Assert-ScoutStartnetTarget {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -940,7 +940,7 @@ while ($true) {
                 )
             }
 
-            'Set-RecoveryStartnet' {
+            'Set-ScoutStartnet' {
                 $mountPath = Resolve-AllowlistedMountPath -Path (
                     Get-RequiredRequestString -Request $request -Name 'MountPath'
                 ) -MustExist
@@ -967,13 +967,13 @@ while ($true) {
                     -DismOutput $mountedImageInfo.Output
 
                 $targetPath = Join-Path $system32Path 'startnet.cmd'
-                Assert-RecoveryStartnetTarget -LiteralPath $targetPath
+                Assert-ScoutStartnetTarget -LiteralPath $targetPath
                 $content = @(
                     '@echo off'
                     'wpeinit'
                     'set "PATH=%SystemRoot%\System32\WindowsPowerShell\v1.0;%SystemRoot%\System32;%PATH%"'
                     'set "PATHEXT=.COM;.EXE;.BAT;.CMD"'
-                    '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoExit -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%SystemDrive%\RecoveryPlatform\launcher\Start-Recovery.ps1"'
+                    '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoExit -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%SystemDrive%\EVAC\launcher\Start-Prime.ps1"'
                     ''
                 ) -join "`r`n"
                 $ascii = New-Object Text.ASCIIEncoding
@@ -986,7 +986,7 @@ while ($true) {
                     if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) {
                         throw
                     }
-                    Repair-RecoveryStartnetAcl -LiteralPath $targetPath
+                    Repair-ScoutStartnetAcl -LiteralPath $targetPath
                     $aclRepaired = $true
                     [IO.File]::WriteAllText($targetPath, $content, $ascii)
                 }

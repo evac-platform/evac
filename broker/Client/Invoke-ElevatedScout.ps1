@@ -5,28 +5,28 @@
 Submits an allowlisted WinPE operation to the SYSTEM elevation broker.
 
 .EXAMPLE
-.\Invoke-ElevatedWinPE.ps1 -Operation Mount-Wim -ImagePath 'E:\windows-pe.wim' -MountPath 'C:\WinPE-Recovery-Integration\mount' -Index 1
+.\Invoke-ElevatedScout.ps1 -Operation Mount-Wim -ImagePath 'E:\windows-pe.wim' -MountPath 'C:\WinPE-Recovery-Integration\mount' -Index 1
 
 .EXAMPLE
-.\Invoke-ElevatedWinPE.ps1 -Operation Dismount-Wim-Save -MountPath 'C:\WinPE-Recovery-Integration\mount'
+.\Invoke-ElevatedScout.ps1 -Operation Dismount-Wim-Save -MountPath 'C:\WinPE-Recovery-Integration\mount'
 
 .EXAMPLE
-.\Invoke-ElevatedWinPE.ps1 -Operation Get-WimInfo -ImagePath 'E:\windows-pe.wim'
+.\Invoke-ElevatedScout.ps1 -Operation Get-WimInfo -ImagePath 'E:\windows-pe.wim'
 
 .EXAMPLE
-.\Invoke-ElevatedWinPE.ps1 -Operation Get-WimInfo -ImagePath 'E:\windows-pe.wim' -Index 1
+.\Invoke-ElevatedScout.ps1 -Operation Get-WimInfo -ImagePath 'E:\windows-pe.wim' -Index 1
 
 .EXAMPLE
-.\Invoke-ElevatedWinPE.ps1 -Operation Get-Packages -MountPath 'C:\WinPE-Recovery-Integration\mount'
+.\Invoke-ElevatedScout.ps1 -Operation Get-Packages -MountPath 'C:\WinPE-Recovery-Integration\mount'
 
 .EXAMPLE
-.\Invoke-ElevatedWinPE.ps1 -Operation Add-Package -MountPath 'C:\WinPE-Recovery-Integration\mount' -PackagePath 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Windows Preinstallation Environment\amd64\WinPE_OCs\WinPE-WMI.cab'
+.\Invoke-ElevatedScout.ps1 -Operation Add-Package -MountPath 'C:\WinPE-Recovery-Integration\mount' -PackagePath 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Windows Preinstallation Environment\amd64\WinPE_OCs\WinPE-WMI.cab'
 
 .EXAMPLE
-.\Invoke-ElevatedWinPE.ps1 -Operation Get-PackageInfo -PackagePath 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Windows Preinstallation Environment\amd64\WinPE_OCs\WinPE-WMI.cab'
+.\Invoke-ElevatedScout.ps1 -Operation Get-PackageInfo -PackagePath 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit\Windows Preinstallation Environment\amd64\WinPE_OCs\WinPE-WMI.cab'
 
 .EXAMPLE
-.\Invoke-ElevatedWinPE.ps1 -Operation Set-RecoveryStartnet -MountPath 'C:\WinPE-Recovery-Integration\mount'
+.\Invoke-ElevatedScout.ps1 -Operation Set-ScoutStartnet -MountPath 'C:\WinPE-Recovery-Integration\mount'
 #>
 
 [CmdletBinding()]
@@ -42,7 +42,7 @@ param(
         'Get-Packages',
         'Add-Package',
         'Get-PackageInfo',
-        'Set-RecoveryStartnet'
+        'Set-ScoutStartnet'
     )]
     [string]$Operation,
 
@@ -63,10 +63,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$BrokerRoot = 'C:\ProgramData\CodexWinPEElevation'
+$BrokerRoot = 'C:\ProgramData\EvacScoutElevation'
 $QueueRoot = Join-Path $BrokerRoot 'Queue'
 $ResultRoot = Join-Path $BrokerRoot 'Results'
-$TaskName = 'Codex WinPE Elevation Broker'
+$TaskName = 'EVAC Scout Elevation Broker'
 
 switch ($Operation) {
     'Mount-Wim' {
@@ -78,14 +78,14 @@ switch ($Operation) {
         }
     }
 
-    { $_ -in @('Dismount-Wim-Save', 'Dismount-Wim-Discard', 'Get-Packages', 'Set-RecoveryStartnet') } {
+    { $_ -in @('Dismount-Wim-Save', 'Dismount-Wim-Discard', 'Get-Packages', 'Set-ScoutStartnet') } {
         if ([string]::IsNullOrWhiteSpace($MountPath)) {
             throw "$Operation requires -MountPath."
         }
-        if ($Operation -eq 'Set-RecoveryStartnet') {
+        if ($Operation -eq 'Set-ScoutStartnet') {
             foreach ($unsupportedParameter in @('ImagePath', 'PackagePath', 'Index')) {
                 if ($PSBoundParameters.ContainsKey($unsupportedParameter)) {
-                    throw "Set-RecoveryStartnet accepts only -MountPath; -$unsupportedParameter is not allowed."
+                    throw "Set-ScoutStartnet accepts only -MountPath; -$unsupportedParameter is not allowed."
                 }
             }
         }
@@ -146,7 +146,7 @@ switch ($Operation) {
         $request['MountPath'] = $MountPath
         $request['Index'] = $Index
     }
-    { $_ -in @('Dismount-Wim-Save', 'Dismount-Wim-Discard', 'Get-Packages', 'Set-RecoveryStartnet') } {
+    { $_ -in @('Dismount-Wim-Save', 'Dismount-Wim-Discard', 'Get-Packages', 'Set-ScoutStartnet') } {
         $request['MountPath'] = $MountPath
     }
     'Get-WimInfo' {
@@ -203,7 +203,7 @@ try {
         throw $exception
     }
 
-    # Return the complete structured result for Codex or another caller.
+    # Return the complete structured result for another caller.
     return $result
 }
 finally {

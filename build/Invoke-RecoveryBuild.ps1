@@ -27,7 +27,7 @@ param (
     [string]$AdkRoot,
 
     [ValidateNotNullOrEmpty()]
-    [string]$PayloadRelativePath = 'RecoveryPlatform',
+    [string]$PayloadRelativePath = 'EVAC',
 
     [string]$OptionalComponentRoot,
 

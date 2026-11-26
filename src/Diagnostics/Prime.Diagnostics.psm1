@@ -278,7 +278,7 @@ function Start-PrimeDiagnosticShell {
         throw "Diagnostic PowerShell was not found: $executable"
     }
     $platformRoot = [string]$PlatformContext.PlatformRoot
-    $launcher = Join-Path $platformRoot 'launcher\Start-Recovery.ps1'
+    $launcher = Join-Path $platformRoot 'launcher\Start-Prime.ps1'
     if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
         throw "EVAC launcher was not found: $launcher"
     }

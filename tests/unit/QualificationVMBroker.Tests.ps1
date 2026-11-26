@@ -3,9 +3,9 @@
 Describe 'Qualification VM broker guardrails' {
     BeforeAll {
         $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
-        $serverPath = Join-Path $root 'broker/VM/Invoke-CodexQualificationVMBroker.ps1'
+        $serverPath = Join-Path $root 'broker/VM/Invoke-EvacQualificationVMBroker.ps1'
         $clientPath = Join-Path $root 'broker/VM/Client/Invoke-ElevatedQualificationVM.ps1'
-        $installerPath = Join-Path $root 'broker/VM/Install-CodexQualificationVMBroker.ps1'
+        $installerPath = Join-Path $root 'broker/VM/Install-EvacQualificationVMBroker.ps1'
         $tokens = $null
         $parseErrors = $null
         $ast = [Management.Automation.Language.Parser]::ParseFile(

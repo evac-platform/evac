@@ -662,7 +662,7 @@ Describe 'Scout.BuildValidation' {
             }
         Mock -ModuleName Scout.BuildValidation `
             Get-ScoutBuildValidationPackageMetadata {
-                throw 'The WinPE elevation broker client was not found.'
+                throw 'The Scout elevation broker client was not found.'
             }
 
         $result = Test-RecoveryBuildPrerequisite `
@@ -926,7 +926,7 @@ Describe 'Scout.BuildValidation' {
                 Language = 'en-US'
             }
             RuntimePayload = @([pscustomobject]@{
-                    RelativePath = 'launcher/Start-Recovery.ps1'
+                    RelativePath = 'launcher/Start-Prime.ps1'
                     SizeBytes = 10
                     Sha256 = ('d' * 64)
                 })
@@ -1012,7 +1012,7 @@ Describe 'Scout.BuildValidation' {
                 Language = 'en-US'
             }
             RuntimePayload = @([pscustomobject]@{
-                    RelativePath = 'launcher/Start-Recovery.ps1'
+                    RelativePath = 'launcher/Start-Prime.ps1'
                     SizeBytes = 10
                     Sha256 = ('e' * 64)
                 })

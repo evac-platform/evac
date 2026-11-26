@@ -67,8 +67,8 @@ Decisions (confirmed with the user): Prime prefix for functions and modules
   `EvacImages` when both exist); browser-profile discovery finds `RecoveryBrowser`
   in place and refuses to create a second folder. Nothing is moved or rewritten.
   New tests cover legacy repository and browser profile discovery.
-- **Deliberately unchanged until later steps:** `RecoveryPlatform` payload/evidence
-  path, `Start-Recovery.ps1`, entry scripts `Invoke-RecoveryBuild.ps1`,
+- **Deliberately unchanged until later steps:** payload/evidence
+  path (payload dir and launcher renamed in step 7), entry scripts `Invoke-RecoveryBuild.ps1`,
   `New-RecoveryBuildPlan.ps1`, `Test-RecoveryBuildArtifact.ps1`,
   `Test-RecoveryBuildPrerequisite.ps1`, `Prepare-RecoveryChromium.ps1`,
   `Prepare-RecoveryWlan.ps1`, `Build-RecoveryChromiumPdhFallback.ps1`; the broker
@@ -128,21 +128,37 @@ Next: Step 4 (Prime TUI surfaces: launcher script, console strings, shell vars).
   exercised against real disks (mocked only), consistent with repo rules.
 - Tests: 1126 passed, 0 failed; syntax check passed.
 
-## STOP before step 6 - needs your decision
+## Decision on the step 6 / 7 conflict
 
-Step 6 (build fresh EVAC Scout media and qualify that exact image) cannot be done
-safely in the handoff order:
+Resolved by the owner: do the broker step (7) first; the owner runs the broker
+reinstall from the written instructions. Because the installed broker writes
+`startnet.cmd` itself, the payload path and launcher were renamed in the same
+commit as the broker (`RecoveryPlatform` -> `EVAC`, `Start-Recovery.ps1` ->
+`Start-Prime.ps1`) so the broker, build code and launcher always agree.
 
-1. The installed elevation broker writes `startnet.cmd` itself, hard-coded to
-   `%SystemDrive%\RecoveryPlatform\launcher\Start-Recovery.ps1`, and the build
-   refuses any other payload path. Renaming the payload path/launcher in step 6
-   makes the build fail, or produces media that boots to a missing script, until
-   the broker is reinstalled (step 7, which comes later).
-2. The broker allowlists `C:\Dev\winpe-recovery-platform` and
-   `C:\WinPE-Recovery-Integration`; building also needs an elevated, approved
-   session and the local ADK, which I should not drive unattended.
+## Step 7 - Brokers and VM identities: complete in source (commit: see git log)
 
-Options: (a) swap so step 7 (broker rename/reinstall, performed by you from the
-written instructions) happens before step 6; (b) keep the payload path
-`RecoveryPlatform` and launcher name for this release and rename them together
-with the broker later; (c) something else. Steps 6-8 are untouched.
+- Renamed: elevation broker root/task/scripts, `Set-RecoveryStartnet` ->
+  `Set-ScoutStartnet`, `RECOVERY_ELEVATION_BROKER_CLIENT` ->
+  `EVAC_ELEVATION_BROKER_CLIENT`, VM broker root/task/scripts, and the fixed VM
+  name `WinPE-Qualification` -> `EVAC-Scout-Qualification`. Full table and the
+  one-time reinstall/migration/rollback procedure:
+  [BROKER-MIGRATION.md](BROKER-MIGRATION.md).
+- Also moved here (they are written by the broker): payload dir `EVAC`, launcher
+  `launcher/Start-Prime.ps1`.
+- **Allowlists unchanged** (repository, `C:\WinPE-Recovery-Integration`,
+  `C:\DISM-Readiness-Test`, `C:\Mount(s)`, ADK). Not weakened, not widened.
+- Unchanged on purpose: evidence markers on restored volumes
+  (`RecoveryPlatform/restore-evidence.json`, `deployment-evidence.json`; user
+  data, would need legacy reading to rename), the checkout directory name and
+  the integration directory name.
+- **Nothing was installed or removed on this machine.** The owner runs the
+  reinstall. Real broker/VM behavior is untested until then; unit tests only
+  read the scripts and mock everything else.
+- Tests: 1126 passed, 0 failed; syntax check passed.
+- Remaining for step 6: build entry scripts (`Invoke-RecoveryBuild.ps1`,
+  `New-RecoveryBuildPlan.ps1`, `Test-RecoveryBuildArtifact.ps1`,
+  `Test-RecoveryBuildPrerequisite.ps1`), `tools/Prepare-Recovery*.ps1`,
+  `tools/Build-RecoveryChromiumPdhFallback.ps1`, `WinPE-Recovery*` output/profile
+  names, then a fresh Scout build and exact-image qualification (needs the
+  reinstalled broker and an elevated/ADK session).

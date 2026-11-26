@@ -169,7 +169,7 @@ Describe 'Prime.ImageManagement' {
     }
 
     It 'records hashes for every runtime payload file' {
-        $launcherFile = Join-Path $platformRoot 'launcher/Start-Recovery.ps1'
+        $launcherFile = Join-Path $platformRoot 'launcher/Start-Prime.ps1'
         $moduleFile = Join-Path $platformRoot 'src/Example/Example.psm1'
         [System.IO.File]::WriteAllText($launcherFile, 'launcher')
         [System.IO.File]::WriteAllText($moduleFile, 'module')
@@ -182,7 +182,7 @@ Describe 'Prime.ImageManagement' {
             -GitCommit ('a' * 40)
 
         $payloadPlan.PayloadFiles.RelativePath |
-            Should -Contain 'launcher/Start-Recovery.ps1'
+            Should -Contain 'launcher/Start-Prime.ps1'
         $payloadPlan.PayloadFiles.RelativePath |
             Should -Contain 'src/Example/Example.psm1'
         @($payloadPlan.PayloadFiles | Where-Object {

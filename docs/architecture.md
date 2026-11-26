@@ -138,7 +138,7 @@ snapshot remains startup evidence. See [shared command surface](command-surface.
 | `src/Bootstrap` | Ordered initialization and construction of `PlatformContext`, including trusted embedded runtime identity when present |
 | `launcher/` | Thin shell-safe bootstrap, best-effort console sizing, TUI handoff, and retained PowerShell/CLI fallback; no workflow behavior |
 | `build/` | Windows/ADK preflight and confirmed staged-WIM assembly |
-| `broker/` | Source for the Codex WinPE elevation broker: an installable SYSTEM-run service `build/*.psm1` uses for every DISM mount/service/inspect operation, so builds need no elevated session |
+| `broker/` | Source for the EVAC Scout elevation broker: an installable SYSTEM-run service `build/*.psm1` uses for every DISM mount/service/inspect operation, so builds need no elevated session |
 | `plugins/` | Official plugin source and public-contract consumers; currently a reserved boundary |
 
 `build/Scout.BuildPlanning.psd1` owns build profiles and read-only build-plan

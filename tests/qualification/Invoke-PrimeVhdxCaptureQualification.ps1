@@ -13,7 +13,7 @@ param(
     [Parameter(Mandatory)][switch]$DisposableInfrastructure,
     [Parameter(Mandatory)][switch]$ConfirmFixtureInitialization,
     [Parameter(Mandatory)][switch]$ConfirmCapture,
-    [string]$RuntimeRoot = (Join-Path $env:SystemDrive 'RecoveryPlatform')
+    [string]$RuntimeRoot = (Join-Path $env:SystemDrive 'EVAC')
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest

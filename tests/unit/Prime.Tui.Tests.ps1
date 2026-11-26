@@ -1357,7 +1357,7 @@ Describe 'Prime.Tui' {
             }
             $context = [pscustomobject]@{
                 ContextVersion='1.0';SessionId=[Guid]::NewGuid()
-                PlatformRoot='X:\RecoveryPlatform';Configuration=@{}
+                PlatformRoot='X:\EVAC';Configuration=@{}
                 Environment=[pscustomobject]@{IsWinPE=$true}
                 Storage=@();Diagnostics=@();Providers=@();Modules=[pscustomobject]@{}
                 Time=[pscustomobject]@{TimeSource='OfflineWindows'}

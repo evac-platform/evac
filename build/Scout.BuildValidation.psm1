@@ -545,7 +545,7 @@ function Test-RecoveryBuildPrerequisite {
     .DESCRIPTION
     Accepts any explicit local WIM path. It hashes and inspects the source,
     validates the requested image index, and checks Windows PowerShell 5.1,
-    Windows, the WinPE elevation broker, and DISM prerequisites used by the
+    Windows, the Scout elevation broker, and DISM prerequisites used by the
     guarded executor.
     When supplied, a resolved build profile adds WIM compatibility and
     required-CAB checks. An ADK environment adds canonical ADK, WinPE add-on,
@@ -646,7 +646,7 @@ function Test-RecoveryBuildPrerequisite {
                 -Passed $metadataAvailable `
                 -Required $true `
                 -Detail $(if ($metadataAvailable) {
-                        'The WinPE elevation broker returned source image metadata.'
+                        'The Scout elevation broker returned source image metadata.'
                     }
                     else {
                         $inspectionErrors = @(if ($null -ne $sourceMetadata) {
@@ -721,14 +721,14 @@ function Test-RecoveryBuildPrerequisite {
                 -Passed $brokerAvailable `
                 -Required $true `
                 -Detail $(if ($brokerAvailable) {
-                        'The WinPE elevation broker client is installed; no elevated session is required.'
+                        'The Scout elevation broker client is installed; no elevated session is required.'
                     }
                     else {
-                        "Image execution requires the WinPE elevation broker client (see broker/README.md); install it once with broker/Install-CodexWinPEElevationBroker.ps1.$(if ($isAdministrator) { ' This session is elevated, but DISM cmdlets are no longer called directly.' })"
+                        "Image execution requires the Scout elevation broker client (see broker/README.md); install it once with broker/Install-EvacScoutElevationBroker.ps1.$(if ($isAdministrator) { ' This session is elevated, but DISM cmdlets are no longer called directly.' })"
                     })))
 
     $repositoryPrerequisites = @(
-        (Join-Path $repositoryRoot 'launcher/Start-Recovery.ps1')
+        (Join-Path $repositoryRoot 'launcher/Start-Prime.ps1')
         (Join-Path $repositoryRoot 'src')
         (Join-Path $PSScriptRoot 'profiles/WinPE-Recovery.amd64.psd1')
     )
@@ -750,7 +750,7 @@ function Test-RecoveryBuildPrerequisite {
                 -Name 'Command:dism.exe' `
                 -Passed (Test-ScoutBuildValidationCommand -Name 'dism.exe') `
                 -Required $true `
-                -Detail 'dism.exe backs every WinPE elevation broker operation.'))
+                -Detail 'dism.exe backs every Scout elevation broker operation.'))
 
     $dismFunctional = $metadataAvailable
     $checks.Add((New-ScoutBuildValidationCheck `
@@ -864,7 +864,7 @@ function Test-RecoveryBuildPrerequisite {
                     [bool]$baseMetadata.MetadataAvailable -and
                     @($baseMetadata.Images).Count -gt 0
                 $baseWimDetail = if ($baseWimReadable) {
-                    'The WinPE elevation broker successfully inspected the base WinPE WIM.'
+                    'The Scout elevation broker successfully inspected the base WinPE WIM.'
                 }
                 else {
                     $inspectionErrors = @(if ($null -ne $baseMetadata) {
@@ -1111,7 +1111,7 @@ function Test-ScoutBuildMountState {
         HasAbandonedMount = $matching.Count -gt 0
         Passed = $matching.Count -eq 0
         Guidance = if ($matching.Count -gt 0) {
-            "Inspect the mounted image and, only if safe, discard it via the WinPE elevation broker: & 'C:\ProgramData\CodexWinPEElevation\Client\Invoke-ElevatedWinPE.ps1' -Operation Dismount-Wim-Discard -MountPath '$resolvedMount'."
+            "Inspect the mounted image and, only if safe, discard it via the Scout elevation broker: & 'C:\ProgramData\EvacScoutElevation\Client\Invoke-ElevatedScout.ps1' -Operation Dismount-Wim-Discard -MountPath '$resolvedMount'."
         }
         else {
             $null

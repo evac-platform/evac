@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 <#
-This module is the build layer's only dependency on the Codex WinPE
+This module is the build layer's only dependency on the EVAC Scout
 elevation broker (see ../broker/README.md). It wraps the broker's unelevated
 client script and turns its raw `dism.exe` text output into the same shape
 that native `Get-WindowsImage`/`Get-WindowsPackage` cmdlets already return,
@@ -12,7 +12,7 @@ so the rest of build/*.psm1 does not need to know which path serviced a call.
 #>
 
 $script:ScoutElevationBrokerClientPath =
-    'C:\ProgramData\CodexWinPEElevation\Client\Invoke-ElevatedWinPE.ps1'
+    'C:\ProgramData\EvacScoutElevation\Client\Invoke-ElevatedScout.ps1'
 
 
 function Get-ScoutElevationBrokerClientPath {
@@ -24,7 +24,7 @@ function Get-ScoutElevationBrokerClientPath {
     param()
 
     $override = [Environment]::GetEnvironmentVariable(
-        'RECOVERY_ELEVATION_BROKER_CLIENT'
+        'EVAC_ELEVATION_BROKER_CLIENT'
     )
     if (-not [string]::IsNullOrWhiteSpace($override)) {
         return $override
@@ -51,7 +51,7 @@ function Invoke-ScoutElevationBrokerOperation {
     Submits one allowlisted operation to the installed broker and returns its result.
 
     .DESCRIPTION
-    Thin pass-through to broker/Client/Invoke-ElevatedWinPE.ps1. Throws with the
+    Thin pass-through to broker/Client/Invoke-ElevatedScout.ps1. Throws with the
     broker's own error message (which includes the full DISM output) on failure.
     #>
     [CmdletBinding()]
@@ -67,7 +67,7 @@ function Invoke-ScoutElevationBrokerOperation {
             'Get-Packages',
             'Add-Package',
             'Get-PackageInfo',
-            'Set-RecoveryStartnet'
+            'Set-ScoutStartnet'
         )]
         [string]$Operation,
 
@@ -85,7 +85,7 @@ function Invoke-ScoutElevationBrokerOperation {
 
     $clientPath = Get-ScoutElevationBrokerClientPath
     if (-not (Test-Path -LiteralPath $clientPath -PathType Leaf)) {
-        throw "The WinPE elevation broker client was not found: $clientPath. Install it once with broker/Install-CodexWinPEElevationBroker.ps1 (see broker/README.md)."
+        throw "The Scout elevation broker client was not found: $clientPath. Install it once with broker/Install-EvacScoutElevationBroker.ps1 (see broker/README.md)."
     }
 
     $brokerParameters = @{
