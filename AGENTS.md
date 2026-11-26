@@ -117,3 +117,10 @@ These rules apply to the entire repository.
   generated output, secrets, and licensing concerns before committing.
 - Update architecture, safety, build, and roadmap documentation when contracts
   or project status change.
+- Required before every push (user requirement, 2026-11-26): run the same
+  checks CI runs and fix every failure first. That is
+  `python tools/Test-Repository.py` (docs, links, text and tracked-artifact
+  policy; ignore findings only under git-ignored folders such as `work/` and
+  `dist/`), `tools/Test-PowerShellSyntax.ps1`, and the Pester suite. A rename,
+  move or delete must also update links and references to the old path. Never
+  push on the assumption that CI will catch it.
