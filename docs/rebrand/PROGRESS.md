@@ -181,3 +181,10 @@ commit as the broker (`RecoveryPlatform` -> `EVAC`, `Start-Recovery.ps1` ->
 - Tests: 1126 passed, 0 failed.
 - Migration side effect: the old VM broker uninstall deleted its LogDisks; the
   owner accepted the loss of old test log data.
+
+## Step 8 - Remotes: complete (local config only)
+
+- `origin` renamed to `legacy` (https://github.com/conoaks/winpe-recovery-platform.git).
+- New `origin` = `git@github.com:evac-platform/evac.git`.
+- **Nothing was pushed.** `main` still tracks `legacy/main` (12 commits ahead).
+  No visibility change, publishing or history rewrite.
