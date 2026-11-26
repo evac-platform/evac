@@ -78,6 +78,12 @@ Refused with a reason, never guessed:
 
 ## Qualification so far
 
+The integrated preview independently checked the real home-server image:
+all 432,280 stored blocks matched their checksums in 692 seconds. The exact
+preview ISO also booted and compiled/verified a synthetic image inside WinPE.
+See the [integration qualification](qualification/2026-11-25-mrimg-preview.md)
+for exact artifacts, scope checks and the still-pending physical restore/boot.
+
 The CraftAnything handoff **reports** measurements on 2026-11-25 with the
 operator's image. Those measurements were not independently reproduced merely
 by importing this handoff. It was 29.9 GB, made by
