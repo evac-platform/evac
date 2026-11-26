@@ -154,7 +154,7 @@ function Format-PrimeTuiScreen {
     $innerWidth = $Width - 4
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')
-    $lines.Add('| ' + ('WinPE Recovery Platform'.PadRight($innerWidth)) + ' |')
+    $lines.Add('| ' + ('EVAC Prime'.PadRight($innerWidth)) + ' |')
     $lines.Add('| ' + ((Format-PrimeTuiStatusHeader `
                     -State $State -Width $innerWidth).PadRight($innerWidth)) + ' |')
     $lines.Add('+' + ('-' * ($Width - 2)) + '+')

@@ -17,7 +17,7 @@ try {
         'src\Bootstrap\Prime.Bootstrap.psd1'
 
     if (-not (Test-Path -LiteralPath $bootstrapModule)) {
-        throw "Recovery bootstrap module was not found: $bootstrapModule"
+        throw "EVAC bootstrap module was not found: $bootstrapModule"
     }
 
     Import-Module $bootstrapModule -Force -ErrorAction Stop
@@ -68,7 +68,7 @@ try {
 }
 catch {
     Write-Host ''
-    Write-Host 'WinPE Recovery Platform failed to start.' -ForegroundColor Red
+    Write-Host 'EVAC Prime failed to start.' -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
     Write-Host ''
 

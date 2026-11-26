@@ -1595,7 +1595,7 @@ Describe 'Prime.Tui' {
         $screen = @(Format-PrimeTuiScreen -State $state -Width 60)
 
         $screen[0].Length | Should -Be 60
-        $screen -join "`n" | Should -Match 'WinPE Recovery Platform'
+        $screen -join "`n" | Should -Match 'EVAC Prime'
         $screen -join "`n" | Should -Match '>\s+1\. Capture >'
         $screen -join "`n" | Should -Match 'Session is ready\.'
         $screen -join "`n" | Should -Not -Match '[^\x00-\x7F]'

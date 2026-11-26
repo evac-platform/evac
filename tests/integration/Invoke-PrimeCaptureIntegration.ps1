@@ -161,7 +161,7 @@ if ($Mode -eq 'Prepare') {
     [void][IO.Directory]::CreateDirectory($fixtureRoot)
     [IO.File]::WriteAllText(
         (Join-Path $fixtureRoot 'source.txt'),
-        'WinPE Recovery Platform disposable capture integration fixture.',
+        'EVAC Prime disposable capture integration fixture.',
         (New-Object Text.UTF8Encoding($false)))
 
     [void][IO.Directory]::CreateDirectory($imageRepository)

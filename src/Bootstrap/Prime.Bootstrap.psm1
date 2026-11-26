@@ -188,7 +188,7 @@ function Start-PrimePlatform {
 
     Write-Host ''
     Write-Host '========================================'
-    Write-Host ' WinPE Recovery Platform'
+    Write-Host ' EVAC Prime'
     Write-Host '========================================'
     Write-Host ''
 
@@ -227,7 +227,7 @@ function Start-PrimePlatform {
     if (Get-Command Write-PrimeLog -ErrorAction SilentlyContinue) {
         Write-PrimeLog `
             -Level Information `
-            -Message 'Starting WinPE Recovery Platform.'
+            -Message 'Starting EVAC Prime.'
 
         Write-PrimeLog `
             -Level Debug `
@@ -383,10 +383,10 @@ function Start-PrimePlatform {
     if (Get-Command Write-PrimeLog -ErrorAction SilentlyContinue) {
         Write-PrimeLog `
             -Level Information `
-            -Message 'Recovery platform bootstrap completed successfully.'
+            -Message 'EVAC Prime bootstrap completed successfully.'
     }
 
-    Write-Host 'Recovery platform initialized.'
+    Write-Host 'EVAC Prime initialized.'
 
     Import-PrimePlatformModule `
         -PlatformRoot $PlatformRoot `
@@ -434,7 +434,7 @@ function Stop-PrimePlatform {
     param ([Parameter(Mandatory)][object]$Context)
 
     if ($null -eq $Context.Environment -or -not [bool]$Context.Environment.IsWinPE) {
-        throw 'Recovery shutdown is available only in an active WinPE context.'
+        throw 'EVAC shutdown is available only in an active WinPE context.'
     }
     $path = [string]$Context.Environment.Capabilities.WpeUtilPath
     if ([string]::IsNullOrWhiteSpace($path) -or

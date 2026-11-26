@@ -494,13 +494,13 @@ function Invoke-PrimeCommand {
             $_ -notin @($descriptor[0].Parameters)
         })
     if ($unexpected.Count -ne 0) {
-        throw "Recovery command '$Name' received undeclared parameters: $($unexpected -join ', ')."
+        throw "EVAC command '$Name' received undeclared parameters: $($unexpected -join ', ')."
     }
     $missing = @($descriptor[0].RequiredParameters | Where-Object {
             -not $Parameters.ContainsKey($_) -or $null -eq $Parameters[$_]
         })
     if ($missing.Count -ne 0) {
-        throw "Recovery command '$Name' requires parameters: $($missing -join ', ')."
+        throw "EVAC command '$Name' requires parameters: $($missing -join ', ')."
     }
 
     $operationId = [Guid]::NewGuid()

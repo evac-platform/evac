@@ -280,7 +280,7 @@ function Start-PrimeDiagnosticShell {
     $platformRoot = [string]$PlatformContext.PlatformRoot
     $launcher = Join-Path $platformRoot 'launcher\Start-Recovery.ps1'
     if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
-        throw "Recovery launcher was not found: $launcher"
+        throw "EVAC launcher was not found: $launcher"
     }
 
     $process = Start-Process -FilePath $executable `
@@ -337,7 +337,7 @@ function Start-PrimeDiagnosticCommandPrompt {
         }
         $process = Start-Process -FilePath $executable `
             -ArgumentList @('/D', '/Q', '/K',
-                'title WinPE Recovery Command Prompt') `
+                'title EVAC Scout Command Prompt') `
             -WorkingDirectory $platformRoot `
             -WindowStyle Normal -Wait -PassThru -ErrorAction Stop
     }

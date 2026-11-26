@@ -255,7 +255,7 @@ function Write-PrimeLog {
     )
 
     if (-not $script:LoggingState.Initialized) {
-        throw 'Recovery logging has not been initialized.'
+        throw 'EVAC logging has not been initialized.'
     }
 
     if (-not $script:LoggingState.Enabled) {

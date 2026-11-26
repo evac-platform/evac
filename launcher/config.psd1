@@ -3,7 +3,7 @@
     SchemaVersion = '1.0'
 
     Platform = @{
-        Name    = 'WinPE Recovery Platform'
+        Name    = 'EVAC'
         Version = '1.1.0'
     }
 

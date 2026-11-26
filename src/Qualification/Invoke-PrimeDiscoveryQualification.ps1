@@ -458,7 +458,7 @@ if (-not [string]::IsNullOrWhiteSpace($EvidenceDirectory)) {
             (New-Object Text.UTF8Encoding($false))
         )
         $text = @(
-            'WinPE Recovery Discovery Qualification'
+            'EVAC Prime Discovery Qualification'
             "CollectedAtUtc: $($result.CollectedAtUtc)"
             "SessionReady: $($result.SessionReady)"
             "QualificationPassed: $($result.QualificationPassed)"

@@ -11,7 +11,7 @@ function Get-PrimeBuiltInConfiguration {
         SchemaId = 'evac.platform-config'
         SchemaVersion = '1.0'
         Platform = [ordered]@{
-            Name = 'WinPE Recovery Platform'
+            Name = 'EVAC'
             Version = '0.1.0'
         }
         Logging = [ordered]@{

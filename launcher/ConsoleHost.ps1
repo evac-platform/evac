@@ -26,7 +26,7 @@ public static extern bool ShowWindow(System.IntPtr windowHandle, int command);
         return $true
     }
     catch {
-        Write-Verbose "Unable to maximize the recovery console: $($_.Exception.Message)"
+        Write-Verbose "Unable to maximize the EVAC console: $($_.Exception.Message)"
         return $false
     }
 }

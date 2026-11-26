@@ -91,3 +91,22 @@ path therefore needs the broker reinstalled first, which the handoff schedules
 for step 7 (after step 6). Step 6 needs your decision on how to order this.
 
 Next: Step 4 (Prime TUI surfaces: launcher script, console strings, shell vars).
+
+## Step 4 - Prime TUI surfaces: complete (partial by design)
+
+- Console/banner/bootstrap/log/error strings now say "EVAC Prime" / "EVAC"
+  (title bar, startup and failure messages, config `Name`, diagnostic command
+  prompt title "EVAC Scout Command Prompt", qualification report title). The
+  diagnostic shell variables are `EVAC_PLATFORM_ROOT`, `EVAC_SESSION_ID`,
+  `EVAC_PLATFORM` (renamed in step 3). Domain wording such as "Automatic Driver
+  Recovery" and the "Recovery" partition type is intentionally unchanged.
+- **Deferred to step 6/7 on purpose:** the launcher file name
+  `launcher/Start-Recovery.ps1`. The installed elevation broker writes
+  `startnet.cmd` with the hard-coded command
+  `%SystemDrive%\RecoveryPlatform\launcher\Start-Recovery.ps1`. Renaming the
+  launcher before the broker is reinstalled would make any newly built media
+  boot to a missing script. The launcher name, the payload path and the broker
+  change as one unit (see the step 3 flag).
+- Tests: 1119 passed, 0 failed.
+
+Next: Step 5 (`evac` dispatcher with `scan` and `rollout`).
