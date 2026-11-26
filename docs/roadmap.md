@@ -4,6 +4,11 @@ The 1.0.0 source release focuses on offline Windows-volume capture and restore;
 see the [release scope and limits](releases/v1.0.0.md). Additional capabilities
 below retain their documented qualification boundaries.
 
+The local preview adds [Wipe Disk](disk-wipe.md) under Maintenance & Tools for
+reviewed quick partition clearing before blank-disk restore tests. It is
+independent of the existing DISM/WIM and MRIMG restore engines. It does not add
+full zero-fill or SSD secure erase.
+
 November 25 browser follow-up: the user reports successful proper testing of
 the browser during the physical laptop sequence. Specific sites, downloads and
 build identity were not supplied. This supplements the earlier exact-ISO VM

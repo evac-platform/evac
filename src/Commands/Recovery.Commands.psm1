@@ -44,6 +44,7 @@ foreach ($serviceModule in @(
         'Browser/Recovery.Browser.psd1'
         'Wlan/Recovery.Wlan.psd1'
         'Storage/Recovery.GptLayout.psd1'
+        'Storage/Recovery.DiskWipe.psd1'
         'Deployment/Recovery.DeploymentExecution.psd1'
         'Deployment/Recovery.DeploymentVerification.psd1'
         'BootRepair/Recovery.BootRepairExecution.psd1'
@@ -248,6 +249,9 @@ function Get-RecoveryCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'restore.reformat.simulate'; Phase = 'Simulation'; Category = 'Restore'; Description = 'Validate one existing Windows partition and return an immutable plan to format it, without executing it.'; IsMutating = $false; Parameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId'); RequiredParameters = @('TargetDiskStableId','TargetPartitionStableId','RepositoryDiskStableId','RepositoryPartitionStableId','ImageSetId','ProviderId') }
         [pscustomobject][ordered]@{ Name = 'restore.reformat.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Format one exactly confirmed NTFS Windows partition after fresh stable-identity revalidation; no other partition is changed.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'restore.target.access-paths'; Phase = 'Execution'; Category = 'Restore'; Description = 'Give the Windows and EFI partitions of one restore target a drive letter when they lack one. Changes drive letters only, never data.'; IsMutating = $true; Parameters = @('DiskStableId','WindowsPartitionStableId','SystemPartitionStableId'); RequiredParameters = @('DiskStableId','WindowsPartitionStableId','SystemPartitionStableId') }
+        [pscustomobject][ordered]@{ Name = 'storage.wipe.targets'; Phase = 'Inventory'; Category = 'Storage'; Description = 'List eligible disks for a quick partition clear and explain exclusions; never selects one.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'storage.wipe.plan'; Phase = 'Simulation'; Category = 'Storage'; Description = 'Review clearing the partitions of one explicitly selected disk, leaving it RAW.'; IsMutating = $false; Parameters = @('TargetDiskStableId'); RequiredParameters = @('TargetDiskStableId') }
+        [pscustomobject][ordered]@{ Name = 'storage.wipe.execute'; Phase = 'Execution'; Category = 'Storage'; Description = 'Clear the confirmed disk partition layout in WinPE and verify it is RAW; does not zero every sector.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name = 'restore.macrium.images'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read-only search of connected volumes for Macrium Reflect image files (.mrimg). Lists choices; never selects one.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'restore.macrium.inspect'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read one explicitly selected .mrimg, check its index checksum and report its disk layout; Full also checks every data block.'; IsMutating = $false; Parameters = @('ImagePath','Full'); RequiredParameters = @('ImagePath') }
         [pscustomobject][ordered]@{ Name = 'restore.macrium.targets'; Phase = 'Inventory'; Category = 'Restore'; Description = 'List the disks a .mrimg could be restored to, with the reason every other disk is excluded. Never selects a target.'; IsMutating = $false; Parameters = @('ImagePath'); RequiredParameters = @('ImagePath') }
@@ -514,6 +518,26 @@ function Invoke-RecoveryCommand {
         } catch {
             return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed -Errors @(
                 (New-RecoveryOperationError -Code 'VhdxCapture.Rejected' -Category Safety -Stage $Name -Message $_.Exception.Message -SuggestedAction 'Use fresh explicit disk selections; preserve any .partial staging directory and inspect failure.json.'))
+        }
+    }
+    if ($Name -like 'storage.wipe.*') {
+        try {
+            $data = switch ($Name) {
+                'storage.wipe.targets' { Get-RecoveryDiskWipeTargets -Inventory (Get-RecoveryFreshStorageInventory) }
+                'storage.wipe.plan' { New-RecoveryDiskWipePlan -TargetDiskStableId $Parameters.TargetDiskStableId -Inventory (Get-RecoveryFreshStorageInventory) }
+                'storage.wipe.execute' {
+                    if (-not $Context.Environment.IsWinPE) { throw 'Disk clearing requires WinPE.' }
+                    Invoke-RecoveryDiskWipe @Parameters
+                }
+            }
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded -Data $data
+        } catch {
+            return New-RecoveryOperationResult -OperationId $operationId -OperationType $Name -Status Failed -Errors @(
+                (New-RecoveryOperationError -Code 'DiskClear.Rejected' -Category Safety -Stage $Name -Message $_.Exception.Message -SuggestedAction 'Reinspect the selected disk and review a fresh plan before retrying.')) -Data ([pscustomobject]@{
+                    Journal = $_.Exception.Data['RecoveryJournal']
+                    TargetMutationStarted = [bool]$_.Exception.Data['TargetMutationStarted']
+                    ReinspectionRequired = [bool]$_.Exception.Data['TargetMutationStarted']
+                })
         }
     }
     if ($Name -like 'restore.macrium.*') {

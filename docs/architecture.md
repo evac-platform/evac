@@ -105,6 +105,7 @@ snapshot remains startup evidence. See [shared command surface](command-surface.
 | `src/MachineRecovery` | Read-only full-machine source assessment and partition-content blueprint; no capture/restore mutation or publication authority |
 | `src/MachineRecovery/Recovery.MachinePreparation` | Fresh source/GPT/repository binding and aggregate capacity checks; detached preparation record, no staging or execution authority |
 | `src/Storage/Recovery.GptLayout` | Read-only native GPT reconstruction metadata bound to before/after discovery; no caller-selected IOCTL or write access |
+| `src/Storage/Recovery.DiskWipe` | Independent WinPE-only quick partition clear with reviewed disk identity, shared confirmation, fresh native checks, journal and post-rescan RAW verification; no DISM/MRIMG dependency |
 | `src/BootRepair` | Bounded diagnosis, immutable planning, confirmed one-stage BCDBoot execution, and separate read-only verification |
 | `src/Layout` | Exact GPT/UEFI planning, guarded EFI/MSR/Windows execution, and read-only verification |
 | `src/Repositories/Recovery.Repositories` | Bounded repository-marker discovery and disposable Image Set catalogs |

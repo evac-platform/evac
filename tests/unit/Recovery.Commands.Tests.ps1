@@ -109,10 +109,24 @@ Describe 'Recovery.Commands' {
         $created.Status | Should -Be Succeeded
         Should -Invoke -ModuleName Recovery.Commands New-RecoveryBrowserProfile -Times 1 -ParameterFilter {$Root -eq 'E:\' -and $FriendlyName -eq 'Tech'}
     }
+    It 'routes disk wipe commands with fresh inventory and a WinPE execution guard' {
+        Mock -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory { [pscustomobject]@{Disks=@();Partitions=@()} }
+        Mock -ModuleName Recovery.Commands Get-RecoveryDiskWipeTargets { [pscustomobject]@{Disks=@();ExcludedDisks=@()} }
+        Mock -ModuleName Recovery.Commands New-RecoveryDiskWipePlan { [pscustomobject]@{Selected=$TargetDiskStableId} }
+        Mock -ModuleName Recovery.Commands Invoke-RecoveryDiskWipe { throw 'Must not run on host.' }
+        $context=New-TestPlatformContext
+        $context.Environment.IsWinPE=$false
+        (Invoke-RecoveryCommand -Name storage.wipe.targets -Context $context).Status | Should -Be Succeeded
+        (Invoke-RecoveryCommand -Name storage.wipe.plan -Context $context -Parameters @{TargetDiskStableId='selected'}).Data.Selected | Should -Be 'selected'
+        $result=Invoke-RecoveryCommand -Name storage.wipe.execute -Context $context -Parameters @{Plan=[pscustomobject]@{};Challenge=[pscustomobject]@{};ConfirmedPlanId=[Guid]::NewGuid();ConfirmationText='Y'}
+        $result.Status | Should -Be Failed
+        Should -Invoke -ModuleName Recovery.Commands Invoke-RecoveryDiskWipe -Times 0
+        Should -Invoke -ModuleName Recovery.Commands Get-RecoveryFreshStorageInventory -Times 2 -Exactly
+    }
     It 'publishes framework-neutral commands with explicit mutation metadata' {
         $catalog = @(Get-RecoveryCommandCatalog)
-        $catalog.Count | Should -Be 65
-        @($catalog | Where-Object IsMutating).Count | Should -Be 17
+        $catalog.Count | Should -Be 68
+        @($catalog | Where-Object IsMutating).Count | Should -Be 18
         $catalog.Name | Should -Contain 'platform.status'
         $catalog.Name | Should -Contain 'platform.preflight'
         $catalog.Name | Should -Contain 'platform.diagnostic-shell'
@@ -131,10 +145,10 @@ Describe 'Recovery.Commands' {
         @($catalog | Where-Object Phase -eq 'Validation').Count | Should -Be 3
         $catalog.Name | Should -Contain 'operation.confirmation'
         $catalog.Name | Should -Contain 'boot-repair.diagnose'
-        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 12
+        @($catalog | Where-Object Phase -eq 'Simulation').Count | Should -Be 13
         $catalog.Name | Should -Contain 'capture.verify'
         @($catalog | Where-Object Phase -eq 'Verification').Count | Should -Be 5
-        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 16
+        @($catalog | Where-Object Phase -eq 'Execution').Count | Should -Be 17
         $catalog.Name | Should -Contain 'restore.efi.simulate'
         $catalog.Name | Should -Contain 'restore.efi.execute'
         @($catalog | Where-Object {

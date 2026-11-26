@@ -207,4 +207,10 @@ and show technical details in the result and analytics history.
 
 Separate restore.simulate, restore.execute and restore.verify commands wrap the guarded Windows volume restore APIs. See volume-restore.md. Generalized deployment remains type-restricted.
 
-Restore target preparation adds `restore.reformat.simulate` (read-only plan to format one Windows partition), `restore.reformat.execute` (formats that exactly confirmed partition after fresh stable-identity revalidation) and `restore.target.access-paths` (gives the Windows and EFI partitions a drive letter; letters only). Whole-disk wiping reuses `layout.simulate` and `layout.execute`. See [ADR 0010](decisions/0010-restore-target-preparation.md).
+Restore target preparation adds `restore.reformat.simulate` (read-only plan to format one Windows partition), `restore.reformat.execute` (formats that exactly confirmed partition after fresh stable-identity revalidation) and `restore.target.access-paths` (gives the Windows and EFI partitions a drive letter; letters only). Whole-disk rebuild reuses `layout.simulate` and `layout.execute`. See [ADR 0010](decisions/0010-restore-target-preparation.md).
+
+Standalone `storage.wipe.targets`, `storage.wipe.plan` and `storage.wipe.execute`
+power Maintenance & Tools > Wipe Disk. They offer a confirmed quick partition
+clear that leaves the selected disk RAW without creating a replacement layout.
+Discovery/planning are read-only; execution requires WinPE and an unchanged
+reviewed plan. See [Wipe Disk](disk-wipe.md).

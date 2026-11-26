@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Maintenance & Tools > Wipe Disk offers a numbered disk picker, full partition
+  review and one confirmation for a quick partition clear. WinPE-only execution
+  refuses protected/uncertain disks and removable recovery media, rechecks native
+  hardware, journals failures and verifies the result is RAW after rescan. It
+  leaves restore engines unchanged and does not zero every sector.
+
 - MRIMG inspection and restore accept custom capture names and renamed files
   without requiring an image-ID prefix. Split-image and foreign-file dependency
   checks remain enforced independently of the file name.

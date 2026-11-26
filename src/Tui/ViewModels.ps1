@@ -21,6 +21,7 @@ function Get-RecoveryTuiPageDefinitions {
         [pscustomobject]@{ Id = 'restore'; Title = 'Restore Windows Volume'; Command = 'restore.simulate'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'browser'; Title = 'Open Web Browser (Chromium)'; Command = 'tools.browser'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'restore-mrimg'; Title = 'Restore Macrium Reflect Image (.mrimg) [experimental]'; Command = 'restore.macrium.images'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'wipe-disk'; Title = 'Wipe Disk (clear partitions)'; Command = 'storage.wipe.targets'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'capture-vhdx'; Title = 'Capture Whole Disks to VHDX (Server to VM)'; Command = 'capture.vhdx.inventory'; Wired = $true; CacheSeconds = 0 }
     )
 }
@@ -47,7 +48,7 @@ function Get-RecoveryTuiMenuDefinitions {
         [pscustomobject]@{ Id = 'menu-system'; Title = 'System Information'
             Items = @('home', 'storage', 'network', 'diagnostics', 'providers', 'images') }
         [pscustomobject]@{ Id = 'menu-tools'; Title = 'Maintenance & Tools'
-            Items = @('boot-repair', 'drivers', 'time', 'browser') }
+            Items = @('boot-repair', 'drivers', 'time', 'browser', 'wipe-disk') }
     )
 }
 

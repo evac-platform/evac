@@ -1,5 +1,12 @@
 # Safety model
 
+Standalone [Wipe Disk](disk-wipe.md) is a WinPE-only quick partition clear.
+It requires numbered explicit disk selection, a complete partition review and
+one content-bound confirmation. Fresh inventory and native hardware/state
+checks precede clearing; RAW/no-partition verification follows a rescan.
+USB/recovery media, boot/system/protected disks and uncertain states are refused.
+It does not zero every sector or perform secure erasure.
+
 Missing-EFI preparation never clears a disk or formats an existing EFI partition.
 It is restricted to a selected safe GPT disk, a selected empty NTFS Windows
 partition and an image repository on another disk. A free 260 MiB extent is used
