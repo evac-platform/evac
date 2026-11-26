@@ -111,7 +111,12 @@ function Invoke-RecoveryTuiAction {
         'Home' {
             Set-RecoveryTuiStateValue $State 'MenuId' 'root'
             $State.SelectedIndex = 0
-            return Set-RecoveryTuiPage -State $State -PageId 'home'
+            # The first screen is just the menu: no status text underneath.
+            # Platform Status stays available under System Information.
+            $State.CurrentPageId = 'root'
+            $State.CurrentViewModel = $null
+            Set-RecoveryTuiStateValue $State 'LastLoad' $null
+            return $State
         }
         'Refresh' {
             $current = @($State.Pages | Where-Object Id -eq $State.CurrentPageId)

@@ -160,7 +160,8 @@ Describe 'Recovery.Tui' {
     It 'returns home and quits without adding workflow custody' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
         [void](Invoke-RecoveryTuiAction -State $state -Action Home)
-        $state.CurrentPageId | Should -Be 'home'
+        $state.CurrentPageId | Should -Be 'root'
+        $state.CurrentViewModel | Should -BeNullOrEmpty
         [void](Invoke-RecoveryTuiAction -State $state -Action Quit)
         $state.IsRunning | Should -BeFalse
         $state.ExitAction | Should -BeExactly 'Shutdown'

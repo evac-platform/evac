@@ -239,7 +239,8 @@ additional Windows applications.
 The main menu lists only the terminals, Dump Analytics and submenus. Pages stay
 a flat registry; `Get-RecoveryTuiMenuDefinitions` decides where each is listed.
 Number entry, Up/Down and Enter act on the current menu. Esc returns to the
-main menu and shows platform status.
+main menu. First boot and Esc show only the menu, with no status text
+underneath; Platform Status is under System Information.
 
 - Main Menu: Open Diagnostic PowerShell, Open Command Prompt, Dump Analytics,
   Capture >, Deployment >, System Information >, Maintenance & Tools >

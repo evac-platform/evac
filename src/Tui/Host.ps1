@@ -149,8 +149,8 @@ function Show-RecoveryTuiLoading {
         [ValidateSet('Open', 'Home', 'Refresh')][string]$Action = 'Open'
     )
 
+    if ($Action -eq 'Home') { return }
     $pageId = switch ($Action) {
-        'Home' { 'home' }
         'Refresh' { [string]$State.CurrentPageId }
         default { [string](Get-RecoveryTuiSelectedItem -State $State).Id }
     }
@@ -270,7 +270,7 @@ function Start-RecoveryTui {
         throw 'A console host with keyboard input is required for the TUI.'
     }
     $state = New-RecoveryTuiState -PlatformContext $PlatformContext
-    [void](Set-RecoveryTuiPage -State $state -PageId 'home')
+    $state.CurrentPageId = 'root'
     while ($state.IsRunning) {
         $screenWidth = 78
         $screenHeight = 30
