@@ -236,20 +236,20 @@ additional Windows applications.
 
 ## Menu layout (v1)
 
-The main menu lists only the terminals, Dump Analytics and submenus. Pages stay
+The main menu lists only the terminals and submenus. Pages stay
 a flat registry; `Get-RecoveryTuiMenuDefinitions` decides where each is listed.
 Number entry, Up/Down and Enter act on the current menu. Esc returns to the
 main menu. First boot and Esc show only the menu, with no status text
 underneath; Platform Status is under System Information.
 
 - Main Menu: Capture >, Deployment >, Open Diagnostic PowerShell,
-  Open Command Prompt, Maintenance & Tools >, Dump Analytics, System Information >
-- System Information is always the last main-menu option (currently number 7).
+  Open Command Prompt, Maintenance & Tools >, System Information >
+- System Information is always the last main-menu option (currently number 6).
   Place future main-menu additions above it.
 - Capture: Capture, Capture Whole Disks to VHDX
 - Deployment: Restore Windows Volume, Deploy Generalized Image,
   Bare-Metal Layout Plan. Add future deployment workflows here.
 - System Information: Home / Platform Status, Storage, Network, Diagnostics,
-  Imaging Providers, Images
+  Imaging Providers, Images, Dump Analytics
 - Maintenance & Tools: Boot Repair Plan, Automatic Driver Recovery, Time & Date,
   Open Web Browser

@@ -40,13 +40,13 @@ function Get-RecoveryTuiMenuDefinitions {
     return @(
         [pscustomobject]@{ Id = 'root'; Title = 'Main Menu'
             Items = @('menu-capture', 'menu-deployment', 'tools', 'command-prompt',
-                'menu-tools', 'analytics', 'menu-system') }
+                'menu-tools', 'menu-system') }
         [pscustomobject]@{ Id = 'menu-capture'; Title = 'Capture'
             Items = @('capture', 'capture-vhdx') }
         [pscustomobject]@{ Id = 'menu-deployment'; Title = 'Deployment'
             Items = @('restore', 'restore-mrimg', 'deploy', 'layout') }
         [pscustomobject]@{ Id = 'menu-system'; Title = 'System Information'
-            Items = @('home', 'storage', 'network', 'diagnostics', 'providers', 'images') }
+            Items = @('home', 'storage', 'network', 'diagnostics', 'providers', 'images', 'analytics') }
         [pscustomobject]@{ Id = 'menu-tools'; Title = 'Maintenance & Tools'
             Items = @('boot-repair', 'drivers', 'time', 'browser', 'wipe-disk') }
     )

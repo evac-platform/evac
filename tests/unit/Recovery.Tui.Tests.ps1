@@ -39,12 +39,12 @@ Describe 'Recovery.Tui' {
         $state.PSObject.Properties.Name | Should -Not -Contain 'ConfirmationText'
     }
 
-    It 'lists only terminals, analytics, capture and submenus at the top level' {
+    It 'lists capture, deployment, terminals and tools with system information last' {
         InModuleScope Recovery.Tui {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
             @(Get-RecoveryTuiMenuItems -State $state).Id | Should -Be @(
                 'menu-capture', 'menu-deployment', 'tools', 'command-prompt',
-                'menu-tools', 'analytics', 'menu-system')
+                'menu-tools', 'menu-system')
             # Every page is reachable from exactly one menu.
             $listed = @(Get-RecoveryTuiMenuDefinitions | ForEach-Object { $_.Items } |
                 Where-Object { $_ -notlike 'menu-*' })
@@ -1713,14 +1713,14 @@ Describe 'Recovery.Tui' {
 
     It 'keeps the selected final option visible in a short console viewport' {
         $state = New-RecoveryTuiState -PlatformContext (New-TestTuiContext)
-        $state.SelectedIndex = 6
-        $state.NumberBuffer = '7'
+        $state.SelectedIndex = 5
+        $state.NumberBuffer = '6'
 
         $screen = @(Format-RecoveryTuiScreen -State $state -Width 60 -Height 20)
 
         $screen.Count | Should -Be 20
-        $screen -join "`n" | Should -Match '>\s+7\. System Information >'
-        $screen -join "`n" | Should -Match 'Option: 7_'
+        $screen -join "`n" | Should -Match '>\s+6\. System Information >'
+        $screen -join "`n" | Should -Match 'Option: 6_'
     }
 
     It 'writes fixed-frame padding rows without rejecting empty strings' {
