@@ -1,4 +1,4 @@
-// Copyright contributors. SPDX-License-Identifier: Apache-2.0
+// Copyright contributors. SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Read-only reader and disk restore engine for Macrium Reflect 8 full image
 // files (.mrimg). Supplied by the CraftAnything handoff, which reports deriving

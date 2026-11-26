@@ -130,10 +130,9 @@ MD5 checks are compatibility/integrity checks, not authentication of an image.
 Macrium's [verification documentation](https://reflect.macrium.com/webhelp/1221.htm)
 describes the block/index checksum model; it does not validate this reader.
 
-The handoff labels its C# source Apache-2.0 and states that reconstruction was
-from the operator-owned image bytes. Those are handoff provenance statements,
-not an independent legal or authorship determination. No Macrium executable,
-library, SDK, driver or original image is added to this repository.
+The reader's provenance is recorded in [format provenance](FORMAT-PROVENANCE.md).
+No Macrium executable, library, SDK, driver or original image is added to this
+repository.
 
 ## Local WinPE test sequence
 
@@ -171,9 +170,8 @@ Test-RecoveryMacriumImage -ImagePath 'E:\Backups\example-00-00.mrimg'
 
 ## File format notes
 
-These notes were derived only from the bytes of an image file the operator
-owns (clean room). No Macrium program, library, SDK or documentation was run,
-read, copied or decompiled. The integer fields are little-endian. *Strings* use
+These notes describe the format as analyzed for this project; see
+[format provenance](FORMAT-PROVENANCE.md) for how they were derived. The integer fields are little-endian. *Strings* use
 a length prefix: one byte; if that byte is `0xFF`, a UInt16 follows; if that
 is `0xFFFF`, a UInt32 follows.
 

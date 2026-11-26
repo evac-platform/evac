@@ -1,8 +1,46 @@
-# WinPE Recovery Platform
+# EVAC
 
-An open-source, portable Windows PE platform for deployment, native WIM imaging,
-recovery, diagnostics, repair, networking, driver loading, and technician tools.
-The primary artifact is a WIM under `dist/`; bootable ISO generation is
+**Extract, Verify, Archive, Capture**
+
+*Your backups should outlive the software that created them.*
+
+EVAC is a format-independent recovery and imaging platform. Capture, verify,
+and restore disk images, including legacy formats like Macrium Reflect 8
+`.mrimg` backups.
+
+> **Naming transition.** This project was previously called "WinPE Recovery
+> Platform". The rename to EVAC is in progress; see
+> [docs/rebrand/](docs/rebrand/PROGRESS.md) for status. Code identifiers,
+> file names and historical records may still use the earlier name until the
+> rename steps complete. Historical release notes and qualification records are
+> kept as written.
+
+## Architecture
+
+- **Prime** is the recovery engine: capture, verification, restore,
+  repositories, deployment and the image-format services.
+  - **Prime TUI** is the current console interface.
+  - **Prime GUI** is planned; nothing exists yet.
+- **Scout** is the disposable Windows PE environment, its build system and the
+  WIM/ISO outputs. WinPE is simply what Scout currently happens to be.
+- **Voyager** is planned: a persistent VHDX workstation delivered through
+  Ventoy. It is roadmap only; there is no implementation.
+- **Modes** are format providers. The two current modes are *Native DISM/WIM
+  mode* and *Macrium Reflect 8 `.mrimg` mode*. They integrate differently today
+  (DISM through the imaging provider interface, `.mrimg` through its own service
+  family). No stable third-party mode SDK exists yet.
+
+See [architecture](docs/architecture.md) for details.
+
+### Contributing a mode
+
+Modes are not yet a stable extension point. The provider interface is internal
+and will change as the two existing modes are brought closer together. If you
+want to add a format, open an issue to discuss it first rather than building
+against the current interfaces. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[roadmap](docs/roadmap.md).
+
+Scout's primary artifact is a WIM under `dist/`; bootable ISO generation is
 implemented as an explicit opt-in output. Exact candidates have booted through
 Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 
@@ -127,13 +165,22 @@ preserve captured images, analytics, qualification records and other rescue tool
 
 ## Legal limitations
 
-Project-authored source is licensed under Apache-2.0; see [LICENSE](LICENSE).
+Project-authored source is licensed under GPL-3.0-or-later; see [LICENSE](LICENSE).
 Microsoft Windows, Windows PE, the Windows ADK, the WinPE add-on, drivers, and
 third-party technician tools have their own terms. They are not distributed by
 this repository. Contributors must have the right to use every build input and
 must not commit proprietary binaries, Windows images, credentials, recovery
-keys, customer data, or generated artifacts. This project is not affiliated
-with or endorsed by Microsoft or Ventoy.
+keys, customer data, or generated artifacts.
+
+EVAC is not affiliated with or endorsed by Paramount Software UK Ltd. Macrium
+and Macrium Reflect are trademarks of their respective owner. EVAC is not
+affiliated with or endorsed by Microsoft or Ventoy. Microsoft, Windows, Windows
+PE and the Windows ADK are trademarks of Microsoft Corporation; Ventoy is a
+trademark of its respective owner.
+
+`.mrimg` support means reading and opening legacy backups for interoperability.
+Only the Macrium Reflect 8 `.mrimg` format is legacy; Macrium Reflect itself is
+an active product. See [format provenance](docs/FORMAT-PROVENANCE.md).
 
 ## Contributing and security
 

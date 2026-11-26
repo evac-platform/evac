@@ -1,5 +1,24 @@
 # Architecture
 
+## EVAC components
+
+- **Prime** - the recovery engine: the core, storage, capture, restore,
+  repository, deployment and imaging/engine modules and services. **Prime TUI**
+  is the current console interface. **Prime GUI** is planned only.
+- **Scout** - the disposable WinPE environment, its build system and ISO/WIM
+  outputs.
+- **Voyager** - planned persistent VHDX workstation via Ventoy. Roadmap only.
+- **Modes** - format providers. *Native DISM/WIM mode* is wired through the
+  imaging provider interface; *Macrium Reflect 8 `.mrimg` mode* is its own
+  service family. These are not yet unified behind a stable mode SDK, and no
+  third-party mode interface should be assumed.
+
+Module and file names in the sections below still use the pre-EVAC "Recovery"
+names until the rename steps recorded in [rebrand progress](rebrand/PROGRESS.md)
+are complete.
+
+## Component notes
+
 `Restore/EfiPreparation.ps1` owns bounded missing-EFI plans and execution.
 It creates only an explicitly reviewed extent and may shrink only the selected
 empty NTFS Windows target. Full disk wiping stays in `Recovery.LayoutExecution`.

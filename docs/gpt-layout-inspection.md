@@ -65,7 +65,7 @@ technician TUI write action is enabled by this increment.
 
 ## Provenance and qualification
 
-The interop declarations and decoder are project-authored Apache-2.0 source.
+The interop declarations and decoder are project-authored GPL-3.0-or-later source.
 No SDK headers, Microsoft code or proprietary binaries are bundled. ABI offsets
 were checked against the locally installed Windows SDK 10.0.26100.0 declarations
 and Microsoft's public API contracts:

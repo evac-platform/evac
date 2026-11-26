@@ -186,7 +186,7 @@ fresh checksum verification from file presence.
   5.1 native-binding and strict-mode tests.
 - Do not log credentials, recovery keys, secrets or unnecessary personal data.
 - Do not add/fetch proprietary Windows/ADK/OEM binaries or generated media.
-  Project contributions are Apache-2.0; dependencies require provenance and rights
+  Project contributions are GPL-3.0-or-later; dependencies require provenance and rights
   review. A public plugin API remains undecided.
 
 The [architecture](architecture.md), [safety](safety.md), [build](build.md),

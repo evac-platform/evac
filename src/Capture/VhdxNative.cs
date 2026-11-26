@@ -1,4 +1,4 @@
-// Copyright contributors. SPDX-License-Identifier: Apache-2.0
+// Copyright contributors. SPDX-License-Identifier: GPL-3.0-or-later
 // Windows inbox VirtDisk API only; no Hyper-V PowerShell or redistributable DLL.
 using System;
 using System.ComponentModel;

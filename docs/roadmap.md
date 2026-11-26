@@ -1,5 +1,17 @@
 # Roadmap
 
+## EVAC naming and planned components
+
+The project is being renamed EVAC (see [rebrand progress](rebrand/PROGRESS.md)).
+Prime is the recovery engine and its console interface (Prime TUI); a Prime GUI
+is planned. Scout is the disposable WinPE environment. **Voyager**, a future
+persistent VHDX workstation delivered through Ventoy, is planned and not
+started; it is documented here only.
+
+> **Mode regression checks:** add a local-only `.mrimg` round-trip test
+> (skipped when no fixture is present) before accepting outside
+> contributions to Prime or the Macrium mode.
+
 The 1.1.0 source release adds MRIMG restore, quick disk clearing and terminal
 polish to the existing WIM workflows; see the
 [release scope and limits](releases/v1.1.0.md). The operator reports both MRIMG

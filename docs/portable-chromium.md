@@ -47,7 +47,7 @@ Chromium and the Windows packaging use BSD-style licenses permitting binary
 redistribution with copyright, conditions and disclaimers retained. Chromium's
 other components retain their own licenses. Preparation includes the exact
 Chromium and packaging license texts and complete generated `chrome://credits`
-HTML. Integration code is Apache-2.0; this does not relicense browser components.
+HTML. Integration code is GPL-3.0-or-later; this does not relicense browser components.
 The package importer extracts a fixed runtime allowlist, excluding installers,
 Microsoft Direct3D/system DLLs and proprietary extensions. Browser binaries,
 archives, profiles and generated notices stay outside Git under ignored paths.
@@ -105,7 +105,7 @@ PDH unavailable-counter adapter using an explicitly supplied, reviewed compiler:
 
 Then add `-PdhFallbackRoot .\work\pdh-fallback` to the preparation command above,
 using a new destination. The [adapter instructions](../src/Browser/Compatibility/README.md)
-record compiler provenance, licensing and scope. The adapter is Apache-2.0
+record compiler provenance, licensing and scope. The adapter is GPL-3.0-or-later
 project code, not a Windows DLL; its source and full license ship with the
 package. It supplies no counter readings. Exact source/binary/browser hashes
 gate the software-mode arguments. Do not install it in System32 or use this

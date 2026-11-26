@@ -72,5 +72,5 @@ unavailable-counter adapter. Build it with
 Windows Zig compiler, then pass its output directory as `-PdhFallbackRoot` to
 `tools/Prepare-RecoveryChromium.ps1`. No compiler is downloaded by either tool;
 no native compiler or Windows DLL is bundled. The resulting package includes
-the adapter's own source and Apache notice and participates in normal payload
+the adapter's own source and license notice and participates in normal payload
 hashes. See [compatibility preparation](../src/Browser/Compatibility/README.md).

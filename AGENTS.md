@@ -36,7 +36,7 @@ These rules apply to the entire repository.
 - Do not add or fetch Windows PE, Windows/ADK files, drivers, Macrium software,
   generated WIM/ISO files, or other proprietary/non-redistributable binaries.
 - Verify and document provenance, license, and redistribution rights before
-  adding any dependency or bundled tool. Apache-2.0 applies to contributions.
+  adding any dependency or bundled tool. GPL-3.0-or-later applies to project contributions.
 - Keep generated content under ignored build, staging, mount, test-result, or
   `dist/` paths. Do not claim an artifact works until it is built and boot-tested.
 - For ISO boot qualification use the VM broker's `Start-VMFromDvd`; plain

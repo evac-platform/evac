@@ -39,4 +39,6 @@ Include a concise summary, commands run, environment limitations, and any
 follow-up work. Changes to disk operations, boot configuration, image servicing,
 network access, logging/redaction, plugins, or CI require especially careful
 review. By contributing, you agree that your contribution is provided under the
-Apache License 2.0.
+GNU General Public License, version 3 or (at your option) any later
+version (GPL-3.0-or-later). Include the SPDX header
+`SPDX-License-Identifier: GPL-3.0-or-later` in new source files.

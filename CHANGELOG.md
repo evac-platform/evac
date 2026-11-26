@@ -20,7 +20,7 @@
 
 - Restore of complete Reflect 8 GPT/512-byte disk images (`.mrimg`) to an explicitly selected
   whole disk from Deployment > Restore Macrium Reflect Image, without Macrium
-  software. It uses an independent clean-room reader with per-block MD5 checks,
+  software. It uses an independent reader (see docs/FORMAT-PROVENANCE.md) with per-block MD5 checks,
   verifies the whole image before erasing, writes the partition table last and
   reads every block back. Encrypted, incremental, differential, split and
   multi-disk images are refused with a reason. The handoff reports successful

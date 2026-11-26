@@ -8,7 +8,7 @@ output. They are selected only for the exact browser/adapter combination in
 
 Chromium also starts a Windows CPU probe unconditionally. This independently
 fails when WinPE lacks PDH. `pdh_unavailable.c` is a small, independently authored
-Apache-2.0 adapter for the six PDH functions imported by this browser. It returns
+GPL-3.0-or-later adapter for the six PDH functions imported by this browser. It returns
 `ERROR_NOT_SUPPORTED` (50), or `ERROR_INVALID_PARAMETER` (87) for required null
 outputs. It clears output handles/values and never supplies successful counter
 readings. Chromium then reports unavailable CPU samples. This is not an
@@ -32,7 +32,7 @@ specified Windows native toolchain. No native build is added to Linux checks.
 
 Pass the resulting directory as `-PdhFallbackRoot` to
 `tools/Prepare-RecoveryChromium.ps1`. That opt-in copies only the reviewed
-adapter, source and Apache license, and records compatibility metadata. Runtime
+adapter, source and license, and records compatibility metadata. Runtime
 validation pins the Chromium DLL and adapter hashes, checks all package files,
 and rejects unreviewed PDH or Windows graphics DLLs. Never install the adapter
 in System32 or use this browser bundle as a full-Windows browser installation.

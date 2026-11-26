@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0
+/* SPDX-License-Identifier: GPL-3.0-or-later
  * Locally authored, diagnostic-only unavailable-capability adapter.
  * Implements no performance counters and never returns successful readings.
  * Independent source; no Microsoft implementation or SDK code is included.
