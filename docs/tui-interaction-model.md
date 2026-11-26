@@ -243,7 +243,9 @@ main menu. First boot and Esc show only the menu, with no status text
 underneath; Platform Status is under System Information.
 
 - Main Menu: Open Diagnostic PowerShell, Open Command Prompt, Dump Analytics,
-  Capture >, Deployment >, System Information >, Maintenance & Tools >
+  Capture >, Deployment >, Maintenance & Tools >, System Information >
+- System Information is always the last main-menu option (currently number 7).
+  Place future main-menu additions above it.
 - Capture: Capture, Capture Whole Disks to VHDX
 - Deployment: Restore Windows Volume, Deploy Generalized Image,
   Bare-Metal Layout Plan. Add future deployment workflows here.

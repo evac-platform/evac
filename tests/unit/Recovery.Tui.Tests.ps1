@@ -44,7 +44,7 @@ Describe 'Recovery.Tui' {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
             @(Get-RecoveryTuiMenuItems -State $state).Id | Should -Be @(
                 'tools', 'command-prompt', 'analytics', 'menu-capture',
-                'menu-deployment', 'menu-system', 'menu-tools')
+                'menu-deployment', 'menu-tools', 'menu-system')
             # Every page is reachable from exactly one menu.
             $listed = @(Get-RecoveryTuiMenuDefinitions | ForEach-Object { $_.Items } |
                 Where-Object { $_ -notlike 'menu-*' })
@@ -1719,7 +1719,7 @@ Describe 'Recovery.Tui' {
         $screen = @(Format-RecoveryTuiScreen -State $state -Width 60 -Height 20)
 
         $screen.Count | Should -Be 20
-        $screen -join "`n" | Should -Match '>\s+7\. Maintenance & Tools >'
+        $screen -join "`n" | Should -Match '>\s+7\. System Information >'
         $screen -join "`n" | Should -Match 'Option: 7_'
     }
 

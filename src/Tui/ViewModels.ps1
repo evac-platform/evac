@@ -40,7 +40,7 @@ function Get-RecoveryTuiMenuDefinitions {
     return @(
         [pscustomobject]@{ Id = 'root'; Title = 'Main Menu'
             Items = @('tools', 'command-prompt', 'analytics', 'menu-capture',
-                'menu-deployment', 'menu-system', 'menu-tools') }
+                'menu-deployment', 'menu-tools', 'menu-system') }
         [pscustomobject]@{ Id = 'menu-capture'; Title = 'Capture'
             Items = @('capture', 'capture-vhdx') }
         [pscustomobject]@{ Id = 'menu-deployment'; Title = 'Deployment'
