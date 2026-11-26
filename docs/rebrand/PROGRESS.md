@@ -136,7 +136,7 @@ reinstall from the written instructions. Because the installed broker writes
 commit as the broker (`RecoveryPlatform` -> `EVAC`, `Start-Recovery.ps1` ->
 `Start-Prime.ps1`) so the broker, build code and launcher always agree.
 
-## Step 7 - Brokers and VM identities: complete in source (commit: see git log)
+## Step 7 - Brokers and VM identities: complete in source (commit c2ca958)
 
 - Renamed: elevation broker root/task/scripts, `Set-RecoveryStartnet` ->
   `Set-ScoutStartnet`, `RECOVERY_ELEVATION_BROKER_CLIENT` ->
