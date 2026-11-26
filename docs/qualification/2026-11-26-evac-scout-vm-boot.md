@@ -62,9 +62,21 @@ The first build above (`EVAC-Scout-1.1.0-20261126`, 535 MB) was built without
   (the relicensing only changed a source comment), and the bundle was
   regenerated through `tools/Prepare-ScoutChromium.ps1`.
 - `Test-ScoutBuildArtifact`: `IsValid` true. Exact-ISO VM boot: EVAC Prime
-  menu, `PEBootType` `Ramdisk:OpticalDrive`, `X:\EVAC	ools\chromium\chrome.exe`
+  menu, `PEBootType` `Ramdisk:OpticalDrive`, `X:\EVAC\tools\chromium\chrome.exe`
   and `X:\EVAC\launcher\{Start-Prime,evac}.ps1` present. The browser was not
   launched in this check.
 - Delivered: `Z:\EVAC-Scout-1.1.0-20261126-r2.iso` and Ventoy
   `/WinPE/EVAC-Scout-1.1.0-20261126-r2.iso`, both hash-verified against `dist/`.
   The stable ISO `/WinPE/winpe-revocery-platform.iso` was not changed.
+
+## r2 - physical hardware test (owner-reported)
+
+Run by the owner from the Ventoy stick on physical hardware. Recorded as
+reported; not independently observed.
+
+- A capture was started and was running when reported. Its completion and
+  result are not yet recorded.
+- Restore from a legacy `.mrimg` backup worked.
+
+Not yet reported: capture completion, wireless, the portable browser, and
+Windows booting after a restore.
