@@ -44,3 +44,27 @@ Test-PrimePlatform runtime self-test was not run.
   VM's 6144 MB, then four attached test disks whose files had been deleted when
   the old broker was uninstalled. The four stale disk entries were detached by
   the owner; the VM's two main disks were untouched.
+
+## r2 - candidate for physical testing (includes the portable browser)
+
+The first build above (`EVAC-Scout-1.1.0-20261126`, 535 MB) was built without
+`-ChromiumRoot` and therefore lacks the optional portable browser that earlier
+1.1.0 builds carried. It is superseded and was not delivered for physical use.
+
+- `dist/EVAC-Scout-1.1.0-20261126-r2.wim`
+  SHA-256 `e0a2ceadb5c12c1468022c47efd44acab64377f088673776129defda6b7c6e60`
+- `dist/EVAC-Scout-1.1.0-20261126-r2.iso`
+  SHA-256 `764f2d685eac49adf9e1b05eb0ecfdf2d8e76411aaf3f80c8eb56b9f1e8c91f2`
+- Same source commit and clean tree as above; built with the portable Chromium
+  bundle prepared from the pinned local package. The PDH adapter was rebuilt
+  with the pinned Zig 0.14.1; its binary hash equals the pinned
+  `4e93ae55914ff0c09ef18b69a795f899ffafbf48e54526dd101a05296162ab30`
+  (the relicensing only changed a source comment), and the bundle was
+  regenerated through `tools/Prepare-ScoutChromium.ps1`.
+- `Test-ScoutBuildArtifact`: `IsValid` true. Exact-ISO VM boot: EVAC Prime
+  menu, `PEBootType` `Ramdisk:OpticalDrive`, `X:\EVAC	ools\chromium\chrome.exe`
+  and `X:\EVAC\launcher\{Start-Prime,evac}.ps1` present. The browser was not
+  launched in this check.
+- Delivered: `Z:\EVAC-Scout-1.1.0-20261126-r2.iso` and Ventoy
+  `/WinPE/EVAC-Scout-1.1.0-20261126-r2.iso`, both hash-verified against `dist/`.
+  The stable ISO `/WinPE/winpe-revocery-platform.iso` was not changed.

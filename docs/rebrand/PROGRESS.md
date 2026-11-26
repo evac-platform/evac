@@ -188,3 +188,12 @@ commit as the broker (`RecoveryPlatform` -> `EVAC`, `Start-Recovery.ps1` ->
 - New `origin` = `git@github.com:evac-platform/evac.git`.
 - **Nothing was pushed.** `main` still tracks `legacy/main` (12 commits ahead).
   No visibility change, publishing or history rewrite.
+
+## Follow-up: browser-bearing media and PDH pin
+
+- The first Scout build omitted the optional browser; r2 includes it (see the
+  qualification record). The PDH adapter binary was rebuilt with the pinned Zig
+  (present under ignored `work/zig-toolchain`) and matches the pinned
+  `BinarySha256`, closing the earlier open item.
+- Delivered r2 to the home-server share and the Ventoy stick for physical
+  testing; stable ISO untouched. Local `dist/` retention cleanup is not done.
