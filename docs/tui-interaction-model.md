@@ -242,8 +242,8 @@ Number entry, Up/Down and Enter act on the current menu. Esc returns to the
 main menu. First boot and Esc show only the menu, with no status text
 underneath; Platform Status is under System Information.
 
-- Main Menu: Open Diagnostic PowerShell, Open Command Prompt, Dump Analytics,
-  Capture >, Deployment >, Maintenance & Tools >, System Information >
+- Main Menu: Capture >, Deployment >, Open Diagnostic PowerShell,
+  Open Command Prompt, Maintenance & Tools >, Dump Analytics, System Information >
 - System Information is always the last main-menu option (currently number 7).
   Place future main-menu additions above it.
 - Capture: Capture, Capture Whole Disks to VHDX

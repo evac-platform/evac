@@ -43,8 +43,8 @@ Describe 'Recovery.Tui' {
         InModuleScope Recovery.Tui {
             $state = New-RecoveryTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[guid]::NewGuid()})
             @(Get-RecoveryTuiMenuItems -State $state).Id | Should -Be @(
-                'tools', 'command-prompt', 'analytics', 'menu-capture',
-                'menu-deployment', 'menu-tools', 'menu-system')
+                'menu-capture', 'menu-deployment', 'tools', 'command-prompt',
+                'menu-tools', 'analytics', 'menu-system')
             # Every page is reachable from exactly one menu.
             $listed = @(Get-RecoveryTuiMenuDefinitions | ForEach-Object { $_.Items } |
                 Where-Object { $_ -notlike 'menu-*' })
@@ -1596,7 +1596,7 @@ Describe 'Recovery.Tui' {
 
         $screen[0].Length | Should -Be 60
         $screen -join "`n" | Should -Match 'WinPE Recovery Platform'
-        $screen -join "`n" | Should -Match '>\s+1\. Open Diagnostic PowerShell'
+        $screen -join "`n" | Should -Match '>\s+1\. Capture >'
         $screen -join "`n" | Should -Match 'Session is ready\.'
         $screen -join "`n" | Should -Not -Match '[^\x00-\x7F]'
     }

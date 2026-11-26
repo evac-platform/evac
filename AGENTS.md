@@ -75,6 +75,9 @@ These rules apply to the entire repository.
 
 - Keep System Information as the bottommost main-menu option (currently number
   7). Place any future main-menu additions above it.
+- Main-menu order: Capture #1, Deployment #2, Diagnostic PowerShell #3,
+  Command Prompt #4, Maintenance & Tools #5, Dump Analytics #6,
+  System Information #7.
 - EFI preparation requirement (2026-11-25): restore checks the selected disk
   for EFI, reuses a suitable FAT32 EFI partition and assigns its drive letter.
   If absent, show a reviewed creation plan using free space or a supported
