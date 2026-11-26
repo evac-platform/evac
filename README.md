@@ -22,8 +22,9 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 **1.1 adds Macrium MRIMG restore, a guarded disk-wipe tool and terminal polish**
 to the existing native WIM capture/restore workflows. The operator reports
 successful MRIMG restores over an existing disk and to a wiped disk, and a
-successful laptop boot of candidate r5. The earlier uncompressed WIM restore
-also reached Windows boot and sign-in after automatic whole-disk rebuild. See the
+successful laptop boot of candidate r5. The operator reports that an uncompressed capture
+restored after automatic whole-disk rebuild on the laptop, and the restored
+Windows installation booted successfully and allowed sign-in. See the
 [release notes](docs/releases/v1.1.0.md), [changelog](CHANGELOG.md) and
 [physical/native qualification record](docs/qualification/2026-11-25-raw-disk-release.md).
 This is a tested path on specific equipment, not a guarantee for all hardware.
@@ -70,6 +71,8 @@ Windows ADK/WinPE inputs. No generated Windows ISO/WIM, drivers or optional
 third-party binaries are distributed. The 1.1 release media is rebuilt with
 version 1.1.0 from the r5 behavior; candidate hardware results and exact-release
 VM qualification are recorded separately in the release notes.
+For historical evidence, the 1.0 source/configuration version does
+not relabel the previously tested r3 ISO as a separately qualified binary.
 
 See the canonical [project context](docs/project-context.md),
 [architecture](docs/architecture.md), [build](docs/build.md),
