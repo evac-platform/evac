@@ -51,9 +51,10 @@ retry. Failure results carry the operation journal and whether mutation began.
 This trial permits one self-contained **full** disk image, one complete GPT
 disk, 512-byte sectors, format version 7 written by Reflect 8, with the block
 encoding described below (reported with default compression or none).
-The recorded original file name must match the image ID plus `-00-00.mrimg`,
-the first-full-file convention of the inspected sample. Renaming the external
-file is allowed; unfamiliar internal naming and chain variants are refused.
+Custom capture names, disabled image-ID prefixes and renamed `.mrimg` files
+are allowed. Neither the external name nor the recorded original name must
+match the image ID. Split metadata, partition file references and every block's
+file number are checked independently; files needing another backup are refused.
 All active GPT entries must have exactly matching captured extents. Partial
 disk images, missing partitions, overlapping extents and unsupported variants
 are refused before erasure. FAT32, NTFS, MSR and recovery partitions restore

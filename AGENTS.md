@@ -16,6 +16,10 @@ These rules apply to the entire repository.
   boot-test the exact ISO and deliver it to the home server. Do not stop at a
   source-only fix waiting for a separate build request. USB delivery still
   requires an explicit request under the delivery rules below.
+- MRIMG file names are user labels: permit custom capture names, disabled
+  image-ID prefixes and subsequent renames. Do not require a specific prefix
+  or suffix pattern beyond the `.mrimg` extension. Determine image eligibility
+  from metadata, complete layout and file/block dependencies, never its name.
 
 ## Safety
 
@@ -61,6 +65,11 @@ These rules apply to the entire repository.
   writing, and report delivery pending if it is unavailable. Copy only the ISO
   to the share. Compare the copy's hash against `dist/` before
   reporting delivery.
+- User stable-release preference (2026-11-25): preserve the Ventoy 1.0 ISO
+  `/WinPE/winpe-revocery-platform.iso` and its display entry across preview
+  builds and routine retention. Replace it only when the user explicitly
+  designates a major successor (for example 2.0). Deliver MRIMG previews as
+  separate files; the stable 1.0 copy is exempt from preview retention.
 
 ## Contributions
 

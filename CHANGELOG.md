@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- MRIMG inspection and restore accept custom capture names and renamed files
+  without requiring an image-ID prefix. Split-image and foreign-file dependency
+  checks remain enforced independently of the file name.
+
 - Experimental restore of complete Reflect 8 GPT/512-byte disk images (`.mrimg`) to an explicitly selected
   whole disk from Deployment > Restore Macrium Reflect Image, without Macrium
   software. It uses an independent clean-room reader with per-block MD5 checks,

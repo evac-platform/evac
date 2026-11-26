@@ -215,10 +215,8 @@ namespace Recovery.Macrium {
             uint split = r.U32();
             OriginalFileName = r.Str();
             if (split != 0) unsupported.Add("This file is a later part of a split image. Open the first file of the set.");
-            string originalBase = OriginalFileName.Replace('\\', '/');
-            originalBase = originalBase.Substring(originalBase.LastIndexOf('/') + 1);
-            if (!originalBase.Equals(ImageId + "-00-00.mrimg", StringComparison.OrdinalIgnoreCase))
-                unsupported.Add("This preview requires the known first-full-file naming convention (image ID followed by -00-00.mrimg); other backup-chain variants are unqualified.");
+            // Names are labels, not proof of a full backup. Check split metadata,
+            // partition references and every block's file number independently.
             // Fixed block before the definition XML; located by the XML itself.
             r.Bytes(32);
             DefinitionXml = r.Str();

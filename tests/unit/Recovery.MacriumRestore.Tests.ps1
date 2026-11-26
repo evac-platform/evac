@@ -16,7 +16,9 @@ Describe 'Macrium Reflect image restore' {
         function script:New-TestMrimg {
             param([string]$Path, [switch]$Encrypted, [switch]$ForeignBlock,
                 [switch]$ExtraGptPartition, [switch]$WrongGptLength, [switch]$ForeignSparseBlock,
-                [switch]$BadVersion, [switch]$Dtd, [switch]$IncrementalName)
+                [switch]$BadVersion, [switch]$Dtd,
+                [string]$OriginalName = 'C:\0123456789ABCDEF-00-00.mrimg',
+                [UInt32]$SplitNumber = 0, [switch]$ForeignPartition)
             $sector = 512; $blockSize = 4096
             $partStartLba = 64; $partBytes = 2 * $blockSize; $diskSectors = 2048
             $md5 = [Security.Cryptography.MD5]::Create()
@@ -69,11 +71,10 @@ Describe 'Macrium Reflect image restore' {
             [BitConverter]::GetBytes([Recovery.Macrium.Gpt]::Crc32($track0, $h, 92, 16)).CopyTo($track0, $h + 16)
 
             $aes = if ($Encrypted) { '1' } else { '0' }
-            $originalName = if ($IncrementalName) { 'C:\0123456789ABCDEF-01-01.mrimg' } else { 'C:\0123456789ABCDEF-00-00.mrimg' }
             $xml = '<?xml version="1.0" encoding="UTF-8"?>' + "`n" + '<backup_definition version="2.0" reflect="v8.0.9999"><properties><backup_type>0</backup_type><password Type="Clear"/><aes>' + $aes + '</aes></properties><netbios>TESTPC</netbios><backup_uuid>00000000-0000-0000-0000-000000000001</backup_uuid></backup_definition>' + "`n"
             if ($Dtd) { $xml=$xml.Replace('<backup_definition version=', '<!DOCTYPE backup_definition [<!ENTITY x "blocked">]><backup_definition version=') }
             $m = New-Object 'System.Collections.Generic.List[byte]'
-            $m.AddRange([byte[]](0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF)); $m.AddRange([BitConverter]::GetBytes([UInt32]0))
+            $m.AddRange([byte[]](0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF)); $m.AddRange([BitConverter]::GetBytes($SplitNumber))
             $m.AddRange((New-TestCString $originalName)); $m.AddRange((New-Object byte[] 32)); $m.AddRange((New-TestCString $xml))
             $m.AddRange([BitConverter]::GetBytes([UInt64]1793896372)); $m.AddRange((New-Object byte[] 12)); $m.Add(1); $m.AddRange([BitConverter]::GetBytes([UInt32]1)); $m.AddRange((New-Object byte[] 8))
             foreach ($text in @('SERIAL', '', 'Test Disk', 'FW1', 'Test Disk FW1')) { $m.AddRange((New-TestCString $text)) }
@@ -87,7 +88,8 @@ Describe 'Macrium Reflect image restore' {
             $m.AddRange((New-Object byte[] 15))
             $tail = New-Object byte[] 0x5B; $tail[0] = 0x80
             [BitConverter]::GetBytes($start).CopyTo($tail, 5); [BitConverter]::GetBytes([UInt64]$partBytes).CopyTo($tail, 13); [BitConverter]::GetBytes([int]$blockSize).CopyTo($tail, 0x51)
-            $m.AddRange($tail); $m.AddRange((New-TestCString $originalName))
+            $partitionFile = if ($ForeignPartition) { 'C:\other-backup.mrimg' } else { $OriginalName }
+            $m.AddRange($tail); $m.AddRange((New-TestCString $partitionFile))
             $m.AddRange([BitConverter]::GetBytes([UInt32]2)); $m.AddRange([BitConverter]::GetBytes([UInt32]1)); $m.AddRange((New-Object byte[] 14)); $m.AddRange((New-Object byte[] 16))
             $m.AddRange([BitConverter]::GetBytes([UInt32]2))
             $fileNumber = if ($ForeignBlock) { [UInt16]1 } else { [UInt16]0 }
@@ -140,11 +142,31 @@ Describe 'Macrium Reflect image restore' {
     }
 
     Context 'reading and verifying' {
-        It 'refuses incremental-name variants even when all records refer to the current file' {
-            $f=New-TestMrimg -Path (Join-Path $script:work 'incremental-name.mrimg') -IncrementalName
+        It 'verifies a renamed image with recorded name <RecordedName>' -ForEach @(
+            @{ RecordedName = 'C:\0123456789ABCDEF-00-00.mrimg' }
+            @{ RecordedName = 'C:\Laptop backup.mrimg' }
+            @{ RecordedName = 'C:\My backup-00-00.mrimg' }
+            @{ RecordedName = 'C:\0123456789ABCDEF-01-01.mrimg' }
+        ) {
+            $f=New-TestMrimg -Path (Join-Path $script:work 'before-rename.mrimg') -OriginalName $RecordedName
+            $renamed=Join-Path $script:work 'Renamed laptop image.mrimg'
+            Move-Item -LiteralPath $f.Path -Destination $renamed -Force
+            $s=Test-RecoveryMacriumImage -ImagePath $renamed -Quiet
+            $s.IsSupported | Should -BeTrue
+            $s.FullVerification | Should -Be 'Passed'
+            $s.VerifiedBlocks | Should -Be 2
+            $s.ImageId | Should -Be '0123456789ABCDEF'
+        }
+        It 'still refuses renamed images with <Reason>' -ForEach @(
+            @{ Options = @{ SplitNumber = 1 }; Reason = 'split image' }
+            @{ Options = @{ ForeignPartition = $true }; Reason = 'another image file' }
+            @{ Options = @{ ForeignBlock = $true }; Reason = 'other files' }
+            @{ Options = @{ ForeignSparseBlock = $true }; Reason = 'other files' }
+        ) {
+            $f=New-TestMrimg -Path (Join-Path $script:work 'custom-name.mrimg') -OriginalName 'C:\Laptop backup.mrimg' @Options
             $s=Get-RecoveryMacriumImage -ImagePath $f.Path
             $s.IsSupported | Should -BeFalse
-            ($s.UnsupportedReasons -join ' ') | Should -Match 'first-full-file'
+            ($s.UnsupportedReasons -join ' ') | Should -Match $Reason
         }
         It 'refuses to infer an image owner when no inventoried partition maps to the file' {
             $f=New-TestMrimg -Path (Join-Path $script:work 'owner.mrimg')
