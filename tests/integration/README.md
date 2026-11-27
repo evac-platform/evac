@@ -4,6 +4,13 @@ Windows-only tests requiring ADK, WinPE, DISM, or storage fixtures belong here.
 They must use disposable, isolated resources and remain disabled unless the
 environment carries an explicit marker.
 
+## Opt-in fixture checks
+
+`Prime.MacriumFixture.Tests.ps1` reads one real `.mrimg` named by the
+`EVAC_MRIMG_FIXTURE` environment variable, verifies it and confirms the file is
+unchanged. It is read-only, skipped when the variable is unset and is not run by
+CI. Use a small image of non-sensitive data; never commit the fixture.
+
 ## Current workflow evidence
 
 The [October 20 rehearsal](../../docs/qualification/2026-10-20-vm-capture-restore-rehearsal.md)

@@ -197,3 +197,19 @@ commit as the broker (`RecoveryPlatform` -> `EVAC`, `Start-Recovery.ps1` ->
   `BinarySha256`, closing the earlier open item.
 - Delivered r2 to the home-server share and the Ventoy stick for physical
   testing; stable ISO untouched. Local `dist/` retention cleanup is not done.
+
+## Post-rename follow-up (2026-11-27)
+
+- Pushed `main` to the private `evac-platform/evac` (explicit user request).
+  Two first CI runs failed on a doc link to the pre-rename qualification
+  harness; the link was retargeted and CI passes. `AGENTS.md` now requires the
+  CI-equivalent checks before every push.
+- Added a README/CHANGELOG note about the rename.
+- Local `dist/` retention cleanup done: current r2 plus
+  `WinPE-Recovery-1.1.0-20261125` (rollback and major release). The Ventoy stick
+  mirroring that set is pending its reconnection. Test revisions get no Ventoy
+  alias.
+- Owner reported on physical hardware that r2 captured and restored from
+  `.mrimg` successfully; capture completion, wireless, browser and
+  restored-Windows boot on r2 are not yet reported.
+- Added the opt-in `.mrimg` fixture regression test (see roadmap).

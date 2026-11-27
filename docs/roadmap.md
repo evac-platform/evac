@@ -8,9 +8,12 @@ is planned. Scout is the disposable WinPE environment. **Voyager**, a future
 persistent VHDX workstation delivered through Ventoy, is planned and not
 started; it is documented here only.
 
-> **Mode regression checks:** add a local-only `.mrimg` round-trip test
-> (skipped when no fixture is present) before accepting outside
-> contributions to Prime or the Macrium mode.
+> **Mode regression checks:** the local-only `.mrimg` fixture test is
+> [`tests/integration/Prime.MacriumFixture.Tests.ps1`](../tests/integration/Prime.MacriumFixture.Tests.ps1).
+> Point `EVAC_MRIMG_FIXTURE` at a small real image; it reads and fully verifies
+> it read-only and confirms the file is unchanged. It is skipped when no fixture
+> is named and never runs in CI. Run it before accepting outside contributions
+> to Prime or the Macrium mode. It reads and verifies only; it does not restore.
 
 The 1.1.0 source release adds MRIMG restore, quick disk clearing and terminal
 polish to the existing WIM workflows; see the
@@ -295,8 +298,11 @@ image to bypass that boundary. See the [restore contract](volume-restore.md) and
 ## Retention and delivery
 
 Test only the latest build. After a replacement passes artifact verification and
-boot testing, retain the current build plus exactly one immediately preceding
-fallback locally and on the connected Ventoy USB. Keep local WIM/ISO
+boot testing, retain locally the current build, the immediately preceding build
+as a rollback, and the last major release build (the rollback may be that
+release). The connected Ventoy USB mirrors the same set. Test revisions such as
+`-r2` are referred to by file name only and get no Ventoy menu alias; aliases
+are for long-term releases. Keep local WIM/ISO
 artifacts and their checksum/provenance sidecars under ignored `dist/`. Copy only
 ISOs to the verified home-server mount and Ventoy. Compare each copy's hash
 against `dist/` before reporting delivery.
