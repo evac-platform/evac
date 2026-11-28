@@ -56,7 +56,7 @@ Describe 'Prime.Commands' {
     It 'plans VHDX capture through its independent explicit-selection boundary' {
         Mock -ModuleName Prime.Commands New-PrimeVhdxCapturePlan {[pscustomobject]@{OperationType='CaptureWholeDisksVhdx'}}
         $result=Invoke-PrimeCommand -Name capture.vhdx.plan -Context (New-TestPlatformContext) -Parameters @{
-            SourceDiskStableId=@('os','data');DestinationDiskStableId='usb';DestinationPartitionStableId='usb-part';DestinationRoot='E:\Vhdx';Name='Pathfinder'
+            SourceDiskStableId=@('os','data');DestinationDiskStableId='usb';DestinationPartitionStableId='usb-part';DestinationRoot='E:\Vhdx';Name='Server'
         }
         $result.Status | Should -Be Succeeded
         Should -Invoke -ModuleName Prime.Commands New-PrimeVhdxCapturePlan -Times 1 -ParameterFilter {$SourceDiskStableId.Count -eq 2 -and $DestinationDiskStableId -eq 'usb'}

@@ -9,7 +9,7 @@ function Invoke-PrimeTuiVhdxCapture {
         if ($inventoryResult.Status -ne 'Succeeded') { throw ($inventoryResult.Errors.Message -join '; ') }
         $inventory = $inventoryResult.Data
         $disks = @($inventory.Disks)
-        Write-Host 'WHOLE-DISK VHDX CAPTURE - Windows Server 2022 / Pathfinder migration'
+        Write-Host 'WHOLE-DISK VHDX CAPTURE - Server to VM migration'
         Write-Host 'Cleanly shut down the server, then boot WinPE. Select ALL OS and application-data disks.'
         for ($i=0; $i -lt $disks.Count; $i++) {
             $disk = $disks[$i]
@@ -40,7 +40,7 @@ function Invoke-PrimeTuiVhdxCapture {
         $destination = $destinations[$number-1]
         $access = @($destination.AccessPaths | Where-Object { $_ -match '^[A-Za-z]:\\$' })
         if ($access.Count -ne 1) { throw 'Destination needs one unambiguous drive-root access path; use the command API for other mounts.' }
-        $name = ([string](Read-Host 'Capture name, for example Pathfinder Server 2022 (blank cancels)')).Trim()
+        $name = ([string](Read-Host 'Capture name, for example Office Server (blank cancels)')).Trim()
         if (-not $name) { return $State }
         $choice = ([string](Read-Host 'Capture mode: 1 = Used space (skip NTFS free clusters), 2 = Whole disk (every sector), blank cancels')).Trim()
         if (-not $choice) { return $State }
@@ -78,7 +78,7 @@ function Invoke-PrimeTuiVhdxCapture {
         $status = $result.Status
         if ($status -eq 'Succeeded') {
             $lines = @('Verified whole-disk VHDX capture set: '+$result.Data.CaptureSetPath,
-                ('Disks captured: '+$result.Data.DiskCount), 'VM boot and Pathfinder validation are still required before cutover.')
+                ('Disks captured: '+$result.Data.DiskCount), 'VM boot and application/data validation are still required before cutover.')
         } else { $lines = @($result.Errors.Message)+@('Staging, if created: '+$plan.Parameters.StagingPath) }
     } catch {
         $status = 'Failed'; $lines = @($_.Exception.Message)

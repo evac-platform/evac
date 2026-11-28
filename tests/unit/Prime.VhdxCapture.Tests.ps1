@@ -29,7 +29,7 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         [void][IO.Directory]::CreateDirectory($output)
         $storage = [pscustomobject]@{Disks=@((New-VhdxTestDisk source 7),(New-VhdxTestDisk destination 9))
             Partitions=@((New-VhdxTestPartition source-part source 7 'Q:\'),(New-VhdxTestPartition destination-part destination 9 $output))}
-        $arguments = @{SourceDiskStableId=@('source');DestinationDiskStableId='destination';DestinationPartitionStableId='destination-part';DestinationRoot=$output;Name='Pathfinder Server 2022'}
+        $arguments = @{SourceDiskStableId=@('source');DestinationDiskStableId='destination';DestinationPartitionStableId='destination-part';DestinationRoot=$output;Name='Server migration'}
         Mock -ModuleName Prime.VhdxCapture Get-PrimeVhdxCaptureInventory { $storage }
         Mock -ModuleName Prime.VhdxCapture Get-PrimeStorageInventory { $storage }
         Mock -ModuleName Prime.VhdxCapture Test-PrimeVhdxWinPE { $true }

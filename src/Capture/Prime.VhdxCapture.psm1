@@ -280,7 +280,7 @@ function New-PrimeVhdxCapturePlan {
         [pscustomobject]@{Sequence=4;Action='PublishCaptureSet';Description='Hash VHDX files, write verification/provenance metadata, and rename staging to final only when all disks verify and source flags restore. Retain staging on failure.'}
     ) -Warnings @('Cleanly shut down Windows and applications before booting WinPE. This is offline capture, without VSS or live-server consistency.',
         ('Select every OS and application-data disk explicitly. Disks not selected are not captured. ' + $contentWarning),
-        'No Sysprep, resizing, encryption, VM creation, or boot repair is performed. First VM boot must use an isolated network; validate Windows Server 2022 and Pathfinder before cutover.')
+        'No Sysprep, resizing, encryption, VM creation, or boot repair is performed. First VM boot must use an isolated network; validate Windows and the server's applications and data before cutover.')
 }
 
 function Test-PrimeVhdxWinPE { Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT' }

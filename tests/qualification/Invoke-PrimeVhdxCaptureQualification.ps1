@@ -104,7 +104,7 @@ $plan=New-PrimeVhdxCapturePlan -SourceDiskStableId $SourceDiskStableId -Destinat
 Write-Host ($plan | ConvertTo-Json -Depth 16)
 Write-Host 'Confirmed capture includes temporary flags, native clone, full logical read-back, restoration, hashes and publication.'
 $challenge=New-PrimeOperationConfirmationChallenge $plan
-$report=[ordered]@{SchemaId='evac.vhdx-qualification';AtUtc=[DateTime]::UtcNow.ToString('o');RuntimeIdentity=$identity;SourceIds=$SourceDiskStableId;GenuineWindowsBootTested=$false;PathfinderTested=$false}
+$report=[ordered]@{SchemaId='evac.vhdx-qualification';AtUtc=[DateTime]::UtcNow.ToString('o');RuntimeIdentity=$identity;SourceIds=$SourceDiskStableId;GenuineWindowsBootTested=$false;ApplicationChecksTested=$false}
 try {
     $result=Invoke-PrimeVhdxCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText Y -CleanShutdownConfirmed -RuntimeIdentity $identity
     $report.Status='Passed';$report.Result=$result

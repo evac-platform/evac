@@ -1,6 +1,6 @@
 # Offline server-to-VM VHDX capture
 
-Priority raised on 2026-11-04 for the Windows Server 2022 Pathfinder server.
+Priority raised on 2026-11-04 for offline migration of a Windows server.
 Use **Capture Whole Disks to VHDX (Server to VM)**, menu option 18. This separate
 whole-disk workflow preserves partition tables, EFI/MSR/recovery partitions and
 data. It does not generalize Windows, resize disks, change BCD, create a VM, or
@@ -13,7 +13,7 @@ The r1 ISO passed all 18 artifact checks and exact-ISO boot/menu testing;
 corrected candidate `WinPE-Recovery-VHDX-20261104-r2` passes 18 artifact checks
 and booted from the exact ISO. On November 5, option 18 captured and verified
 both disposable disks, restored their original flags and published the set.
-Genuine Server 2022 VM boot and Pathfinder checks remain separate gates. See the
+Genuine server VM boot and application checks remain separate gates. See the
 [qualification record](qualification/2026-11-04-vhdx-capture.md).
 
 ## Used-space capture
@@ -48,8 +48,8 @@ bytes with omitted areas replaced by zeros.
 
 ## Capture the server
 
-1. Record the firmware mode and every disk used by Windows, Pathfinder and its
-   data. Plan an outage and retain the existing recovery backup. Shut down the
+1. Record the firmware mode and every disk used by Windows, its applications and
+   their data. Plan an outage and retain the existing recovery backup. Shut down the
    applications and Windows cleanly, then boot WinPE. No VSS/live capture exists.
 2. Open option 18. Explicitly select **all** required source disks using the
    displayed numbers and stable identities. Each selected disk produces one
@@ -150,11 +150,11 @@ from IDE. Firmware NVRAM and RAID-controller configuration are not disk contents
 First boot with the virtual NIC disconnected or on an isolated test network.
 The installation keeps its computer identity and configuration. Verify Windows
 boots, all volumes/drive mappings are present, and network settings are correct.
-Run the normal Pathfinder service/application checks and validate its data
+Run the normal service/application checks and validate its data
 before cutover. Check activation/licensing for the destination environment.
 Avoid simultaneous production-network operation of the server and its clone.
-Synthetic fixture success cannot establish genuine Server 2022 boot or
-Pathfinder correctness.
+Synthetic fixture success cannot establish genuine server boot or
+application correctness.
 
 ## Boundaries and provenance
 

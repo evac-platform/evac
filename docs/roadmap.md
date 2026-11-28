@@ -25,7 +25,7 @@ below retain their documented qualification boundaries.
 Next development priorities are real-Windows VHDX capture/VM-boot qualification,
 a guarded VHDX-to-physical-disk restore workflow, then a persistent Windows VHDX
 workstation alongside WinPE. Shared recovery engines and provider contracts stay
-independent of the disposable and persistent host builds. The older Pathfinder
+independent of the disposable and persistent host builds. The earlier server-migration
 priority below records its original motivation; the user completed that migration
 by another method. Current planning treats VHDX as a general recovery workflow.
 
@@ -217,11 +217,11 @@ The following bullets preserve the earlier survey evidence.
   audit. Ventoy delivery/cleanup for the latest candidate is not established by
   the retained October 20 record and must be checked on reconnection.
 
-## Immediate priority -- Pathfinder Server 2022 to VM
+## Immediate priority -- server to VM migration
 
 Option 18 now includes an opt-in used-space path for NTFS sources. It preserves
 the virtual size and layout and verifies the preserved data and omitted zeros
-before publication. Physical capture and a boot of the captured Server 2022
+before publication. Physical capture and a boot of the captured server
 installation remain qualification gates.
 
 Raised 2026-11-04 at the user's request. The separate
@@ -233,7 +233,7 @@ qualification remain distinct from mocked implementation.
 
 Next: capture the cleanly shut down real server, create a VM with matching
 firmware generation and all captured disks, boot it on an isolated network and
-validate Pathfinder/data before cutover. Real-server and physical tests remain
+validate applications and data before cutover. Real-server and physical tests remain
 with the user. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
 restore are not implemented. This raises P2V capture ahead of the WIM restore
 milestone below without marking full-machine WIM recovery complete.

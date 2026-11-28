@@ -1,6 +1,6 @@
 # Whole-disk VHDX capture candidate -- 2026-11-04
 
-Requested for offline migration of the Windows Server 2022 Pathfinder instance.
+Requested for offline migration of a Windows server instance.
 No real server or physical source disk was captured or modified.
 
 ## Implementation and automated checks
@@ -43,7 +43,7 @@ Manifest SHA-256 is
 
 The home-server ISO copy matched the build hash. r3 is the fallback because
 r4 failed capture. Ventoy delivery is pending reconnection. Boot of a captured
-Server 2022 disk and Pathfinder application checks remain pending.
+server disk and application checks remain pending.
 
 ## r3 large-disk planning fix
 
@@ -201,5 +201,5 @@ r2 and immediately previous r1, plus captures, analytics, qualification records
 and other rescue tools. The r1 fallback predates the WinRE/system-partition fixes.
 No removable/Ventoy volume was connected during discovery; USB delivery and
 cleanup remain pending verified reconnection.
-Actual Server 2022 VM boot, disk mappings, networking, activation and Pathfinder
+Actual server VM boot, disk mappings, networking, activation and application
 health/data checks must follow native fixture qualification before cutover.
