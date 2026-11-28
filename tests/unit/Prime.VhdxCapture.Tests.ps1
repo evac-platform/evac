@@ -194,6 +194,11 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
     It 'rejects insufficient space and paths owned by another partition' {
         $storage.Partitions[1].SizeRemainingBytes=128MB
         {New-PrimeVhdxCapturePlan @arguments} | Should -Throw '*free space*'
+        { New-PrimeVhdxCapturePlan @arguments } |
+            Should -Throw '*Required: 1207959552 bytes (1.1 GiB)*available: 134217728 bytes (0.1 GiB) free*'
+        $storage.Partitions[1].SizeRemainingBytes=$null
+        { New-PrimeVhdxCapturePlan @arguments } |
+            Should -Throw '*free space could not be read*'
         $storage.Partitions[1].SizeRemainingBytes=20GB
         $arguments.DestinationRoot='Q:\capture'
         {New-PrimeVhdxCapturePlan @arguments} | Should -Throw '*selected destination*'

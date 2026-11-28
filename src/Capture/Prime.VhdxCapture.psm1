@@ -240,7 +240,14 @@ function New-PrimeVhdxCapturePlan {
         $required += $payloadBytes + $reserveBytes
     }
     if ($null -eq $destination.SizeRemainingBytes -or [UInt64]$destination.SizeRemainingBytes -lt $required) {
-        throw "Insufficient known destination free space for $Mode capture. Required: $required bytes, including reserve."
+        $requiredText = '{0} bytes ({1:N1} GiB)' -f $required, ($required / 1GB)
+        $availableText = if ($null -eq $destination.SizeRemainingBytes) {
+            'free space could not be read from the destination volume'
+        }
+        else {
+            '{0} bytes ({1:N1} GiB) free' -f [UInt64]$destination.SizeRemainingBytes, ([UInt64]$destination.SizeRemainingBytes / 1GB)
+        }
+        throw "Insufficient known destination free space for $Mode capture. Required: $requiredText, including reserve; available: $availableText."
     }
     $suffix = $OperationId.ToString('D')
     $staging = Join-Path ($root+'\') ('.vhdx-'+$suffix+'.partial')
