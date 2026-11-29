@@ -20,9 +20,12 @@ $ErrorActionPreference='Stop'
 $repositoryRoot=Split-Path -Parent $PSScriptRoot
 if(-not $Destination) {$Destination=Join-Path $repositoryRoot 'work/wlan-package/bundle'}
 $workRoot=[IO.Path]::GetFullPath((Join-Path $repositoryRoot 'work')).TrimEnd('\')+'\'
+$programData=if($env:ProgramData){$env:ProgramData}else{'C:\ProgramData'}
+$dataRoot=[IO.Path]::GetFullPath((Join-Path $programData 'EVAC')).TrimEnd('\')+'\'
 $destinationPath=[IO.Path]::GetFullPath($Destination)
-if(-not $destinationPath.StartsWith($workRoot,[StringComparison]::OrdinalIgnoreCase)) {
-    throw 'The WLAN package contains Windows binaries and must be written under the ignored work/ directory.'
+if(-not ($destinationPath.StartsWith($workRoot,[StringComparison]::OrdinalIgnoreCase) -or
+        $destinationPath.StartsWith($dataRoot,[StringComparison]::OrdinalIgnoreCase))) {
+    throw 'The WLAN package contains Windows binaries and must be written under the ignored work/ directory or the local EVAC data folder.'
 }
 if((Test-Path -LiteralPath $destinationPath) -and @(Get-ChildItem -LiteralPath $destinationPath -Force).Count -gt 0) {
     throw "Destination is not empty: $destinationPath"

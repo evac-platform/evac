@@ -30,6 +30,7 @@ $script:ActiveRequestId = '-'
 # Paths the broker may use for WIM files that can later be committed.
 $WritableImageRoots = @(
     'C:\Dev\winpe-recovery-platform',
+    'C:\ProgramData\EVAC',
     'C:\WinPE-Recovery-Integration',
     'C:\DISM-Readiness-Test'
 )
@@ -45,6 +46,7 @@ $ExactWritableImageFiles = @(
 # ADK image directly; copy it into a writable root first.
 $ReadableImageRoots = @(
     'C:\Dev\winpe-recovery-platform',
+    'C:\ProgramData\EVAC',
     'C:\WinPE-Recovery-Integration',
     'C:\DISM-Readiness-Test',
     'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit'
@@ -57,6 +59,7 @@ $ExactReadableImageFiles = @(
 
 $AllowedMountRoots = @(
     'C:\Dev\winpe-recovery-platform',
+    'C:\ProgramData\EVAC',
     'C:\WinPE-Recovery-Integration',
     'C:\DISM-Readiness-Test',
     'C:\Mount',
@@ -68,6 +71,7 @@ $AllowedMountRoots = @(
 # packages. The ADK path is a package source only; the broker never writes to it.
 $AllowedPackageRoots = @(
     'C:\Dev\winpe-recovery-platform',
+    'C:\ProgramData\EVAC',
     'C:\WinPE-Recovery-Integration',
     'C:\DISM-Readiness-Test',
     'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit'
