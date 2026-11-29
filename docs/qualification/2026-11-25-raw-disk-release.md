@@ -49,7 +49,7 @@ its marked VHDX is retained as qualification evidence.
 | WIM | `f64c7bde56d7ec47c33c2399e70a9ef8c4858972bc57900d0558ead2b18ce20a` |
 | ISO | `85a3800154f3a952fea454782131c35f94679e96026b5cc2dc48d5c90307d12b` |
 
-Delivered to `\\TRUENAS\home-server\WinPE-Recovery-20261125-r3.iso` using
+Delivered to `<home-server>\WinPE-Recovery-20261125-r3.iso` using
 the verified Z: mapping. The copied SHA-256 matches the local ISO. Superseded
 share ISOs were archived under `WinPE Recovery - Old Builds`. Local r2 remains
 the immediately preceding fallback and older r1 artifacts were removed.

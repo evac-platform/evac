@@ -50,7 +50,7 @@ retained under ignored `work/` paths with `macrium-names-` and
 | ISO | `97078fa00554341d285b2fa9f66e316fc3c34911630a641be205792559a854af` |
 
 The 742,985,728-byte ISO was delivered to both
-`\\TRUENAS\home-server\WinPE-Recovery-MRIMG-preview-20261125-r2.iso` and
+`<home-server>\WinPE-Recovery-MRIMG-preview-20261125-r2.iso` and
 `E:\WinPE\WinPE-Recovery-MRIMG-preview-20261125-r2.iso`. Each destination's
 SHA-256 matched the local artifact. The previous server preview was archived;
 the preceding preview remains as a fallback locally and on Ventoy.

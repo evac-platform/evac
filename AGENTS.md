@@ -67,7 +67,7 @@ These rules apply to the entire repository.
   checksum before applying the current-plus-one-fallback retention rule there.
   Preserve other rescue tools, captured recovery
   images, analytics, and qualification records. Deliver ISO files to the
-  home-server share (`\\TRUENAS\home-server`, normally Z:) instead of the
+  home-server share (`<home-server>`, normally Z:) instead of the
   Desktop or personal/removable drives. Confirm the share mapping before
   writing, and report delivery pending if it is unavailable. Copy only the ISO
   to the share. Compare the copy's hash against `dist/` before

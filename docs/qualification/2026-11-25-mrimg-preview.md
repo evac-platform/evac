@@ -75,7 +75,7 @@ they were not independently reproduced by this block-verification run.
 | WIM | `dabf3fa069d694bf799bf05cd26cd78ce84273ec48ec80cfcd6fe06bf46ba76d` |
 | ISO | `8c2cc84e765da0c7e863fbf2d1fb10a3b8075025ee76bba77805e909ae3a5262` |
 
-The ISO was copied to the verified `\\TRUENAS\home-server` mapping as
+The ISO was copied to the verified `<home-server>` mapping as
 `WinPE-Recovery-MRIMG-preview-20261125-r1.iso`; its copied checksum matched.
 Stable r3 remains the local fallback; superseded share ISOs are archived.
 USB delivery was not requested for this preview.

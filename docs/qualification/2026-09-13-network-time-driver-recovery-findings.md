@@ -7,7 +7,7 @@ from the qualification media. It was produced by embedded commit `d2933f0` and
 passed runtime qualification, preflight, and discovery.
 
 The run proved that the Realtek USB GbE controller was usable with DHCP address
-`10.0.0.17`, gateway `10.0.0.1`, and DNS configuration. The Intel AX210 was
+a private LAN address, its gateway, and DNS configuration. The Intel AX210 was
 visible without IP configuration. This is not sufficient evidence of a missing
 Wi-Fi driver and the working Realtek driver must not be replaced.
 

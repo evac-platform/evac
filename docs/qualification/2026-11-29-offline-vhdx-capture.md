@@ -53,7 +53,7 @@ source snapshot and logs remain under ignored work/broker locations.
 
 Both ISO copies were compared to the built ISO's SHA-256 above:
 
-- `\\TRUENAS\home-server\EVAC Test Builds\EVAC-Scout-1.1.0-20261129.iso`.
+- `<home-server>\EVAC Test Builds\EVAC-Scout-1.1.0-20261129.iso`.
 - Ventoy `/WinPE/EVAC-Scout-1.1.0-20261129.iso`, on the identity-verified SanDisk
   drive (serial `03046424112125063741`), at `E:` on the build host.
 
