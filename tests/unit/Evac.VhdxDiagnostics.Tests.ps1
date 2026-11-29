@@ -17,7 +17,7 @@ Describe 'Portable VHDX source diagnostics' {
     }
     AfterAll {
         # Remove only the stand-ins this file created so they cannot leak into later test files.
-        foreach ($name in $script:createdStubs) { Remove-Item -LiteralPath "function:global:$name" -ErrorAction SilentlyContinue }
+        foreach ($name in $script:createdStubs) { Remove-Item -LiteralPath "function:$name" -ErrorAction SilentlyContinue }
         Remove-Variable -Name evacDiagnosticUiTestState -Scope Global -ErrorAction SilentlyContinue
     }
     BeforeEach {
