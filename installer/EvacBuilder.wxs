@@ -38,7 +38,7 @@
     <DirectoryRef Id="EvacDataFolder">
       <Component Id="EvacDataFolderComponent" Guid="{6B0C2A55-0E35-4C2B-9B53-7E1F4F5C8A10}" Win64="yes">
         <CreateFolder>
-          <Permission User="Users" GenericAll="yes" />
+          <Permission User="Users" GenericRead="yes" GenericWrite="yes" GenericExecute="yes" Delete="yes" />
         </CreateFolder>
       </Component>
     </DirectoryRef>

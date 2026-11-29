@@ -121,3 +121,21 @@ The report does not explain Windows's internal critical-disk classification,
 qualify a full capture with locks held, or establish that read-only succeeds
 when attempted after taking the disk offline. Full byte verification remains
 mandatory. No laptop disk was mutated during inspection of this returned USB.
+
+## Offline-option laptop result: locked metadata query failure
+
+The operator's next photo and returned SanDisk records identify operation
+`3e552807-5ef0-41a9-8f5c-adbaf6ab21e7` in `UsedSpaceOffline` mode. Preparation
+failed in `SourceVolumeLock.ReadMap` at filesystem control `0x00090064`
+(`FSCTL_GET_NTFS_VOLUME_DATA`) after the locks were acquired. The disk had not
+been taken offline yet. Zero disks verified, publication was blocked and no
+source-flag restoration errors were recorded. The failed folder contains only
+small records; its records were retained for investigation.
+
+The attempted post-lock filesystem query was an implementation error. NTFS
+regards a locked volume as dismounted. The 1.1.1 correction reads boot/MFT/$Bitmap
+metadata directly through the source disk while holding the volume locks,
+compares its map to the independent online reviewed fingerprint, then requires
+offline state before capture. Raw physical reads are sector-aligned, including
+the last partial bitmap page. NTFS 3.0/3.1 and 512-byte logical sectors are the
+supported initial scope; unsupported metadata fails before capture.

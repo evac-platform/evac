@@ -15,6 +15,30 @@ public sealed class EvacAlignedTestStream : MemoryStream {
         return base.Read(buffer,offset,count);
     }
 }
+public sealed class EvacMetadataTestStream : Stream {
+    private long position, length;
+    private readonly System.Collections.Generic.Dictionary<long,byte[]> segments = new System.Collections.Generic.Dictionary<long,byte[]>();
+    public EvacMetadataTestStream(long size) { length=size; }
+    public void Add(long offset,byte[] data) { segments.Add(offset,data); }
+    public override int Read(byte[] bytes,int offset,int count) {
+        if(position%512!=0 || count%512!=0) throw new IOException("Unaligned physical read.");
+        count=(int)Math.Min(count,length-position); Array.Clear(bytes,offset,count);
+        foreach(var item in segments) {
+            long start=Math.Max(position,item.Key), end=Math.Min(position+count,item.Key+item.Value.Length);
+            if(start<end) Buffer.BlockCopy(item.Value,(int)(start-item.Key),bytes,offset+(int)(start-position),(int)(end-start));
+        }
+        position+=count;return count;
+    }
+    public override long Position { get {return position;} set {position=value;} }
+    public override long Length {get {return length;} }
+    public override bool CanRead {get {return true;} }
+    public override bool CanSeek {get {return true;} }
+    public override bool CanWrite {get {return false;} }
+    public override void Flush() {}
+    public override long Seek(long value,SeekOrigin origin) {position=origin==SeekOrigin.Begin?value:origin==SeekOrigin.Current?position+value:length+value;return position;}
+    public override void SetLength(long value) {throw new NotSupportedException();}
+    public override void Write(byte[] b,int o,int c) {throw new NotSupportedException();}
+}
 '@
         }
         function Set-RawField($Bytes,[int]$Offset,$Value) {
@@ -98,6 +122,26 @@ public sealed class EvacAlignedTestStream : MemoryStream {
             $map=[Prime.Vhdx.RawNtfsAllocation]::ReadMap($stream,$f.Base,32MB,512)
             $map.Length | Should -Be (50000L*512)
             $map.Ranges.Count | Should -Be 2
+        } finally {$stream.Dispose()}
+    }
+    It 'streams several bitmap pages without losing runs at the page boundary' {
+        $f=New-RawFixture
+        Set-RawField $f.Bytes ($f.Base+40) ([long]2097151)
+        $bitmap=New-Object byte[] 262144
+        $bitmap[0]=3;$bitmap[131071]=128;$bitmap[131072]=1;$bitmap[262143]=0xC0
+        $record=New-RawRecord ([byte[]]@(0x22,0,2,128,0,0)) 262144 512
+        $stream=[EvacMetadataTestStream]::new((1GB+1MB))
+        $stream.Add($f.Base,[byte[]]$f.Bytes[$f.Base..($f.Base+511)])
+        $stream.Add($f.MftOffset,[byte[]]$f.Bytes[$f.MftOffset..($f.MftOffset+1023)])
+        $stream.Add($f.InfoOffset,[byte[]]$f.Bytes[$f.InfoOffset..($f.InfoOffset+1023)])
+        $stream.Add($f.RecordOffset,$record)
+        $stream.Add(($f.Base+128*512),$bitmap)
+        try {
+            $map=[Prime.Vhdx.RawNtfsAllocation]::ReadMap($stream,$f.Base,1GB,512)
+            $map.Ranges.Count | Should -Be 3
+            $map.Ranges[1].Offset | Should -Be (1MB+1048575L*512)
+            $map.Ranges[1].Length | Should -Be 1024
+            $map.Ranges[2].Offset | Should -Be (1MB+2097150L*512)
         } finally {$stream.Dispose()}
     }
     It 'decodes negative relative LCNs in fragmented bitmap runs' {

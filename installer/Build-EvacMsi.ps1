@@ -71,6 +71,7 @@ foreach ($relative in $tracked) {
 $bundleTarget = Join-Path $stage 'bundles\portable-chromium'
 [void](New-Item -ItemType Directory -Path $bundleTarget -Force)
 Copy-Item -Path (Join-Path $BrowserBundle '*') -Destination $bundleTarget -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'BUNDLED-BROWSER-NOTICE.txt') -Destination (Join-Path $stage 'bundles\BUNDLED-BROWSER-NOTICE.txt')
 foreach ($forbidden in '*.wim', '*.iso', '*.vhd', '*.vhdx', '*.mrimg') {
     if (Get-ChildItem -LiteralPath $stage -Recurse -File -Filter $forbidden) { throw "Staging contains a forbidden file type: $forbidden" }
 }

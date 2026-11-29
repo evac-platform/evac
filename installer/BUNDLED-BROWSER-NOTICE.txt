@@ -1,0 +1,35 @@
+EVAC Builder - bundled portable browser notice
+==============================================
+
+The folder "portable-chromium" next to this file is an optional component that
+EVAC Builder can add to the EVAC Scout recovery image so web pages can be
+opened inside the recovery environment. It is not part of the EVAC source code
+and is not covered by the EVAC project license.
+
+Component:  ungoogled-chromium (Windows x64 portable ZIP), based on Chromium
+Version:    156.0.8078.47 (package release 156.0.8078.47-1.1)
+Obtained:   https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/tag/156.0.8078.47-1.1
+Archive:    ungoogled-chromium_156.0.8078.47-1.1_windows_x64.zip
+SHA-256:    e8ed1486a88146bf72bfe3d22e198808560e16803a9a1ef62e6e3fc17c979800
+
+What is included, as extracted from that archive, with exact per-file hashes in
+portable-chromium\chromium-package.json:
+  - the browser runtime files from that archive (installers, Microsoft system
+    libraries and proprietary extensions are not included)
+  - LICENSE.chromium.txt   the upstream Chromium license
+  - LICENSE.packaging.txt  the upstream Windows packaging license
+  - THIRD_PARTY_NOTICES.html  the full third-party credits for this exact build
+
+Chromium and the packaging use BSD-style licenses that allow binary
+redistribution when their copyright notices, conditions and disclaimers are
+kept; those texts are in this folder. Chromium's other components keep their
+own licenses, listed in THIRD_PARTY_NOTICES.html. Source code for the browser is
+available from the project links above and from https://www.chromium.org/.
+
+The small "recovery-pdh" compatibility adapter in the same folder is EVAC
+project code (GPL-3.0-or-later); its source is SOURCE.recovery-pdh.c and its
+license is LICENSE.recovery-pdh.txt.
+
+The browser has no automatic updater and is provided without warranty. EVAC and
+this installer are not affiliated with or endorsed by Google, the Chromium
+project or the ungoogled-chromium project.
