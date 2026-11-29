@@ -3,16 +3,22 @@ Describe 'Portable VHDX source diagnostics' {
     BeforeAll {
         $root=Resolve-Path (Join-Path $PSScriptRoot '../..')
         Import-Module (Join-Path $root 'tools/VhdxDiagnostics/Evac.VhdxDiagnostics.psm1') -Force
+        $script:createdStubs = @()
         if (-not (Get-Command Set-Disk -ErrorAction SilentlyContinue)) {
-            function global:Set-Disk { [CmdletBinding()]param($Number,$IsReadOnly,$IsOffline); throw 'Must be mocked.' }
+            function global:Set-Disk { [CmdletBinding()]param($Number,$IsReadOnly,$IsOffline); throw 'Must be mocked.' }; $script:createdStubs += 'Set-Disk'
         }
         if (-not (Get-Command Get-Partition -ErrorAction SilentlyContinue)) {
-            function global:Get-Partition { [CmdletBinding()]param($DriveLetter,$DiskNumber,$PartitionNumber); throw 'Must be mocked.' }
+            function global:Get-Partition { [CmdletBinding()]param($DriveLetter,$DiskNumber,$PartitionNumber); throw 'Must be mocked.' }; $script:createdStubs += 'Get-Partition'
         }
         if (-not (Get-Command Get-Disk -ErrorAction SilentlyContinue)) {
-            function global:Get-Disk { [CmdletBinding()]param($Number); throw 'Must be mocked.' }
+            function global:Get-Disk { [CmdletBinding()]param($Number); throw 'Must be mocked.' }; $script:createdStubs += 'Get-Disk'
         }
         if (-not ('Evac.Diagnostics.VolumeLockProbe' -as [type])) { Add-Type -Path (Join-Path $root 'tools/VhdxDiagnostics/VolumeLockProbe.cs') }
+    }
+    AfterAll {
+        # Remove only the stand-ins this file created so they cannot leak into later test files.
+        foreach ($name in $script:createdStubs) { Remove-Item -LiteralPath "function:global:$name" -ErrorAction SilentlyContinue }
+        Remove-Variable -Name evacDiagnosticUiTestState -Scope Global -ErrorAction SilentlyContinue
     }
     BeforeEach {
         $script:diagnosticSource=[pscustomobject]@{Number=7;FriendlyName='Fixture';UniqueId='fixture-source'
