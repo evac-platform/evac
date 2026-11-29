@@ -36,6 +36,22 @@ Describe 'Prime.ImageManagement' {
         Remove-Module Scout.BuildPlanning -ErrorAction SilentlyContinue
     }
 
+    It 'uses the runtime version for default WIM and ISO names including minor revisions' {
+        Mock -ModuleName Scout.BuildPlanning Get-ScoutBrokerWimMetadata {
+            [pscustomobject]@{Path=$sourceWim;SizeBytes=3;Sha256=('a'*64);MetadataAvailable=$false;Images=@();InspectionErrors=@()}
+        }
+        $versionPlatformRoot=Join-Path $TestDrive 'versioned-platform'
+        [void][IO.Directory]::CreateDirectory((Join-Path $versionPlatformRoot 'launcher'))
+        [void][IO.Directory]::CreateDirectory((Join-Path $versionPlatformRoot 'src/Example'))
+        foreach($version in @('1.1.1','1.1.1.2')) {
+            [IO.File]::WriteAllText((Join-Path $versionPlatformRoot 'launcher/config.psd1'),("@{Platform=@{Version='"+$version+"'}}"))
+            $plan=New-ScoutImageBuildPlan -SourceWim $sourceWim -ImageIndex 1 -PlatformRoot $versionPlatformRoot -IncludeIso
+            [IO.Path]::GetFileName($plan.OutputWim) | Should -Be ('EVAC-Scout-'+$version+'.wim')
+            [IO.Path]::GetFileName($plan.OutputIso) | Should -Be ('EVAC-Scout-'+$version+'.iso')
+            $plan.BuildIdentity.PlatformVersion | Should -Be $version
+        }
+    }
+
     It 'hashes an explicitly supplied WIM without changing it' {
         $before = Get-Item -LiteralPath $sourceWim
 

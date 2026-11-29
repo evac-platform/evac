@@ -107,7 +107,7 @@ $btnOut = New-Button 'Browse...' 622 142 100; $btnOut.Anchor = 'Top,Right'
 $form.Controls.AddRange(@($txtOut, $btnOut))
 
 $form.Controls.Add((New-Label 'File name (no extension)' 12 178))
-$txtName = New-TextBox 12 198 300 ('EVAC-Scout-' + (Get-Date -Format 'yyyyMMdd'))
+$txtName = New-TextBox 12 198 300 (Get-ScoutBuilderDefaultBaseName -PlatformRoot (Split-Path $buildRoot -Parent))
 $txtName.Anchor = 'Top,Left'
 $form.Controls.Add($txtName)
 

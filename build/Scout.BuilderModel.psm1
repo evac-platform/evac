@@ -8,6 +8,17 @@
 
 Set-StrictMode -Version Latest
 
+function Get-ScoutBuilderDefaultBaseName {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$PlatformRoot)
+    $config=Import-PowerShellDataFile -LiteralPath (Join-Path $PlatformRoot 'launcher/config.psd1')
+    $version=[string]$config.Platform.Version
+    if ($version -notmatch '^\d+\.\d+\.\d+(?:\.\d+)?$') {
+        throw 'Platform.Version must have three or four numeric components before building media.'
+    }
+    return 'EVAC-Scout-'+$version
+}
+
 function Test-ScoutBuilderRequest {
     <#
     .SYNOPSIS
@@ -471,6 +482,7 @@ function Start-ScoutAdkInstaller {
 }
 
 Export-ModuleMember -Function @(
+    'Get-ScoutBuilderDefaultBaseName'
     'Test-ScoutBuilderRequest'
     'Get-ScoutBuilderOutputPath'
     'ConvertTo-ScoutBuildArgumentList'

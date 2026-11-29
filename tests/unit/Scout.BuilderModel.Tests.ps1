@@ -16,6 +16,15 @@ Describe 'Scout.BuilderModel' {
         }
     }
 
+    It 'uses the configured three- or four-part version without a date suffix' {
+        $platform=Join-Path $TestDrive 'version-platform'
+        [void][IO.Directory]::CreateDirectory((Join-Path $platform 'launcher'))
+        foreach($version in @('1.1.1','1.1.1.2')) {
+            [IO.File]::WriteAllText((Join-Path $platform 'launcher/config.psd1'),("@{Platform=@{Version='"+$version+"'}}"))
+            Get-ScoutBuilderDefaultBaseName -PlatformRoot $platform | Should -Be ('EVAC-Scout-'+$version)
+        }
+    }
+
     Context 'Test-ScoutBuilderRequest' {
         It 'accepts a complete request' {
             $r = Test-ScoutBuilderRequest -SourceWim $script:wim -OutputFolder $script:out -BaseName 'EVAC-Scout-1'

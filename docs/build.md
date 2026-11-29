@@ -1,5 +1,17 @@
 # Build design
 
+## Build numbers and filenames
+
+Future media use `EVAC-Scout-1.1.X.wim` and `.iso`. Increment X for a new build;
+small revisions of that build append Y, for example `EVAC-Scout-1.1.1.1.iso`.
+The next reserved source version is **1.1.1**. Update `Platform.Version` in
+`launcher/config.psd1` to the next unused version before assembling media;
+planning/review does not increment it. Builder defaults and CLI default output
+paths use this configured version. Runtime/provenance version and artifact
+names must agree. Dates remain in provenance and qualification records, and
+historical media retain their original names. Do not append a date or `-rN`.
+
+
 ## 1.0 source release -- 2026-11-25
 
 The platform configuration version is 1.0.0. Build instructions require your
@@ -278,7 +290,7 @@ additionally requires `-AllowOutputReplacement`.
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -IncludeIso `
-    -OutputIso ./dist/EVAC-Scout.iso `
+    -OutputIso ./dist/EVAC-Scout-1.1.1.iso `
     -ConfirmBuild
 ```
 
@@ -306,7 +318,7 @@ After a build, verify the generated WIM and provenance independently:
 
 ```powershell
 ./build/Test-ScoutBuildArtifact.ps1 `
-    -OutputWim ./dist/EVAC-Scout.wim `
+    -OutputWim ./dist/EVAC-Scout-1.1.1.wim `
     -SourceWim $sourceWim `
     -BuildProfilePath ./build/profiles/EVAC-Scout.amd64.psd1
 ```
@@ -350,8 +362,8 @@ The guarded executor implements these steps:
    and query the mounted image to prove every mandatory package is installed;
 4. copy the canonical `src/` runtime, launcher, and approved plugin payloads;
 5. configure startup, validate content, and safely unmount;
-6. write `dist/EVAC-Scout.wim` as the primary artifact; and
-7. optionally write `dist/EVAC-Scout.iso` only when explicitly requested.
+6. write `dist/EVAC-Scout-<version>.wim` as the primary artifact; and
+7. optionally write `dist/EVAC-Scout-<version>.iso` only when explicitly requested.
 
 The pipeline never modifies source media in place or automatically downloads
 ADK, WinPE, drivers, Windows images, or third-party binaries. Intermediate and

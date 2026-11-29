@@ -44,8 +44,14 @@ These rules apply to the entire repository.
   Confirm the guest boot source with `wpeutil UpdateBootInfo` and `PEBootType`
   (`Ramdisk:OpticalDrive` for DVD). A command prompt or recovery payload on a
   disk does not establish that the attached ISO booted.
-- Use the build computer's local calendar date for the `yyyyMMdd` part of
-  artifact names. WinPE, VM and analytics timestamps can be inaccurate.
+- User build numbering preference (2026-11-29): future builds use `1.1.X`,
+  incrementing X for each new build; small revisions use `1.1.X.Y`, starting Y
+  at 1 and incrementing it within that build. The next unused build is 1.1.1.
+  Before building, set `launcher/config.psd1` Platform.Version to the chosen
+  unused version so runtime identity, provenance and artifact names agree.
+  Name media `EVAC-Scout-<version>.wim` and `.iso`; do not append dates or `-rN`.
+  Planning/review must not consume a version. Keep timestamps in provenance and
+  qualification records, and preserve existing historical artifact names.
 - User build retention/delivery preference (updated 2026-11-24): test only the latest
   build, and keep exactly one previous build as a fallback. After a replacement
   build passes artifact verification and boot testing, keep the current build
