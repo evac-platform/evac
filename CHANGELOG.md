@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added the EVAC Builder window (`build/Start-EvacBuilder.ps1`) and an MSI
+  installer for it (`installer/`). It builds a WIM or ISO from the installed
+  Windows ADK WinPE add-on through the existing build script, ships the portable
+  browser with its notices, and can copy the ISO to a pre-formatted FAT32 USB
+  stick. The elevation broker also accepts the dedicated `C:\ProgramData\EVAC`
+  folder for installed copies.
 - Fixed the offline used-space option failing on `FSCTL_GET_NTFS_VOLUME_DATA`
   after locking NTFS. The locked path reads boot/MFT/$Bitmap metadata from the
   disk and checks it against the reviewed online map. Full read-back and source

@@ -186,6 +186,17 @@ the first build came from the official WiX 3.14.1 release
 `6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31`). The MSI is
 unsigned (code signing is a separate decision).
 
+Release build (2026-11-29, branch `release/1.1`, commit
+`ebbc56c209e968e159ce4782c0e8a32fef5b0fba`, clean tree):
+`dist/EVAC-Builder-1.1.0-x64.msi`, 148,203,121 bytes, SHA-256
+`ddf1943dfaa906e757581387b3e63adab16294fa55e38c1750194796014d09b1`, 197 files,
+platform version 1.1.0. It contains none of the 1.1.1 development work on `main`.
+Checked by an administrative extract (no install): product properties, no
+images, wireless or diagnostics files, the browser bundle byte-identical to the
+prepared one, and the bundled-browser notice present. An earlier build of the
+same installer from `main` was installed on a test PC and produced a valid
+WIM and ISO through the updated broker; this release build has not itself been
+installed or booted. The MSI is unsigned.
 First 1.1.0 build (2026-11-29, commit `11e47d7e3376287753ea40fcf8755602e93ab925`,
 clean tree): `dist/EVAC-Builder-1.1.0-x64.msi`, 148,202,992 bytes, SHA-256
 `b52317d9ed00dd31d2417cc7825739a2f353309433223ac761e7cc58be41501e`, 196 files.
