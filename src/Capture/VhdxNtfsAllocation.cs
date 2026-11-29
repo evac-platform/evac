@@ -131,6 +131,13 @@ namespace Prime.Vhdx {
             using (var privilege = new VolumePrivilege())
             using (SafeFileHandle volume = Native.CreateFile(path, 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) {
                 if (volume.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+                return ReadHeldMap(volume, diskNumber, partitionOffset, partitionLength, logicalSector);
+
+            }
+        }
+
+        internal static NtfsAllocationMap ReadHeldMap(SafeFileHandle volume, uint diskNumber,
+                                                      long partitionOffset, long partitionLength, uint logicalSector) {
                 byte[] extents = Query(volume, VolumeDiskExtents, 32);
                 if (BitConverter.ToUInt32(extents, 0) != 1 ||
                     BitConverter.ToUInt32(extents, 8) != diskNumber ||
@@ -166,7 +173,6 @@ namespace Prime.Vhdx {
                     reader.AddPage(page, bytes, !ok);
                 }
                 return reader.GetMap();
-            }
         }
 
         private static void ValidateNtfsOrigin(uint diskNumber, long offset, uint sector,
@@ -189,7 +195,7 @@ namespace Prime.Vhdx {
             }
         }
 
-        private static byte[] Query(SafeFileHandle volume, uint control, int capacity, int minimum = 0) {
+        internal static byte[] Query(SafeFileHandle volume, uint control, int capacity, int minimum = 0) {
             byte[] buffer = new byte[capacity];
             int bytes;
             if (!DeviceIoControl(volume, control, null, 0, buffer, buffer.Length, out bytes, IntPtr.Zero))
@@ -200,4 +206,46 @@ namespace Prime.Vhdx {
             return buffer;
         }
     }
+
+    // Locks are held across allocation discovery until the source is offline.
+    // Closing the handle releases the lock without forcing a dismount.
+    public sealed class SourceVolumeLock : IDisposable {
+        private SafeFileHandle handle;
+        private uint diskNumber, sector;
+        private long offset, length;
+        public void Acquire(string volumePath, uint disk, long partitionOffset, long partitionLength, uint logicalSector) {
+            const string prefix = @"\\?\Volume";
+            string path = (volumePath ?? "").TrimEnd('\\');
+            Guid id;
+            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                !Guid.TryParseExact(path.Substring(prefix.Length), "B", out id) || handle != null ||
+                (logicalSector != 512 && logicalSector != 4096) || partitionOffset < 0 || partitionLength <= 0 ||
+                partitionOffset % logicalSector != 0 || partitionLength % logicalSector != 0)
+                throw new ArgumentException("A fresh bound source volume and valid geometry are required.");
+            try {
+                using (var privilege = new VolumePrivilege()) {
+                    handle = Native.CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                    if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    byte[] extents = NtfsAllocation.Query(handle, 0x00560000, 32);
+                    if (BitConverter.ToUInt32(extents, 0) != 1 || BitConverter.ToUInt32(extents, 8) != disk ||
+                        BitConverter.ToInt64(extents, 16) != partitionOffset || BitConverter.ToInt64(extents, 24) != partitionLength)
+                        throw new InvalidDataException("Source volume extent changed before lock.");
+                    uint bytes;
+                    if (!LockVolume(handle, 0x00090018, IntPtr.Zero, 0, IntPtr.Zero, 0, out bytes, IntPtr.Zero))
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), "Source volume lock failed before offline capture.");
+                }
+                diskNumber=disk; offset=partitionOffset; length=partitionLength; sector=logicalSector;
+            } catch { Dispose(); throw; }
+        }
+        [DllImport("kernel32.dll", EntryPoint="DeviceIoControl", SetLastError=true)]
+        private static extern bool LockVolume(SafeFileHandle device, uint code, IntPtr input, uint inputBytes,
+            IntPtr output, uint outputBytes, out uint returned, IntPtr overlapped);
+        public NtfsAllocationMap ReadMap() {
+            if (handle == null || handle.IsInvalid || handle.IsClosed) throw new InvalidOperationException("Source volume is not locked.");
+            using (var privilege = new VolumePrivilege())
+                return NtfsAllocation.ReadHeldMap(handle, diskNumber, offset, length, sector);
+        }
+        public void Dispose() { if (handle != null) { handle.Dispose(); handle=null; } }
+    }
+
 }

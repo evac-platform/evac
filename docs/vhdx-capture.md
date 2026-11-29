@@ -30,6 +30,18 @@ drive with existing Scout media. It saves discovery first and separately offers
 reviewed disk-flag and volume-lock probes, retaining errors and cleanup results.
 The kit does not change the capture engine or qualify the failed image.
 
+The capture menu also offers **3. Used space - take disk offline (test)**
+(`Mode=UsedSpaceOffline`). It does not request the read-only disk attribute.
+It opens and locks each explicitly bound source filesystem volume, reads NTFS
+allocation through those same locked handles, confirms the reviewed map digest,
+then requires the selected disk to become offline. Locks are closed only after
+offline state is confirmed. Copying and full sparse read-back require that disk
+to remain offline; failure to lock, obtain the map or take the disk offline
+stops before copying. Original disk flags are restored on all exit paths.
+This is a laptop test option, not a claim of hardware capture qualification.
+`source-protection.json` and `failure.json` retain established protection state
+on failed attempts as well as successful ones. Existing modes are unchanged.
+
 Option 18 offers **Used space** and **Whole disk**. Used space validates the
 volume's native disk extent against the selected partition and turns the NTFS
 bitmap into disk-relative ranges. The previous r3 ISO offers whole-disk capture.

@@ -46,7 +46,7 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
             foreach ($d in @($storage.Disks | Where-Object {$_.StableId -in @('source','source-two')})) {
                 $p = $Protection
                 if ($d.IsOffline -ne $p.IsOffline -or $d.IsReadOnly -ne $p.IsReadOnly) { throw 'Source flags must match the established protection.' }
-                if ($null -eq $p.WindowsRefusal -and (-not $d.IsOffline -or -not $d.IsReadOnly)) { throw 'All sources must be quiescent before any clone.' }
+                if ($null -eq $p.WindowsRefusal -and (-not $d.IsOffline -or (-not $d.IsReadOnly -and $plan.Parameters.Mode -ne 'UsedSpaceOffline'))) { throw 'All sources must be quiescent before any clone.' }
             }
             [IO.File]::WriteAllText($OutputPath, 'mock disk image')
             $method = if ($null -ne $SparseMap) {'PreservedBytesAndOmittedZerosComparisonAndSha256'} else {'FullLogicalByteComparisonAndSha256'}
@@ -312,4 +312,85 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         $storage.Disks[0].IsOffline | Should -BeFalse
         $storage.Disks[0].IsReadOnly | Should -BeFalse
     }
+    Context 'Explicit used-space offline option' {
+        BeforeEach {
+            $offlineEvents=New-Object 'System.Collections.Generic.List[string]'
+            $storage.Partitions[0].AccessPaths=@('Q:\','\\?\Volume{11111111-1111-1111-1111-111111111111}\')
+            Mock -ModuleName Prime.VhdxCapture Get-PrimeVhdxSparseMap {
+                [pscustomobject]@{Sha256=('b'*64);PayloadBytes=[UInt64]32MB;Ranges=@()}
+            }
+            Mock -ModuleName Prime.VhdxCapture ConvertTo-PrimeVhdxSparseMap {
+                [pscustomobject]@{Sha256=('b'*64);PayloadBytes=[UInt64]32MB;Ranges=@()}
+            }
+            Mock -ModuleName Prime.VhdxCapture New-PrimeVhdxSourceVolumeLock {
+                $guard=[pscustomobject]@{}
+                $guard | Add-Member ScriptMethod Acquire {param($path,$disk,$offset,$length,$sector) $offlineEvents.Add('lock')}
+                $guard | Add-Member ScriptMethod ReadMap { $offlineEvents.Add('map'); [pscustomobject]@{TestMap=$true} }
+                $guard | Add-Member ScriptMethod Dispose { $offlineEvents.Add('release') }
+                return $guard
+            }
+            $plan=New-PrimeVhdxCapturePlan @arguments -Mode UsedSpaceOffline
+            $challenge=New-PrimeOperationConfirmationChallenge $plan
+        }
+        It 'takes the source offline without attempting read-only and keeps full verification' {
+            Mock -ModuleName Prime.VhdxCapture Set-Disk {
+                param($Number,$IsReadOnly,$IsOffline)
+                if ($PSBoundParameters.ContainsKey('IsReadOnly')) {throw 'Read-only must not be attempted'}
+                if ($PSBoundParameters.ContainsKey('IsOffline')) {
+                    $offlineEvents.Add('offline '+$IsOffline)
+                    $storage.Disks[0].IsOffline=$IsOffline
+                }
+            }
+            $result=Invoke-TestVhdxCapture
+            $result.Status | Should -Be Succeeded
+            ($offlineEvents -join ',') | Should -Be 'lock,map,offline True,release,offline False'
+            $manifest=Get-Content (Join-Path $result.CaptureSetPath 'capture-set.json') -Raw | ConvertFrom-Json
+            $manifest.Disks[0].SourceProtection.IsOffline | Should -BeTrue
+            $manifest.Disks[0].SourceProtection.IsReadOnly | Should -BeFalse
+            $manifest.Disks[0].Verification.Method | Should -Be 'PreservedBytesAndOmittedZerosComparisonAndSha256'
+            $storage.Disks[0].IsOffline | Should -BeFalse
+        }
+        It 'stops before copying if offline is refused and saves the actual protection state' {
+            Mock -ModuleName Prime.VhdxCapture Set-Disk { throw 'mock offline refusal' }
+            {Invoke-TestVhdxCapture} | Should -Throw '*offline refusal*'
+            Should -Invoke -ModuleName Prime.VhdxCapture Invoke-PrimeVhdxNativeCapture -Times 0
+            ($offlineEvents -join ',') | Should -Be 'lock,map,release'
+            $failure=Get-Content (Join-Path $plan.Parameters.StagingPath 'failure.json') -Raw | ConvertFrom-Json
+            $failure.CaptureMode | Should -Be 'UsedSpaceOffline'
+            $failure.SourceProtection.source.IsOffline | Should -BeFalse
+            $failure.SourceProtection.source.WindowsRefusal | Should -BeLike '*offline refusal*'
+            $failure.PublicationBlocked | Should -BeTrue
+        }
+        It 'closes the acquired handle if volume locking fails' {
+            Mock -ModuleName Prime.VhdxCapture New-PrimeVhdxSourceVolumeLock {
+                $guard=[pscustomobject]@{}
+                $guard | Add-Member ScriptMethod Acquire {throw 'mock lock refused'}
+                $guard | Add-Member ScriptMethod Dispose {$offlineEvents.Add('release')}
+                return $guard
+            }
+            {Invoke-TestVhdxCapture} | Should -Throw '*lock refused*'
+            ($offlineEvents -join ',') | Should -Be 'release'
+            Should -Invoke -ModuleName Prime.VhdxCapture Set-Disk -Times 0
+            Should -Invoke -ModuleName Prime.VhdxCapture Invoke-PrimeVhdxNativeCapture -Times 0
+        }
+        It 'rejects an allocation change under locks before taking the disk offline' {
+            Mock -ModuleName Prime.VhdxCapture ConvertTo-PrimeVhdxSparseMap {
+                [pscustomobject]@{Sha256=('c'*64);PayloadBytes=[UInt64]32MB;Ranges=@()}
+            }
+            {Invoke-TestVhdxCapture} | Should -Throw '*allocation changed*'
+            Should -Invoke -ModuleName Prime.VhdxCapture Set-Disk -Times 0
+            Should -Invoke -ModuleName Prime.VhdxCapture Invoke-PrimeVhdxNativeCapture -Times 0
+            ($offlineEvents -join ',') | Should -Be 'lock,map,release'
+        }
+        It 'retains offline protection evidence and restores flags after a read-back failure' {
+            Mock -ModuleName Prime.VhdxCapture Invoke-PrimeVhdxNativeCapture {throw 'mock logical disk mismatch'}
+            {Invoke-TestVhdxCapture} | Should -Throw '*logical disk mismatch*'
+            $failure=Get-Content (Join-Path $plan.Parameters.StagingPath 'failure.json') -Raw | ConvertFrom-Json
+            $failure.SourceProtection.source.IsOffline | Should -BeTrue
+            $failure.SourceProtection.source.IsReadOnly | Should -BeFalse
+            $storage.Disks[0].IsOffline | Should -BeFalse
+            $failure.PublicationBlocked | Should -BeTrue
+        }
+    }
+
 }

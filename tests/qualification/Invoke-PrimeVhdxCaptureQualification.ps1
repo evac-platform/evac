@@ -13,6 +13,7 @@ param(
     [Parameter(Mandatory)][switch]$DisposableInfrastructure,
     [Parameter(Mandatory)][switch]$ConfirmFixtureInitialization,
     [Parameter(Mandatory)][switch]$ConfirmCapture,
+    [ValidateSet('WholeDisk','UsedSpace','UsedSpaceOffline')][string]$Mode = 'WholeDisk',
     [string]$RuntimeRoot = (Join-Path $env:SystemDrive 'EVAC')
 )
 $ErrorActionPreference='Stop'
@@ -100,11 +101,11 @@ foreach ($fixture in $fixtures) {
     try { [PrimeFixtureSeed]::Write(('\\.\PhysicalDrive'+$disk.DiskNumber), ([long]$disk.SizeBytes-16MB)) }
     finally { $disk=Get-SelectedFixture $fixture.StableId; Set-Disk -Number $disk.DiskNumber -IsOffline $false }
 }
-$plan=New-PrimeVhdxCapturePlan -SourceDiskStableId $SourceDiskStableId -DestinationDiskStableId $DestinationDiskStableId -DestinationPartitionStableId $DestinationPartitionStableId -DestinationRoot $DestinationRoot -Name 'Disposable GPT-MBR P2V qualification'
+$plan=New-PrimeVhdxCapturePlan -SourceDiskStableId $SourceDiskStableId -DestinationDiskStableId $DestinationDiskStableId -DestinationPartitionStableId $DestinationPartitionStableId -DestinationRoot $DestinationRoot -Name 'Disposable GPT-MBR P2V qualification' -Mode $Mode
 Write-Host ($plan | ConvertTo-Json -Depth 16)
 Write-Host 'Confirmed capture includes temporary flags, native clone, full logical read-back, restoration, hashes and publication.'
 $challenge=New-PrimeOperationConfirmationChallenge $plan
-$report=[ordered]@{SchemaId='evac.vhdx-qualification';AtUtc=[DateTime]::UtcNow.ToString('o');RuntimeIdentity=$identity;SourceIds=$SourceDiskStableId;GenuineWindowsBootTested=$false;ApplicationChecksTested=$false}
+$report=[ordered]@{SchemaId='evac.vhdx-qualification';AtUtc=[DateTime]::UtcNow.ToString('o');RuntimeIdentity=$identity;Mode=$Mode;SourceIds=$SourceDiskStableId;GenuineWindowsBootTested=$false;ApplicationChecksTested=$false}
 try {
     $result=Invoke-PrimeVhdxCapture -Plan $plan -Challenge $challenge -ConfirmedPlanId $plan.OperationId -ConfirmationText Y -CleanShutdownConfirmed -RuntimeIdentity $identity
     $report.Status='Passed';$report.Result=$result

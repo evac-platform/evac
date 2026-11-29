@@ -95,3 +95,29 @@ Delivered the diagnostic kit to the identity-verified SanDisk tools partition at
 files were compared against the local package, including source/license
 SHA-256 entries. Existing captures and ISO files were not changed. Use option
 4, Both checks, on the laptop and retain its JSON report for investigation.
+
+## Laptop diagnostic results - 2026-11-29
+
+Inspected the returned report `diagnostic-20261129-125853-33fadd23.json` from
+12:58-12:59 EST. It binds to the same Samsung 970 EVO Plus 500 GB NVMe source
+and partition layout as the failed capture. WinPE is 5.1.26100.1, booted from
+`Ramdisk:OpticalDrive`, with Windows directory `X:\windows`.
+
+- Source `IsBoot=false`, `IsSystem=false`; no page files were found.
+- `Set-Disk -IsReadOnly true` failed with `StorageWMI 41009,Set-Disk` and
+  "Operation not supported on a critical disk." This confirms the actual
+  refusal despite the disk not being reported boot/system.
+- An independent `Set-Disk -IsOffline true` succeeded. The diagnostic restored
+  the original online/read-write state, with no restoration errors.
+- Both the EFI FAT32 volume and Windows NTFS volume were locked together
+  successfully. Both locks released without errors.
+- The combined probe and final discovery completed without a probe error.
+
+The current capture fallback stops attempting protection after a read-only
+refusal and therefore skips the independent offline operation demonstrated
+here to work. The evidence supports investigating independent flag handling
+and held volume locks for a stable allocation-map/capture/read-back sequence.
+The report does not explain Windows's internal critical-disk classification,
+qualify a full capture with locks held, or establish that read-only succeeds
+when attempted after taking the disk offline. Full byte verification remains
+mandatory. No laptop disk was mutated during inspection of this returned USB.

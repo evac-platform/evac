@@ -9,8 +9,8 @@ function Invoke-PrimeTuiVhdxCapture {
         if ($inventoryResult.Status -ne 'Succeeded') { throw ($inventoryResult.Errors.Message -join '; ') }
         $inventory = $inventoryResult.Data
         $disks = @($inventory.Disks)
-        Write-Host 'WHOLE-DISK VHDX CAPTURE - Server to VM migration'
-        Write-Host 'Cleanly shut down the server, then boot WinPE. Select ALL OS and application-data disks.'
+        Write-Host 'WHOLE-DISK VHDX CAPTURE'
+        Write-Host 'Cleanly shut down Windows, then boot EVAC Scout. Select ALL OS and application-data disks.'
         for ($i=0; $i -lt $disks.Count; $i++) {
             $disk = $disks[$i]
             Write-Host ('{0}. Disk {1}: {2}; {3:N2} GiB; {4}; {5}; ID {6}' -f ($i+1),$disk.DiskNumber,$disk.FriendlyName,($disk.SizeBytes/1GB),$disk.PartitionStyle,$disk.BusType,$disk.StableId)
@@ -40,14 +40,15 @@ function Invoke-PrimeTuiVhdxCapture {
         $destination = $destinations[$number-1]
         $access = @($destination.AccessPaths | Where-Object { $_ -match '^[A-Za-z]:\\$' })
         if ($access.Count -ne 1) { throw 'Destination needs one unambiguous drive-root access path; use the command API for other mounts.' }
-        $name = ([string](Read-Host 'Capture name, for example Office Server (blank cancels)')).Trim()
+        $name = ([string](Read-Host 'Capture name, for example Laptop (blank cancels)')).Trim()
         if (-not $name) { return $State }
-        $choice = ([string](Read-Host 'Capture mode: 1 = Used space (skip NTFS free clusters), 2 = Whole disk (every sector), blank cancels')).Trim()
+        $choice = ([string](Read-Host 'Capture mode: 1 = Used space (skip NTFS free clusters), 2 = Whole disk (every sector), 3 = Used space - take disk offline (test), blank cancels')).Trim()
         if (-not $choice) { return $State }
         $mode = switch ($choice) {
             '1' { 'UsedSpace' }
             '2' { 'WholeDisk' }
-            default { throw 'Select capture mode 1 or 2.' }
+            '3' { 'UsedSpaceOffline' }
+            default { throw 'Select capture mode 1, 2 or 3.' }
         }
         $planned = Prime.Commands\Invoke-PrimeCommand -Name capture.vhdx.plan -Context $State.PlatformContext -Parameters @{
             SourceDiskStableId=@($selected.StableId); DestinationDiskStableId=$destination.ParentDiskStableId
@@ -60,7 +61,7 @@ function Invoke-PrimeTuiVhdxCapture {
         foreach ($source in @($plan.Parameters.Sources)) {
             Write-Host ('SOURCE ID {0}: {1:N2} GiB, {2}, {3}, {4} partitions -> {5}' -f $source.StableId,($source.SizeBytes/1GB),$source.PartitionStyle,$source.BootRecommendation,@($source.Partitions).Count,$source.FileName)
             Write-Host ('  Original flags: offline={0}, read-only={1}; these will be restored.' -f $source.OriginalIsOffline,$source.OriginalIsReadOnly)
-            if ($mode -eq 'UsedSpace') { Write-Host ('  Estimated VHDX payload: {0:N2} GiB' -f ($source.SparsePayloadBytes/1GB)) }
+            if ($mode -in @('UsedSpace','UsedSpaceOffline')) { Write-Host ('  Estimated VHDX payload: {0:N2} GiB' -f ($source.SparsePayloadBytes/1GB)) }
         }
         Write-Host ('DESTINATION disk ID {0}, partition ID {1}' -f $plan.Parameters.DestinationDiskStableId,$plan.Parameters.DestinationPartitionStableId)
         Write-Host ('STAGING: '+$plan.Parameters.StagingPath)

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added an explicit used-space VHDX capture option that requires the selected
+  source disk offline without setting its read-only attribute. Volume locks
+  protect allocation discovery until offline state is established; full
+  read-back, original-state restoration and verified publication remain required.
+  Failed captures now retain their source-protection state.
+
+
 - Added the EVAC Builder window (`build/Start-EvacBuilder.ps1`): builds a WIM or
   ISO from the installed Windows ADK WinPE add-on through the existing build
   script (review plan, then confirmed build) and can copy the ISO to a
