@@ -2,20 +2,22 @@
 
 ## Current status - 2026-11-29
 
-- Latest experimental test media: `EVAC-Scout-1.1.0-20261129.iso`, adding
-  **Used space - take disk offline (test)** for VHDX capture. All 1,179 unit
-  tests and 16 artifact checks passed; copies on the home server (`EVAC Test
-  Builds`) and Ventoy are hash-verified. The VM reached the menu, but console
-  input prevented optical-source confirmation and a native capture rehearsal.
-  See [test-media record](qualification/2026-11-29-offline-vhdx-capture.md).
+- Latest experimental build: `EVAC-Scout-1.1.1.iso` corrects the locked-volume
+  allocation-map query in **Used space - take disk offline (test)**. All 63
+  capture regression tests and 16 artifact checks passed. Native capture remains
+  unqualified. Server (`EVAC Test Builds`) and Ventoy copies are hash-verified;
+  the VM menu was observed, with optical-source qualification still incomplete.
+  See [test-media record](qualification/2026-11-29-scout-1.1.1.md).
 - The last fully recorded verified server-root media remains
   `EVAC-Scout-1.1.0-20261128.iso`; see
   [Scout qualification](qualification/2026-11-26-evac-scout-vm-boot.md).
 - Operator confirms successful Maximum-compression capture and restore.
   The exact build, restore mode and subsequent Windows boot were not supplied.
 - Wi-Fi still fails on the operator's hardware.
-- VHDX testing is in progress; the latest attempt failed read-back verification
-  with a logical-disk mismatch. Investigation is open; VM boot remains unqualified.
+- VHDX testing is in progress; the latest offline-option attempt failed a locked
+  filesystem query before copying. Build 1.1.1 corrects that code path and awaits
+  laptop retest. The earlier online capture failed logical-byte read-back.
+  Captured-Windows VM boot remains unqualified.
   See [operator report](qualification/2026-11-29-operator-status.md).
 - Historical checkpoints below describe their original builds. Their delivery,
   pending-test and priority statements do not override this current status.
