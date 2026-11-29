@@ -80,3 +80,19 @@ reported; not independently observed.
 
 Not yet reported: capture completion, wireless, the portable browser, and
 Windows booting after a restore.
+
+## 20261128 - rebuild with the clearer VHDX capture messages
+
+Built from clean commit `c3cc29441093fc77252340b4a2a0aaf9ca4b28da` with the same
+inputs as r2 (portable browser included); adds the required/available space
+detail in the VHDX capture free-space message and removes the product-specific
+wording from the capture screens.
+
+- `dist/EVAC-Scout-1.1.0-20261128.wim`: provenance records zero modified or
+  untracked files; `Test-ScoutBuildArtifact` `IsValid` true.
+- `dist/EVAC-Scout-1.1.0-20261128.iso`
+  SHA-256 `7b4ca0f6373bceb884a0e6032b3d61c12b7aa9ee878f7397f171cf6d573b2b5e`
+- Exact-ISO boot in the disposable Generation 2 VM reached the EVAC Prime main
+  menu (six entries). No capture, restore or wipe was run on this build.
+- Delivered to the home-server share root (hash-verified); r2 moved to
+  `WinPE Recovery - Old Builds`. Not copied to the Ventoy stick.
