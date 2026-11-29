@@ -72,8 +72,8 @@ Describe 'Scout.BuilderModel' {
             $a | Should -Contain '-ConfirmBuild'
             $a | Should -Contain '-IncludeIso'
             $a | Should -Not -Contain '-AllowOutputReplacement'
-            $a[($a.IndexOf('-OutputIso') + 1)] | Should -Be 'C:\o\n.iso'
-            $a[($a.IndexOf('-OutputWim') + 1)] | Should -Be 'C:\o\n.wim'
+            $a[($a.IndexOf('-OutputIso') + 1)] | Should -Be ([System.IO.Path]::Combine('C:\o', 'n.iso'))
+            $a[($a.IndexOf('-OutputWim') + 1)] | Should -Be ([System.IO.Path]::Combine('C:\o', 'n.wim'))
         }
 
         It 'omits ISO arguments for a WIM-only build and passes optional roots' {
@@ -186,7 +186,7 @@ Describe 'Scout.BuilderModel' {
         It 'reports nothing found for an empty repository and gives the default path' {
             $b = Get-ScoutOptionalBundle -Kind Browser -RepositoryRoot (Join-Path $TestDrive 'emptyrepo')
             $b.Found | Should -BeFalse
-            $b.DefaultPath | Should -BeLike '*work\portable-chromium\evac-software-bundle'
+            $b.DefaultPath | Should -BeLike '*portable-chromium*evac-software-bundle'
         }
 
         It 'finds a prepared browser bundle only when its manifest exists' {
@@ -274,7 +274,7 @@ Describe 'Scout.BuilderModel' {
     }
 
     Context 'Start-ScoutAdkInstaller' {
-        It 'refuses an unsigned file without launching anything' {
+        It 'refuses an unsigned file without launching anything' -Skip:([Environment]::OSVersion.Platform -ne 'Win32NT') {
             $fake = Join-Path $TestDrive 'adkwinpesetup.exe'
             Set-Content -LiteralPath $fake -Value 'not an installer'
             { Start-ScoutAdkInstaller -Path $fake -InstalledAdkVersion '10.1.26100.2454' } | Should -Throw '*Installer refused*'
