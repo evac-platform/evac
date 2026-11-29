@@ -173,6 +173,15 @@ the first build came from the official WiX 3.14.1 release
 `6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31`). The MSI is
 unsigned (code signing is a separate decision).
 
+First 1.1.0 build (2026-11-29, commit `11e47d7e3376287753ea40fcf8755602e93ab925`,
+clean tree): `dist/EVAC-Builder-1.1.0-x64.msi`, 148,202,992 bytes, SHA-256
+`b52317d9ed00dd31d2417cc7825739a2f353309433223ac761e7cc58be41501e`, 196 files.
+Checked by an administrative extract (no install): product properties, no
+images or wireless files, the browser bundle byte-identical to the prepared one,
+and a plan-only build run from the extracted layout. It has not yet been
+installed on a clean PC or used for a real build from the installed copy, and
+the ADK is only supported in its default location by the broker's allowlist.
+
 ## Current state
 
 `build/Test-ScoutBuildPrerequisite.ps1` is the canonical read-only preflight.
