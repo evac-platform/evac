@@ -39,10 +39,11 @@ $script:adkFound = $false
 $script:adkVersion = $null
 $script:prereq = $null
 $brokerReady = $false
-try { $brokerReady = [bool](Test-ScoutElevationBrokerAvailable) } catch { $brokerReady = $false }
 $adkDownloadPage = 'https://learn.microsoft.com/windows-hardware/get-started/adk-install'
 
 function Update-Prerequisite {
+    $script:brokerReady = $false
+    try { $script:brokerReady = [bool](Test-ScoutElevationBrokerAvailable) } catch { $script:brokerReady = $false }
     $script:prereq = if ($script:adkRootOverride) { Get-ScoutAdkPrerequisiteStatus -AdkRoot $script:adkRootOverride } else { Get-ScoutAdkPrerequisiteStatus }
     $script:adk = $null
     $script:adkVersion = $null
@@ -56,8 +57,8 @@ function Update-Prerequisite {
     if ($script:prereq.WinPeAddonFound) { $notes.Add('Windows PE add-on for the ADK: found.') }
     else { $notes.Add('Windows PE add-on for the ADK: NOT found. It is a separate Microsoft download that is installed after the ADK.') }
     if (-not $script:prereq.Ready) { $notes.Add('Use "Download prerequisites" to open Microsoft''s page, install both, then click "Check again".') }
-    if ($brokerReady) { $notes.Add('Build helper (elevation broker): installed.') }
-    else { $notes.Add('Build helper (elevation broker): not installed. Run broker\Install-EvacScoutElevationBroker.ps1 once from an elevated PowerShell, then reopen this window.') }
+    if ($script:brokerReady) { $notes.Add('Build helper (elevation broker): installed.') }
+    else { $notes.Add('Build helper (elevation broker): not installed. Click "Install build helper..." (one time, asks for administrator approval), then "Check again".') }
     $status.Text = $notes -join [Environment]::NewLine
     if ($script:adkFound -and ([string]::IsNullOrWhiteSpace($txtWim.Text) -or $txtWim.Text -ne $script:adk.BaseWim)) { $txtWim.Text = $script:adk.BaseWim }
 }
@@ -128,6 +129,8 @@ $form.Controls.AddRange(@($chkBrowser, $chkWireless))
 $script:chromiumRoot = ''
 $script:wlanRoot = ''
 $repositoryRoot = Split-Path -Parent $buildRoot
+$layout = Get-ScoutBuilderDataRoot -PlatformRoot $repositoryRoot
+$dataRootArgument = if ($layout.IsInstalled) { $layout.DataRoot } else { '' }
 
 $btnReview = New-Button 'Review plan' 12 398 120
 $btnBuild = New-Button 'Build' 142 398 120
@@ -154,8 +157,9 @@ $btnDownload = New-Button 'Download prerequisites' 12 74 170
 $btnInstall = New-Button 'I''ve downloaded it - install' 192 74 190
 $btnCheck = New-Button 'Check again' 392 74 110
 $btnLocate = New-Button 'Locate ADK folder...' 512 74 150
-$form.Controls.AddRange(@($btnDownload, $btnInstall, $btnCheck, $btnLocate))
-$form.Size = New-Object System.Drawing.Size(760, 740)
+$btnBroker = New-Button 'Install build helper...' 672 74 170
+$form.Controls.AddRange(@($btnDownload, $btnInstall, $btnCheck, $btnLocate, $btnBroker))
+$form.Size = New-Object System.Drawing.Size(900, 740)
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 150
@@ -176,7 +180,7 @@ function Get-RequestProblem {
         -BaseName $txtName.Text -CreateIso $chkIso.Checked -ChromiumRoot $script:chromiumRoot -WlanRoot $script:wlanRoot
     $extra = @()
     if (-not $script:prereq.Ready) { $extra += ('Missing from Microsoft: ' + ($script:prereq.Missing -join '; ')) }
-    if (-not $brokerReady) { $extra += 'The build helper (elevation broker) is not installed.' }
+    if (-not $script:brokerReady) { $extra += 'The build helper (elevation broker) is not installed.' }
     @($extra) + @($check.Problems)
 }
 
@@ -189,7 +193,7 @@ function Start-BuildProcess([bool]$review) {
     if (-not (Test-Path -LiteralPath $txtOut.Text)) { [void](New-Item -ItemType Directory -Path $txtOut.Text -Force) }
     $arguments = ConvertTo-ScoutBuildArgumentList -BuildScriptPath $buildScript -SourceWim $txtWim.Text `
         -OutputFolder $txtOut.Text -BaseName $txtName.Text -CreateIso $chkIso.Checked `
-        -ChromiumRoot $script:chromiumRoot -WlanRoot $script:wlanRoot -ReplaceExisting:$chkReplace.Checked -Review:$review
+        -ChromiumRoot $script:chromiumRoot -WlanRoot $script:wlanRoot -WorkRoot $layout.WorkRoot -ReplaceExisting:$chkReplace.Checked -Review:$review
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $info.Arguments = ConvertTo-ScoutProcessArgumentString -Argument $arguments
@@ -228,7 +232,8 @@ $timer.Add_Tick({
             $code = $proc.ExitCode
             $script:process = $null
             Set-Busy $false
-            if ($code -eq 0) {
+            $planOnly = $script:reviewRun -and $code -ne 0 -and ($log.Text -match 'No changes were made')
+            if ($code -eq 0 -or $planOnly) {
                 if ($script:reviewRun) { Write-Log 'Plan reviewed. Click Build to create the files.' }
                 else {
                     Write-Log 'Build finished.'
@@ -274,7 +279,7 @@ $chkBrowser.Add_CheckedChanged({
     })
 $chkWireless.Add_CheckedChanged({
         if (-not $chkWireless.Checked) { $script:wlanRoot = ''; return }
-        $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $repositoryRoot
+        $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $repositoryRoot -DataRoot $dataRootArgument
         if (-not $bundle.Found) {
             $answer = [System.Windows.Forms.MessageBox]::Show(
                 "Wireless support has not been prepared yet.`r`n`r`nPrepare it now? This copies the Wi-Fi service files from this PC's own Windows installation into the project's ignored work folder. They stay on this PC and are never committed or shared.",
@@ -283,9 +288,9 @@ $chkWireless.Add_CheckedChanged({
             Write-Log 'Preparing wireless support from this PC...'
             $form.Refresh()
             $prep = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
-                -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repositoryRoot 'tools\Prepare-ScoutWlan.ps1'))) `
+                -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repositoryRoot 'tools\Prepare-ScoutWlan.ps1')) + $(if ($layout.IsInstalled) { @('-Destination', $layout.WlanDestination) } else { @() })) `
                 -WindowStyle Hidden -Wait -PassThru
-            $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $repositoryRoot
+            $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $repositoryRoot -DataRoot $dataRootArgument
             if ($prep.ExitCode -ne 0 -or -not $bundle.Found) {
                 [void][System.Windows.Forms.MessageBox]::Show('Wireless support could not be prepared. Run tools\Prepare-ScoutWlan.ps1 in a PowerShell window to see why.', 'Not prepared', 'OK', 'Warning')
                 $chkWireless.Checked = $false
@@ -342,6 +347,19 @@ $btnDownload.Add_Click({
         Write-Log 'Opened Microsoft''s ADK page. Download and install "Windows ADK", then the "Windows PE add-on for the ADK". EVAC does not download or bundle them.'
     })
 $btnCheck.Add_Click({ Update-Prerequisite })
+$btnBroker.Add_Click({
+        $script = Join-Path $repositoryRoot 'broker\Install-EvacScoutElevationBroker.ps1'
+        $answer = [System.Windows.Forms.MessageBox]::Show(
+            "This installs the EVAC build helper once: a small allowlisted background task that does the administrator-only disk-image steps so you aren't asked every build. Windows will ask for administrator approval.`r`n`r`nContinue?",
+            'Install build helper', 'YesNo', 'Question')
+        if ($answer -ne 'Yes') { return }
+        try {
+            [void](Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs `
+                    -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script, '-TechnicianAccount', ($env:USERDOMAIN + '' + $env:USERNAME))))
+            Write-Log 'Build helper setup opened in its own window. When it finishes, click "Check again".'
+        }
+        catch { Write-Log ('Build helper setup was not started: ' + $_.Exception.Message) }
+    })
 $btnLocate.Add_Click({
         $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
         $dlg.Description = 'Choose the "Assessment and Deployment Kit" folder (the one containing "Deployment Tools" and "Windows Preinstallation Environment").'

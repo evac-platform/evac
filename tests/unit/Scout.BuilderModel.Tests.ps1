@@ -50,10 +50,10 @@ Describe 'Scout.BuilderModel' {
     }
 
     Context 'ConvertTo-ScoutBuildArgumentList' {
-        It 'plans only (-WhatIf) for review and never adds -ConfirmBuild' {
+        It 'plans only for review: no -ConfirmBuild and no -WhatIf' {
             $a = ConvertTo-ScoutBuildArgumentList -BuildScriptPath 'C:\b\Invoke-ScoutBuild.ps1' -SourceWim 'C:\w\winpe.wim' `
                 -OutputFolder 'C:\o' -BaseName 'n' -Review
-            $a | Should -Contain '-WhatIf'
+            $a | Should -Not -Contain '-WhatIf'
             $a | Should -Not -Contain '-ConfirmBuild'
         }
 
@@ -137,6 +137,39 @@ Describe 'Scout.BuilderModel' {
             New-Item -ItemType Directory -Path $wimDir -Force | Out-Null
             Set-Content -LiteralPath (Join-Path $wimDir 'winpe.wim') -Value 'x'
             (Get-ScoutAdkPrerequisiteStatus -AdkRoot $adk).Ready | Should -BeTrue
+        }
+    }
+
+    Context 'Get-ScoutBuilderDataRoot' {
+        It 'uses the checkout itself for a source tree' {
+            $r = Get-ScoutBuilderDataRoot -PlatformRoot 'C:\Dev\somewhere'
+            $r.IsInstalled | Should -BeFalse
+            $r.WorkRoot | Should -BeNullOrEmpty
+        }
+
+        It 'uses ProgramData\EVAC for a copy installed under Program Files' {
+            $pf = [Environment]::GetEnvironmentVariable('ProgramFiles')
+            if (-not $pf) { Set-ItResult -Skipped -Because 'no ProgramFiles on this host'; return }
+            $r = Get-ScoutBuilderDataRoot -PlatformRoot (Join-Path $pf 'EVAC')
+            $r.IsInstalled | Should -BeTrue
+            $r.WorkRoot | Should -BeLike '*\EVAC\work\EVAC-Scout'
+            $r.WlanDestination | Should -BeLike '*\EVAC\wlan-package\bundle'
+        }
+
+        It 'passes a work root to the build only when one is given' {
+            $a = ConvertTo-ScoutBuildArgumentList -BuildScriptPath 'C:\b\i.ps1' -SourceWim 'C:\w\winpe.wim' `
+                -OutputFolder 'C:\o' -BaseName 'n' -WorkRoot 'C:\ProgramData\EVAC\work\EVAC-Scout'
+            $a[($a.IndexOf('-WorkRoot') + 1)] | Should -Be 'C:\ProgramData\EVAC\work\EVAC-Scout'
+            (ConvertTo-ScoutBuildArgumentList -BuildScriptPath 'C:\b\i.ps1' -SourceWim 'C:\w\winpe.wim' `
+                -OutputFolder 'C:\o' -BaseName 'n') | Should -Not -Contain '-WorkRoot'
+        }
+
+        It 'finds a wireless bundle prepared in the installed data folder' {
+            $data = Join-Path $TestDrive 'pdata'
+            $dir = Join-Path $data 'wlan-package\bundle'
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $dir 'wlan-package.json') -Value '{}'
+            (Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot (Join-Path $TestDrive 'norepo') -DataRoot $data).Path | Should -Be $dir
         }
     }
 

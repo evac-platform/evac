@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added an MSI build for the EVAC Builder (`installer/`). The elevation broker
+  also accepts the dedicated `C:\ProgramData\EVAC` folder for installed copies,
+  and the Builder can install the build helper itself.
 - Added an explicit used-space VHDX capture option that requires the selected
   source disk offline without setting its read-only attribute. Volume locks
   protect allocation discovery until offline state is established; full

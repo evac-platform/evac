@@ -102,7 +102,8 @@ rather not type the build command. It finds the installed Windows ADK WinPE
 add-on, lets you pick the output folder and file name, and runs
 `build/Invoke-ScoutBuild.ps1` for you. The window adds no build logic of its own.
 
-- **Review plan** runs the build with `-WhatIf`; nothing is created or changed.
+- **Review plan** runs the build script without `-ConfirmBuild`, so it prints the
+  plan and stops; nothing is created or changed.
 - **Build** asks for confirmation, then runs with `-ConfirmBuild`. A WIM is always
   produced; tick the ISO box for a bootable ISO as well. Two checkboxes add the
   optional portable browser and experimental wireless support (the same inputs as
@@ -135,6 +136,42 @@ Run it from an ordinary Windows PowerShell 5.1 session after the one-time
 missing. The validation and argument-building logic is in
 `build/Scout.BuilderModel.psm1` with unit tests; the window itself was checked
 by rendering it and running the same plan-only command it issues.
+
+## EVAC Builder installer (MSI)
+
+`installer/Build-EvacMsi.ps1` builds `dist/EVAC-Builder-<version>-x64.msi` with the
+WiX 3.14 command-line tools. It is a local build; nothing is installed,
+published or uploaded. The MSI installs, per machine, under
+`C:\Program Files\EVAC`:
+
+- the Builder window, build scripts, runtime source, launcher, schemas, the
+  elevation broker scripts (not the Hyper-V test broker) and the wireless prepare script;
+- the prepared portable browser bundle under `bundles\portable-chromium`, with its
+  license and third-party notice files (BSD-style licenses permit this
+  redistribution with notices; see [portable browser](portable-chromium.md));
+- a Start Menu shortcut, **EVAC Builder**, and the work folder
+  `C:\ProgramData\EVAC` (the one extra folder the broker accepts, writable by
+  users).
+
+It never contains the Windows ADK, the WinPE add-on, a WIM/ISO or the wireless
+package (Microsoft binaries each user prepares from their own Windows files). In
+the installed copy the Builder keeps its workspace and any wireless package
+under `C:\ProgramData\EVAC` and writes finished files to the folder you choose.
+Its **Install build helper...** button runs the broker installer once, after
+Windows asks for administrator approval. Installed brokers must be updated (re-run
+that installer) to pick up the `C:\ProgramData\EVAC` allowlist entry.
+
+Build from a clean committed tree (`-AllowDirtyTree` is for trials only):
+
+```powershell
+powershell.exe -NoProfile -File .\installer\Build-EvacMsi.ps1 -WixRoot .\work\tools\wix314
+```
+
+WiX is not bundled or downloaded by the script. The 3.14.1 binaries zip used for
+the first build came from the official WiX 3.14.1 release
+(`wix314-binaries.zip`, SHA-256
+`6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31`). The MSI is
+unsigned (code signing is a separate decision).
 
 ## Current state
 

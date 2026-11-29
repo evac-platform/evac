@@ -50,6 +50,8 @@ through it.
 
 The broker accepts only ten fixed operations, each with its own strict path
 allowlist enforced server-side (not just by the client):
+(Besides the source checkout and a few fixed test folders, it accepts one dedicated
+folder, `C:\ProgramData\EVAC`, used by the installed EVAC Builder.)
 
 | Operation | Purpose | Mutates? |
 | --- | --- | --- |

@@ -84,7 +84,7 @@ function ConvertTo-ScoutBuildArgumentList {
     <#
     .SYNOPSIS
     Builds the argument list for powershell.exe -File build/Invoke-ScoutBuild.ps1.
-    -Review adds -WhatIf (plan only); otherwise -ConfirmBuild is added.
+    -Review leaves out -ConfirmBuild (plan only); otherwise -ConfirmBuild is added.
     #>
     [CmdletBinding()]
     param (
@@ -97,6 +97,7 @@ function ConvertTo-ScoutBuildArgumentList {
         [string]$ChromiumRoot,
         [string]$WlanRoot,
         [string]$AdkRoot,
+        [string]$WorkRoot,
         [switch]$ReplaceExisting,
         [switch]$Review
     )
@@ -122,8 +123,13 @@ function ConvertTo-ScoutBuildArgumentList {
     if (-not [string]::IsNullOrWhiteSpace($AdkRoot)) {
         $list.Add('-AdkRoot'); $list.Add($AdkRoot)
     }
+    if (-not [string]::IsNullOrWhiteSpace($WorkRoot)) {
+        $list.Add('-WorkRoot'); $list.Add($WorkRoot)
+    }
     if ($ReplaceExisting) { $list.Add('-AllowOutputReplacement') }
-    if ($Review) { $list.Add('-WhatIf') } else { $list.Add('-ConfirmBuild') }
+    # Without -ConfirmBuild the build script prints its plan and stops (exit 1),
+    # which is the Review mode. (-WhatIf is avoided: it breaks package reads.)
+    if (-not $Review) { $list.Add('-ConfirmBuild') }
     , @($list)
 }
 
@@ -236,6 +242,34 @@ function Copy-ScoutIsoToUsb {
     [pscustomobject][ordered]@{ Destination = $destination; Copied = $true }
 }
 
+function Get-ScoutBuilderDataRoot {
+    <#
+    .SYNOPSIS
+    Where the Builder keeps its work files. In a source checkout this is the
+    checkout itself (the ignored work folder); in an installed copy under
+    Program Files it is the dedicated C:\ProgramData\EVAC folder, the one
+    extra root the elevation broker allows.
+    #>
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][string]$PlatformRoot)
+
+    $full = [System.IO.Path]::GetFullPath($PlatformRoot).TrimEnd('\') + '\'
+    $installed = $false
+    foreach ($name in @('ProgramFiles', 'ProgramFiles(x86)')) {
+        $pf = [Environment]::GetEnvironmentVariable($name)
+        if ($pf -and $full.StartsWith(($pf.TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { $installed = $true }
+    }
+    $programData = [Environment]::GetEnvironmentVariable('ProgramData')
+    if ([string]::IsNullOrWhiteSpace($programData)) { $programData = 'C:\ProgramData' }
+    $dataRoot = Join-Path $programData 'EVAC'
+    [pscustomobject][ordered]@{
+        IsInstalled = $installed
+        DataRoot = $(if ($installed) { $dataRoot } else { $PlatformRoot })
+        WorkRoot = $(if ($installed) { Join-Path $dataRoot 'work\EVAC-Scout' } else { $null })
+        WlanDestination = $(if ($installed) { Join-Path $dataRoot 'wlan-package\bundle' } else { $null })
+    }
+}
+
 function Get-ScoutOptionalBundle {
     <#
     .SYNOPSIS
@@ -246,7 +280,8 @@ function Get-ScoutOptionalBundle {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][ValidateSet('Browser', 'Wireless')][string]$Kind,
-        [Parameter(Mandatory)][string]$RepositoryRoot
+        [Parameter(Mandatory)][string]$RepositoryRoot,
+        [string]$DataRoot
     )
 
     if ($Kind -eq 'Browser') {
@@ -256,10 +291,11 @@ function Get-ScoutOptionalBundle {
     else {
         $manifest = 'wlan-package.json'
         $candidates = @('work\wlan-package\bundle')
+        if ($DataRoot) { $candidates += (Join-Path $DataRoot 'wlan-package\bundle') }
     }
     $found = $null
     foreach ($relative in $candidates) {
-        $path = Join-Path $RepositoryRoot $relative
+        $path = if ([System.IO.Path]::IsPathRooted($relative)) { $relative } else { Join-Path $RepositoryRoot $relative }
         if (Test-Path -LiteralPath (Join-Path $path $manifest) -PathType Leaf) { $found = $path; break }
     }
     [pscustomobject][ordered]@{
@@ -442,6 +478,7 @@ Export-ModuleMember -Function @(
     'Test-ScoutBuilderUsbTarget'
     'Get-ScoutBuilderUsbCandidate'
     'Copy-ScoutIsoToUsb'
+    'Get-ScoutBuilderDataRoot'
     'Get-ScoutOptionalBundle'
     'Get-ScoutAdkCandidateRoot'
     'Get-ScoutAdkPrerequisiteStatus'
