@@ -86,8 +86,8 @@ function Get-ScoutBuilderOutputPath {
     )
 
     [pscustomobject][ordered]@{
-        Wim = Join-Path $OutputFolder ($BaseName + '.wim')
-        Iso = Join-Path $OutputFolder ($BaseName + '.iso')
+        Wim = [System.IO.Path]::Combine($OutputFolder, ($BaseName + '.wim'))
+        Iso = [System.IO.Path]::Combine($OutputFolder, ($BaseName + '.iso'))
     }
 }
 
@@ -272,12 +272,12 @@ function Get-ScoutBuilderDataRoot {
     }
     $programData = [Environment]::GetEnvironmentVariable('ProgramData')
     if ([string]::IsNullOrWhiteSpace($programData)) { $programData = 'C:\ProgramData' }
-    $dataRoot = Join-Path $programData 'EVAC'
+    $dataRoot = [System.IO.Path]::Combine($programData, 'EVAC')
     [pscustomobject][ordered]@{
         IsInstalled = $installed
         DataRoot = $(if ($installed) { $dataRoot } else { $PlatformRoot })
-        WorkRoot = $(if ($installed) { Join-Path $dataRoot 'work\EVAC-Scout' } else { $null })
-        WlanDestination = $(if ($installed) { Join-Path $dataRoot 'wlan-package\bundle' } else { $null })
+        WorkRoot = $(if ($installed) { [System.IO.Path]::Combine($dataRoot, 'work\EVAC-Scout') } else { $null })
+        WlanDestination = $(if ($installed) { [System.IO.Path]::Combine($dataRoot, 'wlan-package\bundle') } else { $null })
     }
 }
 
@@ -302,7 +302,7 @@ function Get-ScoutOptionalBundle {
     else {
         $manifest = 'wlan-package.json'
         $candidates = @('work\wlan-package\bundle')
-        if ($DataRoot) { $candidates += (Join-Path $DataRoot 'wlan-package\bundle') }
+        if ($DataRoot) { $candidates += ([System.IO.Path]::Combine($DataRoot, 'wlan-package\bundle')) }
     }
     $found = $null
     foreach ($relative in $candidates) {
@@ -331,14 +331,14 @@ function Get-ScoutAdkCandidateRoot {
     $roots = New-Object System.Collections.Generic.List[string]
     $programFiles = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
     if ([string]::IsNullOrWhiteSpace($programFiles)) { $programFiles = 'C:\Program Files (x86)' }
-    $roots.Add((Join-Path $programFiles 'Windows Kits\10\Assessment and Deployment Kit'))
+    $roots.Add(([System.IO.Path]::Combine($programFiles, 'Windows Kits\10\Assessment and Deployment Kit')))
 
     foreach ($key in @(
             'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots',
             'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots')) {
         try {
             $kits = (Get-ItemProperty -LiteralPath $key -ErrorAction Stop).KitsRoot10
-            if ($kits) { $roots.Add((Join-Path ([string]$kits) 'Assessment and Deployment Kit')) }
+            if ($kits) { $roots.Add(([System.IO.Path]::Combine([string]$kits, 'Assessment and Deployment Kit'))) }
         }
         catch { $null = $_ }
     }
@@ -376,8 +376,8 @@ function Get-ScoutAdkPrerequisiteStatus {
     else { @(Get-ScoutAdkCandidateRoot) }
 
     $results = foreach ($root in $candidates) {
-        $tools = Test-Path -LiteralPath (Join-Path $root 'Deployment Tools') -PathType Container
-        $wim = Join-Path $root "Windows Preinstallation Environment\$Architecture\en-us\winpe.wim"
+        $tools = Test-Path -LiteralPath ([System.IO.Path]::Combine($root, 'Deployment Tools')) -PathType Container
+        $wim = [System.IO.Path]::Combine($root, "Windows Preinstallation Environment\$Architecture\en-us\winpe.wim")
         [pscustomobject]@{
             Root = $root; Tools = [bool]$tools
             Addon = [bool](Test-Path -LiteralPath $wim -PathType Leaf); BaseWim = $wim
