@@ -97,8 +97,11 @@ selected by number. Diagnostic PowerShell and Command Prompt remain available.
   The subsequent physical restore-and-boot result is operator-reported; its
   report did not include an exact build identity or a new analytics dump.
   The operator also confirmed Windows sign-in after that restore and successful
-  physical testing of the optional browser. Maximum-compression testing is next.
-- **Limits:** compressed-image physical restore, EFI creation/shrink while
+  physical testing of the optional browser. On November 29 the operator also
+  confirmed successful Maximum-compression capture and restore; its exact build,
+  restore mode and subsequent Windows boot were not supplied. See the
+  [operator update](docs/qualification/2026-11-29-operator-status.md).
+- **Limits:** Windows boot after Maximum-compression restore, EFI creation/shrink while
   preserving an existing Windows target,
   and broader hardware coverage remain separate qualification cases. Genuine
   generalized-Windows deployment and VHDX Server-to-VM boot remain unqualified.
@@ -167,8 +170,11 @@ resolves the canonical ADK/WinPE tree itself; `copype.cmd` and
 nonstandard ADK installation.
 
 Generated artifacts belong under `dist/` and are never committed. The canonical
-defaults are `dist/EVAC-Scout.wim` and, only when requested,
-`dist/EVAC-Scout.iso`. Qualification builds use versioned filenames. After
+defaults are `dist/EVAC-Scout-<version>.wim` and, only when requested,
+`dist/EVAC-Scout-<version>.iso`. Future builds use `1.1.X`; minor revisions use
+`1.1.X.Y`. Build 1.1.1 has been assembled; the next build is 1.1.2 (or 1.1.1.1
+for a minor revision). Names have no date or `-rN` suffix. Set the same version in
+`launcher/config.psd1` before building. After
 replacement artifact verification and boot testing, retain the current build and
 exactly one previous fallback. Keep WIM/checksum/provenance locally; deliver only
 ISOs to your chosen delivery location, comparing their hashes against `dist/`. Verify USB
@@ -206,11 +212,12 @@ The console menu provides a launch action with an isolated temporary profile,
 or an explicitly selected saved profile on a drive (created only on request;
 bookmarks, history and settings persist, while sign-ins are expected to be lost
 each boot and remain unconfirmed on hardware). The package is fully verified
-once per session. Integration is implemented, but these newer changes are not
-yet in a built or boot-tested image. An optional source-built PDH adapter and explicit software
+once per session. Saved-profile persistence and DPAPI behavior across boots
+remain unqualified. An optional source-built PDH adapter and explicit software
 output now render a working browser window in the WinPE VM, including local
 HTML/JavaScript and bounded HTTPS checks. The integrated image passed artifact,
-boot, browser-menu and profile-cleanup checks. Downloads and physical
-qualification remain pending; see the
+boot, browser-menu and profile-cleanup checks. The operator reported successful
+physical browser testing November 25. Downloads and saved-profile behavior still
+need specific results; see the
 [November 2 compatibility record](docs/qualification/2026-11-02-chromium-software-compatibility.md).
 See [browser preparation, licensing and status](docs/portable-chromium.md).

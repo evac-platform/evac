@@ -1,5 +1,18 @@
 # Build design
 
+## Build numbers and filenames
+
+Future media use `EVAC-Scout-1.1.X.wim` and `.iso`. Increment X for a new build;
+small revisions of that build append Y, for example `EVAC-Scout-1.1.1.1.iso`.
+The current assembled source version is **1.1.1**; the next unused full build
+is **1.1.2**, or **1.1.1.1** for a minor revision. Update `Platform.Version` in
+`launcher/config.psd1` to the next unused version before assembling media;
+planning/review does not increment it. Builder defaults and CLI default output
+paths use this configured version. Runtime/provenance version and artifact
+names must agree. Dates remain in provenance and qualification records, and
+historical media retain their original names. Do not append a date or `-rN`.
+
+
 ## 1.0 source release -- 2026-11-25
 
 The platform configuration version is 1.0.0. Build instructions require your
@@ -184,6 +197,14 @@ prepared one, and the bundled-browser notice present. An earlier build of the
 same installer from `main` was installed on a test PC and produced a valid
 WIM and ISO through the updated broker; this release build has not itself been
 installed or booted. The MSI is unsigned.
+First 1.1.0 build (2026-11-29, commit `11e47d7e3376287753ea40fcf8755602e93ab925`,
+clean tree): `dist/EVAC-Builder-1.1.0-x64.msi`, 148,202,992 bytes, SHA-256
+`b52317d9ed00dd31d2417cc7825739a2f353309433223ac761e7cc58be41501e`, 196 files.
+Checked by an administrative extract (no install): product properties, no
+images or wireless files, the browser bundle byte-identical to the prepared one,
+and a plan-only build run from the extracted layout. It has not yet been
+installed on a clean PC or used for a real build from the installed copy, and
+the ADK is only supported in its default location by the broker's allowlist.
 
 ## Current state
 
@@ -281,7 +302,7 @@ additionally requires `-AllowOutputReplacement`.
     -SourceWim $sourceWim `
     -ImageIndex 1 `
     -IncludeIso `
-    -OutputIso ./dist/EVAC-Scout.iso `
+    -OutputIso ./dist/EVAC-Scout-1.1.1.iso `
     -ConfirmBuild
 ```
 
@@ -309,7 +330,7 @@ After a build, verify the generated WIM and provenance independently:
 
 ```powershell
 ./build/Test-ScoutBuildArtifact.ps1 `
-    -OutputWim ./dist/EVAC-Scout.wim `
+    -OutputWim ./dist/EVAC-Scout-1.1.1.wim `
     -SourceWim $sourceWim `
     -BuildProfilePath ./build/profiles/EVAC-Scout.amd64.psd1
 ```
@@ -353,8 +374,8 @@ The guarded executor implements these steps:
    and query the mounted image to prove every mandatory package is installed;
 4. copy the canonical `src/` runtime, launcher, and approved plugin payloads;
 5. configure startup, validate content, and safely unmount;
-6. write `dist/EVAC-Scout.wim` as the primary artifact; and
-7. optionally write `dist/EVAC-Scout.iso` only when explicitly requested.
+6. write `dist/EVAC-Scout-<version>.wim` as the primary artifact; and
+7. optionally write `dist/EVAC-Scout-<version>.iso` only when explicitly requested.
 
 The pipeline never modifies source media in place or automatically downloads
 ADK, WinPE, drivers, Windows images, or third-party binaries. Intermediate and

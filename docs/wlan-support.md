@@ -1,6 +1,11 @@
 # Experimental Wi-Fi support
 
-Status: **prototype, unbuilt and unqualified.** Stock WinPE has no WLAN service,
+Status (operator report, 2026-11-29): **Wi-Fi still does not work.**
+Hardware association remains unqualified; no adapter, exact build or error detail
+was supplied with this report. See the
+[operator update](qualification/2026-11-29-operator-status.md).
+The implementation remains a prototype; do not infer a successful service or
+adapter test from source coverage. Stock WinPE has no WLAN service,
 and the ADK ships no `WinPE-WiFi-Package` for this profile. This optional
 package adds the missing pieces from a Windows install you are licensed to use.
 

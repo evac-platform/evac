@@ -1,8 +1,33 @@
 # Roadmap
 
+## Current status - 2026-11-29
+
+- Latest experimental build: `EVAC-Scout-1.1.1.iso` corrects the locked-volume
+  allocation-map query in **Used space - take disk offline (test)**. All 63
+  capture regression tests and 16 artifact checks passed. Native capture remains
+  unqualified. Server (`EVAC Test Builds`) and Ventoy copies are hash-verified;
+  the VM menu was observed, with optical-source qualification still incomplete.
+  See [test-media record](qualification/2026-11-29-scout-1.1.1.md).
+- The last fully recorded verified server-root media remains
+  `EVAC-Scout-1.1.0-20261128.iso`; see
+  [Scout qualification](qualification/2026-11-26-evac-scout-vm-boot.md).
+- Operator confirms successful Maximum-compression capture and restore.
+  The exact build, restore mode and subsequent Windows boot were not supplied.
+- Wi-Fi still fails on the operator's hardware.
+- VHDX testing is in progress; the latest offline-option attempt failed a locked
+  filesystem query before copying. Build 1.1.1 corrects that code path and awaits
+  laptop retest. The earlier online capture failed logical-byte read-back.
+  Captured-Windows VM boot remains unqualified.
+  See [operator report](qualification/2026-11-29-operator-status.md).
+- Historical checkpoints below describe their original builds. Their delivery,
+  pending-test and priority statements do not override this current status.
+  The server migration was completed separately; VHDX is now a general recovery
+  workflow. USB delivery is only performed on explicit request; disconnected
+  media does not create a pending delivery task.
+
 ## EVAC naming and planned components
 
-The project is being renamed EVAC (see [rebrand progress](rebrand/PROGRESS.md)).
+The EVAC rename is complete (see [rebrand progress](rebrand/PROGRESS.md)).
 Prime is the recovery engine and its console interface (Prime TUI); a Prime GUI
 is planned. Scout is the disposable WinPE environment. **Voyager**, a future
 persistent VHDX workstation delivered through Ventoy, is planned and not
@@ -52,7 +77,8 @@ delivery. Analytics and an exact booted-build identity were not supplied with
 the report. Compressed captures and missing-EFI creation/shrink remain separate
 qualification cases; do not infer them from this successful empty-target test.
 The operator subsequently confirmed Windows sign-in after the uncompressed
-restore and plans Maximum-compression capture/restore next; its result is pending.
+restore. On November 29 the operator confirmed successful Maximum-compression
+capture and restore; Windows boot for that test was not separately reported.
 
 November 25 physical r2 follow-up: the cleaned disk reached wipe execution but
 `Clear-Disk` rejected its already-uninitialized RAW state. The Microsoft Storage
@@ -67,8 +93,8 @@ and all six separate layout checks passed on a newly created disposable 2 GiB
 VHDX. The subsequent physical whole-disk rebuild, restore and Windows boot are
 user-reported successes as recorded above. See the
 [r3 qualification](qualification/2026-11-25-raw-disk-release.md).
-The latest delivered ISO is r3, checksum-verified on the home-server share.
-r2 is the local fallback; superseded share builds are archived.
+At that November 25 checkpoint, r3 was the latest delivered ISO and r2 was
+the fallback. The current delivery is listed at the top of this roadmap.
 
 November 25 blank-disk restore follow-up: physical testing after DiskPart clean
 exposed mandatory-array binding rejecting a disk with zero partitions during
@@ -93,8 +119,8 @@ Included in `WinPE-Recovery-20261125-r1`, built from clean `1a5f00f`.
 All 18 artifact checks passed and the exact ISO booted to the recovery TUI in
 the disposable Generation 2 VM. See the
 [release qualification](qualification/2026-11-25-restore-usability-release.md).
-The ISO is checksum-verified on the home-server share as the latest delivered
-build. November 24 r2 is archived on the share and retained as the local fallback.
+At that checkpoint, the ISO was checksum-verified as the latest share build
+and November 24 r2 was the fallback; newer Scout media supersedes that status.
 
 November 25 restore validation optimization: one full image hash and one native WIM
 inspection per protected TUI attempt, reused through target preparation,
@@ -125,7 +151,8 @@ contains exactly one matching disk, preserving disk-number and partition-ID
 rejection. Windows PowerShell 5.1 restore tests pass, including execution from
 a numeric-serial repository. The r2 build passed all 18 artifact checks, booted
 the disposable VM to the TUI and was checksum-verified on the home-server share.
-Physical option-1 retry and restored Windows boot remain pending. See
+At that checkpoint, physical option-1 retry and Windows boot were pending.
+Later whole-disk restore/boot succeeded; option-1 remains a separate case. See
 [r2 qualification](qualification/2026-11-24-numeric-repository-restore.md).
 
 Surveyed 2026-10-28 against pushed `main` at `14a444f` (2026-10-21), runtime
@@ -148,7 +175,8 @@ image margin calculation (6,887,114,770 bytes). Both Max operands now use UInt64
 the one-GiB/ten-percent policy is unchanged. Capture reported success and restore
 stopped before erase. The rebuilt artifact passed all 18 artifact checks and
 booted to the TUI; it was checksum-verified on the home-server share. Physical
-restore retry and restored Windows boot remain pending. See the
+restore retry and Windows boot were pending at that checkpoint; the later
+November 25 whole-disk restore/boot report supersedes that blanket status. See the
 [release qualification](qualification/2026-11-24-restore-overflow-release.md)
 for evidence and the remote-keyboard limitation on native interaction testing.
 
@@ -161,7 +189,7 @@ for evidence and the remote-keyboard limitation on native interaction testing.
 | Capture interaction | One review/Y approval runs capture, verification, evidence and publication; CaptureReady native VM test passed | Newer builds require their own physical workflow qualification |
 | Repository selection | Automatic search on entry, explicit numbered choice, manual paths and cancellation | No automatic selection; creation remains outside the TUI |
 | Prepared-target volume restore | CaptureRestore-20261012-r2 passed native apply, BCDBoot and structural/BCD verification in the disposable VM | Synthetic WinPE fixture; restored real Windows not boot-tested |
-| Partition replacement and whole-disk restore | Native VM tests of both modes; November 25 operator-reported physical whole-disk rebuild, uncompressed-image restore, Windows boot and sign-in | Physical partition-replacement boot, compressed-image restore and broader hardware remain separate cases |
+| Partition replacement and whole-disk restore | Native VM tests of both modes; November 25 operator-reported physical whole-disk rebuild, uncompressed-image restore, Windows boot and sign-in | Maximum-compression capture/restore reported successful November 29; its Windows boot, physical partition-replacement boot and broader hardware remain separate cases |
 | Generalized deployment | Guarded empty-target execution and separate verification; TUI cancellation/boot checks and dedicated harness exist | Genuine generalized-image application and Windows boot unqualified |
 | Boot repair and layout | Guarded shared services and marked harnesses; host VHDX layout test and Restore wipe-mode VM layout execution recorded | Standalone TUI pages remain planning-only; broader repair/layout qualification outstanding |
 
@@ -172,7 +200,7 @@ Evidence: [physical capture audit](qualification/2026-10-11-physical-capture.md)
 [overwrite restore](qualification/2026-10-20-restore-overwrite-vm.md), and
 [deployment TUI](qualification/2026-10-06-deployment-tui-vm.md).
 
-## Latest build and validation
+## Historical build and validation checkpoints
 
 Updated 2026-11-04: corrected candidate `WinPE-Recovery-VHDX-20261104-r2`
 was built from clean `6a0e257` and passes 18 artifact checks and exact-ISO
@@ -185,8 +213,9 @@ tests before hardening, followed by 28 focused checks and 25 final VHDX checks.
 On November 5, option 18 on the exact r2 ISO completed capture of both
 disposable disks, full logical comparison, source restoration and publication.
 The earlier host storage interruption left partial staging that is preserved.
-The r2 and r1 Desktop ISO copies are hash-verified. Old-build cleanup and
-Ventoy delivery and cleanup remain pending.
+The r2 and r1 Desktop copies were hash-verified at that checkpoint. These
+historical delivery/cleanup entries are superseded by the current server-first
+delivery policy; they do not create pending USB work.
 See the [VHDX qualification record](qualification/2026-11-04-vhdx-capture.md).
 The paragraphs below preserve earlier qualified-browser and restore evidence.
 
@@ -196,7 +225,8 @@ Chromium through option 17, rendered HTTPS and returned with profile cleanup
 successful. All 869 Windows unit tests passed. The Desktop ISO copy is
 hash-verified, and OverwriteRestore-20261020-r3 is the retained fallback.
 RestoreGuide-20261020-r2 was removed from `dist/` and Desktop. USB delivery and
-cleanup are pending reconnection. See the
+cleanup were pending at that checkpoint; there is no current USB task without
+an explicit request. See the
 [qualification record](qualification/2026-11-02-chromium-software-compatibility.md).
 The following bullets preserve the earlier survey evidence.
 
@@ -215,9 +245,10 @@ The following bullets preserve the earlier survey evidence.
 - At survey time local `dist/` and Desktop contain the latest candidate and
   `RestoreGuide-20261020-r2` fallback. Presence is not a fresh delivery checksum
   audit. Ventoy delivery/cleanup for the latest candidate is not established by
-  the retained October 20 record and must be checked on reconnection.
+  the retained October 20 record. This is historical evidence, not a current
+USB delivery or cleanup obligation.
 
-## Immediate priority -- server to VM migration
+## Historical priority -- server to VM migration
 
 Option 18 now includes an opt-in used-space path for NTFS sources. It preserves
 the virtual size and layout and verifies the preserved data and omitted zeros
@@ -231,14 +262,24 @@ flag restoration and capture-set publication under one review/Y. The inbox
 provider requires no bundled third-party tool. Native fixture and exact-media
 qualification remain distinct from mocked implementation.
 
-Next: capture the cleanly shut down real server, create a VM with matching
+The original next step was to capture the cleanly shut down server and create
+a VM with matching
 firmware generation and all captured disks, boot it on an isolated network and
-validate applications and data before cutover. Real-server and physical tests remain
-with the user. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
+validate applications and data before cutover. The server migration was later
+completed another way. General VHDX testing is now in progress, with the latest
+read-back failure recorded in the current status above. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
 restore are not implemented. This raises P2V capture ahead of the WIM restore
 milestone below without marking full-machine WIM recovery complete.
 
-## Following milestone -- genuine Windows restore and boot
+## Restore qualification beyond the reported successes
+
+The November 25 whole-disk uncompressed restore, Windows boot and sign-in
+supersede the older blanket Windows-boot-pending statements. Maximum-compression
+capture/restore is also reported successful as of November 29. Exact-build
+retained evidence, compressed-image Windows boot, prepared-target and partition-
+replacement boot remain separate qualification cases. The procedure below is
+for those remaining cases.
+
 
 1. Select a genuine captured Windows installation and an explicitly identified,
    marked disposable target with sufficient expanded capacity. Windows-Test2 is
@@ -311,39 +352,50 @@ superseded ISOs into `WinPE Recovery - Old Builds` after verifying the
 replacement copy.
 
 Verify USB identity and the replacement hash before cleaning older platform
-builds. If disconnected, report delivery/cleanup as pending until reconnection.
+builds. USB work requires an explicit request. Disconnected media is not a pending
+delivery or cleanup task.
 Preserve other rescue tools, captured recovery images, analytics, qualification
 records and failed staging. These are retention instructions, not evidence that
 any destination was freshly verified during this documentation survey.
 
+## Packaging the Builder -- planned, not started
+
+Goal (owner, 2026-11-29): once the Builder is finished, ship it as a single
+installable package. Open choices: MSI (installs the Builder, its build modules
+and the platform payload, adds a Start Menu shortcut, and could offer the
+one-time elevation broker install) or a self-contained EXE/zip for truly
+portable use. Decision (owner, 2026-11-29): the package ships the prepared, hash-verified
+portable browser bundle (with its license and third-party notice files) so it
+works offline; the Builder looks for it in an installed `bundles\portable-chromium`
+folder. Wireless support is never shipped: each user prepares it from their own
+Windows files (Microsoft binaries are not redistributable). The browser bundle
+enters only the built package, never tracked source or Git. Constraints: the
+Windows ADK and WinPE add-on are never bundled
+or downloaded (the Builder sends users to Microsoft); a local build only, with
+no publishing or release without the owner's go-ahead; code signing is a
+separate decision.
+
 ## Experimental Wi-Fi package -- added 2026-11-02
 
-Prototype only: `tools/Prepare-ScoutWlan.ps1`, `-WlanRoot` planning and build
+Current operator status (November 29): Wi-Fi still does not work. No successful
+hardware association is recorded.
+
+Prototype implementation: `tools/Prepare-ScoutWlan.ps1`, `-WlanRoot` planning and build
 inclusion, and runtime injection (`Prime.Wlan`) are implemented and unit
-tested. No image has been built or booted with it. Pending: VM service start,
+tested. No successful WLAN build/service qualification is recorded here. Pending: VM service start,
 hardware association with a real adapter, WifiCx driver packaging, and
 host/WinPE build-skew findings. See [Wi-Fi support](wlan-support.md).
 
-## Portable Chromium -- updated 2026-11-02
+## Portable Chromium -- status reconciled 2026-11-29
 
-Optional package preparation, pinned provenance, runtime integrity checks,
-build payload inclusion and the console browser action are implemented.
-The browser uses a separate temporary recovery profile, or an explicitly
-selected saved profile (unbuilt and unqualified), and retains sandbox/TLS
-protections. Pending: rebuild and VM boot test, saved-profile persistence and
-DPAPI behavior on hardware, and a decision on WinPE scratch space. The October 30 candidate passed artifact checks and booted, but
-Chromium exited 255 during graphics startup; CPU/SwiftShader probes also failed.
-Resolve graphics/runtime compatibility before a replacement image is promoted.
-Follow-up native probes proved headless HTML/pixel output but not desktop
-presentation, and confirmed missing Direct3D/DXGI/WARP/DirectComposition support.
-The [first-chance trace](qualification/2026-11-02-chromium-first-chance-trace.md)
-now identifies fatal delayed loads of `dxgi.dll` in GPU children and `pdh.dll`
-in the browser parent, both with error 126. The
-[software compatibility follow-up](qualification/2026-11-02-chromium-software-compatibility.md)
-identified the importing calls and rendered an interactive browser with explicit
-GL-disabled software output and an independent PDH adapter reporting unsupported
-counters. Source integration, pinned preparation and regression tests are
-implemented. The integrated image passed artifact, boot, menu and cleanup
-qualification. Download verification and physical testing remain. See the earlier
-[graphics investigation](qualification/2026-10-30-chromium-graphics-investigation.md).
-Network/TLS and physical testing remain outstanding. See [browser status](portable-chromium.md).
+The integrated browser passed exact-image VM launch, rendering, HTTPS and
+profile-cleanup checks on November 2. The operator reported successful physical
+browser testing November 25. The October graphics/startup failures were resolved
+for the qualified software-mode/PDH-adapter bundle; the unmodified package's
+failure remains historical evidence. The adapter was rebuilt and its binary pin
+verified during the EVAC rebrand.
+
+Downloads, saved-profile persistence, DPAPI behavior across boots and broader
+hardware coverage still need specific results. Browser inclusion and ISO boot
+in newer Scout builds do not establish fresh interactive browser qualification.
+See [browser status](portable-chromium.md).

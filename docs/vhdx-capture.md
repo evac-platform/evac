@@ -1,7 +1,13 @@
 # Offline server-to-VM VHDX capture
 
-Priority raised on 2026-11-04 for offline migration of a Windows server.
-Use **Capture Whole Disks to VHDX (Server to VM)**, menu option 18. This separate
+Current status (2026-11-29): **operator testing in progress; latest capture
+failed read-back verification with a logical-disk mismatch.** See the
+[operator report](qualification/2026-11-29-operator-status.md). Preserve failed
+staging. Genuine captured-Windows VM boot remains unqualified.
+
+The original server migration was completed by another method. This is now a
+general recovery workflow; the November 4 migration priority is historical.
+Use **Capture > Capture Whole Disks to VHDX**. This separate
 whole-disk workflow preserves partition tables, EFI/MSR/recovery partitions and
 data. It does not generalize Windows, resize disks, change BCD, create a VM, or
 extend the existing WIM image-set/restore contracts.
@@ -17,6 +23,31 @@ Genuine server VM boot and application checks remain separate gates. See the
 [qualification record](qualification/2026-11-04-vhdx-capture.md).
 
 ## Used-space capture
+
+For the current read-only/offline refusal investigation, the portable
+[source diagnostic kit](../tools/VhdxDiagnostics/README.md) runs from the tools
+drive with existing Scout media. It saves discovery first and separately offers
+reviewed disk-flag and volume-lock probes, retaining errors and cleanup results.
+The kit does not change the capture engine or qualify the failed image.
+
+The capture menu also offers **3. Used space - take disk offline (test)**
+(`Mode=UsedSpaceOffline`). It does not request the read-only disk attribute.
+It opens and locks each explicitly bound source filesystem volume, reads NTFS
+boot/MFT/$Bitmap metadata through the source disk while the locks are held,
+confirms the reviewed map digest,
+then requires the selected disk to become offline. Locks are closed only after
+offline state is confirmed. Copying and full sparse read-back require that disk
+to remain offline; failure to lock, obtain the map or take the disk offline
+stops before copying. Original disk flags are restored on all exit paths.
+The locked metadata reader supports NTFS 3.0/3.1 with 512-byte logical sectors;
+compressed/sparse/encrypted metadata and extended `$Bitmap` attribute lists
+are refused. It validates MFT update sequences, data-run bounds and initialized
+bitmap length, and must match the independently reviewed online map digest.
+Filesystem metadata IOCTLs are not issued after locking: NTFS treats a locked
+volume as dismounted (see [Microsoft's lock contract](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume)).
+This is a laptop test option, not a claim of hardware capture qualification.
+`source-protection.json` and `failure.json` retain established protection state
+on failed attempts as well as successful ones. Existing modes are unchanged.
 
 Option 18 offers **Used space** and **Whole disk**. Used space validates the
 volume's native disk extent against the selected partition and turns the NTFS

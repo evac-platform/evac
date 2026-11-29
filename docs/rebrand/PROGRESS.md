@@ -1,6 +1,10 @@
 # EVAC rebrand progress
 
-Source of truth for resuming across sessions. Handoff: Phase 2 execution
+Current status: the rebrand is complete. The step-by-step entries below are
+historical checkpoints; later follow-ups supersede their pending items. See the
+[current roadmap](../roadmap.md).
+
+Handoff: Phase 2 execution
 (8 steps, one commit each). `docs/rebrand/PHASE1-AUDIT.md` was not present in
 the repository when Phase 2 started.
 
@@ -213,3 +217,16 @@ commit as the broker (`RecoveryPlatform` -> `EVAC`, `Start-Recovery.ps1` ->
   `.mrimg` successfully; capture completion, wireless, browser and
   restored-Windows boot on r2 are not yet reported.
 - Added the opt-in `.mrimg` fixture regression test (see roadmap).
+
+## Status reconciliation (2026-11-29)
+
+- Earlier unpushed/broker/build/PDH-pin/retention statements are historical:
+  rebrand media was built, brokers exercised, PDH binary pin verified and source
+  pushed to the private EVAC repository, with passing CI.
+- Latest delivered media is `EVAC-Scout-1.1.0-20261128.iso`; see the
+  [Scout record](../qualification/2026-11-26-evac-scout-vm-boot.md).
+- Operator confirms successful Maximum-compression capture/restore, Wi-Fi still
+  failing, and VHDX testing in progress with a read-back mismatch. See the
+  [operator update](../qualification/2026-11-29-operator-status.md).
+- Disconnected USB delivery/cleanup is not pending work; copy only on explicit
+  request. Server delivery is the default.

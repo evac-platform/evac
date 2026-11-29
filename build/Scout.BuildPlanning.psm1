@@ -702,6 +702,15 @@ function New-ScoutImageBuildPlan {
         throw 'PayloadRelativePath contains unsupported command-shell characters.'
     }
 
+    $buildIdentity = Get-ScoutBuildIdentity `
+        -PlatformPath $platformPath `
+        -PlatformVersion $PlatformVersion `
+        -GitCommit $GitCommit
+    $artifactBaseName = 'EVAC-Scout'
+    if ($buildIdentity.PlatformVersion -match '^\d+\.\d+\.\d+(?:\.\d+)?$') {
+        $artifactBaseName += '-'+$buildIdentity.PlatformVersion
+    }
+
     if ([string]::IsNullOrWhiteSpace($WorkRoot)) {
         $WorkRoot = Join-Path `
             (Join-Path $platformPath 'work') `
@@ -714,7 +723,7 @@ function New-ScoutImageBuildPlan {
     if ([string]::IsNullOrWhiteSpace($OutputWim)) {
         $OutputWim = Join-Path `
             (Join-Path $platformPath 'dist') `
-            'EVAC-Scout.wim'
+            ($artifactBaseName+'.wim')
     }
     $outputWimPath = Resolve-ScoutImagePath `
         -Path $OutputWim `
@@ -734,7 +743,7 @@ function New-ScoutImageBuildPlan {
         if ([string]::IsNullOrWhiteSpace($OutputIso)) {
             $OutputIso = Join-Path `
                 (Join-Path $platformPath 'dist') `
-                'EVAC-Scout.iso'
+                ($artifactBaseName+'.iso')
         }
         $outputIsoPath = Resolve-ScoutImagePath `
             -Path $OutputIso `
@@ -881,10 +890,6 @@ function New-ScoutImageBuildPlan {
     $payloadFiles = @(Get-ScoutBuildPayloadFiles `
             -LauncherPath $launcherPath `
             -RuntimeSourcePath $modulesPath -ChromiumRoot $chromiumPath -WlanRoot $wlanPath)
-    $buildIdentity = Get-ScoutBuildIdentity `
-        -PlatformPath $platformPath `
-        -PlatformVersion $PlatformVersion `
-        -GitCommit $GitCommit
 
     $optionalComponents = New-Object System.Collections.Generic.List[object]
     $componentNumber = 0

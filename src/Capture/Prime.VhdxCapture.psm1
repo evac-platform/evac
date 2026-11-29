@@ -122,7 +122,11 @@ function Get-PrimeVhdxSparseMap {
         }
     )
     if ($maps.Count -eq 0) { throw 'Used-space capture needs at least one accessible NTFS volume on each source disk.' }
-    $ranges = [Prime.Vhdx.SparseWriter]::PreserveDisk($Disk.SizeBytes, $Disk.LogicalSectorSize, $maps)
+    ConvertTo-PrimeVhdxSparseMap $Disk $maps
+}
+function ConvertTo-PrimeVhdxSparseMap {
+    param($Disk, $Maps)
+    $ranges = [Prime.Vhdx.SparseWriter]::PreserveDisk($Disk.SizeBytes, $Disk.LogicalSectorSize, $Maps)
     [pscustomobject]@{
         Ranges=$ranges
         Sha256=[Prime.Vhdx.SparseWriter]::MapSha256($ranges)
@@ -138,7 +142,7 @@ function New-PrimeVhdxCapturePlan {
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DestinationPartitionStableId,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DestinationRoot,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Name,
-        [ValidateSet('WholeDisk','UsedSpace')][string]$Mode = 'WholeDisk',
+        [ValidateSet('WholeDisk','UsedSpace','UsedSpaceOffline')][string]$Mode = 'WholeDisk',
         [Guid]$OperationId = [Guid]::NewGuid(),
         [object]$Inventory = (Get-PrimeVhdxCaptureInventory)
     )
@@ -175,6 +179,9 @@ function New-PrimeVhdxCapturePlan {
         if ([UInt64]$disk.SizeBytes -lt 3MB -or [UInt64]$disk.SizeBytes -gt 64TB -or
                 $disk.LogicalSectorSize -notin @(512,4096) -or $disk.PhysicalSectorSize -notin @(512,4096) -or
                 ([UInt64]$disk.SizeBytes % [UInt64]$disk.LogicalSectorSize) -ne 0) { throw 'Source capacity or sector geometry is unsupported.' }
+        if ($Mode -eq 'UsedSpaceOffline' -and $disk.LogicalSectorSize -ne 512) {
+            throw 'The offline used-space metadata reader currently requires 512-byte logical sectors.'
+        }
         $partitions = @($Inventory.Partitions | Where-Object DiskNumber -eq $disk.DiskNumber)
         if ($partitions.Count -eq 0) { throw 'Source partition layout is unavailable; no state is changed during planning.' }
         $plainSystemOffsets=@()
@@ -228,7 +235,7 @@ function New-PrimeVhdxCapturePlan {
             FileName=('disk-{0:D3}.vhdx' -f ($sources.Count+1))
         }
         $payloadBytes = [UInt64]$disk.SizeBytes
-        if ($Mode -eq 'UsedSpace') {
+        if ($Mode -in @('UsedSpace','UsedSpaceOffline')) {
             $sparse = Get-PrimeVhdxSparseMap $disk $Inventory
             $sources[-1] | Add-Member -NotePropertyMembers ([ordered]@{
                 SparseMapSha256=$sparse.Sha256; SparsePayloadBytes=$sparse.PayloadBytes
@@ -267,11 +274,14 @@ function New-PrimeVhdxCapturePlan {
     $prepare = 'Temporarily make every explicitly selected source read-only and offline; no partition or filesystem edits.'
     $verify = 'Create one new VHDX per source, attach images read-only without drive letters, compare every logical byte and SHA-256; then detach.'
     $contentWarning = 'Raw copies can include deleted-space contents.'
-    if ($Mode -eq 'UsedSpace') {
-        $parameters.Mode = 'UsedSpace'
+    if ($Mode -in @('UsedSpace','UsedSpaceOffline')) {
+        $parameters.Mode = $Mode
         $prepare = 'Temporarily make each selected source read-only, recheck its NTFS allocation map, then take it offline.'
         $verify = 'Write one new dynamic VHDX per source. Attach each image read-only, compare preserved bytes and require zeros in omitted NTFS ranges, then detach.'
         $contentWarning = 'Used-space capture retains disk capacity and layout. Omitted NTFS free clusters read as zeros. Other regions are copied in full and may contain deleted data.'
+    }
+    if ($Mode -eq 'UsedSpaceOffline') {
+        $prepare = 'Temporarily lock all selected source volumes, recheck the NTFS allocation map under those locks, take the source disk offline, then release the locks. The disk stays offline through capture and read-back; restore original flags afterward.'
     }
     New-PrimeOperationPlan -OperationId $OperationId -OperationType CaptureWholeDisksVhdx -IsMutating $true -ProviderId microsoft.virtdisk -Parameters $parameters -PlannedMutations @(
         [pscustomobject]@{Sequence=1;Action='PrepareSources';Description=$prepare}
@@ -333,13 +343,59 @@ function Test-PrimeVhdxCriticalDiskRefusal {
     param($ErrorRecord)
     return ($ErrorRecord.Exception.Message -match 'critical disk|\b41009\b')
 }
+function New-PrimeVhdxSourceVolumeLock { [Prime.Vhdx.SourceVolumeLock]::new() }
+function Protect-PrimeVhdxOfflineSource {
+    param($Source)
+    $locks = New-Object 'System.Collections.Generic.List[object]'
+    $bindings = New-Object 'System.Collections.Generic.List[object]'
+    try {
+        $inventory = Get-PrimeStorageInventory
+        $disk = Assert-PrimeVhdxSourceIdentity $Source $inventory
+        if ($disk.IsOffline -ne $false) { throw 'Used-space offline capture requires an online source for locked allocation discovery.' }
+        foreach ($partition in @($inventory.Partitions | Where-Object {
+            $_.DiskNumber -eq $disk.DiskNumber -and $_.ParentDiskStableId -eq $Source.StableId -and $_.PartitionRole -ne 'MicrosoftReserved'
+        } | Sort-Object OffsetBytes)) {
+            $fresh = Get-PrimeStorageInventory
+            $disk = Assert-PrimeVhdxSourceIdentity $Source $fresh
+            $paths = @($partition.AccessPaths | Where-Object { $_ -match '^\\\\\?\\Volume\{[a-fA-F0-9-]{36}\}\\?$' } | Select-Object -Unique)
+            if ($paths.Count -ne 1) { throw 'Each source filesystem needs one discovered volume GUID for offline capture.' }
+            $binding = @($fresh.Partitions | Where-Object {
+                $_.StableId -eq $partition.StableId -and $_.ParentDiskStableId -eq $Source.StableId -and
+                $_.OffsetBytes -eq $partition.OffsetBytes -and $_.SizeBytes -eq $partition.SizeBytes -and $paths[0] -in @($_.AccessPaths)
+            })
+            if ($binding.Count -ne 1) { throw 'Source volume binding changed before lock.' }
+            $guard = New-PrimeVhdxSourceVolumeLock
+            $locks.Add($guard)
+            $guard.Acquire($paths[0], [uint32]$disk.DiskNumber, [long]$partition.OffsetBytes, [long]$partition.SizeBytes, [uint32]$disk.LogicalSectorSize)
+            $bindings.Add([pscustomobject]@{Guard=$guard;FileSystem=$partition.FileSystem})
+        }
+        $maps = @($bindings | Where-Object FileSystem -eq 'NTFS' | ForEach-Object { $_.Guard.ReadMap() })
+        if ($maps.Count -eq 0) { throw 'Offline used-space capture needs a locked NTFS allocation map.' }
+        $map = ConvertTo-PrimeVhdxSparseMap $disk $maps
+        if ($map.Sha256 -cne $Source.SparseMapSha256 -or $map.PayloadBytes -ne $Source.SparsePayloadBytes) {
+            throw 'NTFS allocation changed after review. No image was written. Review a fresh plan.'
+        }
+        $disk = Assert-PrimeVhdxSourceIdentity $Source (Get-PrimeStorageInventory)
+        # Deliberately independent of IsReadOnly: the laptop accepts offline
+        # even though its Storage provider refuses read-only with 41009.
+        Set-PrimeVhdxDiskFlag $disk 'IsOffline' $true
+        $disk = Assert-PrimeVhdxSourceIdentity $Source (Get-PrimeStorageInventory)
+        if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $Source.OriginalIsReadOnly) { throw 'Source did not reach the reviewed offline state.' }
+    } finally {
+        for ($i=$locks.Count-1; $i -ge 0; $i--) { $locks[$i].Dispose() }
+    }
+    $disk = Assert-PrimeVhdxSourceIdentity $Source (Get-PrimeStorageInventory)
+    if ($disk.IsOffline -ne $true -or $disk.IsReadOnly -ne $Source.OriginalIsReadOnly) { throw 'Source protection changed after releasing volume locks.' }
+    [pscustomobject]@{IsOffline=$true;IsReadOnly=[bool]$disk.IsReadOnly;WindowsRefusal=$null;SparseMap=$map}
+}
 function Protect-PrimeVhdxSource {
     # Best-effort quiescing. Sources are cleanly powered-down machines and the full
     # read-back comparison rejects any change during capture, so a Windows refusal
     # on a critical disk is recorded rather than blocking the capture.
     param($Source, [string]$Mode)
+    if ($Mode -eq 'UsedSpaceOffline') { return Protect-PrimeVhdxOfflineSource $Source }
     $refusal = $null; $map = $null
-    if ($Mode -eq 'UsedSpace') {
+    if ($Mode -in @('UsedSpace','UsedSpaceOffline')) {
         try { Set-PrimeVhdxSourceFlags $Source -IsOffline $false -IsReadOnly $true }
         catch { if (-not (Test-PrimeVhdxCriticalDiskRefusal $_)) { throw }; $refusal = $_.Exception.Message }
         $inventory = Get-PrimeStorageInventory
@@ -454,9 +510,18 @@ function Invoke-PrimeVhdxCapture {
         Write-PrimeVhdxJson (Join-Path $p.StagingPath 'plan.json') $Plan
         foreach ($source in @($p.Sources)) {
             $touched.Add($source) # Include partially completed flag changes in restoration.
-            $state = Protect-PrimeVhdxSource $source $mode
+            try { $state = Protect-PrimeVhdxSource $source $mode }
+            catch {
+                $prepareFailure = $_
+                try {
+                    $failedDisk = Assert-PrimeVhdxSourceIdentity $source (Get-PrimeStorageInventory)
+                    $protection[$source.StableId] = [pscustomobject]@{IsOffline=$failedDisk.IsOffline;IsReadOnly=$failedDisk.IsReadOnly;WindowsRefusal=$prepareFailure.Exception.Message}
+                } catch { }
+                throw $prepareFailure
+            }
             $protection[$source.StableId] = [pscustomobject][ordered]@{IsOffline=$state.IsOffline;IsReadOnly=$state.IsReadOnly;WindowsRefusal=$state.WindowsRefusal}
-            if ($mode -eq 'UsedSpace') { $sparseMaps[$source.StableId] = $state.SparseMap }
+            Write-PrimeVhdxJson (Join-Path $p.StagingPath 'source-protection.json') $protection
+            if ($mode -in @('UsedSpace','UsedSpaceOffline')) { $sparseMaps[$source.StableId] = $state.SparseMap }
         }
         foreach ($source in @($p.Sources)) {
             # Revalidate destination path/identity before each new image, without
@@ -468,7 +533,7 @@ function Invoke-PrimeVhdxCapture {
             if ($verification.Verified -ne $true -or $verification.VerifiedBytes -ne $source.SizeBytes -or
                     $verification.SourceLogicalSha256 -notmatch '^[0-9a-f]{64}$' -or
                     $verification.SourceLogicalSha256 -cne $verification.ImageLogicalSha256 -or
-                    ($mode -eq 'UsedSpace' -and $verification.Method -cne 'PreservedBytesAndOmittedZerosComparisonAndSha256')) { throw 'Full logical read-back verification did not pass.' }
+                    ($mode -in @('UsedSpace','UsedSpaceOffline') -and $verification.Method -cne 'PreservedBytesAndOmittedZerosComparisonAndSha256')) { throw 'Full logical read-back verification did not pass.' }
             Assert-PrimeVhdxDestination $p
             Write-Progress -Id 72 -Activity ('Hashing '+$source.FileName) -Status 'Full VHDX file SHA-256; allow another complete image read' -PercentComplete -1
             try { $fileHash=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -488,6 +553,7 @@ function Invoke-PrimeVhdxCapture {
             Write-PrimeVhdxJson (Join-Path $p.StagingPath 'failure.json') ([pscustomobject]@{
                 Status='Incomplete';OperationId=$Plan.OperationId;VerifiedDiskCount=$records.Count
                 Error=$(if ($null -ne $failure) {$failure.Exception.Message} else {'Capture interrupted or source flags could not be restored.'})
+                SourceProtection=$protection;CaptureMode=$mode
                 SourceFlagRestorationErrors=$restoreErrors.ToArray();PublicationBlocked=$true
             })
         }
@@ -501,7 +567,7 @@ function Invoke-PrimeVhdxCapture {
     $manifest = [pscustomobject][ordered]@{
         SchemaId='evac.vhdx-capture-set';SchemaVersion='1.0'
         OperationId=$Plan.OperationId;Name=$p.Name;CapturedAtUtc=[DateTime]::UtcNow.ToString('o')
-        CaptureType=$(if ($mode -eq 'UsedSpace') {'OfflineUsedSpaceVhdx'} else {'OfflineWholeDiskVhdx'});Status='Verified';CleanShutdownAcknowledged=$true
+        CaptureType=$(if ($mode -in @('UsedSpace','UsedSpaceOffline')) {'OfflineUsedSpaceVhdx'} else {'OfflineWholeDiskVhdx'});Status='Verified';CleanShutdownAcknowledged=$true
         SourceFlagsRestored=$true;BootTested=$false;ApplicationTested=$false
         RuntimeIdentity=$RuntimeIdentity;ProviderId='microsoft.virtdisk';Disks=$records.ToArray()
     }
