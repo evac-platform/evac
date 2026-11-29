@@ -1,8 +1,16 @@
 # Project context
 
-This is the canonical summary of the WinPE Recovery Platform's purpose, current
-state and priorities. Updated for the 1.0.0 source release on 2026-11-25.
-The release focuses on offline Windows-volume WIM capture and restore. The user
+This is the canonical summary of EVAC's purpose, current state and priorities.
+Status reconciled 2026-11-29: the rename is complete; latest delivered media is
+`EVAC-Scout-1.1.0-20261128.iso` (artifact and VM boot checked, server copy
+hash-verified). The operator confirms successful Maximum-compression capture
+and restore, reports Wi-Fi still failing, and is testing VHDX capture; the latest
+attempt failed read-back verification. Exact build and restored-Windows boot
+were not supplied for the Maximum-compression test. See the
+[operator update](qualification/2026-11-29-operator-status.md) and
+[current roadmap](roadmap.md).
+
+The 1.0 release focuses on offline Windows-volume WIM capture and restore. The user
 reports successful physical whole-disk rebuild, restore of an uncompressed image,
 Windows boot and sign-in. The preceding r3 ISO passed
 artifact and VM boot checks plus native disposable RAW-disk layout verification.

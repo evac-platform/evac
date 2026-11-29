@@ -95,6 +95,47 @@ shape the rest of `build/*.psm1` already expected from native
 Once installed, every command below runs from an ordinary, unelevated
 Windows PowerShell 5.1 session -- no further UAC prompts.
 
+## EVAC Builder window
+
+`build/Start-EvacBuilder.ps1` opens a small Windows window for people who would
+rather not type the build command. It finds the installed Windows ADK WinPE
+add-on, lets you pick the output folder and file name, and runs
+`build/Invoke-ScoutBuild.ps1` for you. The window adds no build logic of its own.
+
+- **Review plan** runs the build with `-WhatIf`; nothing is created or changed.
+- **Build** asks for confirmation, then runs with `-ConfirmBuild`. A WIM is always
+  produced; tick the ISO box for a bootable ISO as well. Two checkboxes add the
+  optional portable browser and experimental wireless support (the same inputs as
+  `-ChromiumRoot` and `-WlanRoot`). They use the packages already prepared under
+  the ignored `work/` folder. If wireless support is not prepared yet, the window
+  offers to prepare it from this PC's own Windows files. The browser is never
+  downloaded: if it is not prepared, the window says how to prepare it
+  ([portable browser](portable-chromium.md)).
+- **Copy ISO to USB** copies the finished ISO's files onto a USB stick that is
+  already formatted FAT32 (needed for UEFI boot). It never formats, partitions or
+  erases anything and refuses system disks, non-USB drives and other file
+  systems; files with matching names on the stick are overwritten. Format the
+  stick yourself first (or use Ventoy and copy the ISO instead).
+
+- **Prerequisites.** The build needs two separate Microsoft downloads: the
+  Windows ADK (Deployment Tools) and the Windows PE add-on for the ADK. The
+  window checks for both. EVAC never downloads, mirrors or bundles them:
+  **Download prerequisites** only opens Microsoft's own ADK page. After you
+  download them, **I've downloaded it - install** checks that the file is
+  `adksetup.exe` or `adkwinpesetup.exe`, has a valid Microsoft Corporation
+  signature and (for the add-on) matches the installed ADK version, then starts
+  it normally so you see Microsoft's setup and accept its terms yourself; it is
+  never run silently. **Check again** re-detects after setup finishes. Detection looks in the default
+  Program Files location and wherever Windows recorded the install (so a custom
+  folder is found); **Locate ADK folder...** lets you point at it by hand. The
+  window then uses that kit's own `winpe.wim`.
+
+Run it from an ordinary Windows PowerShell 5.1 session after the one-time
+[broker install](../broker/README.md); the window says when the broker or ADK is
+missing. The validation and argument-building logic is in
+`build/Scout.BuilderModel.psm1` with unit tests; the window itself was checked
+by rendering it and running the same plan-only command it issues.
+
 ## Current state
 
 `build/Test-ScoutBuildPrerequisite.ps1` is the canonical read-only preflight.

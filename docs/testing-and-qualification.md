@@ -140,8 +140,11 @@ Those early runs did not qualify capture. The 2026-10-11 physical Windows volume
 capture subsequently completed and its published WIM passed an independent full
 checksum audit. See [physical capture audit](qualification/2026-10-11-physical-capture.md).
 The newer CaptureReady runtime passed artifact and disposable VM qualification;
-its physical hardware run remains pending. Restore and Windows boot qualification
-remain pending for both. See [CaptureReady qualification](qualification/2026-10-11-capture-ready.md).
+its exact-build physical hardware run was not recorded at that checkpoint.
+Later operator reports establish whole-disk uncompressed restore with Windows
+boot/sign-in (November 25) and successful Maximum-compression capture/restore
+(reported November 29); these do not retroactively qualify the older artifacts.
+See the [operator update](qualification/2026-11-29-operator-status.md). See [CaptureReady qualification](qualification/2026-10-11-capture-ready.md).
 
 The initial guarded GPT layout executor passed one host-side Windows PowerShell
 5.1 run against a separately marked disposable VHDX. The retained result,

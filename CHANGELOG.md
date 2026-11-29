@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added the EVAC Builder window (`build/Start-EvacBuilder.ps1`): builds a WIM or
+  ISO from the installed Windows ADK WinPE add-on through the existing build
+  script (review plan, then confirmed build) and can copy the ISO to a
+  pre-formatted FAT32 USB stick without formatting or erasing anything.
+
 - Renamed the project from "WinPE Recovery Platform" to EVAC (Extract, Verify,
   Archive, Capture): Prime (engine and TUI), Scout (WinPE environment and build
   system), the `evac` command, renamed build entry points and default outputs,

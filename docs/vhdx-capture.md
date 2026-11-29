@@ -1,7 +1,13 @@
 # Offline server-to-VM VHDX capture
 
-Priority raised on 2026-11-04 for offline migration of a Windows server.
-Use **Capture Whole Disks to VHDX (Server to VM)**, menu option 18. This separate
+Current status (2026-11-29): **operator testing in progress; latest capture
+failed read-back verification with a logical-disk mismatch.** See the
+[operator report](qualification/2026-11-29-operator-status.md). Preserve failed
+staging. Genuine captured-Windows VM boot remains unqualified.
+
+The original server migration was completed by another method. This is now a
+general recovery workflow; the November 4 migration priority is historical.
+Use **Capture > Capture Whole Disks to VHDX**. This separate
 whole-disk workflow preserves partition tables, EFI/MSR/recovery partitions and
 data. It does not generalize Windows, resize disks, change BCD, create a VM, or
 extend the existing WIM image-set/restore contracts.
@@ -17,6 +23,12 @@ Genuine server VM boot and application checks remain separate gates. See the
 [qualification record](qualification/2026-11-04-vhdx-capture.md).
 
 ## Used-space capture
+
+For the current read-only/offline refusal investigation, the portable
+[source diagnostic kit](../tools/VhdxDiagnostics/README.md) runs from the tools
+drive with existing Scout media. It saves discovery first and separately offers
+reviewed disk-flag and volume-lock probes, retaining errors and cleanup results.
+The kit does not change the capture engine or qualify the failed image.
 
 Option 18 offers **Used space** and **Whole disk**. Used space validates the
 volume's native disk extent against the selected partition and turns the NTFS

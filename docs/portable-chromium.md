@@ -1,7 +1,9 @@
 # Portable Chromium
 
-**Status: experimental. The Chromium 156 WinPE candidate failed graphics
-startup and is not yet a usable browser.** See the qualification section below.
+**Status: the software-mode/PDH-adapter bundle passed VM browser checks on
+November 2; the operator reported successful physical testing November 25.**
+Downloads, saved-profile persistence and DPAPI behavior still need specific
+results. Earlier startup failures below describe the unmodified package.
 
 The console menu's **Open Web Browser (Chromium)** action opens an optional
 portable browser and returns when its window closes. It starts at `about:blank`
@@ -121,17 +123,19 @@ unsandboxed under this package's defaults. See the
 [software compatibility record](qualification/2026-11-02-chromium-software-compatibility.md).
 The integrated November 2 image passed all 18 artifact checks, booted, launched
 from option 17, rendered HTTPS and returned with successful profile cleanup.
-Downloads and physical testing remain pending. The observations below describe
-the earlier unmodified package.
+The operator reported successful physical browser testing November 25; sites,
+downloads and exact build identity were not supplied. Downloads, saved-profile
+persistence and DPAPI behavior across boots remain unqualified. The observations
+below describe the earlier unmodified package and are superseded for the
+qualified software-mode/PDH-adapter bundle.
 
 **WinPE startup failed on 2026-10-30.** The assembled candidate passed all 18
 artifact checks and booted, but Chromium exited 255 before displaying a window.
 Graphics-disabled and SwiftShader probes also failed. The November 2
 [first-chance trace](qualification/2026-11-02-chromium-first-chance-trace.md)
 identified fatal delayed loads of missing `dxgi.dll` in GPU children and
-`pdh.dll` in the browser parent, both with error 126. A compatible runtime or
-browser patch remains unqualified. This is an experimental integration, not a
-working WinPE browser. See the [initial qualification record](qualification/2026-10-30-portable-chromium.md).
+`pdh.dll` in the browser parent, both with error 126. This failure was later resolved for the software-mode/PDH-adapter bundle
+recorded above; the unmodified package was not qualified. See the [initial qualification record](qualification/2026-10-30-portable-chromium.md).
 
 The candidate is archived under ignored `work/` and was not promoted to Desktop
 or USB. Existing qualified builds remain retained. The TUI now displays the
@@ -140,9 +144,10 @@ specific browser failure reason; analytics rejects this interactive command.
 Follow-up [graphics investigation](qualification/2026-10-30-chromium-graphics-investigation.md)
 proved headless HTML output and a correctly coloured 64 x 64 PNG with the sandbox
 enabled. Native loading confirmed absent D3D11/DXGI/WARP/DirectComposition and
-OpenGL support. Desktop output remains unqualified; disabling sandboxing did
+OpenGL support. Desktop output was unqualified at that checkpoint; disabling sandboxing did
 not fix it. The later first-chance trace confirms the failed DLL loads; exact
-importing callers and a complete sufficient dependency set remain unresolved.
+importing callers and a sufficient dependency set were still unresolved at that
+checkpoint, before the qualified software-mode/PDH-adapter follow-up.
 
 
 Package preparation and host execution do not establish WinPE compatibility.
