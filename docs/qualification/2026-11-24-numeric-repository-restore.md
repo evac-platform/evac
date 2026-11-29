@@ -34,7 +34,7 @@ Validation:
 | ISO | `c8ab3cb6ce7923c659837aacd202a9ac076fbde72c3b40d4558141da3bb0f082` |
 
 Delivered to `Z:\WinPE-Recovery-20261124-r2.iso` on the verified
-`\\TRUENAS\home-server` mapping, with copied checksum matching `dist/`.
+`<home-server>` mapping, with copied checksum matching `dist/`.
 The r1 share ISO was archived and remains the immediately preceding local
 fallback. Older local r7 artifacts were removed; captured images, analytics,
 other tools and archived share ISOs were preserved. No USB delivery was requested.

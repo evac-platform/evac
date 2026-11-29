@@ -23,7 +23,7 @@ through System Information > Home / Platform Status. Restore engines are unchang
 | ISO | `b73afb43c88697073f1b4e8f302a417f4c3f43ba8a3810bf7f9ee3419cefc137` |
 
 Delivered as `WinPE-Recovery-MRIMG-preview-20261125-r4.iso` to
-`\\TRUENAS\home-server` and `E:\WinPE`. Evidence is retained in ignored
+`<home-server>` and `E:\WinPE`. Evidence is retained in ignored
 `work/status-menu-*` records and `work/recovery-status-menu-r4-*.png` screenshots.
 The public 1.0 release is unchanged; MRIMG physical boot qualification remains
 separate from these menu checks.

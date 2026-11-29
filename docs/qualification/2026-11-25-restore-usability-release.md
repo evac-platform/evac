@@ -39,7 +39,7 @@ Validation:
 | WIM | `e5f88788ad5f410ed7e1781d61129f4e8071f4ef8d58674d92ee903127e6658b` |
 | ISO | `f5485e9eeb7790728d75f8c2dc3ef6ff301fad71c3091d60cffee68de4f57e5b` |
 
-Delivered to `\\TRUENAS\home-server\WinPE-Recovery-20261125-r1.iso`
+Delivered to `<home-server>\WinPE-Recovery-20261125-r1.iso`
 through the verified Z: mapping. The copied SHA-256 matches the local ISO.
 The previous r2 ISO was archived under `WinPE Recovery - Old Builds` and
 retained locally as the single fallback. Older local r1 artifacts were removed.

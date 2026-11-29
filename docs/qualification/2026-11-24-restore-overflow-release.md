@@ -41,7 +41,7 @@ workflow qualification. No capture, restore or disk mutation was attempted in
 this boot test. The VM was stopped afterward.
 
 The ISO was copied to `Z:\WinPE-Recovery-20261124-r1.iso` after confirming that
-Z: maps to `\\TRUENAS\home-server`; the copied SHA-256 matches `dist/`.
+Z: maps to `<home-server>`; the copied SHA-256 matches `dist/`.
 The preceding r7 share ISO was archived in `WinPE Recovery - Old Builds`.
 Local `dist/` retains the new release and immediately preceding r7; obsolete r6
 artifacts and sidecars were removed. USB delivery/retention remains pending
