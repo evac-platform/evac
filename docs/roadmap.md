@@ -2,8 +2,14 @@
 
 ## Current status - 2026-11-29
 
-- Latest delivered media: `EVAC-Scout-1.1.0-20261128.iso`, artifact-verified,
-  exact-ISO VM boot checked and hash-verified on the home-server share. See
+- Latest experimental test media: `EVAC-Scout-1.1.0-20261129.iso`, adding
+  **Used space - take disk offline (test)** for VHDX capture. All 1,179 unit
+  tests and 16 artifact checks passed; copies on the home server (`EVAC Test
+  Builds`) and Ventoy are hash-verified. The VM reached the menu, but console
+  input prevented optical-source confirmation and a native capture rehearsal.
+  See [test-media record](qualification/2026-11-29-offline-vhdx-capture.md).
+- The last fully recorded verified server-root media remains
+  `EVAC-Scout-1.1.0-20261128.iso`; see
   [Scout qualification](qualification/2026-11-26-evac-scout-vm-boot.md).
 - Operator confirms successful Maximum-compression capture and restore.
   The exact build, restore mode and subsequent Windows boot were not supplied.

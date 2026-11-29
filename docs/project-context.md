@@ -1,7 +1,7 @@
 # Project context
 
 This is the canonical summary of EVAC's purpose, current state and priorities.
-Status reconciled 2026-11-29: the rename is complete; latest delivered media is
+Status reconciled 2026-11-29: the rename is complete; the last verified media is
 `EVAC-Scout-1.1.0-20261128.iso` (artifact and VM boot checked, server copy
 hash-verified). The operator confirms successful Maximum-compression capture
 and restore, reports Wi-Fi still failing, and is testing VHDX capture; the latest
@@ -9,6 +9,12 @@ attempt failed read-back verification. Exact build and restored-Windows boot
 were not supplied for the Maximum-compression test. See the
 [operator update](qualification/2026-11-29-operator-status.md) and
 [current roadmap](roadmap.md).
+
+Latest experimental delivery: `EVAC-Scout-1.1.0-20261129.iso` adds an explicit
+used-space offline-source VHDX option. All source/artifact checks and delivery
+hash comparisons passed. VM menu observation does not establish the boot source;
+console input blocked the native rehearsal. See the
+[test-media record](qualification/2026-11-29-offline-vhdx-capture.md).
 
 The 1.0 release focuses on offline Windows-volume WIM capture and restore. The user
 reports successful physical whole-disk rebuild, restore of an uncompressed image,
