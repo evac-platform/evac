@@ -302,7 +302,7 @@ function Get-ScoutOptionalBundle {
     else {
         $manifest = 'wlan-package.json'
         $candidates = @('work\wlan-package\bundle')
-        if ($DataRoot) { $candidates += ([System.IO.Path]::Combine($DataRoot, 'wlan-package\bundle')) }
+        if ($DataRoot) { $candidates += (Join-Path $DataRoot 'wlan-package\bundle') }
     }
     $found = $null
     foreach ($relative in $candidates) {
