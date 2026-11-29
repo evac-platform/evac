@@ -79,6 +79,29 @@ These rules apply to the entire repository.
   preview builds remain separate. The current stable copy is exempt from
   preview retention.
 
+## Branches and releases
+
+- Work from branches (user requirement, 2026-11-29). Do not commit
+  development work straight to `main`. Create a topic branch (for example
+  `feature/<name>` or `fix/<name>`), push it, and merge to `main` only through
+  a pull request after the required checks pass and the user approves.
+- `main` carries the next development line (1.1.x and later). Those builds are
+  not production builds.
+- Each released line keeps a stable branch named `release/<major>.<minor>`
+  (currently `release/1.1`, which holds the public EVAC Builder 1.1.0 MSI).
+  Only fixes the user approves go there, and nothing from `main` merges into it
+  unless the user decides so.
+- Never build a public artifact (MSI, release ISO) from `main`. Build it from
+  the matching `release/*` branch with a clean committed tree, then tag it
+  (for example `builder-v1.1.0`) and attach the file to a GitHub release.
+- When another person or agent has uncommitted edits in the main working
+  tree, use a separate `git worktree` for your branch instead of switching
+  branches there.
+- The repository is public. Keep personal details, hostnames, addresses and
+  credentials out of every committed file, and do not rewrite published history
+  unless the user asks.
+- Commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+
 ## Contributions
 
 - Keep System Information as the bottommost main-menu option (currently number
