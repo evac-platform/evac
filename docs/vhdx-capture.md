@@ -33,11 +33,18 @@ The kit does not change the capture engine or qualify the failed image.
 The capture menu also offers **3. Used space - take disk offline (test)**
 (`Mode=UsedSpaceOffline`). It does not request the read-only disk attribute.
 It opens and locks each explicitly bound source filesystem volume, reads NTFS
-allocation through those same locked handles, confirms the reviewed map digest,
+boot/MFT/$Bitmap metadata through the source disk while the locks are held,
+confirms the reviewed map digest,
 then requires the selected disk to become offline. Locks are closed only after
 offline state is confirmed. Copying and full sparse read-back require that disk
 to remain offline; failure to lock, obtain the map or take the disk offline
 stops before copying. Original disk flags are restored on all exit paths.
+The locked metadata reader supports NTFS 3.0/3.1 with 512-byte logical sectors;
+compressed/sparse/encrypted metadata and extended `$Bitmap` attribute lists
+are refused. It validates MFT update sequences, data-run bounds and initialized
+bitmap length, and must match the independently reviewed online map digest.
+Filesystem metadata IOCTLs are not issued after locking: NTFS treats a locked
+volume as dismounted (see [Microsoft's lock contract](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume)).
 This is a laptop test option, not a claim of hardware capture qualification.
 `source-protection.json` and `failure.json` retain established protection state
 on failed attempts as well as successful ones. Existing modes are unchanged.

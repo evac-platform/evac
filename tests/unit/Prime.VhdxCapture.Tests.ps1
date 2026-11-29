@@ -332,6 +332,11 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
             $plan=New-PrimeVhdxCapturePlan @arguments -Mode UsedSpaceOffline
             $challenge=New-PrimeOperationConfirmationChallenge $plan
         }
+        It 'rejects unsupported offline metadata geometry before changing source state' {
+            $storage.Disks[0].LogicalSectorSize=4096
+            {New-PrimeVhdxCapturePlan @arguments -Mode UsedSpaceOffline} | Should -Throw '*512-byte logical sectors*'
+            Should -Invoke -ModuleName Prime.VhdxCapture Set-Disk -Times 0
+        }
         It 'takes the source offline without attempting read-only and keeps full verification' {
             Mock -ModuleName Prime.VhdxCapture Set-Disk {
                 param($Number,$IsReadOnly,$IsOffline)

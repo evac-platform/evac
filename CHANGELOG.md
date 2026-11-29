@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed the offline used-space option failing on `FSCTL_GET_NTFS_VOLUME_DATA`
+  after locking NTFS. The locked path reads boot/MFT/$Bitmap metadata from the
+  disk and checks it against the reviewed online map. Full read-back and source
+  restoration remain required. Native volume-control errors now include their
+  Win32 code and system message.
+
+
 - Added an MSI build for the EVAC Builder (`installer/`). The elevation broker
   also accepts the dedicated `C:\ProgramData\EVAC` folder for installed copies,
   and the Builder can install the build helper itself.

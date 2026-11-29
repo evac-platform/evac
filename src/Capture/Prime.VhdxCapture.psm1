@@ -179,6 +179,9 @@ function New-PrimeVhdxCapturePlan {
         if ([UInt64]$disk.SizeBytes -lt 3MB -or [UInt64]$disk.SizeBytes -gt 64TB -or
                 $disk.LogicalSectorSize -notin @(512,4096) -or $disk.PhysicalSectorSize -notin @(512,4096) -or
                 ([UInt64]$disk.SizeBytes % [UInt64]$disk.LogicalSectorSize) -ne 0) { throw 'Source capacity or sector geometry is unsupported.' }
+        if ($Mode -eq 'UsedSpaceOffline' -and $disk.LogicalSectorSize -ne 512) {
+            throw 'The offline used-space metadata reader currently requires 512-byte logical sectors.'
+        }
         $partitions = @($Inventory.Partitions | Where-Object DiskNumber -eq $disk.DiskNumber)
         if ($partitions.Count -eq 0) { throw 'Source partition layout is unavailable; no state is changed during planning.' }
         $plainSystemOffsets=@()
