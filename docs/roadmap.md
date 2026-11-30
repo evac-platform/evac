@@ -398,17 +398,18 @@ without a new MSI for every script change. Decided so far:
   never a branch tip. The download is checked against the GitHub SHA-256
   digest before use, as Builder MSI updates already are.
 
-Open design points:
+- Each script release declares the minimum Builder version it needs. A
+  Builder older than that skips the update and keeps its local scripts.
+- Updates are downloaded to a staging folder, verified, then swapped in whole,
+  so a failed or interrupted update never leaves a half-updated script set.
+  The previous set is kept as a fallback (current plus one previous).
+- The Builder asks before applying a script update (for example "Scripts 1.2.1
+  available"); it never applies one silently.
 
-- Stage and verify the download, then swap it in whole, so a failed or
-  interrupted update never leaves a half-updated script set; keep the previous
-  set as a fallback.
+Open design point:
+
 - Store scripts under `C:\ProgramData\EVAC` with permissions non-admin users
   cannot modify, since the elevation broker runs them as administrator.
-- A script release should declare the minimum Builder version it needs, so an
-  old Builder does not run scripts that expect newer Builder behaviour.
-- Whether the user confirms each script update or it applies automatically
-  before a build.
 
 ## Experimental Wi-Fi package -- added 2026-11-02
 
