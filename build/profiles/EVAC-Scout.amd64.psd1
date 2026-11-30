@@ -3,7 +3,7 @@
     Id = 'winpe-recovery-amd64-26100'
     ProfileVersion = '1.0.0'
     Architecture = 'amd64'
-    AdkVersion = '10.1.26100.2454'
+    AdkVersion = '10.1.26100.9457'
     ImageVersionPrefix = '10.0.26100.'
     Language = 'en-US'
 

@@ -59,7 +59,7 @@ Describe 'WinPE recovery build profile' {
         $profile.Id | Should -Be 'winpe-recovery-amd64-26100'
         $profile.ProfileVersion | Should -Be '1.0.0'
         $profile.Architecture | Should -Be 'amd64'
-        $profile.AdkVersion | Should -Be '10.1.26100.2454'
+        $profile.AdkVersion | Should -Be '10.1.26100.9457'
         $profile.Language | Should -Be 'en-US'
         $profile.OptionalComponents.Count | Should -Be 14
         $profile.OptionalComponents.Name | Should -Be @(
@@ -162,7 +162,7 @@ Describe 'WinPE recovery build profile' {
     Id = 'invalid-order'
     ProfileVersion = '1.0.0'
     Architecture = 'amd64'
-    AdkVersion = '10.1.26100.2454'
+    AdkVersion = '10.1.26100.9457'
     ImageVersionPrefix = '10.0.26100.'
     Language = 'en-US'
     RequiredComponents = @(

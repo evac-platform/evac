@@ -1,5 +1,56 @@
 # Changelog
 
+## Builder 1.1.7 -- 2026-11-30
+
+- The supported build profile now targets ADK/WinPE `10.1.26100.9457`, the
+  version unified setup installs. Builds no longer fail the ADK version check
+  on a fresh install. The exact-version requirement is unchanged.
+- Unified setup now detects an installed ADK or WinPE add-on whose version
+  differs from the required one and asks whether to uninstall it and install
+  the required version. It verifies the replacement downloads before removing
+  anything, stops with the log path if removal fails, and checks the installed
+  version afterwards. Choosing No keeps the ADK and installs only EVAC.
+- Fixed an error when ticking wireless support before it had been prepared.
+
+## Builder 1.1.6 -- 2026-11-30
+
+- Added a unified setup EXE with independent, checked-by-default choices to
+  install Windows ADK/WinPE and the build helper. Selected components install
+  within one setup flow, with the original license terms and administrator consent.
+- Setup shows the active download, verification and installation stage, an
+  animated activity bar and elapsed time. Errors retain logs and stop later steps.
+- Removed the MSI's after-install ADK handoff. The raw MSI remains available
+  for Builder-only deployment. In-app updates prefer the unified setup EXE.
+
+## Builder 1.1.5 -- 2026-11-30
+
+- The MSI offers to open Builder and set up missing ADK prerequisites when it
+  finishes. Builder downloads Microsoft-signed ADK and WinPE setup packages,
+  displays their original Microsoft license terms for explicit acceptance,
+  then installs only Deployment Tools and the WinPE add-on in order. Setup
+  skips installed components, refreshes readiness and never requests a restart.
+- Existing installations can use Set up ADK and WinPE. Manual setup remains
+  available for unsupported ADK families and offline installers.
+
+## Builder 1.1.4 -- 2026-11-30
+
+- Prerequisite buttons disappear as each component becomes ready. The entire
+  setup button row collapses once the ADK, WinPE add-on and helper are installed.
+- Builder checks GitHub for stable Builder updates when opened. Check for
+  updates and Install update are also available in the window. Installation
+  requires confirmation; downloads run in the background and are checked
+  against GitHub's SHA-256 digest before Windows Installer starts.
+- Manually downloaded newer MSIs upgrade the existing Builder using its stable
+  upgrade identity, preserve custom install locations, and keep build files.
+  Builder holds its source file open so Windows Installer can detect it in use.
+
+## Builder 1.1.3 -- 2026-11-30
+
+- Fixed missing ADK and WinPE prerequisite messages covering the download and
+  setup buttons in EVAC Builder. Status text and actions now occupy separate
+  automatically sized rows; actions wrap at narrow widths and the build fields
+  scroll when needed. Rechecking prerequisites and resizing recalculate the layout.
+
 ## Unreleased
 
 - Added the EVAC Builder window (`build/Start-EvacBuilder.ps1`) and an MSI
@@ -8,27 +59,6 @@
   browser with its notices, and can copy the ISO to a pre-formatted FAT32 USB
   stick. The elevation broker also accepts the dedicated `C:\ProgramData\EVAC`
   folder for installed copies.
-- Fixed the offline used-space option failing on `FSCTL_GET_NTFS_VOLUME_DATA`
-  after locking NTFS. The locked path reads boot/MFT/$Bitmap metadata from the
-  disk and checks it against the reviewed online map. Full read-back and source
-  restoration remain required. Native volume-control errors now include their
-  Win32 code and system message.
-
-
-- Added an MSI build for the EVAC Builder (`installer/`). The elevation broker
-  also accepts the dedicated `C:\ProgramData\EVAC` folder for installed copies,
-  and the Builder can install the build helper itself.
-- Added an explicit used-space VHDX capture option that requires the selected
-  source disk offline without setting its read-only attribute. Volume locks
-  protect allocation discovery until offline state is established; full
-  read-back, original-state restoration and verified publication remain required.
-  Failed captures now retain their source-protection state.
-
-
-- Added the EVAC Builder window (`build/Start-EvacBuilder.ps1`): builds a WIM or
-  ISO from the installed Windows ADK WinPE add-on through the existing build
-  script (review plan, then confirmed build) and can copy the ISO to a
-  pre-formatted FAT32 USB stick without formatting or erasing anything.
 
 - Renamed the project from "WinPE Recovery Platform" to EVAC (Extract, Verify,
   Archive, Capture): Prime (engine and TUI), Scout (WinPE environment and build
