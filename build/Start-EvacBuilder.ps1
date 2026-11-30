@@ -31,7 +31,12 @@ $buildRoot = $PSScriptRoot
 Import-Module (Join-Path $buildRoot 'Scout.BuildValidation.psm1') -Force
 Import-Module (Join-Path $buildRoot 'Scout.BuildElevationBroker.psm1') -Force
 Import-Module (Join-Path $buildRoot 'Scout.BuilderModel.psm1') -Force
+Import-Module (Join-Path $buildRoot 'Scout.BuilderUpdate.psm1') -Force
 $buildScript = Join-Path $buildRoot 'Invoke-ScoutBuild.ps1'
+$builderVersion = [string](Import-PowerShellDataFile (Join-Path (Split-Path $buildRoot -Parent) 'launcher/config.psd1')).Platform.Version
+$script:updateProcess = $null
+$script:availableUpdate = $null
+$script:updateDownloading = $false
 
 $script:adkRootOverride = $null
 $script:adk = $null
@@ -61,6 +66,14 @@ function Update-Prerequisite {
     else { $notes.Add('Build helper (elevation broker): not installed. Click "Install build helper..." (one time, asks for administrator approval), then "Check again".') }
     $status.Text = $notes -join [Environment]::NewLine
     if ($script:adkFound -and ([string]::IsNullOrWhiteSpace($txtWim.Text) -or $txtWim.Text -ne $script:adk.BaseWim)) { $txtWim.Text = $script:adk.BaseWim }
+    $ready = $script:adkFound -and $script:brokerReady
+    $btnDownload.Visible = -not $script:prereq.Ready
+    $btnInstall.Visible = -not $script:prereq.Ready
+    $btnLocate.Visible = -not $script:adkFound
+    $btnBroker.Visible = -not $script:brokerReady
+    $btnCheck.Visible = -not $ready
+    $actions.Visible = -not $ready
+    Update-BuilderLayout
 }
 
 $script:process = $null
@@ -86,7 +99,7 @@ function New-Button($text, $x, $y, $w) {
 }
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'EVAC Builder'
+$form.Text = 'EVAC Builder ' + $builderVersion
 $form.Size = New-Object System.Drawing.Size(760, 700)
 $form.MinimumSize = New-Object System.Drawing.Size(700, 640)
 $form.StartPosition = 'CenterScreen'
@@ -167,9 +180,10 @@ $header.AutoSize = $true
 $header.AutoSizeMode = 'GrowAndShrink'
 $header.Dock = 'Top'
 $header.ColumnCount = 1
-$header.RowCount = 2
+$header.RowCount = 3
 $header.Padding = New-Object System.Windows.Forms.Padding(12, 10, 12, 6)
 [void]$header.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Absolute', 720)))
+[void]$header.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize')))
 [void]$header.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize')))
 [void]$header.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize')))
 $status.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 8)
@@ -193,6 +207,24 @@ foreach ($button in @($btnDownload, $btnInstall, $btnCheck, $btnLocate, $btnBrok
     $button.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 6)
     [void]$actions.Controls.Add($button)
 }
+$updateActions = New-Object System.Windows.Forms.FlowLayoutPanel
+$updateActions.AutoSize = $true
+$updateActions.AutoSizeMode = 'GrowAndShrink'
+$updateActions.Dock = 'Top'
+$updateActions.Margin = New-Object System.Windows.Forms.Padding(0)
+$btnUpdateCheck = New-Button 'Check for updates' 0 0 140
+$btnUpdateInstall = New-Button 'Install update...' 0 0 140
+$btnUpdateInstall.Enabled = $false
+foreach ($button in @($btnUpdateCheck, $btnUpdateInstall)) {
+    $button.AutoSize = $true
+    $button.MinimumSize = New-Object System.Drawing.Size(140, 28)
+    $button.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 6)
+    $updateActions.Controls.Add($button)
+}
+$updateStatus = New-Label ('Builder ' + $builderVersion) 0 0
+$updateStatus.Margin = New-Object System.Windows.Forms.Padding(0, 6, 0, 6)
+$updateActions.Controls.Add($updateStatus)
+$header.Controls.Add($updateActions, 0, 2)
 
 $page = New-Object System.Windows.Forms.TableLayoutPanel
 $page.Dock = 'Fill'
@@ -232,6 +264,8 @@ function Set-Busy([bool]$busy) {
         $c.Enabled = -not $busy
     }
     $form.UseWaitCursor = $busy
+    $btnUpdateCheck.Enabled = -not $busy -and -not $script:updateProcess
+    $btnUpdateInstall.Enabled = -not $busy -and -not $script:updateProcess -and $null -ne $script:availableUpdate
 }
 
 function Get-RequestProblem {
@@ -438,23 +472,111 @@ $btnInstall.Add_Click({
         catch { [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Installer not started', 'OK', 'Warning') }
     })
 
+$updateTimer = New-Object System.Windows.Forms.Timer
+$updateTimer.Interval = 250
+
+function Start-BuilderUpdate([string]$action) {
+    if ($script:updateProcess -or $script:process) { return }
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $buildRoot 'Invoke-ScoutBuilderUpdate.ps1'), '-Action', $action, '-CurrentVersion', $builderVersion)
+    if ($action -eq 'Download') { $arguments += @('-Version', $script:availableUpdate.Version) }
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $info.Arguments = ConvertTo-ScoutProcessArgumentString -Argument $arguments
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    try {
+        $script:updateProcess = [System.Diagnostics.Process]::Start($info)
+        $script:updateOutput = $script:updateProcess.StandardOutput.ReadToEndAsync()
+        $script:updateError = $script:updateProcess.StandardError.ReadToEndAsync()
+        $script:updateDownloading = $action -eq 'Download'
+        $btnUpdateCheck.Enabled = $false
+        $btnUpdateInstall.Enabled = $false
+        if ($script:updateDownloading) { Set-Busy $true }
+        $updateStatus.Text = if ($script:updateDownloading) { 'Downloading and verifying update...' } else { 'Checking GitHub for updates...' }
+        Update-BuilderLayout
+        $updateTimer.Start()
+    }
+    catch {
+        $script:updateProcess = $null
+        Set-Busy ($null -ne $script:process)
+        $updateStatus.Text = 'Update check could not start. Try again.'
+        Write-Log ('Updates: ' + $_.Exception.Message)
+    }
+}
+
+$updateTimer.Add_Tick({
+        if (-not $script:updateProcess -or -not $script:updateProcess.HasExited -or -not $script:updateOutput.IsCompleted -or -not $script:updateError.IsCompleted) { return }
+        $updateTimer.Stop()
+        $proc = $script:updateProcess
+        $script:updateProcess = $null
+        try {
+            $result = $script:updateOutput.Result | ConvertFrom-Json
+            if (-not $result.Success) { throw [string]$result.Error }
+            if ($proc.ExitCode -ne 0) { throw 'The update worker stopped unexpectedly.' }
+            if ($script:updateDownloading) {
+                # Recheck the downloaded hash immediately before starting MSI.
+                [void](Start-ScoutBuilderUpdateInstaller -Path $result.Data.Path -Sha256 $result.Data.Sha256)
+                $script:updateDownloading = $false
+                $form.Close()
+            }
+            else {
+                $script:availableUpdate = $result.Data.Update
+                $updateStatus.Text = if ($result.Data.UpdateAvailable) { 'Builder ' + $result.Data.LatestVersion + ' is available.' } else { 'Builder is up to date (' + $builderVersion + ').' }
+            }
+        }
+        catch {
+            $updateStatus.Text = 'Update unavailable. Try again later.'
+            Write-Log ('Updates: ' + $_.Exception.Message)
+        }
+        finally {
+            $proc.Dispose()
+            $script:updateDownloading = $false
+            if (-not $form.IsDisposed) { Set-Busy ($null -ne $script:process); Update-BuilderLayout }
+        }
+    })
+$btnUpdateCheck.Add_Click({ Start-BuilderUpdate 'Check' })
+$btnUpdateInstall.Add_Click({
+        if (-not $script:availableUpdate -or $script:process -or $script:updateProcess) { return }
+        $answer = [System.Windows.Forms.MessageBox]::Show(
+            ('Download and install EVAC Builder {0}? Builder will close and Windows Installer will guide the upgrade. Your build files are kept. Windows may ask for administrator approval.' -f $script:availableUpdate.Version),
+            'Update EVAC Builder', 'YesNo', 'Question')
+        if ($answer -eq 'Yes') { Start-BuilderUpdate 'Download' }
+    })
+
 $form.Add_FormClosing({
         param($sender, $e)
+        if ($script:updateDownloading) {
+            $e.Cancel = $true
+            [void][System.Windows.Forms.MessageBox]::Show('Wait for the update download to finish before closing.', 'Update downloading', 'OK', 'Information')
+            return
+        }
         if ($script:process -and -not $script:process.HasExited) {
             $e.Cancel = $true
             [void][System.Windows.Forms.MessageBox]::Show('A build is running. Wait for it to finish before closing.', 'Build running', 'OK', 'Information')
         }
     })
 
-$form.Add_Shown({ Update-Prerequisite; Update-UsbList })
+$form.Add_Shown({ Update-Prerequisite; Update-UsbList; Start-BuilderUpdate 'Check' })
 
 if ($SmokeTest) {
     Update-Prerequisite
     $form.Dispose()
     $timer.Dispose()
+    $updateTimer.Dispose()
     return
 }
 
-[void]$form.ShowDialog()
+# Let Windows Installer detect the open Builder when a manually downloaded MSI
+# replaces it. Release the file when the window closes so the upgrade can proceed.
+$builderSourceLease = [IO.File]::Open($PSCommandPath, 'Open', 'Read', 'Read')
+try { [void]$form.ShowDialog() }
+finally { $builderSourceLease.Dispose() }
 $timer.Dispose()
+$updateTimer.Dispose()
+if ($script:updateProcess) {
+    if (-not $script:updateProcess.HasExited) { $script:updateProcess.Kill() }
+    $script:updateProcess.Dispose()
+}
 $form.Dispose()

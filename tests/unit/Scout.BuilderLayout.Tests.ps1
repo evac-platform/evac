@@ -29,6 +29,7 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
     AfterEach {
         $form.Dispose()
         $timer.Dispose()
+        $updateTimer.Dispose()
     }
 
     It 'keeps all prerequisite actions visible below the complete missing-ADK message' {
@@ -85,5 +86,61 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         }
         $header.ClientRectangle.Contains($actions.Bounds) | Should -BeTrue
         $header.Bottom | Should -BeLessOrEqual $body.Top
+    }
+
+    It 'keeps update controls visible and disables installation during a build' {
+        $form.Size = $form.MinimumSize
+        Update-BuilderLayout
+        $header.ClientRectangle.Contains($updateActions.Bounds) | Should -BeTrue
+        foreach ($button in @($btnUpdateCheck, $btnUpdateInstall)) {
+            $updateActions.ClientRectangle.Contains($button.Bounds) | Should -BeTrue
+        }
+        $script:availableUpdate = [pscustomobject]@{ Version = '9.0.0' }
+        Set-Busy $true
+        $btnUpdateCheck.Enabled | Should -BeFalse
+        $btnUpdateInstall.Enabled | Should -BeFalse
+        Set-Busy $false
+        $btnUpdateCheck.Enabled | Should -BeTrue
+        $btnUpdateInstall.Enabled | Should -BeTrue
+    }
+
+    It 'hides completed ADK actions and leaves only missing helper setup' {
+        Mock Get-ScoutAdkPrerequisiteStatus {
+            [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $true; Ready = $true }
+        }
+        Mock Resolve-ScoutAdkEnvironment {
+            [pscustomobject]@{ BaseWim = 'C:\ADK\winpe.wim'; DetectedAdkVersion = '10.1.26100.2454' }
+        }
+        Update-Prerequisite
+        $btnDownload.Visible | Should -BeFalse
+        $btnInstall.Visible | Should -BeFalse
+        $btnLocate.Visible | Should -BeFalse
+        $btnBroker.Visible | Should -BeTrue
+        $btnCheck.Visible | Should -BeTrue
+    }
+
+    It 'collapses prerequisite actions when everything is installed and restores them if needed' {
+        Mock Get-ScoutAdkPrerequisiteStatus {
+            [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $true; Ready = $true }
+        }
+        Mock Resolve-ScoutAdkEnvironment {
+            [pscustomobject]@{ BaseWim = 'C:\ADK\winpe.wim'; DetectedAdkVersion = '10.1.26100.2454' }
+        }
+        Mock Test-ScoutElevationBrokerAvailable { $true }
+        $missingHeight = $header.Height
+        Update-Prerequisite
+        [System.Windows.Forms.Application]::DoEvents()
+        $actions.Visible | Should -BeFalse
+        $header.Height | Should -BeLessThan $missingHeight
+        $btnUpdateCheck.Visible | Should -BeTrue
+        Mock Get-ScoutAdkPrerequisiteStatus {
+            [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $false; Ready = $false }
+        }
+        Mock Resolve-ScoutAdkEnvironment { throw 'Missing WinPE.' }
+        Update-Prerequisite
+        $actions.Visible | Should -BeTrue
+        $btnDownload.Visible | Should -BeTrue
+        $btnInstall.Visible | Should -BeTrue
+        $btnBroker.Visible | Should -BeFalse
     }
 }

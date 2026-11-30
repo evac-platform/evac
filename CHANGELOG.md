@@ -1,5 +1,17 @@
 # Changelog
 
+## Builder 1.1.4 -- 2026-11-30
+
+- Prerequisite buttons disappear as each component becomes ready. The entire
+  setup button row collapses once the ADK, WinPE add-on and helper are installed.
+- Builder checks GitHub for stable Builder updates when opened. Check for
+  updates and Install update are also available in the window. Installation
+  requires confirmation; downloads run in the background and are checked
+  against GitHub's SHA-256 digest before Windows Installer starts.
+- Manually downloaded newer MSIs upgrade the existing Builder using its stable
+  upgrade identity, preserve custom install locations, and keep build files.
+  Builder holds its source file open so Windows Installer can detect it in use.
+
 ## Builder 1.1.3 -- 2026-11-30
 
 - Fixed missing ADK and WinPE prerequisite messages covering the download and
