@@ -215,6 +215,7 @@ $updateActions.Margin = New-Object System.Windows.Forms.Padding(0)
 $btnUpdateCheck = New-Button 'Check for updates' 0 0 140
 $btnUpdateInstall = New-Button 'Install update...' 0 0 140
 $btnUpdateInstall.Enabled = $false
+$btnUpdateInstall.Visible = $false
 foreach ($button in @($btnUpdateCheck, $btnUpdateInstall)) {
     $button.AutoSize = $true
     $button.MinimumSize = New-Object System.Drawing.Size(140, 28)
@@ -266,6 +267,7 @@ function Set-Busy([bool]$busy) {
     $form.UseWaitCursor = $busy
     $btnUpdateCheck.Enabled = -not $busy -and -not $script:updateProcess
     $btnUpdateInstall.Enabled = -not $busy -and -not $script:updateProcess -and $null -ne $script:availableUpdate
+    $btnUpdateInstall.Visible = $null -ne $script:availableUpdate
 }
 
 function Get-RequestProblem {

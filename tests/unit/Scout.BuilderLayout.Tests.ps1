@@ -89,6 +89,7 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
     }
 
     It 'keeps update controls visible and disables installation during a build' {
+        $btnUpdateInstall.Visible | Should -BeFalse
         $form.Size = $form.MinimumSize
         Update-BuilderLayout
         $header.ClientRectangle.Contains($updateActions.Bounds) | Should -BeTrue
@@ -102,6 +103,7 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         Set-Busy $false
         $btnUpdateCheck.Enabled | Should -BeTrue
         $btnUpdateInstall.Enabled | Should -BeTrue
+        $btnUpdateInstall.Visible | Should -BeTrue
     }
 
     It 'hides completed ADK actions and leaves only missing helper setup' {

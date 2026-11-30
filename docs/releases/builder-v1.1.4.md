@@ -5,7 +5,7 @@ add-on is missing; helper setup is shown only while the helper is missing.
 Once all prerequisites are ready, their setup button row disappears.
 
 Builder checks for stable EVAC Builder releases on GitHub when its window opens.
-Use **Check for updates** to retry manually. A newer release enables **Install
+Use **Check for updates** to retry manually. A newer release reveals **Install
 update**; confirmation starts a background download and SHA-256 verification
 against GitHub's asset digest. Builder then closes and opens the normal Windows
 Installer upgrade UI, including administrator consent. Updates cannot be started
