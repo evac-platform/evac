@@ -383,7 +383,7 @@ or downloaded (the Builder sends users to Microsoft); a local build only, with
 no publishing or release without the owner's go-ahead; code signing is a
 separate decision.
 
-## Builder script updates from release tags -- planned, not started
+## Builder script updates from release tags -- implementation awaiting qualification
 
 Implementation is split into two PRs (owner, 2026-11-30):
 

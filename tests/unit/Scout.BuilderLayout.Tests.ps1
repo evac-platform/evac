@@ -35,6 +35,8 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $timer.Dispose()
         $updateTimer.Dispose()
         $adkSetupTimer.Dispose()
+        $scriptUpdateTimer.Dispose()
+        if ($script:scriptSetLease) { $script:scriptSetLease.Dispose() }
     }
 
     It 'keeps all prerequisite actions visible below the complete missing-ADK message' {
