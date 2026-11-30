@@ -34,10 +34,12 @@ drive with existing Scout media. It saves discovery first and separately offers
 reviewed disk-flag and volume-lock probes, retaining errors and cleanup results.
 The kit does not change the capture engine or qualify the failed image.
 
-The capture menu offers **1. Used space - take disk offline**
-(`Mode=UsedSpaceOffline`) and **2. Whole disk**. The earlier online used-space
-menu choice (`Mode=UsedSpace`) was removed from the menu on 2026-11-30; the
-engine mode remains for the command API and qualification scripts. Mode 1 does not request the read-only disk attribute.
+The capture menu has a single mode, **used space with the disk taken offline**
+(`Mode=UsedSpaceOffline`), for Windows (NTFS) disks only; it no longer asks for
+a mode. On 2026-11-30 the online used-space (`Mode=UsedSpace`, which never
+captured properly) and whole-disk menu choices were removed. The `WholeDisk` and
+`UsedSpace` engine modes and their command-API wiring are retained but are not
+offered or qualified. Linux and other non-Windows filesystems are refused. This mode does not request the read-only disk attribute.
 It opens and locks each explicitly bound source filesystem volume, reads NTFS
 boot/MFT/$Bitmap metadata through the source disk while the locks are held,
 confirms the reviewed map digest,
@@ -57,7 +59,7 @@ on failed attempts as well as successful ones. Existing engine modes are unchang
 
 Used space validates the
 volume's native disk extent against the selected partition and turns the NTFS
-bitmap into disk-relative ranges. The previous r3 ISO offers whole-disk capture.
+bitmap into disk-relative ranges.
 
 Used space keeps the original virtual capacity and partition layout. It preserves
 the first and last MiB of each mapped NTFS area and all regions outside those
@@ -92,9 +94,8 @@ bytes with omitted areas replaced by zeros.
    displayed numbers and stable identities. Each selected disk produces one
    VHDX; selecting the OS disk alone does not capture other disks' data.
 3. Select a different disk's healthy writable NTFS destination partition, then
-   enter a capture name and select the mode. Whole disk budgets full source
-   capacity plus the greater of 1% or 1 GiB per disk. Used space shows the
-   calculated budget from the allocation map before confirmation.
+   enter a capture name. The review shows the space budget calculated from the
+   allocation map before confirmation.
 4. Review source identities, sizes, partition counts, original flags, boot
    recommendations, destination identity, output paths and all mutations.
    **Y** acknowledges the clean shutdown and starts capture, verification,
