@@ -25,7 +25,9 @@ workspace was removed. All 16 applicable standalone artifact checks passed.
 - Focused Windows tests passed, including distinct-root bundle lookup and
   inspection failure handling. The full suite initially exposed an existing
   uninitialized Windows cleanup flag in ADK tests; that test setup was fixed.
-  Final full-suite results are required before pushing.
+  The final full suite passed all 1,271 tests with no failed containers under
+  Windows PowerShell 5.1/Pester 6.1.0. Repository validation and syntax checks
+  also passed on Windows. No Linux-only results are claimed for this session.
 
 Still required before merge: isolated MSI install/upgrade, optional browser and
 wireless native inclusion, and ISO/boot qualification where applicable. These
