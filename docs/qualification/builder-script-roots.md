@@ -2,7 +2,34 @@
 
 PR A introduces explicit shell and payload roots with the baseline as the only
 set. PR B will introduce release activation and ACL migration separately.
-This checklist is a qualification plan, not evidence of completed native builds.
+The acceptance checklist remains a merge gate; completed checks are recorded below.
+
+## PR A native results - 2026-11-30
+
+Source `51cfdf9973cd6162d98f46f70f966f6d2830d7c2` built a WIM through the
+same ordinary-user child-process argument path used by the window, with the
+installed ADK `10.1.26100.9457` and existing DISM broker. WIM-only output
+completed in 356.73 seconds, the source WIM was unchanged, and the marked
+workspace was removed. All 16 applicable standalone artifact checks passed.
+
+- WIM SHA-256: `23b834116932b1f20fdef39e540899dc853f80146e7d17e1d7f5dcf9038be087`.
+- MSI SHA-256: `3dba0a70aadb699ed29e1960ab41deeab2044930ecbd2664066c36ebd8b096e9`.
+  The MSI built from the same clean commit and staged 203 files, including the
+  new inspection worker. No install or upgrade of the host was performed.
+- Native inspection found the ADK and broker under an unelevated account.
+  The real window passed `-SmokeTest` under Windows PowerShell 5.1.
+- Parent `471a1578` and this source have identical `launcher/`, `src/`, build
+  engine, validation, planning and profile contents. No runtime payload or
+  servicing logic changed. A second parent WIM and ISO/boot comparison have
+  not been performed; no byte-identical WIM claim is made.
+- Focused Windows tests passed, including distinct-root bundle lookup and
+  inspection failure handling. The full suite initially exposed an existing
+  uninitialized Windows cleanup flag in ADK tests; that test setup was fixed.
+  Final full-suite results are required before pushing.
+
+Still required before merge: isolated MSI install/upgrade, optional browser and
+wireless native inclusion, and ISO/boot qualification where applicable. These
+results establish WIM assembly, not boot qualification or release approval.
 
 ## PR A Windows acceptance
 
