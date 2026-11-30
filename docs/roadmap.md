@@ -385,6 +385,18 @@ separate decision.
 
 ## Builder script updates from release tags -- planned, not started
 
+Implementation is split into two PRs (owner, 2026-11-30):
+
+- PR A separates `BuilderRoot` and `ScriptSetRoot`, with the installed baseline
+  as the only set. Payload inspection and builds run in separate unelevated
+  processes. Bundle and writable data paths remain independent of the script
+  root. Windows build equivalence is a merge gate.
+- PR B adds release discovery, verification, staging, atomic activation, ACLs
+  and Apply/Later on top of A. Windows qualification must include an upgrade
+  from 1.1.x with existing writable `C:\ProgramData\EVAC` work and output
+  folders, preserving their content and usability while protecting scripts.
+  Neither PR is authorized to merge without the owner's approval.
+
 Goal (owner, 2026-11-30): installed Builders keep their build scripts current
 without a new MSI for every script change. Decided so far:
 
@@ -406,8 +418,10 @@ without a new MSI for every script change. Decided so far:
 - The Builder asks before applying a script update (for example "Scripts 1.2.1
   available"); it never applies one silently.
 - Downloaded scripts live under `C:\ProgramData\EVAC` with permissions
-  non-admin users cannot modify, since the elevation broker runs them as
-  administrator.
+  explicitly restricted to Administrators/SYSTEM full control and Users read
+  and execute only. The scripts run in the user's Builder session and must
+  not be swappable by other users. The elevation broker does not run build
+  scripts; it performs only its ten fixed DISM operations.
 
 ## Experimental Wi-Fi package -- added 2026-11-02
 

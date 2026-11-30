@@ -8,6 +8,52 @@
 
 Set-StrictMode -Version Latest
 
+function Get-ScoutBuilderRoots {
+    <# Baseline only. Keep shell and payload identities explicit even when colocated. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$BuilderRoot)
+    $root = [IO.Path]::GetFullPath($BuilderRoot)
+    [pscustomobject]@{ BuilderRoot = $root; ScriptSetRoot = $root; Source = 'InstalledBaseline' }
+}
+
+function Invoke-ScoutBuilderInspection {
+    <# Start without RunAs: inspection inherits the ordinary Builder user's token. #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$BuilderRoot,
+        [Parameter(Mandatory)][string]$ScriptSetRoot,
+        [string]$AdkRoot
+    )
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        (Join-Path $BuilderRoot 'build/Invoke-ScoutBuilderInspection.ps1'),
+        '-BuilderRoot', $BuilderRoot, '-ScriptSetRoot', $ScriptSetRoot)
+    if ($AdkRoot) { $arguments += @('-AdkRoot', $AdkRoot) }
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    $info.Arguments = ConvertTo-ScoutProcessArgumentString -Argument $arguments
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = New-Object Diagnostics.Process
+    $process.StartInfo = $info
+    try {
+        [void]$process.Start()
+        # Drain both streams concurrently so a failing worker cannot deadlock.
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(30000)) {
+            $process.Kill()
+            throw 'Script inspection timed out. Check the local script set and try again.'
+        }
+        $output = $stdout.GetAwaiter().GetResult()
+        $errorText = $stderr.GetAwaiter().GetResult()
+        if ($process.ExitCode -ne 0) { throw "Script inspection failed: $errorText" }
+        $output | ConvertFrom-Json -ErrorAction Stop
+    }
+    finally { $process.Dispose() }
+}
+
 function Get-ScoutBuilderDefaultBaseName {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$PlatformRoot)
@@ -123,6 +169,7 @@ function ConvertTo-ScoutBuildArgumentList {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][string]$BuildScriptPath,
+        [string]$PlatformRoot,
         [Parameter(Mandatory)][string]$SourceWim,
         [int]$ImageIndex = 1,
         [Parameter(Mandatory)][string]$OutputFolder,
@@ -142,6 +189,7 @@ function ConvertTo-ScoutBuildArgumentList {
         $list.Add($item)
     }
     $list.Add('-SourceWim'); $list.Add($SourceWim)
+    if ($PlatformRoot) { $list.Add('-PlatformRoot'); $list.Add($PlatformRoot) }
     $list.Add('-ImageIndex'); $list.Add([string]$ImageIndex)
     $list.Add('-OutputWim'); $list.Add($paths.Wim)
     if ($CreateIso) {
@@ -505,6 +553,8 @@ function Start-ScoutAdkInstaller {
 }
 
 Export-ModuleMember -Function @(
+    'Get-ScoutBuilderRoots'
+    'Invoke-ScoutBuilderInspection'
     'Get-ScoutBuilderDefaultBaseName'
     'Get-ScoutBuilderVersion'
     'Test-ScoutBuilderRequest'

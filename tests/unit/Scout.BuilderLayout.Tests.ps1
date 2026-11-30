@@ -13,14 +13,18 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
 
     BeforeEach {
         . $script:builderUi
-        Mock Test-ScoutElevationBrokerAvailable { $false }
         Mock Get-ScoutAdkPrerequisiteStatus {
             [pscustomobject]@{
                 AdkRoot = 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit'
                 DeploymentToolsFound = $false; WinPeAddonFound = $false; Ready = $false
             }
         }
-        Mock Resolve-ScoutAdkEnvironment { throw 'ADK is not installed.' }
+        Mock Invoke-ScoutBuilderInspection {
+            [pscustomobject]@{
+                Prerequisite = Get-ScoutAdkPrerequisiteStatus
+                Adk = $null; BrokerReady = $false; BaseName = 'EVAC-Scout-1.2.0'
+            }
+        }
         Update-Prerequisite
         $form.Show()
         [System.Windows.Forms.Application]::DoEvents()
@@ -107,12 +111,46 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $btnUpdateInstall.Visible | Should -BeTrue
     }
 
+    It 'discovers bundles from the Builder root even with a distinct script root' {
+        $builderRoot = Join-Path $TestDrive 'bundle-shell'
+        $scriptSetRoot = Join-Path $TestDrive 'bundle-payload'
+        foreach ($location in @($builderRoot, $scriptSetRoot)) {
+            foreach ($bundle in @(
+                @{ Path = 'bundles/portable-chromium'; Manifest = 'chromium-package.json' },
+                @{ Path = 'work/wlan-package/bundle'; Manifest = 'wlan-package.json' }
+            )) {
+                $directory = Join-Path $location $bundle.Path
+                [void][IO.Directory]::CreateDirectory($directory)
+                Set-Content (Join-Path $directory $bundle.Manifest) '{}'
+            }
+        }
+        $chkBrowser.Checked = $true
+        $chkWireless.Checked = $true
+        $script:chromiumRoot | Should -Be (Join-Path $builderRoot 'bundles/portable-chromium')
+        $script:wlanRoot | Should -Be (Join-Path $builderRoot 'work/wlan-package/bundle')
+    }
+
+    It 'disables building after inspection fails instead of retaining stale readiness' {
+        Mock Invoke-ScoutBuilderInspection { throw 'fixture worker failure' }
+        $script:adkFound = $true
+        $script:brokerReady = $true
+        Update-Prerequisite
+        $script:adkFound | Should -BeFalse
+        $script:brokerReady | Should -BeFalse
+        $status.Text | Should -Match 'fixture worker failure'
+        (Get-RequestProblem) -join ' ' | Should -Match 'could not resolve'
+    }
+
     It 'hides completed ADK actions and leaves only missing helper setup' {
         Mock Get-ScoutAdkPrerequisiteStatus {
             [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $true; Ready = $true }
         }
-        Mock Resolve-ScoutAdkEnvironment {
-            [pscustomobject]@{ BaseWim = 'C:\ADK\winpe.wim'; DetectedAdkVersion = '10.1.26100.2454' }
+        Mock Invoke-ScoutBuilderInspection {
+            [pscustomobject]@{
+                Prerequisite = Get-ScoutAdkPrerequisiteStatus
+                Adk = [pscustomobject]@{ BaseWim = 'C:\ADK\winpe.wim'; DetectedAdkVersion = '10.1.26100.2454' }
+                BrokerReady = $false; BaseName = 'EVAC-Scout-1.2.0'
+            }
         }
         Update-Prerequisite
         $btnDownload.Visible | Should -BeFalse
@@ -163,10 +201,13 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         Mock Get-ScoutAdkPrerequisiteStatus {
             [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $true; Ready = $true }
         }
-        Mock Resolve-ScoutAdkEnvironment {
-            [pscustomobject]@{ BaseWim = 'C:\ADK\winpe.wim'; DetectedAdkVersion = '10.1.26100.2454' }
+        Mock Invoke-ScoutBuilderInspection {
+            [pscustomobject]@{
+                Prerequisite = Get-ScoutAdkPrerequisiteStatus
+                Adk = [pscustomobject]@{ BaseWim = 'C:\ADK\winpe.wim'; DetectedAdkVersion = '10.1.26100.2454' }
+                BrokerReady = $true; BaseName = 'EVAC-Scout-1.2.0'
+            }
         }
-        Mock Test-ScoutElevationBrokerAvailable { $true }
         $missingHeight = $header.Height
         Update-Prerequisite
         [System.Windows.Forms.Application]::DoEvents()
@@ -176,7 +217,9 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         Mock Get-ScoutAdkPrerequisiteStatus {
             [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $false; Ready = $false }
         }
-        Mock Resolve-ScoutAdkEnvironment { throw 'Missing WinPE.' }
+        Mock Invoke-ScoutBuilderInspection {
+            [pscustomobject]@{ Prerequisite = Get-ScoutAdkPrerequisiteStatus; Adk = $null; BrokerReady = $true; BaseName = 'EVAC-Scout-1.2.0' }
+        }
         Update-Prerequisite
         $actions.Visible | Should -BeTrue
         $btnDownload.Visible | Should -BeTrue

@@ -356,3 +356,12 @@ it to the reviewed Chromium DLL and selects software desktop-output arguments.
 It changes no System32 files or bootstrap state. Its Windows-only C compilation
 is separate from cross-platform repository and PowerShell validation.
 See [portable Chromium](portable-chromium.md).
+
+## Builder process boundary
+
+The Builder window loads shell modules from `BuilderRoot` only. A separate
+unelevated Windows PowerShell inspection process imports the selected script
+set's build modules; the build process runs its entry point with explicit
+`PlatformRoot`. The baseline is currently the only selectable script set.
+Bundle discovery and writable data locations stay anchored to the Builder
+installation/data root. See [build design](build.md) for the contract.
