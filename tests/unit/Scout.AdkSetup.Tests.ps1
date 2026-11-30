@@ -168,6 +168,16 @@ Describe 'Microsoft ADK prerequisite setup' {
         }
 
         Context 'replacing an existing ADK' {
+            BeforeAll {
+                # Get-AuthenticodeSignature exists only on Windows; CI also runs on Linux.
+                if (-not (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
+                    function global:Get-AuthenticodeSignature { param($LiteralPath) }
+                    $script:stubbedSignature = $true
+                }
+            }
+            AfterAll {
+                if ($script:stubbedSignature) { Remove-Item Function:\Get-AuthenticodeSignature -ErrorAction SilentlyContinue }
+            }
             BeforeEach {
                 $script:installed = $true
                 $script:launched = New-Object 'System.Collections.Generic.List[string]'
