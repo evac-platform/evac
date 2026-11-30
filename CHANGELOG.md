@@ -53,6 +53,10 @@
 
 ## Unreleased
 
+- Platform version is now 1.2.0, the new stable line now that VHDX capture is
+  confirmed. Scout media and EVAC Builder share this version; Scout 1.1.2 and
+  Builder 1.1.7 keep their released names.
+
 - Built Scout 1.1.2: the VHDX capture menu now offers a single mode (offline
   used space, Windows NTFS disks; the online used-space and whole-disk menu
   choices were removed, engine modes retained), and choosing a saved browser
