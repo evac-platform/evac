@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- VHDX captures now keep a flushed stage/progress journal on the selected
+  destination beside the image. Read-back results are saved before file hashing,
+  source restoration has a separate record, and publication/failure stages are
+  retained for diagnosis of interrupted captures.
+
 - Fixed the offline used-space option failing on `FSCTL_GET_NTFS_VOLUME_DATA`
   after locking NTFS. The locked path reads boot/MFT/$Bitmap metadata from the
   disk and checks it against the reviewed online map. Full read-back and source

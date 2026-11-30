@@ -1,9 +1,11 @@
 # Offline server-to-VM VHDX capture
 
-Current status (2026-11-29): **operator testing in progress; latest capture
-failed read-back verification with a logical-disk mismatch.** See the
-[operator report](qualification/2026-11-29-operator-status.md). Preserve failed
-staging. Genuine captured-Windows VM boot remains unqualified.
+Current status (2026-11-30): **operator testing in progress.** The 1.1.1 laptop
+capture reached verification but remains in `.partial` staging without saved
+completion evidence. The operator reports passing structural checks on another
+computer; source-byte equivalence and captured-Windows boot remain unverified.
+See the [operator report](qualification/2026-11-29-operator-status.md).
+Preserve the original staging folder and use a verified copy for boot tests.
 
 The original server migration was completed by another method. This is now a
 general recovery workflow; the November 4 migration priority is historical.
@@ -168,6 +170,30 @@ reverse order even on failure. Native creation also requests
 `CREATE_VIRTUAL_DISK_FLAG_PREVENT_WRITES_TO_SOURCE_DISK`. Only new destination
 images are attached, read-only for verification. The capture may include
 deleted-space contents and adds no backup encryption.
+
+## Capture records on the destination
+
+From Scout 1.1.1.1, each new staging folder contains `capture-events.jsonl` on
+the same selected disk as the VHDX. It records UTC timestamps, operation/build
+identity, source-protection, capture, read-back, file hashing, source restoration
+and publication stages. Native capture/read-back progress is recorded at most
+every 15 seconds; each entry is flushed to disk. Hashing has start/end records.
+The journal moves with the folder on successful publication. No separate WinPE
+session log is needed to inspect these capture stages.
+
+`<disk filename>.verification.json` is written after validated read-back and
+before the full VHDX file hash. `source-restoration.json` records each attempted
+source restoration. Existing `verified-disks.json`, `failure.json`,
+`capture-set.json` and `SHA256SUMS` retain their roles; `failure.json` also names
+the failed stage when available. A `.partial` folder or a last progress entry
+does not establish completion. Read-back, restoration and publication must each
+have their own evidence. Hard resets or destination loss can leave records
+incomplete; older captures cannot gain missing historical evidence retroactively.
+
+Journal initialization must succeed before changing source state. Later logging
+failures warn without blocking source restoration; record writes still validate
+the selected destination. These records supplement the existing full-byte and
+publication gates and never override them.
 
 ## Bring up the VM
 

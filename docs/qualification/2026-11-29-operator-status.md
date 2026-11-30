@@ -139,3 +139,24 @@ compares its map to the independent online reviewed fingerprint, then requires
 offline state before capture. Raw physical reads are sector-aligned, including
 the last partial bitmap page. NTFS 3.0/3.1 and 512-byte logical sectors are the
 supported initial scope; unsupported metadata fails before capture.
+
+## November 30: structural inspection and missing run evidence
+
+The operator reports that capture `37bff44a-fa64-40dc-bf74-26c95ecea01a` reached
+verification on 1.1.1. Its `.partial` folder on tools contains only the VHDX,
+`plan.json` and `source-protection.json`. No saved read-back, file hash, final
+source-restoration or publication result was found. The 1.1.1 code has no
+separate persistent VHDX run log; general WinPE session logs are not
+automatically retained on tools. The interruption stage cannot be established
+from those three files.
+
+The operator relayed another computer's inspection: VHDX checksums/geometry,
+GPT copies/bounds, EFI/BCD and the NTFS metadata checks performed passed; there
+is no parent dependency. The original was preserved without mounts, repairs or
+boot attempts. This is reported structural evidence, not a locally reproduced
+inspection, successful source-byte comparison or a Windows boot result.
+A hash-verified working-copy Generation 2/UEFI boot test was proposed.
+
+Scout 1.1.1.1 adds a destination-local event journal, saves validated read-back
+before file hashing and records source restoration separately. It cannot
+reconstruct missing evidence for this existing capture.

@@ -903,7 +903,9 @@ Describe 'Scout.BuildValidation' {
         $changedResult.IsValid | Should -BeFalse
     }
 
-    It 'verifies schema 1.2 build identity and runtime payload hashes' {
+    It 'verifies schema 1.2 build identity <Version> and runtime payload hashes' -ForEach @(
+        @{Version='0.1.0'}, @{Version='1.1.1.1'}
+    ) {
         $outputWim = Join-Path $TestDrive 'identity-output.wim'
         [System.IO.File]::WriteAllText($outputWim, 'generated image')
         $outputHash = (Get-FileHash `
@@ -913,7 +915,7 @@ Describe 'Scout.BuildValidation' {
             SchemaVersion = '1.2'
             PlanId = [Guid]::NewGuid()
             BuiltAtUtc = [DateTime]::UtcNow.ToString('o')
-            PlatformVersion = '0.1.0'
+            PlatformVersion = $Version
             GitCommit = ('a' * 40)
             ImageIndex = 1
             SourceWim = [pscustomobject]@{ Sha256 = ('b' * 64) }
