@@ -2,11 +2,12 @@
 
 ## Current status - 2026-11-30
 
-- Latest experimental build: `EVAC-Scout-1.1.1.2.iso` groups standalone
-  analytics, restore and VHDX diagnostics under `EvacEvidence`. Capture roots
-  and capture-bound records keep their existing locations. All 171 relevant
-  tests and 16 artifact checks passed. See
-  [test-media record](qualification/2026-11-30-evidence-folder-layout.md).
+- Latest experimental build: `EVAC-Scout-1.1.2.iso` offers one VHDX capture mode
+  (offline used space, Windows NTFS disks) and creates the `EvacBrowser`
+  profile folder on demand. Full unit suite (1,208 tests) and 18 artifact
+  checks passed. See [test-media record](qualification/2026-11-30-scout-1.1.2.md).
+  The prior 1.1.1.2 build grouped standalone evidence under `EvacEvidence`; see
+  its [record](qualification/2026-11-30-evidence-folder-layout.md).
   The server copy in `EVAC Test Builds` is hash-verified. The VM menu was observed;
   optical-source qualification remains incomplete. Ventoy was disconnected.
 - The last fully recorded verified server-root media remains

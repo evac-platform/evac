@@ -20,12 +20,14 @@ were not supplied for the Maximum-compression test. See the
 [operator update](qualification/2026-11-29-operator-status.md) and
 [current roadmap](roadmap.md).
 
-Latest experimental build is `EVAC-Scout-1.1.1.2.iso` on `feature/vhdx`.
-Standalone output now uses `EvacEvidence` with analytics, restore and VHDX
-diagnostic subfolders; image/capture roots and capture-bound metadata retain
-their existing locations. All 171 relevant tests and 16 artifact checks passed.
-See the [1.1.1.2 test-media record](qualification/2026-11-30-evidence-folder-layout.md)
-and [storage layout](evidence-storage.md).
+Latest experimental build is `EVAC-Scout-1.1.2.iso` on `feature/vhdx`: the VHDX
+capture menu has one mode (offline used space, Windows NTFS disks), saved
+browser profiles create their `EvacBrowser` folder on demand, and the full unit
+suite and 18 artifact checks passed. See the
+[1.1.2 test-media record](qualification/2026-11-30-scout-1.1.2.md). The earlier
+1.1.1.2 build added `EvacEvidence` grouping; see its
+[record](qualification/2026-11-30-evidence-folder-layout.md) and
+[storage layout](evidence-storage.md).
 The ISO copy in the server's `EVAC Test Builds` folder is hash-verified. The VM
 menu was observed, but optical-source qualification remains incomplete. Ventoy
 was disconnected; no USB delivery or old-folder migration is pending.

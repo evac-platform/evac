@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Built Scout 1.1.2: the VHDX capture menu now offers a single mode (offline
+  used space, Windows NTFS disks; the online used-space and whole-disk menu
+  choices were removed, engine modes retained), and choosing a saved browser
+  profile creates the `EvacBrowser` folder structure when it is missing.
+
 - Renamed the planned Voyager environment to **EVAC Ranger**, the Tiny11-based
   full Windows environment. Scout remains WinPE; Prime / Prime TUI remains the
   recovery engine and interface. Ranger implementation has not started.
