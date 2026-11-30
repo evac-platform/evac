@@ -20,8 +20,13 @@ workspace was removed. All 16 applicable standalone artifact checks passed.
   The real window passed `-SmokeTest` under Windows PowerShell 5.1.
 - Parent `471a1578` and this source have identical `launcher/`, `src/`, build
   engine, validation, planning and profile contents. No runtime payload or
-  servicing logic changed. A second parent WIM and ISO/boot comparison have
-  not been performed; no byte-identical WIM claim is made.
+  servicing logic changed. A second native WIM built from parent `471a1578`
+  completed in 333.02 seconds with source unchanged. Its 123 runtime payload
+  path/size/hash records, 22 module names, 14 component identities/hashes,
+  profile, source hash and versions exactly match A. Generated timestamps,
+  source provenance and WIM hashes differ as expected. Parent WIM SHA-256:
+  `7cc4b32c2898f3ac7014da82cec4163fbf235d75fb1b26a8ed84dc81170675bd`.
+  No byte-identical WIM or ISO/boot claim is made.
 - Focused Windows tests passed, including distinct-root bundle lookup and
   inspection failure handling. The full suite initially exposed an existing
   uninitialized Windows cleanup flag in ADK tests; that test setup was fixed.
