@@ -706,9 +706,9 @@ Describe 'Prime.Commands' {
 
         $result.Status | Should -Be 'Succeeded'
         @($result.Data.Candidates).Count | Should -Be 2
-        $result.Data.Candidates[0].SuggestedDirectory | Should -Be 'E:\PrimeAnalytics'
+        $result.Data.Candidates[0].SuggestedDirectory | Should -Be 'E:\EvacEvidence\PrimeAnalytics'
         $result.Data.Candidates[0].DiskStableId | Should -Be 'usb-stable'
-        $result.Data.Candidates[1].SuggestedDirectory | Should -Be 'F:\PrimeAnalytics'
+        $result.Data.Candidates[1].SuggestedDirectory | Should -Be 'F:\EvacEvidence\PrimeAnalytics'
         $result.Data.Candidates[1].DiskStableId | Should -Be 'hyperv-logs'
         @($result.Data.Candidates | Where-Object DiskStableId -eq 'sas-system').Count |
             Should -Be 0

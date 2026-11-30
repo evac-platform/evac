@@ -7,7 +7,8 @@
   is the current console interface. **Prime GUI** is planned only.
 - **Scout** - the disposable WinPE environment, its build system and ISO/WIM
   outputs.
-- **Voyager** - planned persistent VHDX workstation via Ventoy. Roadmap only.
+- **Ranger** - planned Tiny11-based full Windows environment, delivered as a
+  persistent VHDX workstation via Ventoy. Roadmap only.
 - **Modes** - format providers. *Native DISM/WIM mode* is wired through the
   imaging provider interface; *Macrium Reflect 8 `.mrimg` mode* is its own
   service family. These are not yet unified behind a stable mode SDK, and no

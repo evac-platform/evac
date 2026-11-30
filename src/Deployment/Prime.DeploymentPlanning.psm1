@@ -410,7 +410,7 @@ function New-PrimeOfflineImageApplicationPlan {
             NativeImageSizeBytes = $restoreRequirements.NativeImageSizeBytes
             RequiredFreeBytes = $restoreRequirements.RequiredFreeBytes
             Scope = 'WindowsVolumeOnly'
-            WorkRoot = Join-Path (Join-Path (Split-Path -Parent $resolvedRepository) 'PrimeRestore') $OperationId.ToString()
+            WorkRoot = Join-Path (Join-Path (Split-Path -Parent $resolvedRepository) 'EvacEvidence\PrimeRestore') $OperationId.ToString()
         }
         Assert-PrimeVolumeRestoreTarget -Target $parameters.Target -Source $parameters.Source -RequiredFreeBytes $restoreRequirements.RequiredFreeBytes
         $warnings.Add('Windows volume only: original EFI/MSR/WinRE contents are not backed up or restored.')

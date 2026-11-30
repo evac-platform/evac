@@ -13,7 +13,7 @@ param(
     [Parameter(Mandatory)][switch]$DisposableInfrastructure,
     [Parameter(Mandatory)][switch]$ConfirmFixtureInitialization,
     [Parameter(Mandatory)][switch]$ConfirmCapture,
-    [ValidateSet('WholeDisk','UsedSpace','UsedSpaceOffline')][string]$Mode = 'WholeDisk',
+    [ValidateSet('WholeDisk','UsedSpace','UsedSpaceOffline')][string]$Mode = 'UsedSpaceOffline',
     [string]$RuntimeRoot = (Join-Path $env:SystemDrive 'EVAC')
 )
 $ErrorActionPreference='Stop'

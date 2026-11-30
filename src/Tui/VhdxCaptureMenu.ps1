@@ -42,14 +42,10 @@ function Invoke-PrimeTuiVhdxCapture {
         if ($access.Count -ne 1) { throw 'Destination needs one unambiguous drive-root access path; use the command API for other mounts.' }
         $name = ([string](Read-Host 'Capture name, for example Laptop (blank cancels)')).Trim()
         if (-not $name) { return $State }
-        $choice = ([string](Read-Host 'Capture mode: 1 = Used space (skip NTFS free clusters), 2 = Whole disk (every sector), 3 = Used space - take disk offline (test), blank cancels')).Trim()
-        if (-not $choice) { return $State }
-        $mode = switch ($choice) {
-            '1' { 'UsedSpace' }
-            '2' { 'WholeDisk' }
-            '3' { 'UsedSpaceOffline' }
-            default { throw 'Select capture mode 1, 2 or 3.' }
-        }
+        # The only capture mode: lock the selected NTFS volumes, take each disk
+        # offline, and copy used space only. Windows (NTFS) disks only.
+        $mode = 'UsedSpaceOffline'
+        Write-Host 'Capture mode: used space of NTFS Windows disks; each source disk is taken offline and restored afterward.'
         $planned = Prime.Commands\Invoke-PrimeCommand -Name capture.vhdx.plan -Context $State.PlatformContext -Parameters @{
             SourceDiskStableId=@($selected.StableId); DestinationDiskStableId=$destination.ParentDiskStableId
             DestinationPartitionStableId=$destination.StableId; DestinationRoot=(Join-Path $access[0] 'EvacVhdxCaptures'); Name=$name; Mode=$mode
@@ -61,7 +57,7 @@ function Invoke-PrimeTuiVhdxCapture {
         foreach ($source in @($plan.Parameters.Sources)) {
             Write-Host ('SOURCE ID {0}: {1:N2} GiB, {2}, {3}, {4} partitions -> {5}' -f $source.StableId,($source.SizeBytes/1GB),$source.PartitionStyle,$source.BootRecommendation,@($source.Partitions).Count,$source.FileName)
             Write-Host ('  Original flags: offline={0}, read-only={1}; these will be restored.' -f $source.OriginalIsOffline,$source.OriginalIsReadOnly)
-            if ($mode -in @('UsedSpace','UsedSpaceOffline')) { Write-Host ('  Estimated VHDX payload: {0:N2} GiB' -f ($source.SparsePayloadBytes/1GB)) }
+            Write-Host ('  Estimated VHDX payload: {0:N2} GiB' -f ($source.SparsePayloadBytes/1GB))
         }
         Write-Host ('DESTINATION disk ID {0}, partition ID {1}' -f $plan.Parameters.DestinationDiskStableId,$plan.Parameters.DestinationPartitionStableId)
         Write-Host ('STAGING: '+$plan.Parameters.StagingPath)

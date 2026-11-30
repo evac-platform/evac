@@ -233,6 +233,19 @@ Describe 'Portable recovery browser' {
         $script:launched.Cache | Should -Be 256MB
         Test-Path -LiteralPath (Join-Path $created.ProfileRoot 'UserData/Bookmarks') | Should -BeTrue
     }
+    It 'completes a bare EvacBrowser folder but never overwrites an existing marker' {
+        Mock -ModuleName Prime.Browser Get-PrimeBrowserRuntimeDrive {'Q:\'}
+        $drive=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        [void](New-Item -ItemType Directory -Path (Join-Path $drive 'EvacBrowser'))
+        $created=New-PrimeBrowserProfile -Root $drive -FriendlyName 'Bare'
+        $created.State | Should -Be Available
+        Test-Path -LiteralPath (Join-Path $created.ProfileRoot 'UserData') -PathType Container | Should -BeTrue
+        $other=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        [void](New-Item -ItemType Directory -Path (Join-Path $other 'EvacBrowser'))
+        Set-Content -LiteralPath (Join-Path $other 'EvacBrowser/profile.json') -Value '{"SchemaId":"other"}'
+        {New-PrimeBrowserProfile -Root $other -FriendlyName 'Nope'} | Should -Throw '*already exists*'
+        Get-Content -LiteralPath (Join-Path $other 'EvacBrowser/profile.json') -Raw | Should -Match 'other'
+    }
     It 'refuses saved profiles on the temporary runtime drive and unmarked folders' {
         $drive=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         [void](New-Item -ItemType Directory -Path $drive)

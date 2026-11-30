@@ -44,10 +44,12 @@ These rules apply to the entire repository.
   Confirm the guest boot source with `wpeutil UpdateBootInfo` and `PEBootType`
   (`Ramdisk:OpticalDrive` for DVD). A command prompt or recovery payload on a
   disk does not establish that the attached ISO booted.
-- User build numbering preference (2026-11-29): future builds use `1.1.X`,
-  incrementing X for each new build; small revisions use `1.1.X.Y`, starting Y
-  at 1 and incrementing it within that build. Build 1.1.1 has been assembled;
-  the next unused full build is 1.1.2 (or 1.1.1.1 for a minor revision).
+- User build numbering preference (2026-11-29): future builds use `1.2.X`,
+  incrementing X for each new build; small revisions use `1.2.X.Y`, starting Y
+  at 1 and incrementing it within that build. Current source version is 1.2.0
+  (shared by Scout media and EVAC Builder; 1.2 is the stable line since VHDX
+  capture was confirmed, decided 2026-11-30); the next unused full build is
+  1.2.1 (or 1.2.0.1 for a minor revision).
   Before building, set `launcher/config.psd1` Platform.Version to the chosen
   unused version so runtime identity, provenance and artifact names agree.
   Name media `EVAC-Scout-<version>.wim` and `.iso`; do not append dates or `-rN`.

@@ -1312,14 +1312,14 @@ function Test-ScoutBuildArtifact {
                     $payloadValid = $false
                 }
             }
-            $identityValid = $platformVersion -match '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$' -and
+            $identityValid = $platformVersion -match '^\d+\.\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?$' -and
                 ([string]::IsNullOrWhiteSpace($gitCommit) -or
                     $gitCommit -match '^[a-fA-F0-9]{40}$')
             $checks.Add((New-ScoutBuildValidationCheck `
                         -Name 'BuildIdentity' `
                         -Passed $identityValid `
                         -Required $true `
-                        -Detail 'Schema 1.2 requires SemVer platform identity and an optional full Git commit ID.'))
+                        -Detail 'Schema 1.2 requires a three- or four-component platform version and an optional full Git commit ID.'))
             $checks.Add((New-ScoutBuildValidationCheck `
                         -Name 'RuntimePayloadHashes' `
                         -Passed $payloadValid `

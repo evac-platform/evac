@@ -15,6 +15,16 @@
              Platform="x64" Description="EVAC Builder - build EVAC Scout recovery media" />
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of EVAC Builder is already installed." />
+    <!-- Find the root README component from previous Builder MSIs, including
+         1.1.0/1.1.3 which did not register ARPINSTALLLOCATION. Preserve custom
+         install locations unless the operator explicitly chooses a new one. -->
+    <Property Id="PREVIOUSBUILDERFOLDER">
+      <ComponentSearch Id="PreviousBuilderRoot" Guid="{B63A2B05-0432-23FF-D30C-CB741418E9C0}" Type="directory" />
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Value="[PREVIOUSBUILDERFOLDER]" After="AppSearch" Sequence="both">
+      WIX_UPGRADE_DETECTED AND PREVIOUSBUILDERFOLDER AND NOT Installed AND NOT INSTALLFOLDER
+    </SetProperty>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="both" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />

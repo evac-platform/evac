@@ -1,0 +1,186 @@
+#Requires -Version 5.1
+
+Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
+    BeforeAll {
+        $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $source = Get-Content (Join-Path $root 'build/Start-EvacBuilder.ps1') -Raw
+        # Construct the real UI and handlers without entering the modal loop or
+        # discovering host USB devices. Prerequisite discovery is mocked below.
+        $source = $source.Substring(0, $source.IndexOf('$form.Add_Shown('))
+        $source = $source.Replace('$buildRoot = $PSScriptRoot', ('$buildRoot = ''' + $root.Replace("'", "''") + '/build'''))
+        $script:builderUi = [scriptblock]::Create($source)
+    }
+
+    BeforeEach {
+        . $script:builderUi
+        Mock Test-ScoutElevationBrokerAvailable { $false }
+        Mock Get-ScoutAdkPrerequisiteStatus {
+            [pscustomobject]@{
+                AdkRoot = 'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit'
+                DeploymentToolsFound = $false; WinPeAddonFound = $false; Ready = $false
+            }
+        }
+        Mock Resolve-ScoutAdkEnvironment { throw 'ADK is not installed.' }
+        Update-Prerequisite
+        $form.Show()
+        [System.Windows.Forms.Application]::DoEvents()
+    }
+
+    AfterEach {
+        $form.Dispose()
+        $timer.Dispose()
+        $updateTimer.Dispose()
+        $adkSetupTimer.Dispose()
+    }
+
+    It 'keeps all prerequisite actions visible below the complete missing-ADK message' {
+        $status.Text | Should -Match 'NOT found'
+        $status.Text | Should -Match 'not installed'
+        $status.Bottom | Should -BeLessOrEqual $actions.Top
+        foreach ($button in $actions.Controls) {
+            $button.Visible | Should -BeTrue
+            $actions.ClientRectangle.Contains($button.Bounds) | Should -BeTrue
+        }
+        $header.Bottom | Should -BeLessOrEqual $body.Top
+        $header.ClientRectangle.Contains($actions.Bounds) | Should -BeTrue
+        $btnDownload.Enabled | Should -BeTrue
+    }
+
+    It 'wraps prerequisite actions at the minimum window width without overlap' {
+        $form.Size = $form.MinimumSize
+        [System.Windows.Forms.Application]::DoEvents()
+        $status.Bottom | Should -BeLessOrEqual $actions.Top
+        foreach ($button in $actions.Controls) {
+            $actions.ClientRectangle.Contains($button.Bounds) | Should -BeTrue
+        }
+        ($actions.Controls | Select-Object -ExpandProperty Top -Unique).Count | Should -BeGreaterThan 1
+        $header.Bottom | Should -BeLessOrEqual $body.Top
+        $header.ClientRectangle.Contains($actions.Bounds) | Should -BeTrue
+        $body.AutoScroll | Should -BeTrue
+    }
+
+    It 'reflows long ADK paths and installed status after a recheck and resize' {
+        $status.Text = ('ADK folder: C:\' + ('Long folder name\' * 20)) + "`r`nWindows ADK: NOT found.`r`nWindows PE add-on: NOT found."
+        $form.Width = $form.MinimumSize.Width
+        [System.Windows.Forms.Application]::DoEvents()
+        $status.Bottom | Should -BeLessOrEqual $actions.Top
+        $missingHeight = $header.Height
+        $status.Text = "Windows ADK: found.`r`nWindows PE add-on: found.`r`nBuild helper: installed."
+        $form.Width = 1100
+        [System.Windows.Forms.Application]::DoEvents()
+        $header.Height | Should -BeLessThan $missingHeight
+        $status.Bottom | Should -BeLessOrEqual $actions.Top
+        foreach ($button in $actions.Controls) {
+            $actions.ClientRectangle.Contains($button.Bounds) | Should -BeTrue
+        }
+        $header.ClientRectangle.Contains($actions.Bounds) | Should -BeTrue
+    }
+
+    It 'keeps the actions accessible with larger text at the minimum width' {
+        $form.Font = New-Object System.Drawing.Font('Segoe UI', 14)
+        $form.Size = $form.MinimumSize
+        Update-BuilderLayout
+        [System.Windows.Forms.Application]::DoEvents()
+        $status.Bottom | Should -BeLessOrEqual $actions.Top
+        foreach ($button in $actions.Controls) {
+            $actions.ClientRectangle.Contains($button.Bounds) | Should -BeTrue
+        }
+        $header.ClientRectangle.Contains($actions.Bounds) | Should -BeTrue
+        $header.Bottom | Should -BeLessOrEqual $body.Top
+    }
+
+    It 'keeps update controls visible and disables installation during a build' {
+        $btnUpdateInstall.Visible | Should -BeFalse
+        $form.Size = $form.MinimumSize
+        Update-BuilderLayout
+        $header.ClientRectangle.Contains($updateActions.Bounds) | Should -BeTrue
+        foreach ($button in @($btnUpdateCheck, $btnUpdateInstall)) {
+            $updateActions.ClientRectangle.Contains($button.Bounds) | Should -BeTrue
+        }
+        $script:availableUpdate = [pscustomobject]@{ Version = '9.0.0' }
+        Set-Busy $true
+        $btnUpdateCheck.Enabled | Should -BeFalse
+        $btnUpdateInstall.Enabled | Should -BeFalse
+        Set-Busy $false
+        $btnUpdateCheck.Enabled | Should -BeTrue
+        $btnUpdateInstall.Enabled | Should -BeTrue
+        $btnUpdateInstall.Visible | Should -BeTrue
+    }
+
+    It 'hides completed ADK actions and leaves only missing helper setup' {
+        Mock Get-ScoutAdkPrerequisiteStatus {
+            [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $true; Ready = $true }
+        }
+        Mock Resolve-ScoutAdkEnvironment {
+            [pscustomobject]@{ BaseWim = 'C:\ADK\winpe.wim'; DetectedAdkVersion = '10.1.26100.2454' }
+        }
+        Update-Prerequisite
+        $btnDownload.Visible | Should -BeFalse
+        $btnInstall.Visible | Should -BeFalse
+        $btnLocate.Visible | Should -BeFalse
+        $btnBroker.Visible | Should -BeTrue
+        $btnCheck.Visible | Should -BeTrue
+    }
+
+    It 'keeps installation disabled until the user accepts the displayed license' {
+        $licensePath = Join-Path $TestDrive 'license.rtf'
+        Set-Content -LiteralPath $licensePath -Value '{\rtf1\ansi Test license terms.}'
+        $script:licenseState = $null
+        $licenseTimer = New-Object System.Windows.Forms.Timer
+        $licenseTimer.Interval = 100
+        $licenseTimer.Add_Tick({
+            $licenseDialog = @([System.Windows.Forms.Application]::OpenForms | Where-Object Text -eq 'Microsoft license terms')[0]
+            if ($licenseDialog) {
+                $licenseLayout = $licenseDialog.Controls[0]
+                $script:licenseState = [pscustomobject]@{ Checked = $licenseLayout.Controls[2].Checked; Enabled = $licenseLayout.Controls[3].Controls[0].Enabled; Text = $licenseLayout.Controls[1].Text }
+                $licenseDialog.DialogResult = 'Cancel'
+                $licenseDialog.Close()
+            }
+        })
+        try {
+            $licenseTimer.Start()
+            $accepted = Show-AdkLicense @([pscustomobject]@{ Name = 'Windows ADK'; LicensePath = $licensePath })
+            $accepted | Should -BeFalse
+            $script:licenseState.Checked | Should -BeFalse
+            $script:licenseState.Enabled | Should -BeFalse
+            $script:licenseState.Text | Should -Match 'Test license terms'
+        }
+        finally { $licenseTimer.Stop(); $licenseTimer.Dispose() }
+    }
+
+    It 'disables builds and updates while prerequisite setup is in progress' {
+        $script:adkSetupProcess = [pscustomobject]@{ Id = 123 }
+        try {
+            Set-Busy $false
+            $btnBuild.Enabled | Should -BeFalse
+            $btnDownload.Enabled | Should -BeFalse
+            $btnUpdateCheck.Enabled | Should -BeFalse
+        }
+        finally { $script:adkSetupProcess = $null }
+    }
+
+    It 'collapses prerequisite actions when everything is installed and restores them if needed' {
+        Mock Get-ScoutAdkPrerequisiteStatus {
+            [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $true; Ready = $true }
+        }
+        Mock Resolve-ScoutAdkEnvironment {
+            [pscustomobject]@{ BaseWim = 'C:\ADK\winpe.wim'; DetectedAdkVersion = '10.1.26100.2454' }
+        }
+        Mock Test-ScoutElevationBrokerAvailable { $true }
+        $missingHeight = $header.Height
+        Update-Prerequisite
+        [System.Windows.Forms.Application]::DoEvents()
+        $actions.Visible | Should -BeFalse
+        $header.Height | Should -BeLessThan $missingHeight
+        $btnUpdateCheck.Visible | Should -BeTrue
+        Mock Get-ScoutAdkPrerequisiteStatus {
+            [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $false; Ready = $false }
+        }
+        Mock Resolve-ScoutAdkEnvironment { throw 'Missing WinPE.' }
+        Update-Prerequisite
+        $actions.Visible | Should -BeTrue
+        $btnDownload.Visible | Should -BeTrue
+        $btnInstall.Visible | Should -BeTrue
+        $btnBroker.Visible | Should -BeFalse
+    }
+}

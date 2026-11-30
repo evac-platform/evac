@@ -1393,7 +1393,12 @@ function Select-PrimeTuiBrowserProfile {
         Write-Host ('{0}. {1} - {2} (Disk {3}, Partition {4})' -f ($i + 1), $entry.FriendlyName,
             $entry.ProfileRoot, $entry.DiskNumber, $entry.PartitionNumber)
     }
-    if ($profiles.Count -eq 0) { Write-Host 'No saved browser profiles were found.' }
+    if ($profiles.Count -eq 0) {
+        # Nothing to select: go straight to creating one. Drive choice, name and
+        # the Y/N confirmation are still explicit.
+        Write-Host 'No saved browser profiles were found. Creating a new one.'
+        return (New-PrimeTuiBrowserProfile -State $State -Listing $result.Data)
+    }
     $answer = ([string](Read-Host 'Profile number, N to create a new profile, or blank to cancel')).Trim()
     if ([string]::IsNullOrWhiteSpace($answer)) { return '' }
     if ($answer -ieq 'N') { return (New-PrimeTuiBrowserProfile -State $State -Listing $result.Data) }

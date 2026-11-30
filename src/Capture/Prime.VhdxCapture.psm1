@@ -416,8 +416,44 @@ function Protect-PrimeVhdxSource {
         WindowsRefusal = $refusal; SparseMap = $map
     }
 }
+function Write-PrimeVhdxCaptureEvent {
+    param($Context, [string]$Stage, [string]$Status, $Details, [switch]$Throttled, [switch]$Required)
+    if ($null -eq $Context) { return }
+    $now = [DateTime]::UtcNow
+    $Context.Stage = $Stage
+    if ($Throttled -and $Context.LastProgress.ContainsKey($Stage) -and
+            ($now - $Context.LastProgress[$Stage]).TotalSeconds -lt 15) { return }
+    $Context.LastProgress[$Stage] = $now
+    $stream = $null
+    try {
+        Assert-PrimeVhdxDestination $Context.Parameters
+        [void](Assert-PrimeVhdxPath (Split-Path $Context.Path -Parent))
+        if (Test-Path -LiteralPath $Context.Path) {
+            $item = Get-Item -LiteralPath $Context.Path -Force
+            if ($item.PSIsContainer -or ($item.Attributes -band
+                    ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Compressed -bor [IO.FileAttributes]::Encrypted))) {
+                throw 'Capture journal must be an ordinary file on the selected destination.'
+            }
+        }
+        $entry = [pscustomobject][ordered]@{
+            TimestampUtc=$now.ToString('o'); OperationId=$Context.OperationId
+            Stage=$Stage; Status=$Status; Details=$Details
+        }
+        $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes((ConvertTo-Json $entry -Depth 12 -Compress)+[Environment]::NewLine)
+        $fileMode = if ($Required) { [IO.FileMode]::CreateNew } else { [IO.FileMode]::Append }
+        $stream = [IO.FileStream]::new($Context.Path, $fileMode, [IO.FileAccess]::Write,
+            [IO.FileShare]::Read, 4096, [IO.FileOptions]::WriteThrough)
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush($true)
+    } catch {
+        if ($Required) { throw }
+        # Losing the destination must never prevent source-state restoration.
+        Write-Warning ('Could not persist VHDX capture event: '+$_.Exception.Message) -WarningAction Continue
+    } finally { if ($null -ne $stream) { $stream.Dispose() } }
+}
+
 function Invoke-PrimeVhdxNativeCapture {
-    param($Source, [string]$OutputPath, $SparseMap, $Protection)
+    param($Source, [string]$OutputPath, $SparseMap, $Protection, $RecordContext)
     # Flags must stay exactly as established by Protect-PrimeVhdxSource.
     $expectOffline = if ($null -eq $Protection) { $true } else { [bool]$Protection.IsOffline }
     $expectReadOnly = if ($null -eq $Protection) { $true } else { [bool]$Protection.IsReadOnly }
@@ -426,6 +462,7 @@ function Invoke-PrimeVhdxNativeCapture {
     $path = '\\.\PhysicalDrive'+$disk.DiskNumber
     $job = $null; $readback = $null
     try {
+        Write-PrimeVhdxCaptureEvent $RecordContext Capture Started @{FileName=$Source.FileName;SizeBytes=$Source.SizeBytes}
         # Retain each disposable object BEFORE starting native work, so Ctrl+C
         # during startup still reaches its cancellation/detach cleanup.
         if ($null -eq $SparseMap) {
@@ -433,6 +470,7 @@ function Invoke-PrimeVhdxNativeCapture {
             $job.Start($path, $OutputPath, $Source.LogicalSectorSize, $Source.PhysicalSectorSize)
             while (-not $job.IsComplete) {
                 $job.Refresh()
+                Write-PrimeVhdxCaptureEvent $RecordContext Capture Progress @{FileName=$Source.FileName;Percent=$job.Percent} -Throttled
                 Write-Progress -Id 71 -Activity ('Capturing '+$Source.FileName) -Status 'Whole-disk native clone; Ctrl+C cancels and retains staging' -PercentComplete $job.Percent
                 Start-Sleep -Milliseconds 250
             }
@@ -441,17 +479,20 @@ function Invoke-PrimeVhdxNativeCapture {
             $job.Start($path, $OutputPath, $Source.SizeBytes, $Source.LogicalSectorSize, $Source.PhysicalSectorSize, $SparseMap.Ranges)
             while (-not $job.IsComplete) {
                 $percent = [int](100.0 * $job.WrittenBytes / $SparseMap.PayloadBytes)
+                Write-PrimeVhdxCaptureEvent $RecordContext Capture Progress @{FileName=$Source.FileName;WrittenBytes=$job.WrittenBytes;PayloadBytes=$SparseMap.PayloadBytes;Percent=$percent} -Throttled
                 Write-Progress -Id 71 -Activity ('Capturing '+$Source.FileName) -Status 'Used-space clone; Ctrl+C cancels and retains staging' -PercentComplete $percent
                 Start-Sleep -Milliseconds 250
             }
             $job.CheckResult()
         }
         $job.Dispose(); $job = $null
+        Write-PrimeVhdxCaptureEvent $RecordContext Capture Completed @{FileName=$Source.FileName}
         $disk = Assert-PrimeVhdxSourceIdentity $Source (Get-PrimeStorageInventory)
         if ($disk.IsOffline -ne $expectOffline -or $disk.IsReadOnly -ne $expectReadOnly) { throw 'Source state changed before verification.' }
         $path = '\\.\PhysicalDrive'+$disk.DiskNumber
         $readback = [Prime.Vhdx.ReadbackJob]::new()
         $method = 'FullLogicalByteComparisonAndSha256'
+        Write-PrimeVhdxCaptureEvent $RecordContext Verification Started @{FileName=$Source.FileName;SizeBytes=$Source.SizeBytes}
         if ($null -eq $SparseMap) {
             $readback.Start($path, $OutputPath, [long]$Source.SizeBytes, $Source.LogicalSectorSize)
         } else {
@@ -459,13 +500,16 @@ function Invoke-PrimeVhdxNativeCapture {
             $readback.StartSparse($path, $OutputPath, [long]$Source.SizeBytes, $Source.LogicalSectorSize, $SparseMap.Ranges)
         }
         while (-not $readback.IsComplete) {
+            Write-PrimeVhdxCaptureEvent $RecordContext Verification Progress @{FileName=$Source.FileName;VerifiedBytes=$readback.VerifiedBytes;SizeBytes=$Source.SizeBytes} -Throttled
             Write-Progress -Id 71 -Activity ('Verifying '+$Source.FileName) -Status 'Comparing every logical byte against read-only VHDX' -PercentComplete ([int](100.0*$readback.VerifiedBytes/$Source.SizeBytes))
             Start-Sleep -Milliseconds 250
         }
         $readback.CheckResult()
         $disk = Assert-PrimeVhdxSourceIdentity $Source (Get-PrimeStorageInventory)
         if ($disk.IsOffline -ne $expectOffline -or $disk.IsReadOnly -ne $expectReadOnly) { throw 'Source flags changed during verification.' }
-        [pscustomobject]@{Verified=$true;VerifiedBytes=$readback.VerifiedBytes;SourceLogicalSha256=$readback.SourceSha256;ImageLogicalSha256=$readback.ImageSha256;Method=$method}
+        $result = [pscustomobject]@{Verified=$true;VerifiedBytes=$readback.VerifiedBytes;SourceLogicalSha256=$readback.SourceSha256;ImageLogicalSha256=$readback.ImageSha256;Method=$method}
+        Write-PrimeVhdxCaptureEvent $RecordContext Verification Completed $result
+        $result
     } finally {
         if ($null -ne $readback) { $readback.Dispose() }
         if ($null -ne $job) { $job.Dispose() }
@@ -500,7 +544,9 @@ function Invoke-PrimeVhdxCapture {
     $records = New-Object 'System.Collections.Generic.List[object]'
     $restoreErrors = New-Object 'System.Collections.Generic.List[string]'
     $sparseMaps = @{}; $protection = @{}
-    $failure = $null; $created = $false
+    $failure = $null; $created = $false; $failureStage = $null
+    $recordContext = [pscustomobject]@{Path=(Join-Path $p.StagingPath 'capture-events.jsonl');OperationId=$Plan.OperationId;Stage='Preparation';LastProgress=@{};Parameters=$p}
+    $restoration = New-Object 'System.Collections.Generic.List[object]'
     try {
         # New GUID paths only. No overwrite, resume, or cleanup of existing captures.
         if ((Test-Path -LiteralPath $p.StagingPath) -or (Test-Path -LiteralPath $p.FinalPath)) { throw 'Capture paths appeared after confirmation; refusing overwrite.' }
@@ -508,8 +554,10 @@ function Invoke-PrimeVhdxCapture {
         [void](New-Item -ItemType Directory -Path $p.StagingPath -ErrorAction Stop)
         $created = $true
         Write-PrimeVhdxJson (Join-Path $p.StagingPath 'plan.json') $Plan
+        Write-PrimeVhdxCaptureEvent $recordContext Preparation Started @{CaptureMode=$mode;RuntimeIdentity=$RuntimeIdentity;SourceCount=@($p.Sources).Count} -Required
         foreach ($source in @($p.Sources)) {
             $touched.Add($source) # Include partially completed flag changes in restoration.
+            Write-PrimeVhdxCaptureEvent $recordContext SourceProtection Started @{FileName=$source.FileName}
             try { $state = Protect-PrimeVhdxSource $source $mode }
             catch {
                 $prepareFailure = $_
@@ -521,6 +569,7 @@ function Invoke-PrimeVhdxCapture {
             }
             $protection[$source.StableId] = [pscustomobject][ordered]@{IsOffline=$state.IsOffline;IsReadOnly=$state.IsReadOnly;WindowsRefusal=$state.WindowsRefusal}
             Write-PrimeVhdxJson (Join-Path $p.StagingPath 'source-protection.json') $protection
+            Write-PrimeVhdxCaptureEvent $recordContext SourceProtection Completed @{FileName=$source.FileName;State=$protection[$source.StableId]}
             if ($mode -in @('UsedSpace','UsedSpaceOffline')) { $sparseMaps[$source.StableId] = $state.SparseMap }
         }
         foreach ($source in @($p.Sources)) {
@@ -529,29 +578,53 @@ function Invoke-PrimeVhdxCapture {
             Assert-PrimeVhdxDestination $p
             [void](Assert-PrimeVhdxPath $p.StagingPath)
             $output = Join-Path $p.StagingPath $source.FileName
-            $verification = Invoke-PrimeVhdxNativeCapture $source $output $sparseMaps[$source.StableId] $protection[$source.StableId]
+            $verification = Invoke-PrimeVhdxNativeCapture $source $output $sparseMaps[$source.StableId] $protection[$source.StableId] -RecordContext $recordContext
             if ($verification.Verified -ne $true -or $verification.VerifiedBytes -ne $source.SizeBytes -or
                     $verification.SourceLogicalSha256 -notmatch '^[0-9a-f]{64}$' -or
                     $verification.SourceLogicalSha256 -cne $verification.ImageLogicalSha256 -or
                     ($mode -in @('UsedSpace','UsedSpaceOffline') -and $verification.Method -cne 'PreservedBytesAndOmittedZerosComparisonAndSha256')) { throw 'Full logical read-back verification did not pass.' }
+            # Persist read-back independently of the potentially long file hash.
+            Assert-PrimeVhdxDestination $p
+            Write-PrimeVhdxJson ($output+'.verification.json') $verification
+            Write-PrimeVhdxCaptureEvent $recordContext FileHash Started @{FileName=$source.FileName}
             Assert-PrimeVhdxDestination $p
             Write-Progress -Id 72 -Activity ('Hashing '+$source.FileName) -Status 'Full VHDX file SHA-256; allow another complete image read' -PercentComplete -1
             try { $fileHash=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() }
             finally { Write-Progress -Id 72 -Activity 'Hashing VHDX file' -Completed }
+            Write-PrimeVhdxCaptureEvent $recordContext FileHash Completed @{FileName=$source.FileName;Sha256=$fileHash}
             $records.Add([pscustomobject]@{Source=$source;FileName=$source.FileName;Verification=$verification;FileSha256=$fileHash;SourceProtection=$protection[$source.StableId]})
             Write-PrimeVhdxJson (Join-Path $p.StagingPath 'verified-disks.json') $records.ToArray()
         }
-    } catch { $failure = $_ }
+    } catch {
+        $failure = $_; $failureStage = $recordContext.Stage
+        if ($created) { Write-PrimeVhdxCaptureEvent $recordContext $failureStage Failed @{Error=$_.Exception.Message} }
+    }
     finally {
         for ($i=$touched.Count-1; $i -ge 0; $i--) {
             $source = $touched[$i]
-            try { Set-PrimeVhdxSourceFlags $source -IsOffline $source.OriginalIsOffline -IsReadOnly $source.OriginalIsReadOnly }
-            catch { $restoreErrors.Add('Source '+$source.StableId+': '+$_.Exception.Message) }
+            Write-PrimeVhdxCaptureEvent $recordContext SourceRestoration Started @{FileName=$source.FileName;IsOffline=$source.OriginalIsOffline;IsReadOnly=$source.OriginalIsReadOnly}
+            try {
+                Set-PrimeVhdxSourceFlags $source -IsOffline $source.OriginalIsOffline -IsReadOnly $source.OriginalIsReadOnly
+                $restoration.Add([pscustomobject]@{FileName=$source.FileName;Restored=$true;Error=$null})
+                Write-PrimeVhdxCaptureEvent $recordContext SourceRestoration Completed $restoration[$restoration.Count-1]
+            }
+            catch {
+                $restoreErrors.Add('Source '+$source.StableId+': '+$_.Exception.Message)
+                $restoration.Add([pscustomobject]@{FileName=$source.FileName;Restored=$false;Error=$_.Exception.Message})
+                Write-PrimeVhdxCaptureEvent $recordContext SourceRestoration Failed $restoration[$restoration.Count-1]
+            }
+        }
+        if ($created) {
+            try {
+                Assert-PrimeVhdxDestination $p
+                Write-PrimeVhdxJson (Join-Path $p.StagingPath 'source-restoration.json') $restoration.ToArray()
+            } catch { Write-Warning ('Could not persist source restoration record: '+$_.Exception.Message) -WarningAction Continue }
         }
         if ($created -and ($null -ne $failure -or $restoreErrors.Count -gt 0 -or $records.Count -ne @($p.Sources).Count)) {
+            Write-PrimeVhdxCaptureEvent $recordContext CaptureRun Incomplete @{FailedStage=$failureStage;VerifiedDiskCount=$records.Count;RestorationErrorCount=$restoreErrors.Count;PublicationBlocked=$true}
             Assert-PrimeVhdxDestination $p
             Write-PrimeVhdxJson (Join-Path $p.StagingPath 'failure.json') ([pscustomobject]@{
-                Status='Incomplete';OperationId=$Plan.OperationId;VerifiedDiskCount=$records.Count
+                Status='Incomplete';OperationId=$Plan.OperationId;VerifiedDiskCount=$records.Count;FailedStage=$failureStage
                 Error=$(if ($null -ne $failure) {$failure.Exception.Message} else {'Capture interrupted or source flags could not be restored.'})
                 SourceProtection=$protection;CaptureMode=$mode
                 SourceFlagRestorationErrors=$restoreErrors.ToArray();PublicationBlocked=$true
@@ -561,19 +634,27 @@ function Invoke-PrimeVhdxCapture {
     if ($null -ne $failure) { throw $failure }
     if ($restoreErrors.Count -gt 0) { throw ('Source flags could not be restored; staging retained. '+($restoreErrors -join '; ')) }
     if ($records.Count -ne @($p.Sources).Count) { throw 'Incomplete capture; staging retained.' }
-    Assert-PrimeVhdxDestination $p
-    # Publication is a same-volume directory rename after all verification and
-    # source restoration, independent of the WIM image-set/restore contracts.
-    $manifest = [pscustomobject][ordered]@{
-        SchemaId='evac.vhdx-capture-set';SchemaVersion='1.0'
-        OperationId=$Plan.OperationId;Name=$p.Name;CapturedAtUtc=[DateTime]::UtcNow.ToString('o')
-        CaptureType=$(if ($mode -in @('UsedSpace','UsedSpaceOffline')) {'OfflineUsedSpaceVhdx'} else {'OfflineWholeDiskVhdx'});Status='Verified';CleanShutdownAcknowledged=$true
-        SourceFlagsRestored=$true;BootTested=$false;ApplicationTested=$false
-        RuntimeIdentity=$RuntimeIdentity;ProviderId='microsoft.virtdisk';Disks=$records.ToArray()
+    Write-PrimeVhdxCaptureEvent $recordContext Publication Started @{FinalPath=$p.FinalPath}
+    try {
+        Assert-PrimeVhdxDestination $p
+        # Publication is a same-volume directory rename after all verification and
+        # source restoration, independent of the WIM image-set/restore contracts.
+        $manifest = [pscustomobject][ordered]@{
+            SchemaId='evac.vhdx-capture-set';SchemaVersion='1.0'
+            OperationId=$Plan.OperationId;Name=$p.Name;CapturedAtUtc=[DateTime]::UtcNow.ToString('o')
+            CaptureType=$(if ($mode -in @('UsedSpace','UsedSpaceOffline')) {'OfflineUsedSpaceVhdx'} else {'OfflineWholeDiskVhdx'});Status='Verified';CleanShutdownAcknowledged=$true
+            SourceFlagsRestored=$true;BootTested=$false;ApplicationTested=$false
+            RuntimeIdentity=$RuntimeIdentity;ProviderId='microsoft.virtdisk';Disks=$records.ToArray()
+        }
+        Write-PrimeVhdxJson (Join-Path $p.StagingPath 'capture-set.json') $manifest
+        [IO.File]::WriteAllLines((Join-Path $p.StagingPath 'SHA256SUMS'), [string[]]@($records | ForEach-Object {$_.FileSha256+'  '+$_.FileName}), (New-Object Text.UTF8Encoding($false)))
+        [IO.Directory]::Move($p.StagingPath, $p.FinalPath)
+        $recordContext.Path = Join-Path $p.FinalPath 'capture-events.jsonl'
+        Write-PrimeVhdxCaptureEvent $recordContext Publication Completed @{Status='Succeeded'}
+    } catch {
+        Write-PrimeVhdxCaptureEvent $recordContext Publication Failed @{Error=$_.Exception.Message}
+        throw
     }
-    Write-PrimeVhdxJson (Join-Path $p.StagingPath 'capture-set.json') $manifest
-    [IO.File]::WriteAllLines((Join-Path $p.StagingPath 'SHA256SUMS'), [string[]]@($records | ForEach-Object {$_.FileSha256+'  '+$_.FileName}), (New-Object Text.UTF8Encoding($false)))
-    [IO.Directory]::Move($p.StagingPath, $p.FinalPath)
     [pscustomobject]@{Status='Succeeded';OperationId=$Plan.OperationId;CaptureSetPath=$p.FinalPath;DiskCount=$records.Count;BootTested=$false;ApplicationTested=$false}
 }
 Export-ModuleMember -Function Get-PrimeVhdxCaptureInventory, New-PrimeVhdxCapturePlan, Invoke-PrimeVhdxCapture

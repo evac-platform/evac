@@ -224,8 +224,9 @@ function Find-PrimeBrowserProfile {
 }
 
 function New-PrimeBrowserProfile {
-    <# Creates <Root>\EvacBrowser with a marker and empty user-data folder.
-       Refuses existing folders and the temporary recovery runtime drive. #>
+    <# Creates <Root>\EvacBrowser with a marker and empty user-data folder,
+       completing a bare EvacBrowser folder that has no marker. Refuses folders
+       that already have a marker and the temporary recovery runtime drive. #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Root,
@@ -239,8 +240,18 @@ function New-PrimeBrowserProfile {
     }
     Assert-BrowserPlainPath $rootPath
     $profileRoot=Join-Path $rootPath $script:BrowserProfileFolder
-    foreach($existing in @($script:BrowserProfileFolder)+@($script:LegacyBrowserProfileFolders)) {
+    foreach($existing in @($script:LegacyBrowserProfileFolders)) {
         if(Test-Path -LiteralPath (Join-Path $rootPath $existing)) {throw 'An EVAC browser profile folder already exists on this drive; select it instead of creating a new one.'}
+    }
+    # A bare EvacBrowser folder with no profile.json (hand-made or left by an
+    # interrupted create) is completed in place. Any folder that already has a
+    # marker, valid or not, is never overwritten.
+    if(Test-Path -LiteralPath $profileRoot) {
+        if(-not (Test-Path -LiteralPath $profileRoot -PathType Container) -or
+                (Test-Path -LiteralPath (Join-Path $profileRoot 'profile.json'))) {
+            throw 'An EVAC browser profile folder already exists on this drive; select it instead of creating a new one.'
+        }
+        Assert-BrowserPlainPath $profileRoot
     }
     [void][IO.Directory]::CreateDirectory($profileRoot)
     [void][IO.Directory]::CreateDirectory((Join-Path $profileRoot 'UserData'))
