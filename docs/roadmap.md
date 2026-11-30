@@ -1,23 +1,26 @@
 # Roadmap
 
-## Current status - 2026-11-29
+## Current status - 2026-11-30
 
-- Latest experimental build: `EVAC-Scout-1.1.1.iso` corrects the locked-volume
-  allocation-map query in **Used space - take disk offline (test)**. All 63
-  capture regression tests and 16 artifact checks passed. Native capture remains
-  unqualified. Server (`EVAC Test Builds`) and Ventoy copies are hash-verified;
-  the VM menu was observed, with optical-source qualification still incomplete.
-  See [test-media record](qualification/2026-11-29-scout-1.1.1.md).
+- Latest experimental build: `EVAC-Scout-1.1.1.1.iso` adds destination-local
+  stage/progress, read-back and source-restoration records. All 68 capture
+  regression tests, 31 build-validation tests and 16 artifact checks passed.
+  Native capture remains unqualified. The VM menu was observed, with optical-
+  source qualification still incomplete. See
+  [test-media record](qualification/2026-11-30-vhdx-capture-records.md).
+  The server copy in `EVAC Test Builds` is hash-verified; Ventoy was disconnected.
 - The last fully recorded verified server-root media remains
   `EVAC-Scout-1.1.0-20261128.iso`; see
   [Scout qualification](qualification/2026-11-26-evac-scout-vm-boot.md).
 - Operator confirms successful Maximum-compression capture and restore.
   The exact build, restore mode and subsequent Windows boot were not supplied.
 - Wi-Fi still fails on the operator's hardware.
-- VHDX testing is in progress; the latest offline-option attempt failed a locked
-  filesystem query before copying. Build 1.1.1 corrects that code path and awaits
-  laptop retest. The earlier online capture failed logical-byte read-back.
-  Captured-Windows VM boot remains unqualified.
+- VHDX testing is in progress; the 1.1.1 laptop run reached verification but
+  remains `.partial` without completion/restoration evidence. The operator
+  reports passing structural checks on another computer. Source-byte equivalence
+  and captured-Windows VM boot remain unverified. Version 1.1.1.1 on
+  `feature/vhdx` adds destination-local capture stage/progress records and saves
+  read-back before hashing; 68 capture and 31 build-validation tests passed.
   See [operator report](qualification/2026-11-29-operator-status.md).
 - Historical checkpoints below describe their original builds. Their delivery,
   pending-test and priority statements do not override this current status.
