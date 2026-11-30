@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Grouped default standalone evidence output under `EvacEvidence`: analytics,
+  restore diagnostics and VHDX diagnostic reports. Image/capture roots stay at
+  the top level, and capture-bound metadata remains with its image.
+
 - VHDX captures now keep a flushed stage/progress journal on the selected
   destination beside the image. Read-back results are saved before file hashing,
   source restoration has a separate record, and publication/failure stages are

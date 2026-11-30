@@ -33,6 +33,10 @@ and restore disk images, including legacy formats like Macrium Reflect 8
 
 See [architecture](docs/architecture.md) for details.
 
+Standalone recovery evidence is grouped under `EvacEvidence`, with subfolders
+for analytics, restore diagnostics and VHDX diagnostics. Capture folders remain
+at the top level. See [evidence storage](docs/evidence-storage.md).
+
 ### Contributing a mode
 
 Modes are not yet a stable extension point. The provider interface is internal

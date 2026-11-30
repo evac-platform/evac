@@ -81,7 +81,7 @@ Deployment module APIs and public imaging/boot provider boundaries.
 Execution journals image application, BCDBoot and bound restore evidence. It
 refreshes target identities before boot files and evidence. Scratch, native
 restore-dism.log and immutable journal snapshots are retained at
-<repository-parent>/PrimeRestore/<operation UUID>, outside published images.
+<repository-parent>/EvacEvidence/PrimeRestore/<operation UUID>, outside published images.
 Failures stop without automatic retries; partially applied targets require
 inspection and cannot be reused while nonempty. Evidence is written to
 <WindowsRoot>/RecoveryPlatform/restore-evidence.json. Its shared-engine

@@ -263,7 +263,7 @@ function Assert-PrimeVolumeRestoreExecutionSource {
     if ($requirements.NativeImageSizeBytes -ne $Plan.Parameters.Restore.NativeImageSizeBytes -or
         $requirements.RequiredFreeBytes -ne $Plan.Parameters.Restore.RequiredFreeBytes) { throw 'Native restore image requirements changed.' }
     Assert-PrimeVolumeRestoreTarget -Target $Plan.Parameters.Target -Source $source -RequiredFreeBytes $requirements.RequiredFreeBytes
-    $expectedWork=Join-Path (Join-Path (Split-Path -Parent $source.RepositoryPath) 'PrimeRestore') $Plan.OperationId.ToString()
+    $expectedWork=Join-Path (Join-Path (Split-Path -Parent $source.RepositoryPath) 'EvacEvidence\PrimeRestore') $Plan.OperationId.ToString()
     if ([IO.Path]::GetFullPath($Plan.Parameters.Restore.WorkRoot) -ine [IO.Path]::GetFullPath($expectedWork) -or
         $Plan.PlannedMutations[0].DiagnosticRoot -ine $expectedWork -or (Test-Path -LiteralPath $expectedWork)) {
         throw 'Restore diagnostics path changed or already exists.'

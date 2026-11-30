@@ -39,7 +39,7 @@ try {
     }
     for ($i=0;$i -lt $destinations.Count;$i++) { Write-Host ('{0}. {1}: {2}' -f ($i+1),$destinations[$i].DriveLetter,$destinations[$i].Label) }
     $destination=Select-DiagnosticItem $destinations 'Select a separate drive for the diagnostic report'
-    $reportPath=Join-Path ($destination.DriveLetter+':\EvacVhdxDiagnostics') ('diagnostic-'+[DateTime]::Now.ToString('yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)+'.json')
+    $reportPath=Join-Path ($destination.DriveLetter+':\EvacEvidence\EvacVhdxDiagnostics') ('diagnostic-'+[DateTime]::Now.ToString('yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)+'.json')
     $winpe=Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT'
     $report=[ordered]@{SchemaId='evac.vhdx-diagnostic';SchemaVersion='1.0';AtUtc=[DateTime]::UtcNow.ToString('o')
         Environment=[ordered]@{WinPE=$winpe;PowerShell=[string]$PSVersionTable.PSVersion;SystemRoot=$env:SystemRoot;PEBootType=$null}

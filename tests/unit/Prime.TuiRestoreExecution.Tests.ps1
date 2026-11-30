@@ -6,7 +6,7 @@ Describe 'TUI guarded restore execution' {
             $script:plan=[pscustomobject]@{
                 OperationType='RestoreOfflineWindows';OperationId='22222222-2222-2222-2222-222222222222';ProviderId='microsoft.dism'
                 Parameters=[pscustomobject]@{
-                    Restore=[pscustomobject]@{RequiredFreeBytes=2GB;WorkRoot='R:\PrimeRestore\operation'}
+                    Restore=[pscustomobject]@{RequiredFreeBytes=2GB;WorkRoot='R:\EvacEvidence\PrimeRestore\operation'}
                     Source=[pscustomobject]@{CaptureType='WindowsVolumeCapture';Sha256='hash';ImageSetId='image-set';ImageIndex=1;ImagePath='R:\image.wim';RepositoryPath='R:\EvacImages';RepositoryDiskStableId='repo-disk';RepositoryPartitionStableId='repo-partition'}
                     Target=[pscustomobject]@{DiskStableId='target-disk';WindowsPartitionStableId='windows-partition';WindowsRoot='W:\';SystemPartitionStableId='efi-partition';SystemRoot='S:\'}
                 }

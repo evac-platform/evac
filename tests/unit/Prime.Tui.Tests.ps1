@@ -1201,16 +1201,16 @@ Describe 'Prime.Tui' {
                     return [pscustomobject]@{
                         Status = 'Succeeded'
                         Data = [pscustomobject]@{ Candidates = @([pscustomobject]@{
-                                    SuggestedDirectory = 'E:\PrimeAnalytics'
+                                    SuggestedDirectory = 'E:\EvacEvidence\PrimeAnalytics'
                                 }) }
                     }
                 }
                 [pscustomobject]@{
                     Status = 'Succeeded'
                     Data = [pscustomobject]@{ Evidence = [pscustomobject]@{
-                            JsonPath='E:\PrimeAnalytics\dump.json'
-                            TextPath='E:\PrimeAnalytics\dump.txt'
-                            DiscoveryJsonPath='E:\PrimeAnalytics\discovery.json'
+                            JsonPath='E:\EvacEvidence\PrimeAnalytics\dump.json'
+                            TextPath='E:\EvacEvidence\PrimeAnalytics\dump.txt'
+                            DiscoveryJsonPath='E:\EvacEvidence\PrimeAnalytics\discovery.json'
                         } }
                 }
             }
@@ -1226,7 +1226,7 @@ Describe 'Prime.Tui' {
             Should -Invoke Read-Host -Times 0
             Should -Invoke Invoke-PrimeCommand -Times 1 -ParameterFilter {
                 $Name -eq 'analytics.dump' -and
-                $Parameters.EvidenceDirectory -eq 'E:\PrimeAnalytics'
+                $Parameters.EvidenceDirectory -eq 'E:\EvacEvidence\PrimeAnalytics'
             }
         }
     }
