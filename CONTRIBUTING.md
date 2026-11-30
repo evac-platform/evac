@@ -4,7 +4,9 @@
 
 1. Discuss significant architecture, destructive behavior, or new dependencies
    before implementation.
-2. Branch from `main` and keep each pull request focused.
+2. Branch from `main` and keep each pull request focused. `main` is
+   production: merge only after the change is shown to work, including the
+   Windows checks Linux CI cannot run.
 3. Target Windows PowerShell 5.1 unless a component explicitly says otherwise.
 4. Run the available checks and document any Windows-only checks not run.
 5. Explain safety and licensing effects in the pull request.

@@ -34,7 +34,7 @@ Import-Module (Join-Path $buildRoot 'Scout.BuildElevationBroker.psm1') -Force
 Import-Module (Join-Path $buildRoot 'Scout.BuilderModel.psm1') -Force
 Import-Module (Join-Path $buildRoot 'Scout.BuilderUpdate.psm1') -Force
 $buildScript = Join-Path $buildRoot 'Invoke-ScoutBuild.ps1'
-$builderVersion = [string](Import-PowerShellDataFile (Join-Path (Split-Path $buildRoot -Parent) 'launcher/config.psd1')).Platform.Version
+$builderVersion = Get-ScoutBuilderVersion -PlatformRoot (Split-Path $buildRoot -Parent)
 $script:updateProcess = $null
 $script:availableUpdate = $null
 $script:updateDownloading = $false

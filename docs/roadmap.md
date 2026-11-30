@@ -383,6 +383,32 @@ or downloaded (the Builder sends users to Microsoft); a local build only, with
 no publishing or release without the owner's go-ahead; code signing is a
 separate decision.
 
+## Builder script updates from release tags -- planned, not started
+
+Goal (owner, 2026-11-30): installed Builders keep their build scripts current
+without a new MSI for every script change. Decided so far:
+
+- The Builder app (`build/BuilderVersion.psd1`) and the scripts it runs
+  (Scout, `launcher/config.psd1` Platform.Version) are versioned separately.
+- The Builder keeps the latest scripts it has locally and builds from them.
+  It contacts GitHub only to check whether a newer `scout-v*` release exists
+  (when it opens and before a build) and downloads only when one does. With
+  no network it builds with the local copy and shows which version that is.
+- Source is a published `scout-v<version>` release attachment on `main`,
+  never a branch tip. The download is checked against the GitHub SHA-256
+  digest before use, as Builder MSI updates already are.
+
+- Each script release declares the minimum Builder version it needs. A
+  Builder older than that skips the update and keeps its local scripts.
+- Updates are downloaded to a staging folder, verified, then swapped in whole,
+  so a failed or interrupted update never leaves a half-updated script set.
+  The previous set is kept as a fallback (current plus one previous).
+- The Builder asks before applying a script update (for example "Scripts 1.2.1
+  available"); it never applies one silently.
+- Downloaded scripts live under `C:\ProgramData\EVAC` with permissions
+  non-admin users cannot modify, since the elevation broker runs them as
+  administrator.
+
 ## Experimental Wi-Fi package -- added 2026-11-02
 
 Current operator status (November 29): Wi-Fi still does not work. No successful

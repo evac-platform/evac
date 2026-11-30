@@ -34,9 +34,11 @@ if (-not $WixRoot) { $WixRoot = Join-Path $repositoryRoot 'work\tools\wix314' }
 if (-not $BrowserBundle) { $BrowserBundle = Join-Path $repositoryRoot 'work\portable-chromium\evac-software-bundle' }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repositoryRoot 'dist' }
 if (-not $Version) {
-    $Version = [string](Import-PowerShellDataFile -Path (Join-Path $repositoryRoot 'launcher\config.psd1')).Platform.Version
+    # The Builder has its own version, independent of Platform.Version (Scout).
+    Import-Module (Join-Path $repositoryRoot 'build\Scout.BuilderModel.psm1') -Force
+    $Version = Get-ScoutBuilderVersion -PlatformRoot $repositoryRoot
 }
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.1.0 (got '$Version')." }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.0 (got '$Version')." }
 # Fixed for the life of the product so newer MSIs upgrade older ones.
 $upgradeCode = '{8D5C1E42-7A3B-4F0E-9C61-2B84D7E5A901}'
 

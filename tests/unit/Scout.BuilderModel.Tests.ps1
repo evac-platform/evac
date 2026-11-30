@@ -25,6 +25,37 @@ Describe 'Scout.BuilderModel' {
         }
     }
 
+    Context 'Get-ScoutBuilderVersion' {
+        BeforeAll {
+            $script:builderPlatform=Join-Path $TestDrive 'builder-version-platform'
+            [void][IO.Directory]::CreateDirectory((Join-Path $script:builderPlatform 'build'))
+            [void][IO.Directory]::CreateDirectory((Join-Path $script:builderPlatform 'launcher'))
+            [IO.File]::WriteAllText((Join-Path $script:builderPlatform 'launcher/config.psd1'),"@{Platform=@{Version='9.9.9'}}")
+        }
+
+        It 'reads build/BuilderVersion.psd1 and ignores Platform.Version' {
+            [IO.File]::WriteAllText((Join-Path $script:builderPlatform 'build/BuilderVersion.psd1'),"@{Version='1.2.3'}")
+            Get-ScoutBuilderVersion -PlatformRoot $script:builderPlatform | Should -Be '1.2.3'
+        }
+
+        It 'rejects versions that are not exactly three numeric parts' {
+            foreach($bad in @('1.2','1.2.0.1','1.2.0-beta','')) {
+                [IO.File]::WriteAllText((Join-Path $script:builderPlatform 'build/BuilderVersion.psd1'),("@{Version='"+$bad+"'}"))
+                { Get-ScoutBuilderVersion -PlatformRoot $script:builderPlatform } | Should -Throw
+            }
+        }
+
+        It 'fails clearly when the version file is missing' {
+            $empty=Join-Path $TestDrive 'no-builder-version'
+            [void][IO.Directory]::CreateDirectory($empty)
+            { Get-ScoutBuilderVersion -PlatformRoot $empty } | Should -Throw '*Builder version file not found*'
+        }
+
+        It 'has a valid version in the repository' {
+            Get-ScoutBuilderVersion -PlatformRoot $root | Should -Match '^\d+\.\d+\.\d+$'
+        }
+    }
+
     Context 'Test-ScoutBuilderRequest' {
         It 'accepts a complete request' {
             $r = Test-ScoutBuilderRequest -SourceWim $script:wim -OutputFolder $script:out -BaseName 'EVAC-Scout-1'

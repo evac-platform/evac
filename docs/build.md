@@ -4,12 +4,17 @@
 
 Future media use `EVAC-Scout-1.2.X.wim` and `.iso`. Increment X for a new build;
 small revisions of that build append Y, for example `EVAC-Scout-1.2.0.1.iso`.
-The current source version is **1.2.0** (shared by Scout media and EVAC
-Builder), the 1.2 stable line now that VHDX capture is confirmed; the next
-unused full build is **1.2.1**, or **1.2.0.1** for a minor revision. Update `Platform.Version` in
+The current Scout source version is **1.2.0**, the 1.2 stable line now that
+VHDX capture is confirmed; the next unused full build is **1.2.1**, or
+**1.2.0.1** for a minor revision. Update `Platform.Version` in
 `launcher/config.psd1` to the next unused version before assembling media;
-planning/review does not increment it. Builder defaults and CLI default output
-paths use this configured version. Runtime/provenance version and artifact
+planning/review does not increment it. Builder default media names and CLI
+default output paths use this configured version.
+
+EVAC Builder has its own version in `build/BuilderVersion.psd1` (currently
+**1.2.0**, three parts only). It names `EVAC-Builder-<version>-x64.msi`, the
+setup EXE, the `builder-v<version>` release tag and the window title, and it is
+bumped only for Builder releases, independently of `Platform.Version`. Runtime/provenance version and artifact
 names must agree. Dates remain in provenance and qualification records, and
 historical media retain their original names. Do not append a date or `-rN`.
 
@@ -152,7 +157,8 @@ by rendering it and running the same plan-only command it issues.
 
 ## EVAC Builder installer (MSI)
 
-`installer/Build-EvacMsi.ps1` builds `dist/EVAC-Builder-<version>-x64.msi` with the
+`installer/Build-EvacMsi.ps1` builds `dist/EVAC-Builder-<version>-x64.msi` (version from
+`build/BuilderVersion.psd1`) with the
 WiX 3.14 command-line tools. It is a local build; nothing is installed,
 published or uploaded. The MSI installs, per machine, under
 `C:\Program Files\EVAC`:
