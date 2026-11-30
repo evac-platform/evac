@@ -2,10 +2,12 @@
 
 Current status (2026-11-30): **operator testing in progress.** The 1.1.1 laptop
 capture reached verification but remains in `.partial` staging without saved
-completion evidence. The operator reports passing structural checks on another
-computer; source-byte equivalence and captured-Windows boot remain unverified.
+completion evidence. The operator reports passing structural checks and
+successful Hyper-V boot of that capture. Full source-byte comparison, final
+source restoration and publication remain unconfirmed. Power loss during
+verification is suspected, not established; a new capture with 1.1.1.1 is planned.
 See the [operator report](qualification/2026-11-29-operator-status.md).
-Preserve the original staging folder and use a verified copy for boot tests.
+Retain the new capture's destination-local records through completion.
 
 The original server migration was completed by another method. This is now a
 general recovery workflow; the November 4 migration priority is historical.

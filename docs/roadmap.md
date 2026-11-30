@@ -17,8 +17,11 @@
 - Wi-Fi still fails on the operator's hardware.
 - VHDX testing is in progress; the 1.1.1 laptop run reached verification but
   remains `.partial` without completion/restoration evidence. The operator
-  reports passing structural checks on another computer. Source-byte equivalence
-  and captured-Windows VM boot remain unverified. Version 1.1.1.1 on
+  reports passing structural checks and subsequently confirms successful
+  Hyper-V boot of that capture. Full source-byte comparison, final source-state
+  restoration and publication remain unconfirmed. Laptop power loss during
+  verification is suspected by the operator, not established. A new capture is
+  planned. Version 1.1.1.1 on
   `feature/vhdx` adds destination-local capture stage/progress records and saves
   read-back before hashing; 68 capture and 31 build-validation tests passed.
   See [operator report](qualification/2026-11-29-operator-status.md).

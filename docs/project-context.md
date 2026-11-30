@@ -7,8 +7,11 @@ hash-verified). The operator confirms successful Maximum-compression capture
 and restore, reports Wi-Fi still failing, and is testing VHDX capture. The 1.1.1
 offline-option attempt reached verification, but its folder remains `.partial`
 without completion evidence. The operator reports passing structural checks
-on another computer; captured-Windows boot and source-byte equivalence remain
-unverified. Exact build and restored-Windows boot
+on another computer and subsequently confirms successful Hyper-V boot of that
+capture. Full source-byte comparison, source restoration and publication remain
+unconfirmed. Laptop power loss during verification is suspected, not established;
+the operator plans to repeat capture with the new logging build.
+Exact build and restored-Windows boot
 were not supplied for the Maximum-compression test. See the
 [operator update](qualification/2026-11-29-operator-status.md) and
 [current roadmap](roadmap.md).
