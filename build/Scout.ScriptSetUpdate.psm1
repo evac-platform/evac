@@ -192,16 +192,55 @@ function Get-ScoutScriptStoreRoot {
     Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'EVAC/ScriptSets'
 }
 
-function Open-ScoutScriptMigrationHandle {
-    param([Parameter(Mandatory)][string]$Path)
+function Initialize-ScoutScriptNativeTypes {
     if (-not ('Evac.ScriptStoreCustody' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 namespace Evac {
     public static class ScriptStoreCustody {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Luid { public uint Low; public int High; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Privileges { public uint Count; public Luid Luid; public uint Attributes; }
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+        [DllImport("advapi32.dll", SetLastError=true)]
+        static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern bool LookupPrivilegeValue(string system, string name, out Luid luid);
+        [DllImport("advapi32.dll", SetLastError=true)]
+        static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref Privileges next, uint size, out Privileges previous, out uint returned);
+        sealed class PrivilegeScope : IDisposable {
+            IntPtr token;
+            readonly List<Privileges> previous = new List<Privileges>();
+            public PrivilegeScope() {
+                if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                try {
+                    foreach (var name in new [] { "SeBackupPrivilege", "SeRestorePrivilege" }) {
+                        Luid luid;
+                        if (!LookupPrivilegeValue(null, name, out luid)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                        var next = new Privileges { Count = 1, Luid = luid, Attributes = 2 };
+                        Privileges old; uint length;
+                        bool ok = AdjustTokenPrivileges(token, false, ref next, (uint)Marshal.SizeOf(typeof(Privileges)), out old, out length);
+                        if (!ok || Marshal.GetLastWin32Error() == 1300) throw new Win32Exception(Marshal.GetLastWin32Error());
+                        previous.Add(old);
+                    }
+                } catch { Dispose(); throw; }
+            }
+            public void Dispose() {
+                if (token == IntPtr.Zero) return;
+                foreach (var item in previous) {
+                    var old = item; Privileges ignored; uint length;
+                    AdjustTokenPrivileges(token, false, ref old, (uint)Marshal.SizeOf(typeof(Privileges)), out ignored, out length);
+                }
+                CloseHandle(token); token = IntPtr.Zero;
+            }
+        }
+        public static IDisposable EnableMigrationPrivileges() { return new PrivilegeScope(); }
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
         static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
         [DllImport("advapi32.dll", SetLastError=true)]
@@ -230,6 +269,11 @@ namespace Evac {
 }
 '@
     }
+}
+
+function Open-ScoutScriptMigrationHandle {
+    param([Parameter(Mandatory)][string]$Path)
+    Initialize-ScoutScriptNativeTypes
     [Evac.ScriptStoreCustody]::Open($Path)
 }
 
@@ -277,7 +321,13 @@ function Initialize-ScoutScriptStore {
     Assert-ScoutScriptNoReparsePoint $data
     if (-not (Test-Path -LiteralPath $data)) { [void][IO.Directory]::CreateDirectory($data) }
     $handles = New-Object 'Collections.Generic.List[IDisposable]'
+    $privileges = $null
     try {
+    # Legacy MSI ACLs can grant Users Modify without granting Administrators
+    # WRITE_DAC. Use the elevated token's backup/restore rights to preserve data
+    # ACLs without taking ownership, and restore the token state on every exit.
+    Initialize-ScoutScriptNativeTypes
+    $privileges = [Evac.ScriptStoreCustody]::EnableMigrationPrivileges()
     $rootHandle = Open-ScoutScriptMigrationHandle $data
     $handles.Add($rootHandle)
     $owner = (Get-Acl -LiteralPath $data).GetOwner([Security.Principal.SecurityIdentifier]).Value
@@ -323,7 +373,10 @@ function Initialize-ScoutScriptStore {
     Assert-ScoutScriptStoreAcl $store
     $store
     }
-    finally { foreach ($handle in $handles) { $handle.Dispose() } }
+    finally {
+        foreach ($handle in $handles) { $handle.Dispose() }
+        if ($privileges) { $privileges.Dispose() }
+    }
 }
 
 function Get-ScoutScriptState {

@@ -2,6 +2,7 @@
 Describe 'Release script sets' {
     BeforeAll {
         $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        Remove-Module Scout.ScriptSetUpdate -Force -ErrorAction SilentlyContinue
         Import-Module (Join-Path $root 'build/Scout.ScriptSetUpdate.psm1') -Force
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         function New-ScriptFixture {

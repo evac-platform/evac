@@ -2,6 +2,13 @@
 Describe 'Script release packaging' {
     BeforeAll {
         $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        Remove-Module Scout.ScriptSetUpdate -Force -ErrorAction SilentlyContinue
+        Import-Module (Join-Path $root 'build/Scout.ScriptSetUpdate.psm1') -Force
+    }
+    AfterEach {
+        # Packaging fixtures load copies of the same module name. Do not leave
+        # them around to make Pester's later module-scoped mocks ambiguous.
+        Remove-Module Scout.ScriptSetUpdate -Force -ErrorAction SilentlyContinue
         Import-Module (Join-Path $root 'build/Scout.ScriptSetUpdate.psm1') -Force
     }
     BeforeEach {
