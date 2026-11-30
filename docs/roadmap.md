@@ -1,23 +1,30 @@
 # Roadmap
 
-## Current status - 2026-11-29
+## Current status - 2026-11-30
 
-- Latest experimental build: `EVAC-Scout-1.1.1.iso` corrects the locked-volume
-  allocation-map query in **Used space - take disk offline (test)**. All 63
-  capture regression tests and 16 artifact checks passed. Native capture remains
-  unqualified. Server (`EVAC Test Builds`) and Ventoy copies are hash-verified;
-  the VM menu was observed, with optical-source qualification still incomplete.
-  See [test-media record](qualification/2026-11-29-scout-1.1.1.md).
+- Latest experimental build: `EVAC-Scout-1.1.2.iso` offers one VHDX capture mode
+  (offline used space, Windows NTFS disks) and creates the `EvacBrowser`
+  profile folder on demand. Full unit suite (1,208 tests) and 18 artifact
+  checks passed. See [test-media record](qualification/2026-11-30-scout-1.1.2.md).
+  The prior 1.1.1.2 build grouped standalone evidence under `EvacEvidence`; see
+  its [record](qualification/2026-11-30-evidence-folder-layout.md).
+  The server copy in `EVAC Test Builds` is hash-verified. The VM menu was observed;
+  optical-source qualification remains incomplete. Ventoy was disconnected.
 - The last fully recorded verified server-root media remains
   `EVAC-Scout-1.1.0-20261128.iso`; see
   [Scout qualification](qualification/2026-11-26-evac-scout-vm-boot.md).
 - Operator confirms successful Maximum-compression capture and restore.
   The exact build, restore mode and subsequent Windows boot were not supplied.
 - Wi-Fi still fails on the operator's hardware.
-- VHDX testing is in progress; the latest offline-option attempt failed a locked
-  filesystem query before copying. Build 1.1.1 corrects that code path and awaits
-  laptop retest. The earlier online capture failed logical-byte read-back.
-  Captured-Windows VM boot remains unqualified.
+- VHDX testing is in progress; the 1.1.1 laptop run reached verification but
+  remains `.partial` without completion/restoration evidence. The operator
+  reports passing structural checks and subsequently confirms successful
+  Hyper-V boot of that capture. Full source-byte comparison, final source-state
+  restoration and publication remain unconfirmed. Laptop power loss during
+  verification is suspected by the operator, not established. A new capture is
+  planned. Version 1.1.1.1 on
+  `feature/vhdx` adds destination-local capture stage/progress records and saves
+  read-back before hashing; 68 capture and 31 build-validation tests passed.
   See [operator report](qualification/2026-11-29-operator-status.md).
 - Historical checkpoints below describe their original builds. Their delivery,
   pending-test and priority statements do not override this current status.
@@ -29,9 +36,10 @@
 
 The EVAC rename is complete (see [rebrand progress](rebrand/PROGRESS.md)).
 Prime is the recovery engine and its console interface (Prime TUI); a Prime GUI
-is planned. Scout is the disposable WinPE environment. **Voyager**, a future
-persistent VHDX workstation delivered through Ventoy, is planned and not
-started; it is documented here only.
+is planned. Scout is the disposable WinPE environment. **Ranger** is EVAC's
+planned Tiny11-based full Windows environment, a persistent VHDX workstation
+delivered through Ventoy. Implementation has not started; it is documented here
+only. The Ranger name replaces Voyager as of November 30, 2026.
 
 > **Mode regression checks:** the local-only `.mrimg` fixture test is
 > [`tests/integration/Prime.MacriumFixture.Tests.ps1`](../tests/integration/Prime.MacriumFixture.Tests.ps1).

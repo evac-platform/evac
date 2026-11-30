@@ -1,5 +1,18 @@
 # Build design
 
+## Build numbers and filenames
+
+Future media use `EVAC-Scout-1.1.X.wim` and `.iso`. Increment X for a new build;
+small revisions of that build append Y, for example `EVAC-Scout-1.1.1.1.iso`.
+The current source version is **1.1.7** (shared by Scout media and EVAC
+Builder); the next unused full build is **1.1.8**, or **1.1.7.1** for a minor
+revision. Update `Platform.Version` in
+`launcher/config.psd1` to the next unused version before assembling media;
+planning/review does not increment it. Builder defaults and CLI default output
+paths use this configured version. Runtime/provenance version and artifact
+names must agree. Dates remain in provenance and qualification records, and
+historical media retain their original names. Do not append a date or `-rN`.
+
 ## 1.0 source release -- 2026-11-25
 
 The platform configuration version is 1.0.0. Build instructions require your

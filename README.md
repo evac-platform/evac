@@ -24,14 +24,19 @@ and restore disk images, including legacy formats like Macrium Reflect 8
   - **Prime GUI** is planned; nothing exists yet.
 - **Scout** is the disposable Windows PE environment, its build system and the
   WIM/ISO outputs. WinPE is simply what Scout currently happens to be.
-- **Voyager** is planned: a persistent VHDX workstation delivered through
-  Ventoy. It is roadmap only; there is no implementation.
+- **Ranger** is planned: EVAC's Tiny11-based full Windows environment, a
+  persistent VHDX workstation delivered through Ventoy. It is roadmap only;
+  there is no implementation.
 - **Modes** are format providers. The two current modes are *Native DISM/WIM
   mode* and *Macrium Reflect 8 `.mrimg` mode*. They integrate differently today
   (DISM through the imaging provider interface, `.mrimg` through its own service
   family). No stable third-party mode SDK exists yet.
 
 See [architecture](docs/architecture.md) for details.
+
+Standalone recovery evidence is grouped under `EvacEvidence`, with subfolders
+for analytics, restore diagnostics and VHDX diagnostics. Capture folders remain
+at the top level. See [evidence storage](docs/evidence-storage.md).
 
 ### Contributing a mode
 
@@ -172,8 +177,8 @@ nonstandard ADK installation.
 Generated artifacts belong under `dist/` and are never committed. The canonical
 defaults are `dist/EVAC-Scout-<version>.wim` and, only when requested,
 `dist/EVAC-Scout-<version>.iso`. Future builds use `1.1.X`; minor revisions use
-`1.1.X.Y`. Build 1.1.1 has been assembled; the next build is 1.1.2 (or 1.1.1.1
-for a minor revision). Names have no date or `-rN` suffix. Set the same version in
+`1.1.X.Y`. Current source version is 1.1.2; the next build is 1.1.3 (or
+1.1.2.1 for a minor revision). Names have no date or `-rN` suffix. Set the same version in
 `launcher/config.psd1` before building. After
 replacement artifact verification and boot testing, retain the current build and
 exactly one previous fallback. Keep WIM/checksum/provenance locally; deliver only

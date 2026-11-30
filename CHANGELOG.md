@@ -53,6 +53,36 @@
 
 ## Unreleased
 
+- Built Scout 1.1.2: the VHDX capture menu now offers a single mode (offline
+  used space, Windows NTFS disks; the online used-space and whole-disk menu
+  choices were removed, engine modes retained), and choosing a saved browser
+  profile creates the `EvacBrowser` folder structure when it is missing.
+
+- Renamed the planned Voyager environment to **EVAC Ranger**, the Tiny11-based
+  full Windows environment. Scout remains WinPE; Prime / Prime TUI remains the
+  recovery engine and interface. Ranger implementation has not started.
+
+- Grouped default standalone evidence output under `EvacEvidence`: analytics,
+  restore diagnostics and VHDX diagnostic reports. Image/capture roots stay at
+  the top level, and capture-bound metadata remains with its image.
+
+- VHDX captures now keep a flushed stage/progress journal on the selected
+  destination beside the image. Read-back results are saved before file hashing,
+  source restoration has a separate record, and publication/failure stages are
+  retained for diagnosis of interrupted captures.
+
+- Fixed the offline used-space option failing on `FSCTL_GET_NTFS_VOLUME_DATA`
+  after locking NTFS. The locked path reads boot/MFT/$Bitmap metadata from the
+  disk and checks it against the reviewed online map. Full read-back and source
+  restoration remain required. Native volume-control errors now include their
+  Win32 code and system message.
+
+- Added an explicit used-space VHDX capture option that requires the selected
+  source disk offline without setting its read-only attribute. Volume locks
+  protect allocation discovery until offline state is established; full
+  read-back, original-state restoration and verified publication remain required.
+  Failed captures now retain their source-protection state.
+
 - Added the EVAC Builder window (`build/Start-EvacBuilder.ps1`) and an MSI
   installer for it (`installer/`). It builds a WIM or ISO from the installed
   Windows ADK WinPE add-on through the existing build script, ships the portable

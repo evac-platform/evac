@@ -1644,7 +1644,7 @@ function Invoke-PrimeCommand {
                             RootPath = $rootPath
                             SuggestedDirectory = Join-PrimeCommandAccessRoot `
                                 -RootPath $rootPath `
-                                -ChildPath 'PrimeAnalytics'
+                                -ChildPath 'EvacEvidence\PrimeAnalytics'
                             DiskStableId = [string]$disks[0].StableId
                             PartitionStableId = [string]$partition.StableId
                             BusType = [string]$disks[0].BusType

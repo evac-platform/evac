@@ -17,7 +17,7 @@ no ISO rebuild or installation is required.
    second is skipped if cleanup or source identity is uncertain. Windows must
    have been shut down cleanly.
 5. Return the drive for inspection, or attach the JSON files saved under
-   `EvacVhdxDiagnostics` on the selected report drive.
+   `EvacEvidence\EvacVhdxDiagnostics` on the selected report drive.
 
 The disk-flag test attempts read-only and offline separately, restoring each
 before the next test. This establishes whether only one flag or both are

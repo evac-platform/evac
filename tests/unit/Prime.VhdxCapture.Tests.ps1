@@ -42,7 +42,7 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
             if ($PSBoundParameters.ContainsKey('IsReadOnly')) { $disk.IsReadOnly=$IsReadOnly }
         }
         Mock -ModuleName Prime.VhdxCapture Invoke-PrimeVhdxNativeCapture {
-            param($Source,$OutputPath,$SparseMap,$Protection)
+            param($Source,$OutputPath,$SparseMap,$Protection,$RecordContext)
             foreach ($d in @($storage.Disks | Where-Object {$_.StableId -in @('source','source-two')})) {
                 $p = $Protection
                 if ($d.IsOffline -ne $p.IsOffline -or $d.IsReadOnly -ne $p.IsReadOnly) { throw 'Source flags must match the established protection.' }
@@ -55,6 +55,72 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         $plan = New-PrimeVhdxCapturePlan @arguments
         $challenge = New-PrimeOperationConfirmationChallenge $plan
         $identity = [pscustomobject]@{SchemaId='evac.runtime-build';PlatformVersion='0.1.0';GitCommit='test'}
+    }
+    It 'keeps the journal, verification and restoration records with the published capture' {
+        $result=Invoke-TestVhdxCapture
+        $events=@(Get-Content (Join-Path $result.CaptureSetPath 'capture-events.jsonl') | ForEach-Object {$_ | ConvertFrom-Json})
+        $events[0].OperationId | Should -Be $plan.OperationId
+        $events[0].Stage | Should -Be Preparation
+        $events[-1].Stage | Should -Be Publication
+        $events[-1].Status | Should -Be Completed
+        # Check the raw line: PowerShell 7's ConvertFrom-Json turns the ISO string into a DateTime.
+        (Get-Content (Join-Path $result.CaptureSetPath 'capture-events.jsonl'))[0] | Should -Match '"TimestampUtc"\s*:\s*"[^"]+Z"'
+        $file=$plan.Parameters.Sources[0].FileName
+        (Get-Content (Join-Path $result.CaptureSetPath ($file+'.verification.json')) -Raw | ConvertFrom-Json).Verified | Should -BeTrue
+        (Get-Content (Join-Path $result.CaptureSetPath 'source-restoration.json') -Raw | ConvertFrom-Json).Restored | Should -BeTrue
+        Test-Path $plan.Parameters.StagingPath | Should -BeFalse
+    }
+    It 'persists completed read-back before hashing and records a hash failure separately' {
+        Mock -ModuleName Prime.VhdxCapture Get-FileHash {throw 'mock hash failure'}
+        {Invoke-TestVhdxCapture} | Should -Throw '*mock hash failure*'
+        $file=$plan.Parameters.Sources[0].FileName
+        (Get-Content (Join-Path $plan.Parameters.StagingPath ($file+'.verification.json')) -Raw | ConvertFrom-Json).Verified | Should -BeTrue
+        $failure=Get-Content (Join-Path $plan.Parameters.StagingPath 'failure.json') -Raw | ConvertFrom-Json
+        $failure.FailedStage | Should -Be FileHash
+        Test-Path $plan.Parameters.FinalPath | Should -BeFalse
+        $storage.Disks[0].IsOffline | Should -BeFalse
+    }
+    It 'restores source state even when later journal writes fail' {
+        Mock -ModuleName Prime.VhdxCapture Invoke-PrimeVhdxNativeCapture {
+            param($Source,$OutputPath,$SparseMap,$Protection,$RecordContext)
+            # Simulate an unwritable journal while leaving the selected destination available.
+            $RecordContext.Path=Join-Path $RecordContext.Path 'unwritable.jsonl'
+            throw 'mock native failure with journal loss'
+        }
+        {Invoke-TestVhdxCapture -WarningAction SilentlyContinue} | Should -Throw '*mock native failure with journal loss*'
+        $storage.Disks[0].IsOffline | Should -BeFalse
+        $storage.Disks[0].IsReadOnly | Should -BeFalse
+        (Get-Content (Join-Path $plan.Parameters.StagingPath 'source-restoration.json') -Raw | ConvertFrom-Json).Restored | Should -BeTrue
+    }
+    It 'refuses source mutation if the destination journal cannot be initialized' {
+        Mock -ModuleName Prime.VhdxCapture Write-PrimeVhdxCaptureEvent {}
+        Mock -ModuleName Prime.VhdxCapture Write-PrimeVhdxCaptureEvent {throw 'mock initial journal failure'} -ParameterFilter {$Required}
+        {Invoke-TestVhdxCapture} | Should -Throw '*mock initial journal failure*'
+        Should -Invoke -ModuleName Prime.VhdxCapture Set-Disk -Times 0
+        Should -Invoke -ModuleName Prime.VhdxCapture Invoke-PrimeVhdxNativeCapture -Times 0
+    }
+    It 'retains the failing verification stage and throttles repeated progress writes' {
+        Mock -ModuleName Prime.VhdxCapture Invoke-PrimeVhdxNativeCapture {
+            param($Source,$OutputPath,$SparseMap,$Protection,$RecordContext)
+            & (Get-Module Prime.VhdxCapture) {
+            param($RecordContext,$Source)
+            Write-PrimeVhdxCaptureEvent $RecordContext Verification Started @{FileName=$Source.FileName}
+            Write-PrimeVhdxCaptureEvent $RecordContext Verification Progress @{VerifiedBytes=512} -Throttled
+            # Force one elapsed heartbeat, then ensure its immediate repeat is suppressed.
+            $RecordContext.LastProgress.Verification=[DateTime]::UtcNow.AddSeconds(-16)
+            Write-PrimeVhdxCaptureEvent $RecordContext Verification Progress @{VerifiedBytes=1024} -Throttled
+            Write-PrimeVhdxCaptureEvent $RecordContext Verification Progress @{VerifiedBytes=2048} -Throttled
+            } $RecordContext $Source
+            throw 'mock read-back failure'
+        }
+        {Invoke-TestVhdxCapture} | Should -Throw '*mock read-back failure*'
+        $events=@(Get-Content (Join-Path $plan.Parameters.StagingPath 'capture-events.jsonl') | ForEach-Object {$_ | ConvertFrom-Json})
+        $progress=@($events | Where-Object {$_.Stage -eq 'Verification' -and $_.Status -eq 'Progress'})
+        $progress.Count | Should -Be 1
+        $progress[0].Details.VerifiedBytes | Should -Be 1024
+        @($events | Where-Object {$_.Stage -eq 'Verification' -and $_.Status -eq 'Failed'}).Count | Should -Be 1
+        (Get-Content (Join-Path $plan.Parameters.StagingPath 'failure.json') -Raw | ConvertFrom-Json).FailedStage | Should -Be Verification
+        $events[-1].Status | Should -Be Incomplete
     }
     It 'plans read-only with all partitions and conservative full-capacity space' {
         $plan.Parameters.Sources.Count | Should -Be 1

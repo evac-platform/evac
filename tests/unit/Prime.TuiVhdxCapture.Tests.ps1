@@ -14,7 +14,7 @@ Describe 'Whole-disk VHDX capture TUI' {
             DestinationDiskStableId='destination';DestinationPartitionStableId='dest-part';StagingPath='E:\partial';FinalPath='E:\final';RequiredFreeBytes=2GB
         };PlannedMutations=@();Warnings=@()}
         $answers=New-Object 'System.Collections.Generic.Queue[string]'
-        foreach($answer in @('1','1','Fixture','1','Y')) {$answers.Enqueue($answer)}
+        foreach($answer in @('1','1','Fixture','Y')) {$answers.Enqueue($answer)}
         Mock -ModuleName Prime.Tui Read-Host {$answers.Dequeue()}
         Mock -ModuleName Prime.Tui Write-Host {}
         Mock -ModuleName Prime.Tui Join-Path {'E:\EvacVhdxCaptures'}
@@ -32,9 +32,9 @@ Describe 'Whole-disk VHDX capture TUI' {
     It 'runs capture, verification and publication through one affirmative review' {
         $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiVhdxCapture -State $value} $state
         $result.CurrentViewModel.Status | Should -Be Succeeded
-        Should -Invoke -ModuleName Prime.Tui Read-Host -Times 5 -Exactly
+        Should -Invoke -ModuleName Prime.Tui Read-Host -Times 4 -Exactly
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter {
-            $Name -eq 'capture.vhdx.plan' -and $Parameters.Mode -eq 'UsedSpace'
+            $Name -eq 'capture.vhdx.plan' -and $Parameters.Mode -eq 'UsedSpaceOffline'
         }
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter {
             $Name -eq 'capture.vhdx.execute' -and $Parameters.ConfirmationText -ceq 'Y' -and $Parameters.CleanShutdownConfirmed -eq $true
@@ -47,7 +47,7 @@ Describe 'Whole-disk VHDX capture TUI' {
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter {$Name -eq 'capture.vhdx.plan' -or $Name -eq 'capture.vhdx.execute'}
     }
     It 'cancels at review without executing' {
-        $answers.Clear();foreach($answer in @('1','1','Fixture','2','N')) {$answers.Enqueue($answer)}
+        $answers.Clear();foreach($answer in @('1','1','Fixture','N')) {$answers.Enqueue($answer)}
         $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiVhdxCapture -State $value} $state
         $result.CurrentViewModel.Status | Should -Be Cancelled
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter {$Name -eq 'capture.vhdx.execute'}
@@ -58,11 +58,11 @@ Describe 'Whole-disk VHDX capture TUI' {
         $result.CurrentViewModel.Status | Should -Be Failed
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter {$Name -eq 'capture.vhdx.execute'}
     }
-    It 'offers used-space offline capture through the same single review' {
-        $answers.Clear();foreach($answer in @('1','1','Laptop','3','Y')) {$answers.Enqueue($answer)}
+    It 'always plans the offline used-space mode without asking for a mode' {
+        $answers.Clear();foreach($answer in @('1','1','Laptop','Y')) {$answers.Enqueue($answer)}
         $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiVhdxCapture -State $value} $state
         $result.CurrentViewModel.Status | Should -Be Succeeded
-        Should -Invoke -ModuleName Prime.Tui Read-Host -Times 5 -Exactly
+        Should -Invoke -ModuleName Prime.Tui Read-Host -Times 4 -Exactly
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter {
             $Name -eq 'capture.vhdx.plan' -and $Parameters.Mode -eq 'UsedSpaceOffline'
         }

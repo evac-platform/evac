@@ -1,24 +1,39 @@
 # Project context
 
 This is the canonical summary of EVAC's purpose, current state and priorities.
-Status reconciled 2026-11-29: the rename is complete; the last verified media is
+EVAC's environments are **Scout** (WinPE) and planned **Ranger** (Tiny11-based
+full Windows, formerly Voyager). **Prime / Prime TUI** is the recovery engine
+and current interface. Ranger implementation has not started.
+
+Status reconciled 2026-11-30: the rename is complete; the last verified media is
 `EVAC-Scout-1.1.0-20261128.iso` (artifact and VM boot checked, server copy
 hash-verified). The operator confirms successful Maximum-compression capture
-and restore, reports Wi-Fi still failing, and is testing VHDX capture; the latest
-offline-option attempt failed a locked-volume metadata query before copying.
-The earlier online attempt failed read-back verification. Exact build and restored-Windows boot
+and restore, reports Wi-Fi still failing, and is testing VHDX capture. The 1.1.1
+offline-option attempt reached verification, but its folder remains `.partial`
+without completion evidence. The operator reports passing structural checks
+on another computer and subsequently confirms successful Hyper-V boot of that
+capture. Full source-byte comparison, source restoration and publication remain
+unconfirmed. Laptop power loss during verification is suspected, not established;
+the operator plans to repeat capture with the new logging build.
+Exact build and restored-Windows boot
 were not supplied for the Maximum-compression test. See the
 [operator update](qualification/2026-11-29-operator-status.md) and
 [current roadmap](roadmap.md).
 
-Latest experimental build: `EVAC-Scout-1.1.1.iso` corrects the locked-volume
-metadata query in the used-space offline-source VHDX option. It reads NTFS
-allocation metadata directly while holding volume locks, compares the reviewed
-map, then takes the disk offline. All 63 capture regression tests and 16 artifact
-checks passed. Native laptop capture remains unqualified. See the
-[1.1.1 test-media record](qualification/2026-11-29-scout-1.1.1.md).
-ISO copies on the home server (`EVAC Test Builds`) and Ventoy are hash-verified;
-the VM menu was observed, with optical-source qualification still incomplete.
+Latest experimental build is `EVAC-Scout-1.1.2.iso` on `feature/vhdx`: the VHDX
+capture menu has one mode (offline used space, Windows NTFS disks), saved
+browser profiles create their `EvacBrowser` folder on demand, and the full unit
+suite and 18 artifact checks passed. See the
+[1.1.2 test-media record](qualification/2026-11-30-scout-1.1.2.md). The earlier
+1.1.1.2 build added `EvacEvidence` grouping; see its
+[record](qualification/2026-11-30-evidence-folder-layout.md) and
+[storage layout](evidence-storage.md).
+The ISO copy in the server's `EVAC Test Builds` folder is hash-verified. The VM
+menu was observed, but optical-source qualification remains incomplete. Ventoy
+was disconnected; no USB delivery or old-folder migration is pending.
+The destination-local journal, early read-back result and source-restoration
+record added in 1.1.1.1 remain. Native capture on these newer builds awaits retest.
+The prior capture's missing results cannot be reconstructed by this fix.
 
 The 1.0 release focuses on offline Windows-volume WIM capture and restore. The user
 reports successful physical whole-disk rebuild, restore of an uncompressed image,

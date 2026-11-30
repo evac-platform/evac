@@ -158,7 +158,7 @@ Describe 'Guarded Windows volume restore' {
         $verified.Data.Passed | Should -BeTrue
         $verified.Data.BootTested | Should -BeFalse
         $verified.Data.Assertion | Should -Be 'OfflineVolumeRestoreVerification: Passed'
-        Should -Invoke Invoke-PrimeImagingOperation -ModuleName Prime.DeploymentExecution -Times 1 -ParameterFilter { $Parameters.ScratchDirectory -like '*PrimeRestore*scratch' -and $Parameters.LogPath -like '*restore-dism.log' }
+        Should -Invoke Invoke-PrimeImagingOperation -ModuleName Prime.DeploymentExecution -Times 1 -ParameterFilter { $Parameters.ScratchDirectory -like '*EvacEvidence*PrimeRestore*scratch' -and $Parameters.LogPath -like '*restore-dism.log' }
         (Get-FileHash $image).Hash.ToLowerInvariant() | Should -Be $hash
     }
     It 'keeps evidence inherited from an earlier restore and writes a new marker' {

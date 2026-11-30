@@ -1,9 +1,13 @@
 # Offline server-to-VM VHDX capture
 
-Current status (2026-11-29): **operator testing in progress; latest capture
-failed read-back verification with a logical-disk mismatch.** See the
-[operator report](qualification/2026-11-29-operator-status.md). Preserve failed
-staging. Genuine captured-Windows VM boot remains unqualified.
+Current status (2026-11-30): **operator testing in progress.** The 1.1.1 laptop
+capture reached verification but remains in `.partial` staging without saved
+completion evidence. The operator reports passing structural checks and
+successful Hyper-V boot of that capture. Full source-byte comparison, final
+source restoration and publication remain unconfirmed. Power loss during
+verification is suspected, not established; a new capture with 1.1.1.1 is planned.
+See the [operator report](qualification/2026-11-29-operator-status.md).
+Retain the new capture's destination-local records through completion.
 
 The original server migration was completed by another method. This is now a
 general recovery workflow; the November 4 migration priority is historical.
@@ -30,8 +34,12 @@ drive with existing Scout media. It saves discovery first and separately offers
 reviewed disk-flag and volume-lock probes, retaining errors and cleanup results.
 The kit does not change the capture engine or qualify the failed image.
 
-The capture menu also offers **3. Used space - take disk offline (test)**
-(`Mode=UsedSpaceOffline`). It does not request the read-only disk attribute.
+The capture menu has a single mode, **used space with the disk taken offline**
+(`Mode=UsedSpaceOffline`), for Windows (NTFS) disks only; it no longer asks for
+a mode. On 2026-11-30 the online used-space (`Mode=UsedSpace`, which never
+captured properly) and whole-disk menu choices were removed. The `WholeDisk` and
+`UsedSpace` engine modes and their command-API wiring are retained but are not
+offered or qualified. Linux and other non-Windows filesystems are refused. This mode does not request the read-only disk attribute.
 It opens and locks each explicitly bound source filesystem volume, reads NTFS
 boot/MFT/$Bitmap metadata through the source disk while the locks are held,
 confirms the reviewed map digest,
@@ -47,11 +55,11 @@ Filesystem metadata IOCTLs are not issued after locking: NTFS treats a locked
 volume as dismounted (see [Microsoft's lock contract](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume)).
 This is a laptop test option, not a claim of hardware capture qualification.
 `source-protection.json` and `failure.json` retain established protection state
-on failed attempts as well as successful ones. Existing modes are unchanged.
+on failed attempts as well as successful ones. Existing engine modes are unchanged.
 
-Option 18 offers **Used space** and **Whole disk**. Used space validates the
+Used space validates the
 volume's native disk extent against the selected partition and turns the NTFS
-bitmap into disk-relative ranges. The previous r3 ISO offers whole-disk capture.
+bitmap into disk-relative ranges.
 
 Used space keeps the original virtual capacity and partition layout. It preserves
 the first and last MiB of each mapped NTFS area and all regions outside those
@@ -86,9 +94,8 @@ bytes with omitted areas replaced by zeros.
    displayed numbers and stable identities. Each selected disk produces one
    VHDX; selecting the OS disk alone does not capture other disks' data.
 3. Select a different disk's healthy writable NTFS destination partition, then
-   enter a capture name and select the mode. Whole disk budgets full source
-   capacity plus the greater of 1% or 1 GiB per disk. Used space shows the
-   calculated budget from the allocation map before confirmation.
+   enter a capture name. The review shows the space budget calculated from the
+   allocation map before confirmation.
 4. Review source identities, sizes, partition counts, original flags, boot
    recommendations, destination identity, output paths and all mutations.
    **Y** acknowledges the clean shutdown and starts capture, verification,
@@ -168,6 +175,30 @@ reverse order even on failure. Native creation also requests
 `CREATE_VIRTUAL_DISK_FLAG_PREVENT_WRITES_TO_SOURCE_DISK`. Only new destination
 images are attached, read-only for verification. The capture may include
 deleted-space contents and adds no backup encryption.
+
+## Capture records on the destination
+
+From Scout 1.1.1.1, each new staging folder contains `capture-events.jsonl` on
+the same selected disk as the VHDX. It records UTC timestamps, operation/build
+identity, source-protection, capture, read-back, file hashing, source restoration
+and publication stages. Native capture/read-back progress is recorded at most
+every 15 seconds; each entry is flushed to disk. Hashing has start/end records.
+The journal moves with the folder on successful publication. No separate WinPE
+session log is needed to inspect these capture stages.
+
+`<disk filename>.verification.json` is written after validated read-back and
+before the full VHDX file hash. `source-restoration.json` records each attempted
+source restoration. Existing `verified-disks.json`, `failure.json`,
+`capture-set.json` and `SHA256SUMS` retain their roles; `failure.json` also names
+the failed stage when available. A `.partial` folder or a last progress entry
+does not establish completion. Read-back, restoration and publication must each
+have their own evidence. Hard resets or destination loss can leave records
+incomplete; older captures cannot gain missing historical evidence retroactively.
+
+Journal initialization must succeed before changing source state. Later logging
+failures warn without blocking source restoration; record writes still validate
+the selected destination. These records supplement the existing full-byte and
+publication gates and never override them.
 
 ## Bring up the VM
 
