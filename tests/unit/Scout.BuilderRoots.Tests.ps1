@@ -68,11 +68,12 @@ Export-ModuleMember -Function Test-ScoutElevationBrokerAvailable
 
         It 'loads the selected payload in a different process without importing it into the caller' {
             $before = @(Get-Module | Select-Object -ExpandProperty Path)
-            $result = Invoke-ScoutBuilderInspection -BuilderRoot $shell -ScriptSetRoot $payload -AdkRoot (Join-Path $TestDrive 'custom ADK')
+            $customAdk = Join-Path $TestDrive ('custom ADK ' + [char]0x6F22)
+            $result = Invoke-ScoutBuilderInspection -BuilderRoot $shell -ScriptSetRoot $payload -AdkRoot $customAdk
             $result.BaseName | Should -Be 'EVAC-Scout-7.6.5'
             $result.Adk.BaseWim | Should -Be 'payload-worker.wim'
             $result.Adk.WorkerPid | Should -Not -Be $PID
-            $result.Adk.SelectedAdk | Should -Be (Join-Path $TestDrive 'custom ADK')
+            $result.Adk.SelectedAdk | Should -Be $customAdk
             $result.BrokerReady | Should -BeTrue
             @(Get-Module | Where-Object { $_.Path -like ($payload + '*') }).Count | Should -Be 0
             @(Get-Module | Where-Object { $_.Path -and $_.Path -notin $before -and $_.Path -like '*Scout.BuildValidation*' }).Count | Should -Be 0
