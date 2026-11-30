@@ -405,11 +405,9 @@ without a new MSI for every script change. Decided so far:
   The previous set is kept as a fallback (current plus one previous).
 - The Builder asks before applying a script update (for example "Scripts 1.2.1
   available"); it never applies one silently.
-
-Open design point:
-
-- Store scripts under `C:\ProgramData\EVAC` with permissions non-admin users
-  cannot modify, since the elevation broker runs them as administrator.
+- Downloaded scripts live under `C:\ProgramData\EVAC` with permissions
+  non-admin users cannot modify, since the elevation broker runs them as
+  administrator.
 
 ## Experimental Wi-Fi package -- added 2026-11-02
 
