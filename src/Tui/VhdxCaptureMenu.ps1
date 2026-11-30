@@ -42,13 +42,12 @@ function Invoke-PrimeTuiVhdxCapture {
         if ($access.Count -ne 1) { throw 'Destination needs one unambiguous drive-root access path; use the command API for other mounts.' }
         $name = ([string](Read-Host 'Capture name, for example Laptop (blank cancels)')).Trim()
         if (-not $name) { return $State }
-        $choice = ([string](Read-Host 'Capture mode: 1 = Used space (skip NTFS free clusters), 2 = Whole disk (every sector), 3 = Used space - take disk offline (test), blank cancels')).Trim()
+        $choice = ([string](Read-Host 'Capture mode: 1 = Used space - take disk offline (skip NTFS free clusters), 2 = Whole disk (every sector), blank cancels')).Trim()
         if (-not $choice) { return $State }
         $mode = switch ($choice) {
-            '1' { 'UsedSpace' }
+            '1' { 'UsedSpaceOffline' }
             '2' { 'WholeDisk' }
-            '3' { 'UsedSpaceOffline' }
-            default { throw 'Select capture mode 1, 2 or 3.' }
+            default { throw 'Select capture mode 1 or 2.' }
         }
         $planned = Prime.Commands\Invoke-PrimeCommand -Name capture.vhdx.plan -Context $State.PlatformContext -Parameters @{
             SourceDiskStableId=@($selected.StableId); DestinationDiskStableId=$destination.ParentDiskStableId

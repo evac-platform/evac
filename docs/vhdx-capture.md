@@ -34,8 +34,10 @@ drive with existing Scout media. It saves discovery first and separately offers
 reviewed disk-flag and volume-lock probes, retaining errors and cleanup results.
 The kit does not change the capture engine or qualify the failed image.
 
-The capture menu also offers **3. Used space - take disk offline (test)**
-(`Mode=UsedSpaceOffline`). It does not request the read-only disk attribute.
+The capture menu offers **1. Used space - take disk offline**
+(`Mode=UsedSpaceOffline`) and **2. Whole disk**. The earlier online used-space
+menu choice (`Mode=UsedSpace`) was removed from the menu on 2026-11-30; the
+engine mode remains for the command API and qualification scripts. Mode 1 does not request the read-only disk attribute.
 It opens and locks each explicitly bound source filesystem volume, reads NTFS
 boot/MFT/$Bitmap metadata through the source disk while the locks are held,
 confirms the reviewed map digest,
@@ -51,9 +53,9 @@ Filesystem metadata IOCTLs are not issued after locking: NTFS treats a locked
 volume as dismounted (see [Microsoft's lock contract](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume)).
 This is a laptop test option, not a claim of hardware capture qualification.
 `source-protection.json` and `failure.json` retain established protection state
-on failed attempts as well as successful ones. Existing modes are unchanged.
+on failed attempts as well as successful ones. Existing engine modes are unchanged.
 
-Option 18 offers **Used space** and **Whole disk**. Used space validates the
+Used space validates the
 volume's native disk extent against the selected partition and turns the NTFS
 bitmap into disk-relative ranges. The previous r3 ISO offers whole-disk capture.
 

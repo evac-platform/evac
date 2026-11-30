@@ -34,7 +34,7 @@ Describe 'Whole-disk VHDX capture TUI' {
         $result.CurrentViewModel.Status | Should -Be Succeeded
         Should -Invoke -ModuleName Prime.Tui Read-Host -Times 5 -Exactly
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter {
-            $Name -eq 'capture.vhdx.plan' -and $Parameters.Mode -eq 'UsedSpace'
+            $Name -eq 'capture.vhdx.plan' -and $Parameters.Mode -eq 'UsedSpaceOffline'
         }
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter {
             $Name -eq 'capture.vhdx.execute' -and $Parameters.ConfirmationText -ceq 'Y' -and $Parameters.CleanShutdownConfirmed -eq $true
@@ -58,14 +58,17 @@ Describe 'Whole-disk VHDX capture TUI' {
         $result.CurrentViewModel.Status | Should -Be Failed
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter {$Name -eq 'capture.vhdx.execute'}
     }
-    It 'offers used-space offline capture through the same single review' {
-        $answers.Clear();foreach($answer in @('1','1','Laptop','3','Y')) {$answers.Enqueue($answer)}
+    It 'offers whole-disk capture as mode 2 and rejects the retired mode 3' {
+        $answers.Clear();foreach($answer in @('1','1','Laptop','2','Y')) {$answers.Enqueue($answer)}
         $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiVhdxCapture -State $value} $state
         $result.CurrentViewModel.Status | Should -Be Succeeded
-        Should -Invoke -ModuleName Prime.Tui Read-Host -Times 5 -Exactly
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter {
-            $Name -eq 'capture.vhdx.plan' -and $Parameters.Mode -eq 'UsedSpaceOffline'
+            $Name -eq 'capture.vhdx.plan' -and $Parameters.Mode -eq 'WholeDisk'
         }
+        $answers.Clear();foreach($answer in @('1','1','Laptop','3')) {$answers.Enqueue($answer)}
+        $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiVhdxCapture -State $value} $state
+        $result.CurrentViewModel.Status | Should -Be Failed
+        Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter {$Name -eq 'capture.vhdx.execute'}
     }
 
 }
