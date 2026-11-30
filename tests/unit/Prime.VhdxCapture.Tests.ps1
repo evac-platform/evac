@@ -63,7 +63,8 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         $events[0].Stage | Should -Be Preparation
         $events[-1].Stage | Should -Be Publication
         $events[-1].Status | Should -Be Completed
-        $events[0].TimestampUtc | Should -Match 'Z$'
+        # Check the raw line: PowerShell 7's ConvertFrom-Json turns the ISO string into a DateTime.
+        (Get-Content (Join-Path $result.CaptureSetPath 'capture-events.jsonl'))[0] | Should -Match '"TimestampUtc"\s*:\s*"[^"]+Z"'
         $file=$plan.Parameters.Sources[0].FileName
         (Get-Content (Join-Path $result.CaptureSetPath ($file+'.verification.json')) -Raw | ConvertFrom-Json).Verified | Should -BeTrue
         (Get-Content (Join-Path $result.CaptureSetPath 'source-restoration.json') -Raw | ConvertFrom-Json).Restored | Should -BeTrue
