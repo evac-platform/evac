@@ -89,19 +89,24 @@ These rules apply to the entire repository.
 
 ## Branches and releases
 
-- Work from branches (user requirement, 2026-11-29). Do not commit
-  development work straight to `main`. Create a topic branch (for example
-  `feature/<name>` or `fix/<name>`), push it, and merge to `main` only through
-  a pull request after the required checks pass and the user approves.
-- `main` carries the next development line (1.1.x and later). Those builds are
-  not production builds.
-- Each released line keeps a stable branch named `release/<major>.<minor>`
-  (currently `release/1.1`, which holds the public EVAC Builder 1.1.0 MSI).
-  Only fixes the user approves go there, and nothing from `main` merges into it
-  unless the user decides so.
-- Never build a public artifact (MSI, release ISO) from `main`. Build it from
-  the matching `release/*` branch with a clean committed tree, then tag it
-  (for example `builder-v1.1.0`) and attach the file to a GitHub release.
+- Branches are for work; `main` is production (user requirement, updated
+  2026-11-30). Do all development on a topic branch (for example
+  `feature/<name>` or `fix/<name>`) and never commit straight to `main`.
+- Merge to `main` only through a pull request, only after the change has been
+  shown to work (required checks green and, for anything Linux CI cannot
+  exercise, such as builds, the MSI/setup EXE, boot or capture, the matching
+  Windows qualification), and only when the user approves the merge. Do not
+  enable auto-merge. A broken `main` reaches installed Builders.
+- Releases are tags on `main`: `builder-v<version>` for EVAC Builder
+  (`build/BuilderVersion.psd1`) and `scout-v<version>` for Scout media and the
+  build scripts (`launcher/config.psd1` Platform.Version). Build public
+  artifacts (MSI, setup EXE, release ISO) from the tagged commit with a clean
+  committed tree and attach them to that tag's GitHub release. Installed
+  Builders take scripts only from a published release tag with a verified
+  digest, never from the tip of `main` or any other branch.
+- `release/1.1` is kept only for the 1.1 line (Builder 1.1.0 to 1.1.6). Only
+  fixes the user approves go there. New lines (1.2 and later) do not get
+  `release/*` branches; their tags on `main` mark the releases.
 - When another person or agent has uncommitted edits in the main working
   tree, use a separate `git worktree` for your branch instead of switching
   branches there.
