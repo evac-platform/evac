@@ -176,8 +176,8 @@ nonstandard ADK installation.
 Generated artifacts belong under `dist/` and are never committed. The canonical
 defaults are `dist/EVAC-Scout-<version>.wim` and, only when requested,
 `dist/EVAC-Scout-<version>.iso`. Future builds use `1.1.X`; minor revisions use
-`1.1.X.Y`. Current source version is 1.1.1.1; the next build is 1.1.2 (or
-1.1.1.2 for a minor revision). Names have no date or `-rN` suffix. Set the same version in
+`1.1.X.Y`. Current source version is 1.1.1.2; the next build is 1.1.2 (or
+1.1.1.3 for a minor revision). Names have no date or `-rN` suffix. Set the same version in
 `launcher/config.psd1` before building. After
 replacement artifact verification and boot testing, retain the current build and
 exactly one previous fallback. Keep WIM/checksum/provenance locally; deliver only

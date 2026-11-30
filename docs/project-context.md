@@ -16,15 +16,17 @@ were not supplied for the Maximum-compression test. See the
 [operator update](qualification/2026-11-29-operator-status.md) and
 [current roadmap](roadmap.md).
 
-Latest experimental build is `EVAC-Scout-1.1.1.1.iso` on `feature/vhdx`.
-It retains a flushed destination-local
-capture journal, saves read-back before file hashing and records source
-restoration separately. All 68 capture regression and 31 build-validation tests
-and 16 artifact checks passed. The VM menu was observed, with optical-source
-qualification still incomplete. Native laptop capture remains unqualified. See
-the [1.1.1.1 test-media record](qualification/2026-11-30-vhdx-capture-records.md).
-The server copy in `EVAC Test Builds` is hash-verified. Ventoy was disconnected;
-USB delivery is not pending.
+Latest experimental build is `EVAC-Scout-1.1.1.2.iso` on `feature/vhdx`.
+Standalone output now uses `EvacEvidence` with analytics, restore and VHDX
+diagnostic subfolders; image/capture roots and capture-bound metadata retain
+their existing locations. All 171 relevant tests and 16 artifact checks passed.
+See the [1.1.1.2 test-media record](qualification/2026-11-30-evidence-folder-layout.md)
+and [storage layout](evidence-storage.md).
+The ISO copy in the server's `EVAC Test Builds` folder is hash-verified. The VM
+menu was observed, but optical-source qualification remains incomplete. Ventoy
+was disconnected; no USB delivery or old-folder migration is pending.
+The destination-local journal, early read-back result and source-restoration
+record added in 1.1.1.1 remain. Native capture on these newer builds awaits retest.
 The prior capture's missing results cannot be reconstructed by this fix.
 
 The 1.0 release focuses on offline Windows-volume WIM capture and restore. The user

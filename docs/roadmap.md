@@ -2,13 +2,13 @@
 
 ## Current status - 2026-11-30
 
-- Latest experimental build: `EVAC-Scout-1.1.1.1.iso` adds destination-local
-  stage/progress, read-back and source-restoration records. All 68 capture
-  regression tests, 31 build-validation tests and 16 artifact checks passed.
-  Native capture remains unqualified. The VM menu was observed, with optical-
-  source qualification still incomplete. See
-  [test-media record](qualification/2026-11-30-vhdx-capture-records.md).
-  The server copy in `EVAC Test Builds` is hash-verified; Ventoy was disconnected.
+- Latest experimental build: `EVAC-Scout-1.1.1.2.iso` groups standalone
+  analytics, restore and VHDX diagnostics under `EvacEvidence`. Capture roots
+  and capture-bound records keep their existing locations. All 171 relevant
+  tests and 16 artifact checks passed. See
+  [test-media record](qualification/2026-11-30-evidence-folder-layout.md).
+  The server copy in `EVAC Test Builds` is hash-verified. The VM menu was observed;
+  optical-source qualification remains incomplete. Ventoy was disconnected.
 - The last fully recorded verified server-root media remains
   `EVAC-Scout-1.1.0-20261128.iso`; see
   [Scout qualification](qualification/2026-11-26-evac-scout-vm-boot.md).
