@@ -53,9 +53,12 @@
 
 ## Unreleased
 
-- Platform version is now 1.2.0, the new stable line now that VHDX capture is
-  confirmed. Scout media and EVAC Builder share this version; Scout 1.1.2 and
+- Started the 1.2 stable line now that VHDX capture is confirmed: Scout
+  (`Platform.Version`) and EVAC Builder are both 1.2.0. Scout 1.1.2 and
   Builder 1.1.7 keep their released names.
+- EVAC Builder now has its own version in `build/BuilderVersion.psd1`, used by
+  the window, MSI, setup EXE and update checks, so Builder releases no longer
+  change the Scout media version and vice versa.
 
 - Built Scout 1.1.2: the VHDX capture menu now offers a single mode (offline
   used space, Windows NTFS disks; the online used-space and whole-disk menu

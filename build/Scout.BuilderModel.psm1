@@ -19,6 +19,29 @@ function Get-ScoutBuilderDefaultBaseName {
     return 'EVAC-Scout-'+$version
 }
 
+function Get-ScoutBuilderVersion {
+    <#
+    .SYNOPSIS
+    Returns the EVAC Builder release version from build/BuilderVersion.psd1.
+    .DESCRIPTION
+    The Builder (window, MSI, setup EXE and update checks) is versioned on its
+    own, separately from launcher/config.psd1 Platform.Version, which names
+    Scout media and the runtime. Windows Installer compares only the first three
+    parts, so exactly three numeric parts are required.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$PlatformRoot)
+    $path=Join-Path $PlatformRoot 'build/BuilderVersion.psd1'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "Builder version file not found: $path"
+    }
+    $version=[string](Import-PowerShellDataFile -LiteralPath $path).Version
+    if ($version -notmatch '^\d+\.\d+\.\d+$') {
+        throw "build/BuilderVersion.psd1 Version must look like 1.2.0 (got '$version')."
+    }
+    return $version
+}
+
 function Test-ScoutBuilderRequest {
     <#
     .SYNOPSIS
@@ -483,6 +506,7 @@ function Start-ScoutAdkInstaller {
 
 Export-ModuleMember -Function @(
     'Get-ScoutBuilderDefaultBaseName'
+    'Get-ScoutBuilderVersion'
     'Test-ScoutBuilderRequest'
     'Get-ScoutBuilderOutputPath'
     'ConvertTo-ScoutBuildArgumentList'

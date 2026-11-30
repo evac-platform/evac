@@ -3,7 +3,9 @@
 param([string]$MsiPath, [string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-$version=[string](Import-PowerShellDataFile (Join-Path $root 'launcher\config.psd1')).Platform.Version
+# The Builder has its own version, independent of Platform.Version (Scout).
+Import-Module (Join-Path $root 'build\Scout.BuilderModel.psm1') -Force
+$version=Get-ScoutBuilderVersion -PlatformRoot $root
 if(-not $OutputDirectory){$OutputDirectory=Join-Path $root 'dist'}
 if(-not $MsiPath){$MsiPath=Join-Path $OutputDirectory "EVAC-Builder-$version-x64.msi"}
 if(@(git -C $root status --porcelain --untracked-files=no).Count -gt 0){throw 'Commit tracked changes before building the public setup.'}
