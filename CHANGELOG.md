@@ -1,5 +1,12 @@
 # Changelog
 
+## Builder 1.1.3 -- 2026-11-30
+
+- Fixed missing ADK and WinPE prerequisite messages covering the download and
+  setup buttons in EVAC Builder. Status text and actions now occupy separate
+  automatically sized rows; actions wrap at narrow widths and the build fields
+  scroll when needed. Rechecking prerequisites and resizing recalculate the layout.
+
 ## Unreleased
 
 - Added the EVAC Builder window (`build/Start-EvacBuilder.ps1`) and an MSI

@@ -93,8 +93,6 @@ $form.StartPosition = 'CenterScreen'
 $form.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 
 $status = New-Label '' 12 10
-$status.MaximumSize = New-Object System.Drawing.Size(720, 0)
-$form.Controls.Add($status)
 
 $form.Controls.Add((New-Label 'WinPE base image (winpe.wim)' 12 70))
 $txtWim = New-TextBox 12 90 600 ''
@@ -152,14 +150,75 @@ $log.Location = New-Object System.Drawing.Point(12, 492); $log.Size = New-Object
 $log.Anchor = 'Top,Bottom,Left,Right'
 $form.Controls.Add($log)
 
-foreach ($c in @($form.Controls)) { if ($c -ne $status) { $c.Top += 40 } }
+# Keep the prerequisite text and actions in separate auto-sized rows. Missing
+# prerequisites add several wrapped lines, so fixed Y positions overlap here.
+$body = New-Object System.Windows.Forms.Panel
+$body.Size = $form.ClientSize
+$body.Dock = 'Fill'
+$body.AutoScroll = $true
+foreach ($c in @($form.Controls)) {
+    $c.Top -= 60
+    $body.Controls.Add($c)
+}
+$log.Anchor = 'Top,Left,Right'
+
+$header = New-Object System.Windows.Forms.TableLayoutPanel
+$header.AutoSize = $true
+$header.AutoSizeMode = 'GrowAndShrink'
+$header.Dock = 'Top'
+$header.ColumnCount = 1
+$header.RowCount = 2
+$header.Padding = New-Object System.Windows.Forms.Padding(12, 10, 12, 6)
+[void]$header.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Absolute', 720)))
+[void]$header.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize')))
+[void]$header.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize')))
+$status.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 8)
+$header.Controls.Add($status, 0, 0)
+
+$actions = New-Object System.Windows.Forms.FlowLayoutPanel
+$actions.AutoSize = $true
+$actions.AutoSizeMode = 'GrowAndShrink'
+$actions.Dock = 'Top'
+$actions.WrapContents = $true
+$actions.Margin = New-Object System.Windows.Forms.Padding(0)
+$header.Controls.Add($actions, 0, 1)
 $btnDownload = New-Button 'Download prerequisites' 12 74 170
 $btnInstall = New-Button 'I''ve downloaded it - install' 192 74 190
 $btnCheck = New-Button 'Check again' 392 74 110
 $btnLocate = New-Button 'Locate ADK folder...' 512 74 150
 $btnBroker = New-Button 'Install build helper...' 672 74 170
-$form.Controls.AddRange(@($btnDownload, $btnInstall, $btnCheck, $btnLocate, $btnBroker))
+foreach ($button in @($btnDownload, $btnInstall, $btnCheck, $btnLocate, $btnBroker)) {
+    $button.AutoSize = $true
+    $button.MinimumSize = New-Object System.Drawing.Size($button.Width, 28)
+    $button.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 6)
+    [void]$actions.Controls.Add($button)
+}
+
+$page = New-Object System.Windows.Forms.TableLayoutPanel
+$page.Dock = 'Fill'
+$page.ColumnCount = 1
+$page.RowCount = 2
+[void]$page.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 100)))
+[void]$page.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize')))
+[void]$page.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Percent', 100)))
+$header.Margin = New-Object System.Windows.Forms.Padding(0)
+$body.Margin = New-Object System.Windows.Forms.Padding(0)
+$page.Controls.Add($header, 0, 0)
+$page.Controls.Add($body, 0, 1)
+$form.Controls.Add($page)
+function Update-BuilderLayout {
+    $availableWidth = [Math]::Max(1, $form.ClientSize.Width - $header.Padding.Horizontal)
+    $header.SuspendLayout()
+    $header.ColumnStyles[0].Width = $availableWidth
+    $status.MaximumSize = New-Object System.Drawing.Size($availableWidth, 0)
+    $header.ResumeLayout($true)
+    # Re-measure the auto-sized row after the text and actions have wrapped.
+    $page.PerformLayout()
+}
+$form.Add_ClientSizeChanged({ Update-BuilderLayout })
+$status.Add_TextChanged({ Update-BuilderLayout })
 $form.Size = New-Object System.Drawing.Size(900, 740)
+Update-BuilderLayout
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 150
