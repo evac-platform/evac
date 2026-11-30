@@ -1,5 +1,15 @@
 # Changelog
 
+## Builder 1.1.5 -- 2026-11-30
+
+- The MSI offers to open Builder and set up missing ADK prerequisites when it
+  finishes. Builder downloads Microsoft-signed ADK and WinPE setup packages,
+  displays their original Microsoft license terms for explicit acceptance,
+  then installs only Deployment Tools and the WinPE add-on in order. Setup
+  skips installed components, refreshes readiness and never requests a restart.
+- Existing installations can use Set up ADK and WinPE. Manual setup remains
+  available for unsupported ADK families and offline installers.
+
 ## Builder 1.1.4 -- 2026-11-30
 
 - Prerequisite buttons disappear as each component becomes ready. The entire

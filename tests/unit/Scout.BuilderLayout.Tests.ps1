@@ -30,6 +30,7 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $form.Dispose()
         $timer.Dispose()
         $updateTimer.Dispose()
+        $adkSetupTimer.Dispose()
     }
 
     It 'keeps all prerequisite actions visible below the complete missing-ADK message' {
@@ -119,6 +120,43 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $btnLocate.Visible | Should -BeFalse
         $btnBroker.Visible | Should -BeTrue
         $btnCheck.Visible | Should -BeTrue
+    }
+
+    It 'keeps installation disabled until the user accepts the displayed license' {
+        $licensePath = Join-Path $TestDrive 'license.rtf'
+        Set-Content -LiteralPath $licensePath -Value '{\rtf1\ansi Test license terms.}'
+        $script:licenseState = $null
+        $licenseTimer = New-Object System.Windows.Forms.Timer
+        $licenseTimer.Interval = 100
+        $licenseTimer.Add_Tick({
+            $licenseDialog = @([System.Windows.Forms.Application]::OpenForms | Where-Object Text -eq 'Microsoft license terms')[0]
+            if ($licenseDialog) {
+                $licenseLayout = $licenseDialog.Controls[0]
+                $script:licenseState = [pscustomobject]@{ Checked = $licenseLayout.Controls[2].Checked; Enabled = $licenseLayout.Controls[3].Controls[0].Enabled; Text = $licenseLayout.Controls[1].Text }
+                $licenseDialog.DialogResult = 'Cancel'
+                $licenseDialog.Close()
+            }
+        })
+        try {
+            $licenseTimer.Start()
+            $accepted = Show-AdkLicense @([pscustomobject]@{ Name = 'Windows ADK'; LicensePath = $licensePath })
+            $accepted | Should -BeFalse
+            $script:licenseState.Checked | Should -BeFalse
+            $script:licenseState.Enabled | Should -BeFalse
+            $script:licenseState.Text | Should -Match 'Test license terms'
+        }
+        finally { $licenseTimer.Stop(); $licenseTimer.Dispose() }
+    }
+
+    It 'disables builds and updates while prerequisite setup is in progress' {
+        $script:adkSetupProcess = [pscustomobject]@{ Id = 123 }
+        try {
+            Set-Busy $false
+            $btnBuild.Enabled | Should -BeFalse
+            $btnDownload.Enabled | Should -BeFalse
+            $btnUpdateCheck.Enabled | Should -BeFalse
+        }
+        finally { $script:adkSetupProcess = $null }
     }
 
     It 'collapses prerequisite actions when everything is installed and restores them if needed' {

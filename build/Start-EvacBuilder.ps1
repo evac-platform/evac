@@ -19,7 +19,8 @@ Builds the window without showing it, then exits. Used by tests.
 #>
 [CmdletBinding()]
 param (
-    [switch]$SmokeTest
+    [switch]$SmokeTest,
+    [switch]$SetupPrerequisites
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,6 +38,8 @@ $builderVersion = [string](Import-PowerShellDataFile (Join-Path (Split-Path $bui
 $script:updateProcess = $null
 $script:availableUpdate = $null
 $script:updateDownloading = $false
+$script:adkSetupProcess = $null
+$script:adkSetupInstalling = $false
 
 $script:adkRootOverride = $null
 $script:adk = $null
@@ -61,7 +64,7 @@ function Update-Prerequisite {
     else { $notes.Add('Windows ADK (Deployment Tools): NOT found.') }
     if ($script:prereq.WinPeAddonFound) { $notes.Add('Windows PE add-on for the ADK: found.') }
     else { $notes.Add('Windows PE add-on for the ADK: NOT found. It is a separate Microsoft download that is installed after the ADK.') }
-    if (-not $script:prereq.Ready) { $notes.Add('Use "Download prerequisites" to open Microsoft''s page, install both, then click "Check again".') }
+    if (-not $script:prereq.Ready) { $notes.Add('Choose "Set up ADK and WinPE". EVAC downloads the Microsoft installers and asks you to accept their license terms.') }
     if ($script:brokerReady) { $notes.Add('Build helper (elevation broker): installed.') }
     else { $notes.Add('Build helper (elevation broker): not installed. Click "Install build helper..." (one time, asks for administrator approval), then "Check again".') }
     $status.Text = $notes -join [Environment]::NewLine
@@ -196,8 +199,8 @@ $actions.Dock = 'Top'
 $actions.WrapContents = $true
 $actions.Margin = New-Object System.Windows.Forms.Padding(0)
 $header.Controls.Add($actions, 0, 1)
-$btnDownload = New-Button 'Download prerequisites' 12 74 170
-$btnInstall = New-Button 'I''ve downloaded it - install' 192 74 190
+$btnDownload = New-Button 'Set up ADK and WinPE' 12 74 170
+$btnInstall = New-Button 'Use downloaded installer...' 192 74 190
 $btnCheck = New-Button 'Check again' 392 74 110
 $btnLocate = New-Button 'Locate ADK folder...' 512 74 150
 $btnBroker = New-Button 'Install build helper...' 672 74 170
@@ -261,7 +264,8 @@ function Write-Log([string]$text) {
 }
 
 function Set-Busy([bool]$busy) {
-    foreach ($c in @($btnReview, $btnBuild, $btnUsbCopy, $btnUsbRefresh, $btnWim, $btnOut, $chkBrowser, $chkWireless)) {
+    $busy = $busy -or $null -ne $script:adkSetupProcess
+    foreach ($c in @($btnReview, $btnBuild, $btnUsbCopy, $btnUsbRefresh, $btnWim, $btnOut, $chkBrowser, $chkWireless, $btnDownload, $btnInstall, $btnCheck, $btnLocate, $btnBroker)) {
         $c.Enabled = -not $busy
     }
     $form.UseWaitCursor = $busy
@@ -438,8 +442,7 @@ $btnUsbCopy.Add_Click({
     })
 
 $btnDownload.Add_Click({
-        Start-Process $adkDownloadPage
-        Write-Log 'Opened Microsoft''s ADK page. Download and install "Windows ADK", then the "Windows PE add-on for the ADK". EVAC does not download or bundle them.'
+        Start-AdkSetup
     })
 $btnCheck.Add_Click({ Update-Prerequisite })
 $btnBroker.Add_Click({
@@ -478,7 +481,7 @@ $updateTimer = New-Object System.Windows.Forms.Timer
 $updateTimer.Interval = 250
 
 function Start-BuilderUpdate([string]$action) {
-    if ($script:updateProcess -or $script:process) { return }
+    if ($script:updateProcess -or $script:process -or $script:adkSetupProcess) { return }
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $buildRoot 'Invoke-ScoutBuilderUpdate.ps1'), '-Action', $action, '-CurrentVersion', $builderVersion)
     if ($action -eq 'Download') { $arguments += @('-Version', $script:availableUpdate.Version) }
     $info = New-Object System.Diagnostics.ProcessStartInfo
@@ -547,8 +550,112 @@ $btnUpdateInstall.Add_Click({
         if ($answer -eq 'Yes') { Start-BuilderUpdate 'Download' }
     })
 
+function Show-AdkLicense($packages) {
+    $dialog = New-Object System.Windows.Forms.Form
+    $dialog.Text = 'Microsoft license terms'
+    $dialog.Size = New-Object System.Drawing.Size(740, 640)
+    $dialog.MinimumSize = New-Object System.Drawing.Size(650, 480)
+    $dialog.StartPosition = 'CenterParent'
+    $dialog.Font = $form.Font
+    $layout = New-Object System.Windows.Forms.TableLayoutPanel
+    $layout.Dock = 'Fill'; $layout.ColumnCount = 1; $layout.RowCount = 4
+    $layout.Padding = New-Object System.Windows.Forms.Padding(12)
+    [void]$layout.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 100)))
+    foreach ($kind in @('AutoSize', 'Percent', 'AutoSize', 'AutoSize')) {
+        [void]$layout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle($kind, 100)))
+    }
+    $description = New-Label ('Microsoft license terms for: ' + (($packages | ForEach-Object Name) -join ' and ') + '. Windows may ask for administrator approval after you accept.') 0 0
+    $description.MaximumSize = New-Object System.Drawing.Size(670, 0)
+    $layout.Controls.Add($description, 0, 0)
+    $terms = New-Object System.Windows.Forms.RichTextBox
+    $terms.ReadOnly = $true; $terms.Dock = 'Fill'; $terms.BackColor = [Drawing.Color]::White
+    # Both pinned Microsoft bootstrapper files contain these identical terms.
+    $terms.LoadFile($packages[0].LicensePath)
+    $layout.Controls.Add($terms, 0, 1)
+    $accept = New-Object System.Windows.Forms.CheckBox
+    $accept.Text = 'I accept Microsoft''s license terms for the components listed above.'
+    $accept.AutoSize = $true; $accept.Checked = $false
+    $layout.Controls.Add($accept, 0, 2)
+    $buttons = New-Object System.Windows.Forms.FlowLayoutPanel
+    $buttons.AutoSize = $true; $buttons.Dock = 'Fill'; $buttons.FlowDirection = 'RightToLeft'
+    $install = New-Button 'Accept and install' 0 0 140
+    $install.Enabled = $false; $install.DialogResult = 'OK'
+    $cancel = New-Button 'Cancel' 0 0 90; $cancel.DialogResult = 'Cancel'
+    $buttons.Controls.AddRange(@($install, $cancel))
+    $accept.Add_CheckedChanged({ $install.Enabled = $accept.Checked })
+    $layout.Controls.Add($buttons, 0, 3)
+    $dialog.Controls.Add($layout); $dialog.AcceptButton = $install; $dialog.CancelButton = $cancel
+    try { return $dialog.ShowDialog($form) -eq 'OK' -and $accept.Checked }
+    finally { $dialog.Dispose() }
+}
+
+$adkSetupTimer = New-Object System.Windows.Forms.Timer
+$adkSetupTimer.Interval = 300
+function Start-AdkSetup {
+    if ($script:process -or $script:adkSetupProcess -or $script:updateDownloading) { return }
+    $script:adkSetupSession = Join-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'EVAC\AdkSetup') ([guid]::NewGuid().ToString('N'))
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $buildRoot 'Invoke-ScoutAdkSetup.ps1'), '-Action', 'Prepare', '-SessionRoot', $script:adkSetupSession)
+    if ($script:adkRootOverride) { $arguments += @('-AdkRoot', $script:adkRootOverride) }
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $info.Arguments = ConvertTo-ScoutProcessArgumentString -Argument $arguments
+    $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+    try {
+        $script:adkSetupProcess = [Diagnostics.Process]::Start($info)
+        $script:adkSetupOutput = $script:adkSetupProcess.StandardOutput.ReadToEndAsync()
+        $script:adkSetupError = $script:adkSetupProcess.StandardError.ReadToEndAsync()
+        $script:adkSetupInstalling = $false
+        Set-Busy $true
+        Write-Log 'Downloading the required Microsoft setup packages and verifying their signatures. License terms will appear before installation.'
+        $adkSetupTimer.Start()
+    }
+    catch { $script:adkSetupProcess = $null; Set-Busy $false; Write-Log ('Prerequisite setup: ' + $_.Exception.Message) }
+}
+
+$adkSetupTimer.Add_Tick({
+        if (-not $script:adkSetupProcess -or -not $script:adkSetupProcess.HasExited) { return }
+        if (-not $script:adkSetupInstalling -and (-not $script:adkSetupOutput.IsCompleted -or -not $script:adkSetupError.IsCompleted)) { return }
+        $completed = $script:adkSetupProcess
+        $script:adkSetupProcess = $null
+        $adkSetupTimer.Stop()
+        try {
+            if ($script:adkSetupInstalling) {
+                $result = Get-Content -LiteralPath (Join-Path $script:adkSetupSession 'result.json') -Raw | ConvertFrom-Json
+                if (-not $result.Success) { throw [string]$result.Error }
+                Write-Log $result.Data.Message
+                Update-Prerequisite
+            }
+            else {
+                $result = $script:adkSetupOutput.Result | ConvertFrom-Json
+                if (-not $result.Success) { throw [string]$result.Error }
+                $packages = @($result.Data.Packages)
+                if ($packages.Count -eq 0) { Update-Prerequisite; Write-Log 'ADK and WinPE are already installed.' }
+                elseif (Show-AdkLicense $packages) {
+                    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', (Join-Path $buildRoot 'Invoke-ScoutAdkSetup.ps1'), '-Action', 'Install', '-SessionRoot', $script:adkSetupSession, '-AdkRoot', $result.Data.AdkRoot, '-LicensesAccepted')
+                    $script:adkSetupProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -WindowStyle Hidden -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument $arguments) -PassThru -ErrorAction Stop
+                    $script:adkSetupInstalling = $true
+                    Write-Log 'Installing the required Microsoft components. This may take several minutes. Windows will not be restarted automatically.'
+                    $adkSetupTimer.Start()
+                }
+                else { Write-Log 'License terms were not accepted. Nothing was installed.' }
+            }
+        }
+        catch { Write-Log ('Prerequisite setup: ' + $_.Exception.Message) }
+        finally {
+            $completed.Dispose()
+            if (-not $script:adkSetupProcess) { $script:adkSetupInstalling = $false }
+            Set-Busy ($null -ne $script:process)
+        }
+    })
+
 $form.Add_FormClosing({
         param($sender, $e)
+        if ($script:adkSetupInstalling) {
+            $e.Cancel = $true
+            [void][System.Windows.Forms.MessageBox]::Show('Wait for Microsoft prerequisite setup to finish before closing.', 'Setup running', 'OK', 'Information')
+            return
+        }
         if ($script:updateDownloading) {
             $e.Cancel = $true
             [void][System.Windows.Forms.MessageBox]::Show('Wait for the update download to finish before closing.', 'Update downloading', 'OK', 'Information')
@@ -560,13 +667,18 @@ $form.Add_FormClosing({
         }
     })
 
-$form.Add_Shown({ Update-Prerequisite; Update-UsbList; Start-BuilderUpdate 'Check' })
+$form.Add_Shown({
+        Update-Prerequisite; Update-UsbList
+        if ($SetupPrerequisites -and -not $script:prereq.Ready) { Start-AdkSetup }
+        else { Start-BuilderUpdate 'Check' }
+    })
 
 if ($SmokeTest) {
     Update-Prerequisite
     $form.Dispose()
     $timer.Dispose()
     $updateTimer.Dispose()
+    $adkSetupTimer.Dispose()
     return
 }
 
@@ -577,6 +689,11 @@ try { [void]$form.ShowDialog() }
 finally { $builderSourceLease.Dispose() }
 $timer.Dispose()
 $updateTimer.Dispose()
+$adkSetupTimer.Dispose()
+if ($script:adkSetupProcess) {
+    if (-not $script:adkSetupProcess.HasExited) { $script:adkSetupProcess.Kill() }
+    $script:adkSetupProcess.Dispose()
+}
 if ($script:updateProcess) {
     if (-not $script:updateProcess.HasExited) { $script:updateProcess.Kill() }
     $script:updateProcess.Dispose()
