@@ -50,6 +50,15 @@ internal static class SetupLauncher
             arguments += apply ? " -SessionRoot " + Quote(Path.GetFullPath(args[1])) : " -LauncherPath " + Quote(Assembly.GetExecutingAssembly().Location);
             ProcessStartInfo start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe"), arguments);
             start.UseShellExecute = false; start.CreateNoWindow = true;
+            if (apply)
+            {
+                // Elevated setup uses Windows tooling and machine modules,
+                // independently of the caller's per-user environment overrides.
+                start.EnvironmentVariables["SystemRoot"] = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                start.EnvironmentVariables["windir"] = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                start.EnvironmentVariables["PATH"] = Environment.GetFolderPath(Environment.SpecialFolder.System) + ";" + Environment.GetFolderPath(Environment.SpecialFolder.Windows) + ";" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "Wbem");
+                start.EnvironmentVariables["PSModulePath"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "Modules");
+            }
             using (Process process = Process.Start(start)) { process.WaitForExit(); return process.ExitCode; }
         }
         catch (Exception error) { MessageBox.Show(error.Message, "EVAC Setup", MessageBoxButtons.OK, MessageBoxIcon.Error); return 1; }
