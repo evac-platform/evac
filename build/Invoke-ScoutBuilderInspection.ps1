@@ -7,6 +7,7 @@ param (
     [string]$AdkRoot
 )
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 Set-StrictMode -Version Latest
 try {
     Import-Module (Join-Path $BuilderRoot 'build/Scout.BuilderModel.psm1') -Force
