@@ -42,6 +42,14 @@ Describe 'Unified installer component selections' {
             [void](Invoke-EvacSetupSelection $selection 'builder.msi' $TestDrive)
             Should -Invoke Invoke-ScoutAdkSetupInstall -Times 1 -Exactly
         }
+        It 'replaces a ready but different ADK only when the user chose to' {
+            Mock Get-ScoutAdkPrerequisiteStatus {[pscustomobject]@{Ready=$true;AdkRoot=$TestDrive}}
+            [void](Invoke-EvacSetupSelection $selection 'builder.msi' $TestDrive)
+            Should -Invoke Invoke-ScoutAdkSetupInstall -Times 0 -Exactly
+            $selection|Add-Member ReplaceAdk $true
+            [void](Invoke-EvacSetupSelection $selection 'builder.msi' $TestDrive)
+            Should -Invoke Invoke-ScoutAdkSetupInstall -Times 1 -Exactly -ParameterFilter {$ReplaceExisting}
+        }
         It 'requires EVAC consent and propagates Microsoft consent before installing anything' {
             $selection.AcceptEvac=$false
             {Invoke-EvacSetupSelection $selection 'builder.msi' $TestDrive}|Should -Throw '*EVAC license*'

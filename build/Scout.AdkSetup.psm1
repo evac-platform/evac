@@ -25,6 +25,70 @@ function Get-ScoutAdkSetupCatalog {
     )
 }
 
+function Get-ScoutSupportedAdkVersion { '10.1.26100.9457' }
+
+function Get-ScoutInstalledAdkBundle {
+    # Reads the ADK and WinPE add-on bundles that Microsoft setup registered.
+    $names = @{
+        'Windows Assessment and Deployment Kit' = 'Adk'
+        'Windows Assessment and Deployment Kit Windows Preinstallation Environment Add-ons' = 'WinPEAddon'
+    }
+    $keys = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    foreach ($entry in @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue)) {
+        if (-not $entry.PSObject.Properties['DisplayName'] -or -not $names.ContainsKey([string]$entry.DisplayName)) { continue }
+        [pscustomobject]@{
+            Kind = $names[[string]$entry.DisplayName]
+            Version = if ($entry.PSObject.Properties['DisplayVersion']) { [string]$entry.DisplayVersion } else { '' }
+            SetupPath = if ($entry.PSObject.Properties['BundleCachePath']) { [string]$entry.BundleCachePath } else { '' }
+        }
+    }
+}
+
+function Get-ScoutAdkVersionState {
+    # NotInstalled: no bundle registered. Current: all match the supported
+    # version. Mismatch: an ADK or WinPE add-on of a different version exists.
+    $supported = Get-ScoutSupportedAdkVersion
+    $bundles = @(Get-ScoutInstalledAdkBundle)
+    $different = @($bundles | Where-Object { $_.Version -ne $supported })
+    $state = if ($bundles.Count -eq 0) { 'NotInstalled' } elseif ($different.Count -gt 0) { 'Mismatch' } else { 'Current' }
+    [pscustomobject]@{
+        State = $state
+        SupportedVersion = $supported
+        InstalledVersion = if ($different.Count -gt 0) { $different[0].Version } elseif ($bundles.Count -gt 0) { $bundles[0].Version } else { '' }
+        Bundles = $bundles
+    }
+}
+
+function Uninstall-ScoutAdk {
+    # Removes the WinPE add-on first, then the ADK, using each bundle's own
+    # Microsoft-signed cached setup. Returns whether Windows must restart.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$SessionRoot)
+    $restart = $false
+    $bundles = @(Get-ScoutInstalledAdkBundle | Sort-Object { if ($_.Kind -eq 'WinPEAddon') { 0 } else { 1 } })
+    foreach ($bundle in $bundles) {
+        $label = if ($bundle.Kind -eq 'WinPEAddon') { 'Windows PE add-on' } else { 'Windows ADK' }
+        Write-ScoutSetupProgress $SessionRoot ('Uninstalling ' + $label + ' ' + $bundle.Version) 'Removing the existing version. This can take several minutes.'
+        if ([string]::IsNullOrWhiteSpace($bundle.SetupPath) -or -not (Test-Path -LiteralPath $bundle.SetupPath -PathType Leaf)) {
+            throw "The existing $label cannot be removed automatically because its setup file is missing. Remove it in Windows Settings > Apps, then run setup again."
+        }
+        $signature = Get-AuthenticodeSignature -LiteralPath $bundle.SetupPath
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+            throw "The existing $label setup file is not signed by Microsoft, so it was not run. Remove it in Windows Settings > Apps."
+        }
+        $logPath = Join-Path $SessionRoot ($bundle.Kind + '-uninstall.log')
+        $process = Start-Process -FilePath $bundle.SetupPath -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument @('/uninstall', '/quiet', '/norestart', '/log', $logPath)) -Wait -PassThru -ErrorAction Stop
+        $code = $process.ExitCode
+        $process.Dispose()
+        # 1605 means the product is already gone, which is the desired state.
+        if ($code -eq 3010) { $restart = $true }
+        elseif ($code -notin @(0, 1605)) { throw "Removing the existing $label stopped (exit $code). Close programs that use DISM or mounted images, then try again. See $logPath" }
+    }
+    $remaining = @(Get-ScoutInstalledAdkBundle)
+    if ($remaining.Count -gt 0 -and -not $restart) { throw 'The existing ADK is still installed after removal. Remove it in Windows Settings > Apps, then run setup again.' }
+    [pscustomobject]@{ RestartRequired = $restart }
+}
+
 function Get-ScoutAdkKitRoot {
     param([Parameter(Mandatory)][string]$AdkRoot)
     $root = $AdkRoot.TrimEnd([char[]]'\/')
@@ -35,7 +99,12 @@ function Get-ScoutAdkKitRoot {
 
 function Get-ScoutAdkSetupPlan {
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Status)
+    param([Parameter(Mandatory)]$Status, [switch]$ReplaceExisting)
+    if ($ReplaceExisting) {
+        # The existing ADK is being removed first, so both packages are needed.
+        [void](Get-ScoutAdkKitRoot -AdkRoot $Status.AdkRoot)
+        return @(Get-ScoutAdkSetupCatalog)
+    }
     if ($Status.DeploymentToolsFound -and $Status.WinPeAddonFound) { return @() }
     [void](Get-ScoutAdkKitRoot -AdkRoot $Status.AdkRoot)
     $dism = Join-Path $Status.AdkRoot 'Deployment Tools\amd64\DISM\dism.exe'
@@ -83,9 +152,9 @@ function Export-ScoutAdkSetupLicense {
 
 function Save-ScoutAdkSetupPackages {
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Status, [Parameter(Mandatory)][string]$SessionRoot)
+    param([Parameter(Mandatory)]$Status, [Parameter(Mandatory)][string]$SessionRoot, [switch]$ReplaceExisting)
     [void](New-Item -ItemType Directory -Path $SessionRoot -Force)
-    $prepared = foreach ($package in @(Get-ScoutAdkSetupPlan -Status $Status)) {
+    $prepared = foreach ($package in @(Get-ScoutAdkSetupPlan -Status $Status -ReplaceExisting:$ReplaceExisting)) {
         Write-ScoutSetupProgress $SessionRoot ('Downloading ' + $package.Name) 'Getting the Microsoft setup package. Please keep this window open.'
         $folder = Join-Path $SessionRoot $package.Kind
         [void](New-Item -ItemType Directory -Path $folder -Force)
@@ -105,11 +174,26 @@ function Save-ScoutAdkSetupPackages {
 
 function Invoke-ScoutAdkSetupInstall {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$SessionRoot, [Parameter(Mandatory)][string]$AdkRoot, [switch]$LicensesAccepted)
+    param([Parameter(Mandatory)][string]$SessionRoot, [Parameter(Mandatory)][string]$AdkRoot, [switch]$LicensesAccepted, [switch]$ReplaceExisting)
     if (-not $LicensesAccepted) { throw 'Accept the Microsoft license terms before installing.' }
     $kitRoot = Get-ScoutAdkKitRoot -AdkRoot $AdkRoot
+    if ($ReplaceExisting) {
+        # Confirm both replacement packages are present and valid before removing anything.
+        foreach ($package in @(Get-ScoutAdkSetupCatalog)) {
+            $prepared = Join-Path (Join-Path $SessionRoot $package.Kind) $package.FileName
+            if (-not (Test-Path -LiteralPath $prepared -PathType Leaf)) { throw 'The replacement Microsoft setup files are missing. The existing ADK was not removed.' }
+            Test-ScoutAdkSetupPackage -Path $prepared -Package $package
+        }
+        $removed = Uninstall-ScoutAdk -SessionRoot $SessionRoot
+        if ($removed.RestartRequired) { return [pscustomobject]@{ Ready = $false; RestartRequired = $true; Message = 'Restart Windows, then run setup again to install the new ADK.' } }
+    }
     $status = Get-ScoutAdkPrerequisiteStatus -AdkRoot $AdkRoot
-    $plan = @(Get-ScoutAdkSetupPlan -Status $status)
+    $plan = @(Get-ScoutAdkSetupPlan -Status $status -ReplaceExisting:$ReplaceExisting)
+    if (-not $ReplaceExisting -and $plan.Count -gt 0) {
+        # Installing a missing half next to a different ADK version would mix versions.
+        $before = Get-ScoutAdkVersionState
+        if ($before.State -eq 'Mismatch') { throw "ADK $($before.InstalledVersion) is installed, but EVAC requires $($before.SupportedVersion). Run EVAC setup and choose to replace the existing ADK." }
+    }
     foreach ($package in $plan) {
         Write-ScoutSetupProgress $SessionRoot ('Installing ' + $package.Name) 'Microsoft setup is downloading and installing components. This can take several minutes.'
         $path = Join-Path (Join-Path $SessionRoot $package.Kind) $package.FileName
@@ -132,7 +216,9 @@ function Invoke-ScoutAdkSetupInstall {
     Write-ScoutSetupProgress $SessionRoot 'Checking ADK and WinPE' 'Confirming that the required components are ready.'
     $final = Get-ScoutAdkPrerequisiteStatus -AdkRoot $AdkRoot
     if (-not $final.Ready) { throw 'Microsoft setup finished, but the ADK or WinPE add-on is still missing. Check the setup logs.' }
+    $versionState = Get-ScoutAdkVersionState
+    if ($versionState.State -eq 'Mismatch') { throw "Microsoft setup finished, but ADK $($versionState.InstalledVersion) is installed instead of $($versionState.SupportedVersion). Check the setup logs." }
     [pscustomobject]@{ Ready = $true; RestartRequired = $false; Message = 'Windows ADK and WinPE setup completed.' }
 }
 
-Export-ModuleMember -Function Get-ScoutAdkSetupPlan, Save-ScoutAdkSetupPackages, Invoke-ScoutAdkSetupInstall, Write-ScoutSetupProgress
+Export-ModuleMember -Function Get-ScoutAdkVersionState, Get-ScoutSupportedAdkVersion, Get-ScoutAdkSetupPlan,Save-ScoutAdkSetupPackages, Invoke-ScoutAdkSetupInstall, Write-ScoutSetupProgress

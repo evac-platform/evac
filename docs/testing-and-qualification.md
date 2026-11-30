@@ -26,7 +26,7 @@ non-host-specific baseline:
 - Windows 11 Pro for Workstations;
 - Windows PowerShell 5.1;
 - DISM `10.0.26100.x`;
-- Windows ADK `10.1.26100.2454` (December 2024) and its matching WinPE add-on;
+- Windows ADK `10.1.26100.9457` and its matching WinPE add-on;
 - AMD64 and `en-US`; and
 - a base `winpe.wim` readable as `Microsoft Windows PE (amd64)`.
 

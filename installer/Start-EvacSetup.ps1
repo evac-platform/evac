@@ -9,7 +9,7 @@ Import-Module (Join-Path $PayloadRoot 'Scout.BuilderModel.psm1') -Force
 Import-Module (Join-Path $PayloadRoot 'Scout.AdkSetup.psm1') -Force
 $session = Join-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'EVAC\SetupSessions') ([guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($session)
-$script:phase = 'Options'; $script:worker = $null; $script:result = $null
+$script:phase = 'Options'; $script:worker = $null; $script:result = $null; $script:replaceAdk = $false
 $clock = New-Object Diagnostics.Stopwatch
 $form = New-Object Windows.Forms.Form
 $form.Text = 'EVAC Setup ' + (Get-Content (Join-Path $PayloadRoot 'version.txt') -Raw).Trim()
@@ -46,18 +46,18 @@ function Set-SetupStage($text,[bool]$running) {
     $form.PerformLayout()
 }
 function Start-SetupApply([bool]$microsoftAccepted) {
-    $selection=[pscustomobject]@{InstallAdk=$adk.Checked;InstallHelper=$helper.Checked;AcceptEvac=$true;AcceptMicrosoft=$microsoftAccepted;TechnicianAccount=[Security.Principal.WindowsIdentity]::GetCurrent().Name}
+    $selection=[pscustomobject]@{InstallAdk=$adk.Checked;InstallHelper=$helper.Checked;ReplaceAdk=$script:replaceAdk;AcceptEvac=$true;AcceptMicrosoft=$microsoftAccepted;TechnicianAccount=[Security.Principal.WindowsIdentity]::GetCurrent().Name}
     [IO.File]::WriteAllText((Join-Path $session 'selection.json'),($selection|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
     Write-ScoutSetupProgress $session 'Waiting for administrator approval' 'Windows needs approval to install the selected components.'
     Set-SetupStage 'Waiting for administrator approval...' $true
     $script:worker=Start-Process -FilePath $LauncherPath -ArgumentList (ConvertTo-ScoutProcessArgumentString @('--apply',$session)) -Verb RunAs -WindowStyle Hidden -PassThru -ErrorAction Stop
     $script:phase='Install'; $clock.Restart(); $accept.Visible=$false; $install.Enabled=$false; $cancel.Enabled=$false; $logs.Visible=$true
     $heading.Text='Installing your selected components'
-    $terms.Text="EVAC Builder`r`n`r`nWindows ADK and WinPE: $(if($adk.Checked){'Selected; installed components are skipped.'}else{'Not selected.'})`r`n`r`nBuild helper: $(if($helper.Checked){'Selected.'}else{'Not selected.'})`r`n`r`nKeep this window open. Microsoft setup may take several minutes."
+    $terms.Text="EVAC Builder`r`n`r`nWindows ADK and WinPE: $(if($adk.Checked){if($script:replaceAdk){'Selected; the existing ADK and WinPE add-on will be uninstalled and replaced.'}else{'Selected; installed components are skipped.'}}else{'Not selected.'})`r`n`r`nBuild helper: $(if($helper.Checked){'Selected.'}else{'Not selected.'})`r`n`r`nKeep this window open. Microsoft setup may take several minutes."
     $timer.Start()
 }
 function Restore-SetupOptions {
-    $script:phase='Options'; $adk.Enabled=$true; $helper.Enabled=$true; $accept.Visible=$true; $accept.Checked=$false
+    $script:phase='Options'; $script:replaceAdk=$false; $adk.Enabled=$true; $helper.Enabled=$true; $accept.Visible=$true; $accept.Checked=$false
     $accept.Text='I accept the EVAC GPL-3.0 license terms shown above.'; $terms.Text=$evacLicense
     $heading.Text='Install EVAC Builder'; $install.Text='Install'; $install.Enabled=$false; $cancel.Text='Cancel'; $cancel.Enabled=$true
     $clock.Stop(); $bar.Style='Continuous'; $bar.Value=0
@@ -72,9 +72,18 @@ $install.Add_Click({
         if($script:phase -eq 'Microsoft'){Start-SetupApply $true;return}
         $adk.Enabled=$false; $helper.Enabled=$false; $install.Enabled=$false
         if(-not $adk.Checked){Start-SetupApply $false;return}
+        $adkState=Get-ScoutAdkVersionState
+        if($adkState.State -eq 'Mismatch'){
+            $answer=[Windows.Forms.MessageBox]::Show("Windows ADK $($adkState.InstalledVersion) is installed, but EVAC Builder requires ADK $($adkState.SupportedVersion). Builds fail with any other version.`r`n`r`nUninstall the current Windows ADK and WinPE add-on, then install the required version?`r`n`r`nYes: uninstall and update.`r`nNo: keep the current ADK and install only EVAC (builds will not work until the ADK is updated).`r`nCancel: go back.",'Update Windows ADK','YesNoCancel','Question')
+            if($answer -eq 'Cancel'){$adk.Enabled=$true;$helper.Enabled=$true;$install.Enabled=$true;return}
+            if($answer -eq 'No'){$adk.Checked=$false;Start-SetupApply $false;return}
+            $script:replaceAdk=$true
+        }
         $info=New-Object Diagnostics.ProcessStartInfo
         $info.FileName=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $info.Arguments=ConvertTo-ScoutProcessArgumentString @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $PayloadRoot 'Invoke-ScoutAdkSetup.ps1'),'-Action','Prepare','-SessionRoot',$session)
+        $prepareArguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $PayloadRoot 'Invoke-ScoutAdkSetup.ps1'),'-Action','Prepare','-SessionRoot',$session)
+        if($script:replaceAdk){$prepareArguments+='-ReplaceExisting'}
+        $info.Arguments=ConvertTo-ScoutProcessArgumentString $prepareArguments
         $info.UseShellExecute=$false; $info.CreateNoWindow=$true; $info.RedirectStandardOutput=$true; $info.RedirectStandardError=$true
         $script:worker=[Diagnostics.Process]::Start($info); $script:output=$script:worker.StandardOutput.ReadToEndAsync(); $script:errors=$script:worker.StandardError.ReadToEndAsync()
         $script:phase='Prepare'; $clock.Restart(); Set-SetupStage 'Preparing Microsoft setup...' $true; $timer.Start()

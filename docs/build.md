@@ -242,7 +242,7 @@ $ocRoot = Read-Host 'Path to the matching amd64 WinPE_OCs directory'
 PowerShell is mandatory core infrastructure for every supported official
 build. There is no switch to disable it. The default repository profile is
 `build/profiles/EVAC-Scout.amd64.psd1`. It targets patched ADK
-`10.1.26100.2454`, AMD64 Windows PE build `10.0.26100`, and `en-US`. The ordered
+`10.1.26100.9457`, AMD64 Windows PE build `10.0.26100`, and `en-US`. The ordered
 package set is WMI, NetFX, Scripting, PowerShell, DismCmdlets, and StorageWMI,
 with each neutral CAB immediately followed by its matching language CAB. The
 builder independently enforces this complete list, pairing, and order, so a

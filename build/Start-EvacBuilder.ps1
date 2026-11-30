@@ -386,8 +386,10 @@ $chkWireless.Add_CheckedChanged({
             if ($answer -ne 'Yes') { $chkWireless.Checked = $false; return }
             Write-Log 'Preparing wireless support from this PC...'
             $form.Refresh()
+            $prepArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repositoryRoot 'tools\Prepare-ScoutWlan.ps1'))
+            if ($layout.IsInstalled) { $prepArguments += @('-Destination', $layout.WlanDestination) }
             $prep = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
-                -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repositoryRoot 'tools\Prepare-ScoutWlan.ps1')) + $(if ($layout.IsInstalled) { @('-Destination', $layout.WlanDestination) } else { @() })) `
+                -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument $prepArguments) `
                 -WindowStyle Hidden -Wait -PassThru
             $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $repositoryRoot -DataRoot $dataRootArgument
             if ($prep.ExitCode -ne 0 -or -not $bundle.Found) {

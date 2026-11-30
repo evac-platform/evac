@@ -49,6 +49,13 @@ Storage, and DISM payload before commit.
   profile. Maintainers must review updated package metadata and qualification
   results before changing this decision or adding a new profile.
 
+## Amendment: ADK 10.1.26100.9457 (2026-11-30)
+
+Microsoft's ADK download links serve only the current release, and unified
+setup installs it. The profile therefore moved from `10.1.26100.2454` to
+`10.1.26100.9457`. The exact-version check, ordered package set and hashing are
+unchanged. Earlier qualification records remain valid for 2454 only.
+
 ## References
 
 - [Download and install the Windows ADK](https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install)

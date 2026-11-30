@@ -48,7 +48,7 @@ Windows boot are different results.
   content-bound confirmation, stable-identity revalidation and checkpoint journals.
 - Image Set catalogs, explicit repository identities, staged verification,
   evidence, publication, recoverable trash and restoration.
-- Pinned AMD64/en-US ADK `10.1.26100.2454` build profile with mandatory WMI,
+- Pinned AMD64/en-US ADK `10.1.26100.9457` build profile with mandatory WMI,
   NetFX, Scripting, PowerShell, DismCmdlets, StorageWMI and language packages.
   Staged assembly, provenance, checksums and opt-in ISO generation are implemented.
 - Separate allowlisted SYSTEM brokers for host DISM operations and the fixed

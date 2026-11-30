@@ -1,5 +1,17 @@
 # Changelog
 
+## Builder 1.1.7 -- 2026-11-30
+
+- The supported build profile now targets ADK/WinPE `10.1.26100.9457`, the
+  version unified setup installs. Builds no longer fail the ADK version check
+  on a fresh install. The exact-version requirement is unchanged.
+- Unified setup now detects an installed ADK or WinPE add-on whose version
+  differs from the required one and asks whether to uninstall it and install
+  the required version. It verifies the replacement downloads before removing
+  anything, stops with the log path if removal fails, and checks the installed
+  version afterwards. Choosing No keeps the ADK and installs only EVAC.
+- Fixed an error when ticking wireless support before it had been prepared.
+
 ## Builder 1.1.6 -- 2026-11-30
 
 - Added a unified setup EXE with independent, checked-by-default choices to

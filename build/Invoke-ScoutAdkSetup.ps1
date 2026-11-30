@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('Prepare', 'Install')][string]$Action,
     [Parameter(Mandatory)][string]$SessionRoot,
     [string]$AdkRoot,
-    [switch]$LicensesAccepted
+    [switch]$LicensesAccepted,
+    [switch]$ReplaceExisting
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -13,10 +14,10 @@ Import-Module (Join-Path $PSScriptRoot 'Scout.AdkSetup.psm1') -Force
 try {
     $data = if ($Action -eq 'Prepare') {
         $status = if ($AdkRoot) { Get-ScoutAdkPrerequisiteStatus -AdkRoot $AdkRoot } else { Get-ScoutAdkPrerequisiteStatus }
-        Save-ScoutAdkSetupPackages -Status $status -SessionRoot $SessionRoot
+        Save-ScoutAdkSetupPackages -Status $status -SessionRoot $SessionRoot -ReplaceExisting:$ReplaceExisting
     }
     else {
-        Invoke-ScoutAdkSetupInstall -SessionRoot $SessionRoot -AdkRoot $AdkRoot -LicensesAccepted:$LicensesAccepted
+        Invoke-ScoutAdkSetupInstall -SessionRoot $SessionRoot -AdkRoot $AdkRoot -LicensesAccepted:$LicensesAccepted -ReplaceExisting:$ReplaceExisting
     }
     $result = [pscustomobject]@{ Success = $true; Data = $data; Error = $null }
 }

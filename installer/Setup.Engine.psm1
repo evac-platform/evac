@@ -19,8 +19,9 @@ function Invoke-EvacSetupSelection {
     if(-not $Selection.AcceptEvac){throw 'Accept the EVAC license before installation.'}
     if($Selection.InstallAdk){
         $status=Get-ScoutAdkPrerequisiteStatus
-        if(-not $status.Ready){
-            $adk=Invoke-ScoutAdkSetupInstall -SessionRoot $SessionRoot -AdkRoot $status.AdkRoot -LicensesAccepted:$Selection.AcceptMicrosoft
+        $replace=[bool]($Selection.PSObject.Properties['ReplaceAdk'] -and $Selection.ReplaceAdk)
+        if($replace -or -not $status.Ready){
+            $adk=Invoke-ScoutAdkSetupInstall -SessionRoot $SessionRoot -AdkRoot $status.AdkRoot -LicensesAccepted:$Selection.AcceptMicrosoft -ReplaceExisting:$replace
             if($adk.RestartRequired){throw 'Restart Windows to finish ADK setup, then run this installer again. Windows was not restarted.'}
         }
     }
