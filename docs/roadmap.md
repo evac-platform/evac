@@ -35,9 +35,10 @@
 
 The EVAC rename is complete (see [rebrand progress](rebrand/PROGRESS.md)).
 Prime is the recovery engine and its console interface (Prime TUI); a Prime GUI
-is planned. Scout is the disposable WinPE environment. **Voyager**, a future
-persistent VHDX workstation delivered through Ventoy, is planned and not
-started; it is documented here only.
+is planned. Scout is the disposable WinPE environment. **Ranger** is EVAC's
+planned Tiny11-based full Windows environment, a persistent VHDX workstation
+delivered through Ventoy. Implementation has not started; it is documented here
+only. The Ranger name replaces Voyager as of November 30, 2026.
 
 > **Mode regression checks:** the local-only `.mrimg` fixture test is
 > [`tests/integration/Prime.MacriumFixture.Tests.ps1`](../tests/integration/Prime.MacriumFixture.Tests.ps1).

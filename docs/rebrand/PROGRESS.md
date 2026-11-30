@@ -4,6 +4,11 @@ Current status: the rebrand is complete. The step-by-step entries below are
 historical checkpoints; later follow-ups supersede their pending items. See the
 [current roadmap](../roadmap.md).
 
+Naming follow-up (2026-11-30): the planned Voyager environment is now **EVAC
+Ranger**, the Tiny11-based full Windows environment. Scout remains WinPE;
+Prime / Prime TUI remains the recovery engine and interface. Earlier Voyager
+mentions below describe the historical naming at those checkpoints.
+
 Handoff: Phase 2 execution
 (8 steps, one commit each). `docs/rebrand/PHASE1-AUDIT.md` was not present in
 the repository when Phase 2 started.

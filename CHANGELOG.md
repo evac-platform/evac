@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Renamed the planned Voyager environment to **EVAC Ranger**, the Tiny11-based
+  full Windows environment. Scout remains WinPE; Prime / Prime TUI remains the
+  recovery engine and interface. Ranger implementation has not started.
+
 - Grouped default standalone evidence output under `EvacEvidence`: analytics,
   restore diagnostics and VHDX diagnostic reports. Image/capture roots stay at
   the top level, and capture-bound metadata remains with its image.

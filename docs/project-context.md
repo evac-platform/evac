@@ -1,6 +1,10 @@
 # Project context
 
 This is the canonical summary of EVAC's purpose, current state and priorities.
+EVAC's environments are **Scout** (WinPE) and planned **Ranger** (Tiny11-based
+full Windows, formerly Voyager). **Prime / Prime TUI** is the recovery engine
+and current interface. Ranger implementation has not started.
+
 Status reconciled 2026-11-30: the rename is complete; the last verified media is
 `EVAC-Scout-1.1.0-20261128.iso` (artifact and VM boot checked, server copy
 hash-verified). The operator confirms successful Maximum-compression capture

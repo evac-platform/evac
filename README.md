@@ -24,8 +24,9 @@ and restore disk images, including legacy formats like Macrium Reflect 8
   - **Prime GUI** is planned; nothing exists yet.
 - **Scout** is the disposable Windows PE environment, its build system and the
   WIM/ISO outputs. WinPE is simply what Scout currently happens to be.
-- **Voyager** is planned: a persistent VHDX workstation delivered through
-  Ventoy. It is roadmap only; there is no implementation.
+- **Ranger** is planned: EVAC's Tiny11-based full Windows environment, a
+  persistent VHDX workstation delivered through Ventoy. It is roadmap only;
+  there is no implementation.
 - **Modes** are format providers. The two current modes are *Native DISM/WIM
   mode* and *Macrium Reflect 8 `.mrimg` mode*. They integrate differently today
   (DISM through the imaging provider interface, `.mrimg` through its own service
