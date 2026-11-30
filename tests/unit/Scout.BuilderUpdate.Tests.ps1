@@ -42,6 +42,17 @@ Describe 'Builder updates' {
             }
         }
 
+        It 'prefers the unified setup EXE when the official release includes one' {
+            Mock Invoke-ScoutBuilderReleaseRequest {
+                $r=New-Release '1.1.6'
+                $r.assets+= [pscustomobject]@{name='EVAC-Builder-Setup-1.1.6-x64.exe';browser_download_url='https://github.com/evac-platform/evac/releases/download/builder-v1.1.6/EVAC-Builder-Setup-1.1.6-x64.exe';digest=('sha256:'+('c'*64))}
+                $r
+            }
+            $update=Get-ScoutBuilderUpdate -CurrentVersion '1.1.5'
+            $update.Update.FileName|Should -Be 'EVAC-Builder-Setup-1.1.6-x64.exe'
+            $update.Update.Sha256|Should -Be ('c'*64)
+        }
+
         It 'reports offline and rate-limit errors without claiming to be up to date' {
             Mock Invoke-ScoutBuilderReleaseRequest { throw 'GitHub is unavailable (403).' }
             { Get-ScoutBuilderUpdate -CurrentVersion '1.1.3' } | Should -Throw '*403*'

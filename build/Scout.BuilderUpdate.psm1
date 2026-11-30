@@ -20,6 +20,8 @@ function ConvertTo-ScoutBuilderRelease {
     if ($Release.draft -or $Release.prerelease -or $Release.tag_name -notmatch '^builder-v(\d+\.\d+\.\d+)$') { return }
     $version = [version]$Matches[1]
     $name = "EVAC-Builder-$version-x64.msi"
+    $setupName = "EVAC-Builder-Setup-$version-x64.exe"
+    if (@($Release.assets | Where-Object { $_.name -ceq $setupName }).Count -gt 0) { $name = $setupName }
     $url = "$script:releasePage/download/builder-v$version/$name"
     $assets = @($Release.assets | Where-Object { $_.name -ceq $name })
     if ($assets.Count -ne 1 -or $assets[0].browser_download_url -cne $url) {
@@ -95,11 +97,12 @@ function Start-ScoutBuilderUpdateInstaller {
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$Sha256
     )
-    if ([IO.Path]::GetFileName($Path) -notmatch '^EVAC-Builder-\d+\.\d+\.\d+-x64\.msi$') { throw 'Unexpected Builder installer filename.' }
+    if ([IO.Path]::GetFileName($Path) -notmatch '^EVAC-Builder-(?:Setup-\d+\.\d+\.\d+-x64\.exe|\d+\.\d+\.\d+-x64\.msi)$') { throw 'Unexpected Builder installer filename.' }
     if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash -ine $Sha256) {
         throw 'The downloaded MSI changed after verification. Nothing will be installed.'
     }
     $installer = Join-Path $env:SystemRoot 'System32\msiexec.exe'
+    if ([IO.Path]::GetExtension($Path) -ieq '.exe') { return Start-Process -FilePath $Path -PassThru -ErrorAction Stop }
     # Use the normal interactive MSI upgrade UI, including Windows UAC consent.
     Start-Process -FilePath $installer -ArgumentList @('/i', ('"' + [IO.Path]::GetFullPath($Path) + '"')) -PassThru -ErrorAction Stop
 }

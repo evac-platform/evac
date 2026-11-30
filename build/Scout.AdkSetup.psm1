@@ -2,6 +2,20 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'Scout.BuilderModel.psm1')
 
+function Write-ScoutSetupProgress {
+    param([Parameter(Mandatory)][string]$SessionRoot, [Parameter(Mandatory)][string]$Stage, [string]$Detail, [ValidateSet('Running','Waiting','Complete','Error','Restart')][string]$State = 'Running')
+    [void][IO.Directory]::CreateDirectory($SessionRoot)
+    $path = Join-Path $SessionRoot 'progress.json'
+    $temporary = Join-Path $SessionRoot ('progress-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    $json = [pscustomobject]@{ Stage = $Stage; Detail = $Detail; State = $State } | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText($temporary, $json, (New-Object Text.UTF8Encoding($false)))
+    try {
+        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temporary, $path, [NullString]::Value) }
+        else { [IO.File]::Move($temporary, $path) }
+    }
+    catch [IO.IOException] { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
+}
+
 function Get-ScoutAdkSetupCatalog {
     # Microsoft 26100.9457, linked from ADK install documentation on 2026-11-30.
     # CAB offsets refer only to these hash-pinned, signed bootstrapper files.
@@ -72,6 +86,7 @@ function Save-ScoutAdkSetupPackages {
     param([Parameter(Mandatory)]$Status, [Parameter(Mandatory)][string]$SessionRoot)
     [void](New-Item -ItemType Directory -Path $SessionRoot -Force)
     $prepared = foreach ($package in @(Get-ScoutAdkSetupPlan -Status $Status)) {
+        Write-ScoutSetupProgress $SessionRoot ('Downloading ' + $package.Name) 'Getting the Microsoft setup package. Please keep this window open.'
         $folder = Join-Path $SessionRoot $package.Kind
         [void](New-Item -ItemType Directory -Path $folder -Force)
         $path = Join-Path $folder $package.FileName
@@ -81,6 +96,7 @@ function Save-ScoutAdkSetupPackages {
             Invoke-WebRequest -Uri $package.Url -OutFile $path -UseBasicParsing -TimeoutSec 180 -ErrorAction Stop
         }
         finally { [Net.ServicePointManager]::SecurityProtocol = $previousProtocol }
+        Write-ScoutSetupProgress $SessionRoot ('Verifying ' + $package.Name) 'Checking the Microsoft signature and license terms.'
         $license = Export-ScoutAdkSetupLicense -Path $path -Package $package -Folder $folder
         [pscustomobject]@{ Kind = $package.Kind; Name = $package.Name; Path = $path; LicensePath = $license }
     }
@@ -95,6 +111,7 @@ function Invoke-ScoutAdkSetupInstall {
     $status = Get-ScoutAdkPrerequisiteStatus -AdkRoot $AdkRoot
     $plan = @(Get-ScoutAdkSetupPlan -Status $status)
     foreach ($package in $plan) {
+        Write-ScoutSetupProgress $SessionRoot ('Installing ' + $package.Name) 'Microsoft setup is downloading and installing components. This can take several minutes.'
         $path = Join-Path (Join-Path $SessionRoot $package.Kind) $package.FileName
         $lease = [IO.File]::Open($path, 'Open', 'Read', 'Read')
         try {
@@ -112,9 +129,10 @@ function Invoke-ScoutAdkSetupInstall {
         if ($code -eq 3010) { return [pscustomobject]@{ Ready = $false; RestartRequired = $true; Message = 'Restart Windows, then run prerequisite setup again.' } }
         if ($code -ne 0) { throw ($package.Name + " setup stopped (exit $code). See $logPath") }
     }
+    Write-ScoutSetupProgress $SessionRoot 'Checking ADK and WinPE' 'Confirming that the required components are ready.'
     $final = Get-ScoutAdkPrerequisiteStatus -AdkRoot $AdkRoot
     if (-not $final.Ready) { throw 'Microsoft setup finished, but the ADK or WinPE add-on is still missing. Check the setup logs.' }
     [pscustomobject]@{ Ready = $true; RestartRequired = $false; Message = 'Windows ADK and WinPE setup completed.' }
 }
 
-Export-ModuleMember -Function Get-ScoutAdkSetupPlan, Save-ScoutAdkSetupPackages, Invoke-ScoutAdkSetupInstall
+Export-ModuleMember -Function Get-ScoutAdkSetupPlan, Save-ScoutAdkSetupPackages, Invoke-ScoutAdkSetupInstall, Write-ScoutSetupProgress

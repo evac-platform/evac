@@ -1,13 +1,15 @@
 # Microsoft ADK prerequisite setup
 
-The first-install exit action opens Builder with `-SetupPrerequisites` after
-the MSI's installation sequence. Missing prerequisites launch a background
-preparation worker. The same flow is available through **Set up ADK and WinPE**.
+The unified setup EXE includes a checked-by-default ADK/WinPE option in its
+initial component choices. Its own window prepares and installs prerequisites
+before Builder, and shows live stages and elapsed time throughout. See
+[unified setup](unified-setup.md). The raw MSI has no after-install handoff.
+Prerequisite repair remains available through **Set up ADK and WinPE** in Builder.
 It downloads only the required Microsoft bootstrapper files, validates SHA-256
 and Authenticode, and extracts their original license terms. No installation
 starts while downloading or displaying the license.
 
-Both pinned bootstrapper files contain the same `eula.rtf`. Builder displays
+Both pinned bootstrapper files contain the same `eula.rtf`. Setup displays
 that complete, unmodified RTF with an unchecked acceptance checkbox. Only an
 explicit **Accept and install** action launches the elevated installation worker
 with `-LicensesAccepted`. Windows UAC consent is still required. Declining
@@ -21,7 +23,8 @@ The worker validates the packages again under a read lease, then runs ADK with
 installer, stops on errors or cancellation, reports exit 3010 as requiring a
 manual restart, and checks prerequisite readiness again at completion. Logs
 and downloaded setup files remain under the user's local application data in
-`EVAC/AdkSetup/<session>` for troubleshooting.
+`EVAC/SetupSessions/<session>` for unified setup, or `EVAC/AdkSetup/<session>`
+for Builder's prerequisite repair flow.
 
 ## Package provenance
 

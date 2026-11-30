@@ -545,7 +545,7 @@ $btnUpdateCheck.Add_Click({ Start-BuilderUpdate 'Check' })
 $btnUpdateInstall.Add_Click({
         if (-not $script:availableUpdate -or $script:process -or $script:updateProcess) { return }
         $answer = [System.Windows.Forms.MessageBox]::Show(
-            ('Download and install EVAC Builder {0}? Builder will close and Windows Installer will guide the upgrade. Your build files are kept. Windows may ask for administrator approval.' -f $script:availableUpdate.Version),
+            ('Download and install EVAC Builder {0}? Builder will close and setup will guide the upgrade. Your build files are kept. Windows may ask for administrator approval.' -f $script:availableUpdate.Version),
             'Update EVAC Builder', 'YesNo', 'Question')
         if ($answer -eq 'Yes') { Start-BuilderUpdate 'Download' }
     })

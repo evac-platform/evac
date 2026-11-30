@@ -9,6 +9,17 @@ Describe 'Microsoft ADK prerequisite setup' {
             }
         }
 
+        It 'replaces progress snapshots without leaving partial files or inventing percentages' {
+            $folder=Join-Path $TestDrive 'progress'
+            Write-ScoutSetupProgress $folder 'Downloading ADK' 'Getting Microsoft setup.'
+            Write-ScoutSetupProgress $folder 'Installing WinPE' 'Please wait.'
+            $progress=Get-Content (Join-Path $folder 'progress.json') -Raw|ConvertFrom-Json
+            $progress.Stage|Should -Be 'Installing WinPE'
+            $progress.State|Should -Be 'Running'
+            @($progress.PSObject.Properties.Name)|Should -Not -Contain 'Percent'
+            @(Get-ChildItem $folder -Filter '*.tmp').Count|Should -Be 0
+        }
+
         It 'passes the Windows Kits root to Microsoft instead of nesting another ADK directory' {
             Get-ScoutAdkKitRoot -AdkRoot (Join-Path $TestDrive 'Assessment and Deployment Kit') | Should -Be $TestDrive
             { Get-ScoutAdkKitRoot -AdkRoot (Join-Path $TestDrive 'unexpected') } | Should -Throw '*manual setup*'

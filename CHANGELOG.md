@@ -1,5 +1,15 @@
 # Changelog
 
+## Builder 1.1.6 -- 2026-11-30
+
+- Added a unified setup EXE with independent, checked-by-default choices to
+  install Windows ADK/WinPE and the build helper. Selected components install
+  within one setup flow, with the original license terms and administrator consent.
+- Setup shows the active download, verification and installation stage, an
+  animated activity bar and elapsed time. Errors retain logs and stop later steps.
+- Removed the MSI's after-install ADK handoff. The raw MSI remains available
+  for Builder-only deployment. In-app updates prefer the unified setup EXE.
+
 ## Builder 1.1.5 -- 2026-11-30
 
 - The MSI offers to open Builder and set up missing ADK prerequisites when it
