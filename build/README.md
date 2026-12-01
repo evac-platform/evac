@@ -2,7 +2,7 @@
 
 ## Current entry points
 
-The 1.2.5 source candidate adds `EVAC-Builder.exe` as the installed Windows
+The 1.2.6 source candidate adds `EVAC-Builder.exe` as the installed Windows
 launcher. It starts the existing UI in Windows PowerShell 5.1 without a console,
 with no elevation request or change to payload/build process ownership.
 
@@ -69,7 +69,7 @@ A second downloaded-set rollback, deliberate interruption/concurrency attacks,
 and wider Windows/media qualification remain separate. See
 [Builder evidence](../docs/qualification/builder-script-roots.md).
 
-Startup without a console is implemented in the 1.2.5 source candidate. The
+Startup without a console is implemented in the 1.2.6 source candidate. The
 published 1.2.4 retains the old startup behavior. This does not replace the
 recovery TUI or select a Prime GUI framework. See
 [native-launcher qualification](../docs/qualification/2026-12-01-builder-native-launcher.md).

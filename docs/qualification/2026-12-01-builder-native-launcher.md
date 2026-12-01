@@ -73,3 +73,22 @@ The installed test must confirm that opening and closing the Builder leaves no
 console or invisible launcher host, and that the existing selected script set,
 work/output data and update/build actions remain usable. No new recovery-media
 build or boot qualification is claimed for this Builder-only entry-point change.
+
+## Follow-up candidate 1.2.6
+
+Builder 1.2.5 was installed on the qualification machine. Read-only inspection
+confirmed one registered Builder product (1.2.5), one common Start Menu shortcut
+targeting the installed native executable without arguments, native version
+1.2.5.0 and a running window titled EVAC Builder 1.2.5. The setup log records
+successful removal of the prior product and recreation of that shortcut. A
+reported 1.1.7 search result was traced by the owner to a different PC; no
+installer defect was reproduced and no cache reset or extra cleanup was added.
+
+Candidate 1.2.6 keeps the launcher and hides healthy ADK/WinPE/helper details
+from the header. Missing prerequisites and inspection failures remain visible;
+the script version and update actions remain available. The version increment
+allows a major upgrade from the already installed 1.2.5 candidate. Scout remains
+1.2.1.2 with minimum Builder 1.2.4. Windows layout tests cover the collapsed
+healthy header and restoration of missing-prerequisite messages/actions.
+
+The 1.2.5-to-1.2.6 installed upgrade and final Start Menu/header check are pending.

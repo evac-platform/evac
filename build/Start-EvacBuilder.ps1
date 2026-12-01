@@ -78,15 +78,12 @@ function Update-Prerequisite {
     $script:adkFound = $script:prereq.Ready -and ($null -ne $script:adk)
     $notes = New-Object System.Collections.Generic.List[string]
     if ($inspectionError) { $notes.Add($inspectionError) }
-    $notes.Add('ADK folder: ' + $script:prereq.AdkRoot)
-    if ($script:prereq.DeploymentToolsFound) { $notes.Add('Windows ADK (Deployment Tools): found' + $(if ($script:adkVersion) { " (version $script:adkVersion)" } else { '' }) + '.') }
-    else { $notes.Add('Windows ADK (Deployment Tools): NOT found.') }
-    if ($script:prereq.WinPeAddonFound) { $notes.Add('Windows PE add-on for the ADK: found.') }
-    else { $notes.Add('Windows PE add-on for the ADK: NOT found. It is a separate Microsoft download that is installed after the ADK.') }
+    if (-not $script:prereq.DeploymentToolsFound) { $notes.Add('Windows ADK (Deployment Tools): NOT found.') }
+    if (-not $script:prereq.WinPeAddonFound) { $notes.Add('Windows PE add-on for the ADK: NOT found. It is a separate Microsoft download that is installed after the ADK.') }
     if (-not $script:prereq.Ready) { $notes.Add('Choose "Set up ADK and WinPE". EVAC downloads the Microsoft installers and asks you to accept their license terms.') }
-    if ($script:brokerReady) { $notes.Add('Build helper (elevation broker): installed.') }
-    else { $notes.Add('Build helper (elevation broker): not installed. Click "Install build helper..." (one time, asks for administrator approval), then "Check again".') }
+    if (-not $script:brokerReady) { $notes.Add('Build helper (elevation broker): not installed. Click "Install build helper..." (one time, asks for administrator approval), then "Check again".') }
     $status.Text = $notes -join [Environment]::NewLine
+    $status.Visible = $notes.Count -gt 0
     if ($script:adkFound -and ([string]::IsNullOrWhiteSpace($txtWim.Text) -or $txtWim.Text -ne $script:adk.BaseWim)) { $txtWim.Text = $script:adk.BaseWim }
     $ready = $script:adkFound -and $script:brokerReady
     $btnDownload.Visible = -not $script:prereq.Ready

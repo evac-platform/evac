@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Builder 1.2.5 adds a Windows-subsystem launcher for the installed shortcut
+- Hide the healthy ADK/WinPE/helper details above the Builder controls. Missing
+  prerequisites and inspection errors remain visible with their setup actions.
+
+- Builder 1.2.6 adds a Windows-subsystem launcher for the installed shortcut
   and setup's Open Builder action. It starts the existing Windows PowerShell
   5.1 UI without a console, preserves the caller token, and reports startup
   failures with a bounded diagnostic under the user's local application data.
@@ -11,7 +14,7 @@
 - Align current documentation with independent Builder/Scout releases,
   prerequisite replacement, verified script activation and remaining limits.
   Scope home-server/Ventoy moving and retention to the owner's personal lab.
-- Builder 1.2.4's console-free startup follow-up is implemented in the 1.2.5
+- Builder 1.2.4's console-free startup follow-up is implemented in the 1.2.6
   candidate; installed-shortcut qualification is recorded separately.
 
 ## Builder 1.2.4 and Scout scripts 1.2.1.2 -- 2026-11-30
@@ -103,6 +106,9 @@
   scroll when needed. Rechecking prerequisites and resizing recalculate the layout.
 
 ## Unreleased
+
+- Hide the healthy ADK/WinPE/helper details above the Builder controls. Missing
+  prerequisites and inspection errors remain visible with their setup actions.
 
 - Started the 1.2 stable line now that VHDX capture is confirmed: Scout
   (`Platform.Version`) and EVAC Builder are both 1.2.0. Scout 1.1.2 and

@@ -140,6 +140,7 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $script:adkFound | Should -BeFalse
         $script:brokerReady | Should -BeFalse
         $status.Text | Should -Match 'fixture worker failure'
+        $status.Visible | Should -BeTrue
         (Get-RequestProblem) -join ' ' | Should -Match 'could not resolve'
     }
 
@@ -341,6 +342,9 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $missingHeight = $header.Height
         Update-Prerequisite
         [System.Windows.Forms.Application]::DoEvents()
+        $status.Visible | Should -BeFalse
+        $status.Text | Should -BeNullOrEmpty
+        $scriptStatus.Visible | Should -BeTrue
         $actions.Visible | Should -BeFalse
         $header.Height | Should -BeLessThan $missingHeight
         $btnUpdateCheck.Visible | Should -BeTrue
@@ -355,5 +359,8 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $btnDownload.Visible | Should -BeTrue
         $btnInstall.Visible | Should -BeTrue
         $btnBroker.Visible | Should -BeFalse
+        $status.Visible | Should -BeTrue
+        $status.Text | Should -Match 'NOT found'
+        $status.Text | Should -Not -Match 'ADK folder:|: found|: installed'
     }
 }
