@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Record the user-configurable Ranger VHDX builder roadmap: official user-owned
+  Windows input, EVAC's own DISM trimmer, selected removals and signed INF drivers,
+  browser/Edge/WebView2 boundaries, build reporting and hardware validation goals.
+
 - Hide the healthy ADK/WinPE/helper details above the Builder controls. Missing
   prerequisites and inspection errors remain visible with their setup actions.
 
@@ -106,9 +110,6 @@
   scroll when needed. Rechecking prerequisites and resizing recalculate the layout.
 
 ## Unreleased
-
-- Hide the healthy ADK/WinPE/helper details above the Builder controls. Missing
-  prerequisites and inspection errors remain visible with their setup actions.
 
 - Started the 1.2 stable line now that VHDX capture is confirmed: Scout
   (`Platform.Version`) and EVAC Builder are both 1.2.0. Scout 1.1.2 and

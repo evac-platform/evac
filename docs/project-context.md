@@ -16,8 +16,10 @@ qualification records; it is not relabeled as a newer release.
 - **Builder 1.2.6** is the source candidate for startup without an initial
   PowerShell console. It keeps the current UI and caller privileges. See
   [candidate qualification](qualification/2026-12-01-builder-native-launcher.md).
-- **Ranger** is the planned Tiny11-based persistent Windows VHDX workstation
-  delivered through Ventoy. It has no implementation; Voyager is its old name.
+- **Ranger** is the planned user-configurable Windows VHDX builder: an official
+  user-supplied Windows ISO, EVAC's own DISM-based trimmer, selected removals and
+  signed INF drivers. See the [full requirements and validation target](roadmap.md#user-configurable-ranger-vhdx-builder--planned).
+  It has no implementation; Voyager is its old name.
 
 The owner selected the 1.2 source line after confirming VHDX capture. This does
 not create new exact-media boot evidence. The latest retained experimental

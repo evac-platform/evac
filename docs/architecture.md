@@ -7,8 +7,10 @@
   is the current console interface. **Prime GUI** is planned only.
 - **Scout** - the disposable WinPE environment, its build system and ISO/WIM
   outputs.
-- **Ranger** - planned Tiny11-based full Windows environment, delivered as a
-  persistent VHDX workstation via Ventoy. Roadmap only.
+- **Ranger** - planned user-configurable, trimmed full Windows environment,
+  built from the user's official Windows ISO as a persistent VHDX workstation.
+  EVAC will supply its own DISM-based trimmer, not a prebuilt Windows image.
+  See the [Ranger builder roadmap](roadmap.md#user-configurable-ranger-vhdx-builder--planned).
 - **Modes** - format providers. *Native DISM/WIM mode* is wired through the
   imaging provider interface; *Macrium Reflect 8 `.mrimg` mode* is its own
   service family. These are not yet unified behind a stable mode SDK, and no

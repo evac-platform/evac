@@ -65,14 +65,12 @@ Repository policy, PowerShell syntax and all 1,305 Windows PowerShell 5.1/Pester
 6.1.0 unit tests passed across 96 files in four independent process groups.
 There were no failures or failed containers. Linux CI checks the PR commit.
 
-## Remaining installed qualification
+## Installed qualification scope
 
-The candidate installer is delivered for the owner's 1.2.4-to-1.2.5 upgrade and
-Start Menu/finish-page checks; those are not yet claimed as passed.
-The installed test must confirm that opening and closing the Builder leaves no
-console or invisible launcher host, and that the existing selected script set,
-work/output data and update/build actions remain usable. No new recovery-media
-build or boot qualification is claimed for this Builder-only entry-point change.
+The initial 1.2.5 candidate was delivered for installed upgrade and shortcut
+checks. The final 1.2.6 installed results below supersede that pending gate.
+No new recovery-media build or boot qualification is claimed for this Builder
+entry-point and layout change.
 
 ## Follow-up candidate 1.2.6
 
@@ -91,7 +89,7 @@ allows a major upgrade from the already installed 1.2.5 candidate. Scout remains
 1.2.1.2 with minimum Builder 1.2.4. Windows layout tests cover the collapsed
 healthy header and restoration of missing-prerequisite messages/actions.
 
-The 1.2.5-to-1.2.6 installed upgrade and final Start Menu/header check are pending.
+The installed upgrade and final UI checks passed; see the installed results below.
 
 ### Verified 1.2.6 artifact
 
@@ -109,10 +107,29 @@ copies match. Read-only MSI inspection confirms 207 packaged files, native versi
 extracted native bytes matching staging. Its Upgrade table retains the product
 family and includes both 1.1.7 and 1.2.5 for removal; RemoveExistingProducts runs
 before InstallFiles. The product code differs from installed 1.2.5. This package
-inspection does not replace the pending installed-upgrade check.
+inspection is supplemented by the installed-upgrade check below.
 
 All 1,305 Windows PowerShell 5.1/Pester 6.1.0 tests passed again across 96 files,
 including all 15 layout cases and the native-launcher/setup coverage. Repository
 policy and PowerShell syntax passed. The Windows-only cases still need Windows;
-Linux CI covers the platform-independent cases. No 1.2.6 installed launch or new
-recovery-media boot test is claimed here.
+Linux CI covers the platform-independent cases. No new recovery-media boot test
+is claimed here.
+
+### Installed 1.2.6 results
+
+The owner installed 1.2.6 over the earlier candidate and confirmed that the UI
+opens correctly, the extra header details are gone, and no PowerShell window
+flashes. Read-only inspection confirms that both uninstall registration and the
+Windows Installer upgrade family contain only Builder 1.2.6. The common Start
+Menu shortcut points to the installed native launcher with no arguments and the
+correct working directory. Its SHA-256 matches the packaged launcher above.
+
+The selected script set remains 1.2.1.2 with its original archive digest; all 164
+files pass manifest/hash verification under the installed 1.2.6 shell. The
+legacy migration probes in both work and outputs retain their original hashes.
+The data root and script store retain explicit Administrators/SYSTEM full control
+and Users read/execute access; the existing work/output folders remain writable.
+Native lifecycle/failure tests, the actual 1.2.5 staged application and the
+installed 1.2.6 owner report establish the entry-point/layout scope. Setup's
+finish-page wiring is covered by the real handler test; no new recovery-image
+build, DISM assembly or hardware boot qualification is inferred from this work.
