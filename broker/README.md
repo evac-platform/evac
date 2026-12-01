@@ -16,7 +16,10 @@ for how the build layer consumes it.
 
 For booting and driving a built image in a Hyper-V qualification VM, see the
 separate [qualification VM broker](VM/README.md) — a sibling broker with its
-own queue and scheduled task, scoped to one fixed VM.
+own queue and scheduled task, scoped to one fixed VM. For running the
+host-side VHDX reader qualification without repeated UAC prompts, see the
+[host qualification broker](Host/README.md): one fixed fixture test, no
+restores and no physical disks.
 
 ## Install (one time, elevated)
 

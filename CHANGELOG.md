@@ -5,7 +5,11 @@
   `evac rollout -Mode Vhdx`. Verify source custody/file SHA-256, require matching
   capacity/sector size and explicit overwrite confirmation, restore sparse zeros
   and verify complete logical read-back. Keep the destination offline. Native
-  WinPE write/boot qualification and the separate host test broker remain pending.
+  WinPE write/boot qualification remains pending.
+- Add a separate host qualification broker (`broker/Host`): one fixed, disposable-fixture
+  `Test-VhdxReader` operation with no caller-supplied script, path or disk, a SHA-256
+  pinned payload and a protected queue. It cannot restore or open a physical disk. The
+  DISM broker and its ten-operation allowlist are unchanged.
 
 ## Builder 1.2.6 -- 2026-12-01
 

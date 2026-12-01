@@ -55,7 +55,8 @@ from an unelevated, unattended caller against a fixed Hyper-V VM named
 disk, and console screenshot/keyboard input), see the
 [qualification VM broker](../broker/VM/README.md); it is independent of the
 [DISM/Scout elevation broker](../broker/README.md) used to build the WIM
-itself. Run the embedded
+itself. Host-side VHDX reader checks that need elevation use the separate
+[host qualification broker](../broker/Host/README.md). Run the embedded
 `src/Qualification/Test-PrimePlatform.ps1` self-test to verify Windows
 PowerShell startup/version, Storage and DISM modules/cmdlets, WMI/CIM queries,
 core platform-module imports, raw keyboard input, plain-text console rendering,
