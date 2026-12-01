@@ -11,7 +11,10 @@ at runtime and are not distributed in the payload.
 The initial UI defaults the independent ADK/WinPE and helper checkboxes to true.
 It requires EVAC license acceptance, prepares missing ADK downloads if selected,
 then presents the actual Microsoft license before any system installation.
-Deselection skips that component. Readiness checks skip an existing ADK.
+Deselection skips that component. Readiness checks skip the matching supported
+ADK/WinPE version. A different registered version triggers an explicit replacement
+decision; both replacement downloads are prepared/verified before removal.
+Declining preserves the existing prerequisites and continues Builder-only setup.
 
 After consent, the launcher elevates itself and re-extracts its embedded payload
 into a unique folder under Program Files with an Administrators/SYSTEM-only DACL.

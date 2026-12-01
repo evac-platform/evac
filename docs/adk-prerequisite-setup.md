@@ -53,5 +53,9 @@ Microsoft documents component-specific installation in
 [Install the ADK offline](https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-offline-install)
 and [ADKSetup command-line syntax](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-8.1-and-8/dn621910(v=win.10)).
 The current signed bootstrapper help also describes `/norestart`. Automatic
-setup is limited to the 26100 family; it does not remove or migrate unrelated
-ADK installations. The downloaded-installer fallback remains available.
+setup targets the pinned 10.1.26100.9457 version. When registered ADK/WinPE
+bundles differ, setup asks whether to remove them and install the supported
+version. Replacement downloads are verified before removing anything; cached
+uninstallers must have valid Microsoft signatures. Declining preserves the
+existing ADK and permits Builder-only setup. Failures/restart requirements stop
+later steps. The downloaded-installer fallback remains available.

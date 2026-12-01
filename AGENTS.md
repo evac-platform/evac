@@ -7,8 +7,9 @@ These rules apply to the entire repository.
 - Preserve independent boundaries for bootstrap, launcher, shared capability
   modules, and plugins. Do not couple modules through hidden global state.
 - Prefer Windows PowerShell 5.1-compatible syntax and APIs. Document exceptions.
-- Keep the launcher framework undecided until an architecture decision is
-  accepted. Do not introduce a GUI framework as part of incidental work.
+- Preserve the accepted PowerShell console TUI boundary in ADR 0008. Prime GUI
+  framework selection remains undecided; the existing WinForms Builder is a
+  separate host application. Do not introduce a GUI framework incidentally.
 - Keep cross-platform validation separate from Windows-only ADK/DISM assembly.
 - Treat the WIM as the primary artifact and ISO generation as opt-in.
 - User preference (2026-11-25): after fixing a recovery-platform defect found
@@ -33,8 +34,13 @@ These rules apply to the entire repository.
 
 ## Licensing and artifacts
 
-- Do not add or fetch Windows PE, Windows/ADK files, drivers, Macrium software,
-  generated WIM/ISO files, or other proprietary/non-redistributable binaries.
+- Do not add Windows PE, Windows/ADK inputs, drivers, Macrium software,
+  generated WIM/ISO files, or other non-redistributable binaries to the repository.
+  The implemented, user-consented prerequisite installer may download pinned
+  Microsoft bootstrapper files into its installation cache for hash/signature
+  checks and license presentation. Installation requires license acceptance
+  and administrator consent. This is not permission to fetch arbitrary
+  Windows inputs, commit them, or bundle Microsoft payloads in EVAC releases.
 - Verify and document provenance, license, and redistribution rights before
   adding any dependency or bundled tool. GPL-3.0-or-later applies to project contributions.
 - Keep generated content under ignored build, staging, mount, test-result, or
@@ -47,7 +53,7 @@ These rules apply to the entire repository.
 - User build numbering preference (2026-11-29): future builds use `1.2.X`,
   incrementing X for each new build; small revisions use `1.2.X.Y`, starting Y
   at 1 and incrementing it within that build. Current Scout source version is
-  1.2.1.2 (prepared for the corrected live script-set release exercise); the next
+  1.2.1.2 (released and activated with Builder 1.2.4); the next
   unused full build is 1.2.2 (or 1.2.1.3 for a minor revision).
 - EVAC Builder is versioned independently (decided 2026-11-30) in
   `build/BuilderVersion.psd1` (three parts, e.g. `1.2.0`; Windows Installer
@@ -60,6 +66,10 @@ These rules apply to the entire repository.
   Name media `EVAC-Scout-<version>.wim` and `.iso`; do not append dates or `-rN`.
   Planning/review must not consume a version. Keep timestamps in provenance and
   qualification records, and preserve existing historical artifact names.
+- Owner's personal test setup only (clarified 2026-11-30): the home-server,
+  Ventoy, retention and moving instructions below govern work on the owner's
+  qualification environment. They are not EVAC product defaults or requirements
+  for other operators. Never add runtime enforcement of this personal layout.
 - User build retention/delivery preference (updated 2026-11-24): test only the latest
   build, and keep exactly one previous build as a fallback. After a replacement
   build passes artifact verification and boot testing, keep the current build

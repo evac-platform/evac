@@ -7,7 +7,7 @@ confirmation, fresh identities/geometry, and an empty target. It formats only
 the new partition and reuses guarded access-path assignment. Existing EFI is
 handled by selection/access-path commands; it is never reformatted by this flow.
 
-Queued restore optimization: `restore.inspect` and `restore.simulate` accept an
+Implemented restore verification reuse: `restore.inspect` and `restore.simulate` accept an
 optional `VerificationAttemptId`. Only a live restore-module attempt can reuse
 an image hash or WIM size inspection; arbitrary or serialized IDs fall back to
 fresh validation. The TUI owns the attempt lifecycle and releases it on all exit

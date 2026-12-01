@@ -8,6 +8,30 @@ The PR A candidate is Builder 1.2.1 after publication of `builder-v1.2.0`;
 Scout remains 1.2.0. The native results below retain their exact earlier source
 identity. Main was merged after PR #7 merged, without rebasing or force-pushing.
 
+## Current result -- 2026-11-30
+
+Builder 1.2.4 and Scout scripts 1.2.1.2 are released. The operator confirmed the
+corrected update flow worked. Read-only verification selected the downloaded
+1.2.1.2 set and verified all 164 files against its manifest. Source commit:
+`72428600ca9e0d469bf448083614348e58d82276`; ZIP SHA-256:
+`dfe489a69a9d8941aaa42efd57f3ccebf96da93f8b24319aedd0f227e768704b`.
+Store, version directory and state-file ACLs grant Administrators/SYSTEM full
+control and Users read/execute. Data canaries are unchanged.
+
+State Current is 1.2.1.2 and Previous is null because this is the first downloaded
+activation. The candidate's installed 1.2.1.1 baseline remains available; a
+second downloaded-set rollback and live interrupted/concurrent/adversarial
+activation are not established by this result. All 1,298 Windows tests and
+Linux CI passed. Offline behavior has mocked coverage; no live network cutoff
+or fresh applied-set WIM/ISO build is claimed.
+
+Public Builder 1.2.4 was rebuilt from the clean main tag at that same commit,
+bundling baseline scripts 1.2.1.2; its shell code matches the accepted candidate.
+Its MSI/setup and all GitHub asset digests were verified. See
+[public release hashes](../releases/builder-v1.2.4.md).
+The records below retain earlier source/artifact identities and their then-open
+cases; current results above supersede only the cases explicitly completed.
+
 ## PR A native results - 2026-11-30
 
 Source `51cfdf9973cd6162d98f46f70f966f6d2830d7c2` built a WIM through the

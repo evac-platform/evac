@@ -3,6 +3,12 @@
 - Status: Accepted
 - Date: 2026-09-03
 
+Naming update (2026-11-30): the module is now
+[`build/Scout.BuildPlanning.psd1`](../../build/Scout.BuildPlanning.psd1).
+The pre-EVAC name below records the original decision; ownership and runtime
+dependency boundaries are unchanged. Current execution is documented in
+[build design](../build.md).
+
 ## Decision
 
 Build-profile resolution and recovery-WIM plan construction belong to

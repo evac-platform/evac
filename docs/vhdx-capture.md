@@ -1,11 +1,15 @@
 # Offline server-to-VM VHDX capture
 
-Current status (2026-11-30): **operator testing in progress.** The 1.1.1 laptop
+Current status (2026-11-30): source is on the **1.2 line**, selected after the
+owner confirmed VHDX capture. Wider exact-media and recovery qualification
+continues. This does not reconstruct missing evidence from the older attempt:
+ The 1.1.1 laptop
 capture reached verification but remains in `.partial` staging without saved
 completion evidence. The operator reports passing structural checks and
 successful Hyper-V boot of that capture. Full source-byte comparison, final
 source restoration and publication remain unconfirmed. Power loss during
-verification is suspected, not established; a new capture with 1.1.1.1 is planned.
+verification was suspected, not established. Destination-local logging added in
+1.1.1.1 is part of current source for subsequent captures.
 See the [operator report](qualification/2026-11-29-operator-status.md).
 Retain the new capture's destination-local records through completion.
 
@@ -16,7 +20,7 @@ whole-disk workflow preserves partition tables, EFI/MSR/recovery partitions and
 data. It does not generalize Windows, resize disks, change BCD, create a VM, or
 extend the existing WIM image-set/restore contracts.
 
-The Windows PowerShell 5.1 full run passed 931 tests; subsequent focused
+At the November 4 checkpoint the full Windows PowerShell 5.1 run passed 931 tests; subsequent focused
 hardening checks also pass. Native GPT/MBR fixture capture with corrected
 source `6a0e257` passed full logical comparison, source restoration and publication.
 The r1 ISO passed all 18 artifact checks and exact-ISO boot/menu testing;

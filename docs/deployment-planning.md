@@ -31,13 +31,13 @@ binds the selected image index, exact path, recorded SHA-256 and size, and the
 current manifest hash. Actual image integrity and all stable target identities
 are revalidated by the executor immediately before mutation.
 
-The technician TUI exposes only this simulation boundary. It catalogs one
-explicit repository, binds the entered repository and target identities to a
-fresh storage inventory, derives target sizes from that snapshot, and refuses
-an active boot/system, offline, read-only, or otherwise unaddressable target.
-An existing-Windows replacement acknowledgement must be entered explicitly
-when applicable. The TUI displays the immutable plan but does not retain it,
-create a confirmation challenge, invoke deployment, or clear any target.
+The technician TUI catalogs an explicitly selected repository and accepts only
+an eligible generalized Image Set for Deployment. It reviews a guarded
+empty-target plan, obtains the workflow's exact confirmation, executes through
+shared commands and retains separate verification. Ordinary Windows volume
+captures belong in Restore Windows Volume. The UI implements no DISM/storage
+mutations, and an acknowledged existing Windows installation does not enable
+an unreviewed overwrite. See [the restore boundary](volume-restore.md).
 
 ## Summary and confirmation contract
 

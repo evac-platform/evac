@@ -3,6 +3,12 @@
 - Status: Accepted
 - Date: 2026-09-02
 
+Implementation update (2026-11-30): the supported profile now pins ADK/WinPE
+`10.1.26100.9457`, matching the consented prerequisite setup. The initial target
+below is retained as the decision's original checkpoint; exact-version/package
+validation remains mandatory. See the [current profile](../../build/profiles/EVAC-Scout.amd64.psd1)
+and [setup provenance](../adk-prerequisite-setup.md).
+
 ## Decision
 
 The first qualified build target is AMD64 Windows PE from Windows ADK

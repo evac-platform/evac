@@ -1,76 +1,70 @@
 # Build layer
 
-## Recorded candidate -- surveyed 2026-10-28
+## Current entry points
 
-The latest recorded candidate is `WinPE-Recovery-OverwriteRestore-20261020-r3`,
-built from clean source `12dd4fd`. It passed all 18 artifact checks and booted as
-an ISO in the disposable Generation 2 qualification VM, where both overwrite
-restore modes passed native integration. The restored source was a synthetic
-WinPE fixture; this does not qualify restored Windows boot. See the
-[qualification record](../docs/qualification/2026-10-20-restore-overwrite-vm.md)
-and [roadmap](../docs/roadmap.md) for remaining gates.
+EVAC Builder 1.2.4 is the Windows setup/MSI application. Scout scripts 1.2.1.2
+are independently versioned. See the [release guide](../docs/releases/builder-v1.2.4.md),
+[build design](../docs/build.md) and [current roadmap](../docs/roadmap.md).
 
-Current source also includes the read-only
-[machine capture assessment](../docs/machine-recovery.md), added 2026-10-28.
-It is not present in the recorded October 20 media. No machine-backup or
-machine-restore executor is included or qualified by that artifact record.
-The subsequent `storage.gpt-layout` metadata query is also source-only pending
-native disposable-VM qualification; see
-[GPT inspection](../docs/gpt-layout-inspection.md).
-`machine.capture.prepare` adds source/GPT/repository binding and aggregate
-capacity checks in current source, without creating staging or enabling capture.
-It is also absent from the recorded October 20 media.
+- `Start-EvacBuilder.ps1`: the existing WinForms Builder shell. It loads shell
+  modules from `BuilderRoot`; payload inspection and builds run in separate
+  unelevated Windows PowerShell 5.1 processes from the selected `ScriptSetRoot`.
+- `New-ScoutBuildPlan.ps1` and `Test-ScoutBuildPrerequisite.ps1`: read-only
+  planning and preflight, binding the resolved local WIM, ADK and build profile.
+- `Invoke-ScoutBuild.ps1`: confirmed staged-WIM assembly and opt-in ISO output.
+- `Test-ScoutBuildArtifact.ps1`: read-only checksum, provenance and payload checks.
+- `Scout.BuildElevationBroker.psm1`: client for the [ten fixed DISM operations](../broker/README.md).
+  The broker never runs build scripts. Normal image builds need no per-build UAC
+  once the helper is installed; setup and script activation still require consent.
 
-After replacement artifact verification and boot testing, keep the current build
-plus exactly one previous fallback. Retain local WIM/ISO and checksum/provenance
-sidecars under ignored `dist/`. Desktop and Ventoy receive only ISOs, without
-checksum sidecars; compare each copy's hash with `dist/`. Verify USB identity and
-the replacement hash before cleaning older builds, preserving captures,
-analytics, qualification records and other rescue tools. Test only the latest
-build; disconnected USB delivery/cleanup remains pending reconnection.
+Installed Builders select only approved, verified stable Scout release assets.
+They retain current/previous downloaded sets and the installed baseline, and
+build locally when offline. Source checkouts keep their local scripts. Browser,
+wireless and writable data paths come from Builder/data roots, never the selected
+script root. ProgramData root/script storage is read/execute for Users; work,
+wireless and outputs subfolders retain their intended writable permissions.
 
-## Assembly surface
+## Inputs and outputs
 
-Windows-only image assembly belongs here. The current build surface includes a
-read-only plan, a guarded staged-WIM executor, read-only preflight and artifact
-verification scripts, and an opt-in integration harness. Every entry requires
-an explicit user-supplied source or output path; no repository `boot.wim` is
-selected automatically. Confirmed builds additionally resolve the versioned
-AMD64 profile in `profiles/` against an explicit local WinPE optional-component
-root. `Scout.BuildPlanning` owns profiles and immutable plans,
-`Scout.ImageBuild` executes a confirmed plan, and
-`Scout.BuildElevationBroker` is their shared client for the
-[EVAC Scout elevation broker](../broker/README.md), which performs every
-DISM operation as SYSTEM so none of this needs an elevated session. See
-[`docs/build.md`](../docs/build.md).
+Builds require a supported local ADK/WinPE installation and the pinned
+AMD64/en-US profile, including WMI, NetFX, Scripting, PowerShell, DismCmdlets,
+StorageWMI and the required language/SecureStartup packages. Tools resolve beneath
+the selected ADK root; the Microsoft ADK shell shortcut and modified PATH are
+not required. The optional prerequisite installer downloads/verifies Microsoft
+bootstrappers and obtains license/administrator consent before installation.
+Microsoft inputs and wireless binaries are not bundled or committed.
 
-The build commands run from an ordinary, unelevated Windows PowerShell 5.1
-session once the [EVAC Scout elevation broker](../broker/README.md) is
-installed (`broker/Install-EvacScoutElevationBroker.ps1`, elevated, one time
-per build host) — see [`docs/build.md`](../docs/build.md#the-winpe-elevation-broker).
-`Scout.BuildElevationBroker.psm1` is the shared client every other
-`build/*.psm1` module uses for mounting, servicing, and inspecting WIMs, so
-there is no per-build UAC prompt. The build commands resolve `copype.cmd`,
-`MakeWinPEMedia.cmd`, the base WinPE WIM, and the optional-component tree
-directly beneath the configured or canonical ADK root. The tools do not need
-to be on `PATH`, and the Microsoft Deployment and Imaging Tools Environment
-shortcut is not required.
+WIM is primary; ISO is opt-in. Default names use the selected script version:
+`EVAC-Scout-<version>.wim` and `.iso`. See [generated output](../docs/generated-output.md).
+Assembly checks do not establish that media boots or recovery succeeds.
+Exact artifact/boot/hardware records live under `docs/qualification/`.
+The October 20 overwrite-restore and later media records remain historical
+checkpoints, not the current Builder/source version.
 
-The required AMD64 profile always includes WMI, NetFX, Scripting, PowerShell,
-DismCmdlets, and StorageWMI plus matching language packages. This is an
-enforced platform invariant, not an optional-component preference.
+Operators choose output and delivery destinations and verify copied artifacts.
+The owner's home-server/Ventoy moving and retention instructions apply only to
+that personal testing setup; see [retention and delivery](../docs/roadmap.md#retention-and-delivery).
+They are not enforced by the product. Preserve unrelated recovery content.
 
-`Invoke-ScoutBuild.ps1 -IncludeIso` optionally wraps the committed staged
-WIM in bootable ADK media and atomically publishes the requested ISO after the
-primary WIM, provenance, and checksum. ISO generation uses only the resolved
-local ADK and the candidate's own EFI boot files; it remains explicit and
-opt-in.
+## Optional browser and wireless packages
 
-The optional Chromium package can include the project's experimental PDH
-unavailable-counter adapter. Build it with
-`tools/Build-ScoutChromiumPdhFallback.ps1` and an explicitly supplied, pinned
-Windows Zig compiler, then pass its output directory as `-PdhFallbackRoot` to
-`tools/Prepare-ScoutChromium.ps1`. No compiler is downloaded by either tool;
-no native compiler or Windows DLL is bundled. The resulting package includes
-the adapter's own source and license notice and participates in normal payload
-hashes. See [compatibility preparation](../src/Browser/Compatibility/README.md).
+Installed packages carry the prepared Chromium bundle, source/license notices
+and optional project PDH adapter under `bundles/portable-chromium`. Source
+checkouts can prepare their own bundle; the build does not download Chromium.
+Wireless packages are prepared from each user's licensed Windows installation.
+See [browser preparation](../docs/portable-chromium.md),
+[adapter compatibility](../src/Browser/Compatibility/README.md) and
+[wireless limits](../docs/wlan-support.md). Hardware Wi-Fi association is still
+unqualified; wired recovery remains available.
+
+## Current qualification and future work
+
+The operator's legacy 1.1.7 migration and first scripts 1.2.1.2 activation passed
+on the corrected Builder 1.2.4 candidate. All 1,298 Windows unit tests passed.
+A second downloaded-set rollback, deliberate interruption/concurrency attacks,
+and wider Windows/media qualification remain separate. See
+[Builder evidence](../docs/qualification/builder-script-roots.md).
+
+A console-free startup launcher is planned for a later Builder revision. It is
+not part of 1.2.4, and does not replace the existing recovery TUI or select a
+Prime GUI framework.

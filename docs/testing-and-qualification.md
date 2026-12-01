@@ -13,15 +13,18 @@ directories, and documentation links.
 
 ## Level 2: Windows and ADK build
 
-On a supported elevated Windows host with legitimate local ADK/WinPE inputs:
+On a supported Windows host with legitimate local ADK/WinPE inputs and the
+installed DISM helper, normal builds run unelevated. Helper installation and
+marked native storage tests have their own administrator requirements:
 assemble the real WIM, validate every CAB before servicing, query the mounted
 image for every installed mandatory package, validate offline PowerShell files,
 exercise mount/unmount and
 failure cleanup, inspect the final image, verify provenance/SHA-256, and check
 for abandoned mounts. Never publish Microsoft-derived test artifacts.
 
-The first Windows-side environment validation established this
-non-host-specific baseline:
+The first Windows-side validation recorded this environment. These are its
+qualification conditions, not a requirement for that Windows edition on every
+host; current build-profile/version requirements remain mandatory:
 
 - Windows 11 Pro for Workstations;
 - Windows PowerShell 5.1;

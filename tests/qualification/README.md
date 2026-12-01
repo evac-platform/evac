@@ -1,6 +1,16 @@
 # Boot qualification
 
-## Current evidence -- surveyed 2026-10-28
+## Current evidence map
+
+Use the [current roadmap](../../docs/roadmap.md) and
+[qualification guide](../../docs/testing-and-qualification.md) for the current
+status. The operator subsequently reported physical uncompressed restore,
+Windows boot and sign-in; that does not relabel the exact synthetic fixture
+below. Scout 1.1.2's later media record has separate optical-source limits.
+Builder/script-update qualification is independent of WinPE boot evidence.
+The owner-lab retention link below does not impose a delivery layout on other users.
+
+## Historical fixture checkpoint -- surveyed 2026-10-28
 
 The latest recorded candidate, `OverwriteRestore-20261020-r3`, booted in the
 fixed disposable Generation 2 UEFI VM and passed native tests of partition
