@@ -199,6 +199,29 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         finally { $script:adkSetupProcess = $null }
     }
 
+    It 'requires an explicit Apply choice and lets Later decline the script offer' {
+        foreach ($choice in @('Later', 'Apply')) {
+            $script:offerChoice = $choice
+            $script:offerLabel = $null
+            $offerTimer = New-Object System.Windows.Forms.Timer
+            $offerTimer.Interval = 100
+            $offerTimer.Add_Tick({
+                $dialog = @([Windows.Forms.Application]::OpenForms | Where-Object Text -eq 'Script update')
+                if ($dialog.Count -eq 0) { return }
+                $script:offerLabel = $dialog[0].Controls[0].Text
+                $button = @($dialog[0].Controls | Where-Object Text -eq $script:offerChoice)[0]
+                $button.PerformClick()
+            })
+            try {
+                $offerTimer.Start()
+                $accepted = Show-ScriptUpdateOffer '1.2.1'
+                $accepted | Should -Be ($choice -eq 'Apply')
+                $script:offerLabel | Should -Be 'Scripts 1.2.1 available'
+            }
+            finally { $offerTimer.Stop(); $offerTimer.Dispose() }
+        }
+    }
+
     It 'collapses prerequisite actions when everything is installed and restores them if needed' {
         Mock Get-ScoutAdkPrerequisiteStatus {
             [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $true; Ready = $true }

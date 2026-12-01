@@ -245,6 +245,17 @@ namespace Evac {
         static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
         [DllImport("advapi32.dll", SetLastError=true)]
         static extern bool SetKernelObjectSecurity(SafeFileHandle handle, uint information, byte[] descriptor);
+        [DllImport("advapi32.dll", SetLastError=true)]
+        static extern bool GetKernelObjectSecurity(SafeFileHandle handle, uint information, byte[] descriptor, uint size, out uint needed);
+        [StructLayout(LayoutKind.Sequential)]
+        struct UnicodeString { public ushort Length, MaximumLength; public IntPtr Buffer; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct ObjectAttributes { public int Length; public IntPtr Root, Name; public uint Attributes; public IntPtr Security, Quality; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct IoStatus { public IntPtr Status; public UIntPtr Information; }
+        [DllImport("ntdll.dll")]
+        static extern int NtCreateFile(out SafeFileHandle handle, uint access, ref ObjectAttributes attributes, out IoStatus status, IntPtr allocation, uint fileAttributes, uint share, uint disposition, uint options, IntPtr ea, uint eaLength);
+        [DllImport("ntdll.dll")] static extern uint RtlNtStatusToDosError(int status);
         [DllImport("kernel32.dll", SetLastError=true)]
         static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int kind, out BasicInfo info, uint size);
         [StructLayout(LayoutKind.Sequential)]
@@ -256,11 +267,47 @@ namespace Evac {
             // do not establish Windows sharing constraints against renames.
             var handle = CreateFile(path, 0x60081, 1, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
             if (handle.IsInvalid) { handle.Dispose(); throw new Win32Exception(Marshal.GetLastWin32Error()); }
-            BasicInfo info;
-            if (!GetFileInformationByHandleEx(handle, 0, out info, (uint)Marshal.SizeOf(typeof(BasicInfo))) || (info.Attributes & 0x400) != 0) {
-                handle.Dispose(); throw new InvalidOperationException("Unsafe or unreadable migration path.");
-            }
+            try { Validate(handle); } catch { handle.Dispose(); throw; }
             return handle;
+        }
+        static void Validate(SafeFileHandle handle) {
+            BasicInfo info;
+            if (!GetFileInformationByHandleEx(handle, 0, out info, (uint)Marshal.SizeOf(typeof(BasicInfo))) || (info.Attributes & 0x400) != 0)
+                throw new InvalidOperationException("Unsafe or unreadable migration path.");
+        }
+        public static SafeFileHandle Child(SafeFileHandle parent, string name, byte[] descriptor) {
+            // RootDirectory binds the operation to the pinned directory object,
+            // not to a pathname a legacy writer could redirect between checks.
+            if (String.IsNullOrEmpty(name) || name.Length > 255 || name == "." || name == ".." || name.IndexOfAny(new [] { '\\', '/', ':' }) >= 0)
+                throw new ArgumentException("Expected one child name.");
+            Validate(parent);
+            IntPtr text = Marshal.StringToHGlobalUni(name), unicode = IntPtr.Zero, security = IntPtr.Zero;
+            try {
+                var value = new UnicodeString { Length = checked((ushort)(name.Length * 2)), MaximumLength = checked((ushort)((name.Length + 1) * 2)), Buffer = text };
+                unicode = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(UnicodeString)));
+                Marshal.StructureToPtr(value, unicode, false);
+                if (descriptor != null) { security = Marshal.AllocHGlobal(descriptor.Length); Marshal.Copy(descriptor, 0, security, descriptor.Length); }
+                var attributes = new ObjectAttributes { Length = Marshal.SizeOf(typeof(ObjectAttributes)), Root = parent.DangerousGetHandle(), Name = unicode, Attributes = 0x1040, Security = security };
+                SafeFileHandle handle; IoStatus status;
+                int result = NtCreateFile(out handle, 0x160081, ref attributes, out status, IntPtr.Zero, descriptor == null ? 0u : 0x10u, 1, descriptor == null ? 1u : 2u, descriptor == null ? 0x204020u : 0x204021u, IntPtr.Zero, 0);
+                if (result < 0) { if (handle != null) handle.Dispose(); throw new Win32Exception((int)RtlNtStatusToDosError(result)); }
+                try { Validate(handle); } catch { handle.Dispose(); throw; }
+                return handle;
+            }
+            finally {
+                Marshal.FreeHGlobal(text);
+                if (unicode != IntPtr.Zero) Marshal.FreeHGlobal(unicode);
+                if (security != IntPtr.Zero) Marshal.FreeHGlobal(security);
+                GC.KeepAlive(parent);
+            }
+        }
+        public static byte[] ReadSecurity(SafeFileHandle handle) {
+            uint needed;
+            GetKernelObjectSecurity(handle, 5, null, 0, out needed);
+            if (needed == 0 || needed > 1048576) throw new InvalidOperationException("Unreadable or oversized migration ACL.");
+            var descriptor = new byte[needed];
+            if (!GetKernelObjectSecurity(handle, 5, descriptor, needed, out needed)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            return descriptor;
         }
         public static void SetDacl(SafeFileHandle handle, byte[] descriptor) {
             if (!SetKernelObjectSecurity(handle, 0x80000004, descriptor)) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -278,9 +325,9 @@ function Open-ScoutScriptMigrationHandle {
 }
 
 function Assert-ScoutScriptStoreAcl {
-    param([Parameter(Mandatory)][string]$Path, [switch]$AllowInheritance)
+    param([Parameter(Mandatory)][string]$Path, [switch]$AllowInheritance, $Acl)
     Assert-ScoutScriptNoReparsePoint $Path
-    $acl = Get-Acl -LiteralPath $Path
+    if ($null -eq $Acl) { $Acl = Get-Acl -LiteralPath $Path }
     $trusted = @('S-1-5-18', 'S-1-5-32-544')
     $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
     if ($owner -notin $trusted -or (-not $AllowInheritance -and -not $acl.AreAccessRulesProtected)) { throw 'Script store has unsafe ownership or inherited permissions.' }
@@ -299,8 +346,7 @@ function Assert-ScoutScriptStoreAcl {
     }
 }
 
-function Set-ScoutScriptProtectedAcl {
-    param([Parameter(Mandatory)][string]$Path, $Handle)
+function New-ScoutScriptProtectedAcl {
     $acl = New-Object Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)
     $admins = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
@@ -310,6 +356,12 @@ function Set-ScoutScriptProtectedAcl {
         $identity = New-Object Security.Principal.SecurityIdentifier($sid)
         $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity, $rights, 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
     }
+    $acl
+}
+
+function Set-ScoutScriptProtectedAcl {
+    param([Parameter(Mandatory)][string]$Path, $Handle)
+    $acl = New-ScoutScriptProtectedAcl
     if ($Handle) { [Evac.ScriptStoreCustody]::SetDacl($Handle, $acl.GetSecurityDescriptorBinaryForm()) }
     else { Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop }
 }
@@ -319,7 +371,6 @@ function Initialize-ScoutScriptStore {
     $store = Get-ScoutScriptStoreRoot
     $data = Split-Path $store -Parent
     Assert-ScoutScriptNoReparsePoint $data
-    if (-not (Test-Path -LiteralPath $data)) { [void][IO.Directory]::CreateDirectory($data) }
     $handles = New-Object 'Collections.Generic.List[IDisposable]'
     $privileges = $null
     try {
@@ -328,45 +379,65 @@ function Initialize-ScoutScriptStore {
     # ACLs without taking ownership, and restore the token state on every exit.
     Initialize-ScoutScriptNativeTypes
     $privileges = [Evac.ScriptStoreCustody]::EnableMigrationPrivileges()
+    if (-not (Test-Path -LiteralPath $data)) {
+        # Windows PowerShell 5.1/.NET Framework creates the initial DACL atomically.
+        [void][IO.Directory]::CreateDirectory($data, (New-ScoutScriptProtectedAcl))
+    }
     $rootHandle = Open-ScoutScriptMigrationHandle $data
     $handles.Add($rootHandle)
-    $owner = (Get-Acl -LiteralPath $data).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    $rootAcl = New-Object Security.AccessControl.DirectorySecurity
+    $rootAcl.SetSecurityDescriptorBinaryForm([Evac.ScriptStoreCustody]::ReadSecurity($rootHandle))
+    $owner = $rootAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value
     if ($owner -notin @('S-1-5-18', 'S-1-5-32-544')) { throw 'EVAC data root is not administrator-owned; repair ownership before applying scripts.' }
+    $unsafe = [Security.AccessControl.FileSystemRights]'ChangePermissions,TakeOwnership,DeleteSubdirectoriesAndFiles'
+    foreach ($rule in $rootAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin @('S-1-5-18', 'S-1-5-32-544') -and
+            -not ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and ($rule.FileSystemRights -band $unsafe)) {
+            throw 'Legacy data-root rights exceed Modify; repair those permissions before applying scripts.'
+        }
+    }
     $storeHandle = $null
     if (Test-Path -LiteralPath $store) {
         Assert-ScoutScriptNoReparsePoint $store
-        $storeHandle = Open-ScoutScriptMigrationHandle $store
+        $storeHandle = [Evac.ScriptStoreCustody]::Child($rootHandle, 'ScriptSets', $null)
         $handles.Add($storeHandle)
-        $storeOwner = (Get-Acl -LiteralPath $store).GetOwner([Security.Principal.SecurityIdentifier]).Value
-        if ($storeOwner -notin @('S-1-5-18', 'S-1-5-32-544')) { throw 'An untrusted script store already exists. Nothing was activated.' }
+        $storeAcl = New-Object Security.AccessControl.DirectorySecurity
+        $storeAcl.SetSecurityDescriptorBinaryForm([Evac.ScriptStoreCustody]::ReadSecurity($storeHandle))
+        # A writable cache is never repaired into apparent trust.
+        Assert-ScoutScriptStoreAcl $store -Acl $storeAcl
     }
     # Preserve effective permissions on existing DATA children before removing
     # permissive inheritance from the parent. Never recurse into their contents.
     foreach ($child in @(Get-ChildItem -LiteralPath $data -Force)) {
         if ($child.Name -ieq 'ScriptSets') { continue }
         if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Data-root migration encountered a reparse point; no script update was applied.' }
-        $childHandle = Open-ScoutScriptMigrationHandle $child.FullName
+        $childHandle = [Evac.ScriptStoreCustody]::Child($rootHandle, $child.Name, $null)
         $handles.Add($childHandle)
-        $acl = Get-Acl -LiteralPath $child.FullName
+        $acl = New-Object Security.AccessControl.DirectorySecurity
+        $acl.SetSecurityDescriptorBinaryForm([Evac.ScriptStoreCustody]::ReadSecurity($childHandle))
         $acl.SetAccessRuleProtection($true, $true)
         [Evac.ScriptStoreCustody]::SetDacl($childHandle, $acl.GetSecurityDescriptorBinaryForm())
     }
     Set-ScoutScriptProtectedAcl $data -Handle $rootHandle
-    # Data child handles can now close: the protected parent cannot be replaced.
+    if ($null -eq $storeHandle) {
+        $storeHandle = [Evac.ScriptStoreCustody]::Child($rootHandle, 'ScriptSets', (New-ScoutScriptProtectedAcl).GetSecurityDescriptorBinaryForm())
+        $handles.Add($storeHandle)
+    }
+    # Keep a protected, pinned child present before releasing data handles: the
+    # root cannot become empty and acquire a reparse point via a legacy handle.
     foreach ($handle in $handles) {
         if ($handle -ne $rootHandle -and $handle -ne $storeHandle) { $handle.Dispose() }
     }
     foreach ($name in @('work', 'wlan-package', 'outputs')) {
         $path = Join-Path $data $name
         Assert-ScoutScriptNoReparsePoint $path
+        if (Test-Path -LiteralPath $path) { continue }
         [void][IO.Directory]::CreateDirectory($path)
         $acl = Get-Acl -LiteralPath $path
         $users = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
         $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($users, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
         Set-Acl -LiteralPath $path -AclObject $acl -ErrorAction Stop
     }
-    [void][IO.Directory]::CreateDirectory($store)
-    Set-ScoutScriptProtectedAcl $store -Handle $storeHandle
     # Existing cache contents are trusted only after their OWN ACLs and hashes
     # pass; do not repair an attacker-created payload into apparent trust.
     Assert-ScoutScriptStoreAcl $data

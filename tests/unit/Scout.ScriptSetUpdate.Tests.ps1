@@ -112,6 +112,19 @@ Describe 'Release script sets' {
             $acl.SetAccessRuleProtection($true, $true)
             [Evac.ScriptStoreCustody]::SetDacl($handle, $acl.GetSecurityDescriptorBinaryForm())
             (Get-Acl $path).AreAccessRulesProtected | Should -BeTrue
+            $child = [Evac.ScriptStoreCustody]::Child($handle, 'child', $acl.GetSecurityDescriptorBinaryForm())
+            try {
+                $security = New-Object Security.AccessControl.DirectorySecurity
+                $security.SetSecurityDescriptorBinaryForm([Evac.ScriptStoreCustody]::ReadSecurity($child))
+                $security.AreAccessRulesProtected | Should -BeTrue
+                { [IO.Directory]::Move((Join-Path $path 'child'), (Join-Path $path 'renamed')) } | Should -Throw
+                { [Evac.ScriptStoreCustody]::Child($handle, '../outside', $null) } | Should -Throw
+            }
+            finally { $child.Dispose() }
+            $target = Join-Path $TestDrive 'junction-target'
+            [void][IO.Directory]::CreateDirectory($target)
+            [void](New-Item -ItemType Junction -Path (Join-Path $path 'redirect') -Target $target)
+            { [Evac.ScriptStoreCustody]::Child($handle, 'redirect', $null) } | Should -Throw
         }
         finally { $handle.Dispose() }
         { [IO.Directory]::Move($path, ($path + '-moved')) } | Should -Not -Throw
