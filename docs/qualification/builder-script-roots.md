@@ -92,6 +92,15 @@ compilation, and verify success/failure exit codes. They do not inspect or
 mutate live ProgramData. No host MSI upgrade or live data-root ACL migration
 was performed; the complete installer/upgrade cases below remain open.
 
+The Builder 1.2.2 MSI built from clean source
+`d14f4565ffcb5fc34d2e84da19c6d540fd3078ab`, staging 206 files. SHA-256:
+`679499c0f71bb980fa1145f578424e13e0d570fd8a7725d47d8a2355bebd47a9`.
+Read-only inspection confirmed its embedded initializer is a deferred,
+non-impersonating executable action (MSI type 3074). After merging main, the
+Windows PowerShell 5.1 suite passed all 1,293 tests with no failed containers.
+The final first-startup baseline selection change also passed its 15-test
+updater suite. These are unit/bootstrap/packaging checks, not a live upgrade.
+
 Legacy root ACLs may give SYSTEM full control and Users Modify without giving
 Administrators WRITE_DAC. The elevated worker scopes backup/restore privileges
 to migration, preserves data-child ACLs by handle without taking ownership,
