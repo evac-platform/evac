@@ -31,6 +31,7 @@ Add-Type -AssemblyName System.Drawing
 $buildRoot = $PSScriptRoot
 Import-Module (Join-Path $buildRoot 'Scout.BuilderModel.psm1') -Force
 Import-Module (Join-Path $buildRoot 'Scout.BuilderUpdate.psm1') -Force
+Import-Module (Join-Path $buildRoot 'Scout.ScriptSetUpdate.psm1') -Force
 $roots = Get-ScoutBuilderRoots -BuilderRoot (Split-Path $buildRoot -Parent)
 $builderRoot = $roots.BuilderRoot
 $scriptSetRoot = $roots.ScriptSetRoot
@@ -41,6 +42,10 @@ $script:availableUpdate = $null
 $script:updateDownloading = $false
 $script:adkSetupProcess = $null
 $script:adkSetupInstalling = $false
+$script:scriptUpdateProcess = $null
+$script:scriptSetLease = $null
+$script:pendingBuild = $null
+$script:defaultBaseName = $null
 
 $script:adkRootOverride = $null
 $script:adk = $null
@@ -51,6 +56,7 @@ $brokerReady = $false
 $adkDownloadPage = 'https://learn.microsoft.com/windows-hardware/get-started/adk-install'
 
 function Update-Prerequisite {
+    Update-ScriptSelection
     $script:brokerReady = $false
     $script:prereq = if ($script:adkRootOverride) { Get-ScoutAdkPrerequisiteStatus -AdkRoot $script:adkRootOverride } else { Get-ScoutAdkPrerequisiteStatus }
     $script:adk = $null
@@ -59,12 +65,15 @@ function Update-Prerequisite {
     try {
         $inspection = Invoke-ScoutBuilderInspection -BuilderRoot $builderRoot -ScriptSetRoot $scriptSetRoot -AdkRoot $script:adkRootOverride
         $script:prereq = $inspection.Prerequisite
+        $script:selectedScriptVersion = $inspection.BaseName -replace '^EVAC-Scout-', ''
         $script:adk = $inspection.Adk
         $script:brokerReady = $inspection.BrokerReady
-        if ([string]::IsNullOrWhiteSpace($txtName.Text)) { $txtName.Text = $inspection.BaseName }
+        if ([string]::IsNullOrWhiteSpace($txtName.Text) -or $txtName.Text -eq $script:defaultBaseName) { $txtName.Text = $inspection.BaseName }
+        $script:defaultBaseName = $inspection.BaseName
     }
     catch { $inspectionError = $_.Exception.Message }
     if ($script:adk) { $script:adkVersion = [string]$script:adk.DetectedAdkVersion }
+    if ($script:selectedScriptVersion) { $scriptStatus.Text = 'Scripts ' + $script:selectedScriptVersion + ' (local)' }
     $script:adkFound = $script:prereq.Ready -and ($null -ne $script:adk)
     $notes = New-Object System.Collections.Generic.List[string]
     if ($inspectionError) { $notes.Add($inspectionError) }
@@ -236,6 +245,9 @@ foreach ($button in @($btnUpdateCheck, $btnUpdateInstall)) {
 $updateStatus = New-Label ('Builder ' + $builderVersion) 0 0
 $updateStatus.Margin = New-Object System.Windows.Forms.Padding(0, 6, 0, 6)
 $updateActions.Controls.Add($updateStatus)
+$scriptStatus = New-Label 'Scripts: installed baseline' 0 0
+$scriptStatus.Margin = New-Object System.Windows.Forms.Padding(12, 6, 0, 6)
+$updateActions.Controls.Add($scriptStatus)
 $header.Controls.Add($updateActions, 0, 2)
 
 $page = New-Object System.Windows.Forms.TableLayoutPanel
@@ -272,7 +284,7 @@ function Write-Log([string]$text) {
 }
 
 function Set-Busy([bool]$busy) {
-    $busy = $busy -or $null -ne $script:adkSetupProcess
+    $busy = $busy -or $null -ne $script:adkSetupProcess -or $null -ne $script:scriptUpdateProcess
     foreach ($c in @($btnReview, $btnBuild, $btnUsbCopy, $btnUsbRefresh, $btnWim, $btnOut, $chkBrowser, $chkWireless, $btnDownload, $btnInstall, $btnCheck, $btnLocate, $btnBroker)) {
         $c.Enabled = -not $busy
     }
@@ -292,7 +304,12 @@ function Get-RequestProblem {
     @($extra) + @($check.Problems)
 }
 
-function Start-BuildProcess([bool]$review) {
+function Start-BuildProcess([bool]$review, [bool]$skipScriptCheck = $false) {
+    if ($layout.IsInstalled -and -not $skipScriptCheck) {
+        $script:pendingBuild = $review
+        Start-ScriptUpdateCheck
+        return
+    }
     $problems = Get-RequestProblem
     if ($problems.Count -gt 0) {
         [void][System.Windows.Forms.MessageBox]::Show(($problems -join [Environment]::NewLine), 'Cannot start', 'OK', 'Warning')
@@ -310,6 +327,7 @@ function Start-BuildProcess([bool]$review) {
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $log.Clear()
+    Write-Log ('Using scripts ' + $script:selectedScriptVersion)
     Write-Log $(if ($review) { 'Reviewing the plan. Nothing is changed.' } else { 'Building. This takes several minutes; keep this window open.' })
     $script:process = [System.Diagnostics.Process]::Start($info)
     $script:stdoutTask = $script:process.StandardOutput.ReadLineAsync()
@@ -395,7 +413,7 @@ $chkWireless.Add_CheckedChanged({
             if ($answer -ne 'Yes') { $chkWireless.Checked = $false; return }
             Write-Log 'Preparing wireless support from this PC...'
             $form.Refresh()
-            $prepArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $builderRoot 'tools\Prepare-ScoutWlan.ps1'))
+            $prepArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $scriptSetRoot 'tools\Prepare-ScoutWlan.ps1'))
             $wlanDestination = if ($layout.IsInstalled) { $layout.WlanDestination } else { Join-Path $builderRoot 'work/wlan-package/bundle' }
             $prepArguments += @('-Destination', $wlanDestination)
             $prep = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
@@ -673,16 +691,115 @@ $form.Add_FormClosing({
             [void][System.Windows.Forms.MessageBox]::Show('Wait for the update download to finish before closing.', 'Update downloading', 'OK', 'Information')
             return
         }
-        if ($script:process -and -not $script:process.HasExited) {
+        if (($script:process -and -not $script:process.HasExited) -or $script:scriptUpdateProcess) {
             $e.Cancel = $true
             [void][System.Windows.Forms.MessageBox]::Show('A build is running. Wait for it to finish before closing.', 'Build running', 'OK', 'Information')
         }
     })
 
+function Update-ScriptSelection {
+    $selected = [pscustomobject]@{ Root = $builderRoot; Version = $null; Source = 'InstalledBaseline'; Warning = $null }
+    if ($layout.IsInstalled) { $selected = Resolve-ScoutScriptSet $builderRoot $builderVersion }
+    $newLease = $null
+    try {
+        $newLease = Open-ScoutScriptSetLease $selected.Root
+        if ($newLease) { [void](Test-ScoutScriptDirectory $selected.Root $selected.Version) }
+    }
+    catch {
+        if ($newLease) { $newLease.Dispose() }
+        $newLease = $null
+        $selected.Root = $builderRoot
+        $selected.Warning = $_.Exception.Message
+    }
+    if ($script:scriptSetLease) { $script:scriptSetLease.Dispose() }
+    $script:scriptSetLease = $newLease
+    $script:scriptSetRoot = $selected.Root
+    $script:buildScript = Join-Path $scriptSetRoot 'build/Invoke-ScoutBuild.ps1'
+    $script:selectedScriptVersion = $selected.Version
+    if ($selected.Warning) { Write-Log ('Using installed baseline: ' + $selected.Warning) }
+}
+
+function Show-ScriptUpdateOffer([string]$version) {
+    $offer = New-Object Windows.Forms.Form
+    $offer.Text = 'Script update'
+    $offer.Size = New-Object Drawing.Size(380, 150)
+    $offer.StartPosition = 'CenterParent'
+    $offer.Controls.Add((New-Label ('Scripts ' + $version + ' available') 15 15))
+    $apply = New-Button 'Apply' 130 55 100
+    $later = New-Button 'Later' 240 55 100
+    $apply.DialogResult = 'OK'; $later.DialogResult = 'Cancel'
+    $offer.Controls.AddRange(@($apply, $later))
+    $offer.CancelButton = $later
+    try { $offer.ShowDialog($form) -eq 'OK' } finally { $offer.Dispose() }
+}
+
+function Start-ScriptUpdateCheck {
+    if ($script:scriptUpdateProcess) { return }
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        (Join-Path $buildRoot 'Invoke-ScoutScriptSetUpdate.ps1'), '-Action', 'Check')
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    $info.Arguments = ConvertTo-ScoutProcessArgumentString $arguments
+    $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+    $script:scriptUpdateApplying = $false
+    try {
+        $script:scriptUpdateProcess = [Diagnostics.Process]::Start($info)
+        $script:scriptUpdateOutput = $script:scriptUpdateProcess.StandardOutput.ReadToEndAsync()
+        $script:scriptUpdateError = $script:scriptUpdateProcess.StandardError.ReadToEndAsync()
+        $script:scriptUpdateStarted = [DateTime]::UtcNow
+        Set-Busy $true
+        $scriptUpdateTimer.Start()
+    }
+    catch { Write-Log ('Script check unavailable: ' + $_.Exception.Message); Complete-ScriptUpdate }
+}
+
+function Complete-ScriptUpdate {
+    $script:scriptUpdateProcess = $null
+    $scriptUpdateTimer.Stop()
+    Update-Prerequisite
+    Set-Busy $false
+    if ($null -ne $script:pendingBuild) {
+        $review = [bool]$script:pendingBuild
+        $script:pendingBuild = $null
+        Start-BuildProcess $review $true
+    }
+}
+
+$scriptUpdateTimer = New-Object Windows.Forms.Timer
+$scriptUpdateTimer.Interval = 200
+$scriptUpdateTimer.Add_Tick({
+    $proc = $script:scriptUpdateProcess
+    if (-not $proc) { return }
+    if (-not $script:scriptUpdateApplying -and ([DateTime]::UtcNow - $script:scriptUpdateStarted).TotalSeconds -gt 240) { $proc.Kill() }
+    if (-not $proc.HasExited) { return }
+    try {
+        if ($script:scriptUpdateApplying) {
+            if ($proc.ExitCode -ne 0) { Write-Log 'Script update was not applied. Keeping the local set.' }
+        }
+        else {
+            if ($proc.ExitCode -ne 0) { throw 'The script check worker stopped.' }
+            $result = $script:scriptUpdateOutput.GetAwaiter().GetResult() | ConvertFrom-Json
+            Write-Log $result.Message
+            if ($result.Status -eq 'Available' -and (Show-ScriptUpdateOffer $result.Version)) {
+                $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                    (Join-Path $buildRoot 'Invoke-ScoutScriptSetUpdate.ps1'), '-Action', 'Apply', '-Version', $result.Version)
+                $script:scriptUpdateApplying = $true
+                $script:scriptUpdateProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe') -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList (ConvertTo-ScoutProcessArgumentString $arguments)
+                return
+            }
+        }
+    }
+    catch { Write-Log ('Script check/update unavailable: ' + $_.Exception.Message) }
+    finally { $proc.Dispose() }
+    Complete-ScriptUpdate
+})
+
 $form.Add_Shown({
         Update-Prerequisite; Update-UsbList
         if ($SetupPrerequisites -and -not $script:prereq.Ready) { Start-AdkSetup }
         else { Start-BuilderUpdate 'Check' }
+        if ($layout.IsInstalled) { Start-ScriptUpdateCheck }
     })
 
 if ($SmokeTest) {
@@ -691,6 +808,8 @@ if ($SmokeTest) {
     $timer.Dispose()
     $updateTimer.Dispose()
     $adkSetupTimer.Dispose()
+    $scriptUpdateTimer.Dispose()
+    if ($script:scriptSetLease) { $script:scriptSetLease.Dispose() }
     return
 }
 
@@ -711,3 +830,6 @@ if ($script:updateProcess) {
     $script:updateProcess.Dispose()
 }
 $form.Dispose()
+
+$scriptUpdateTimer.Dispose()
+if ($script:scriptSetLease) { $script:scriptSetLease.Dispose() }

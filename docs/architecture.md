@@ -362,6 +362,7 @@ See [portable Chromium](portable-chromium.md).
 The Builder window loads shell modules from `BuilderRoot` only. A separate
 unelevated Windows PowerShell inspection process imports the selected script
 set's build modules; the build process runs its entry point with explicit
-`PlatformRoot`. The baseline is currently the only selectable script set.
+`PlatformRoot`. Installed copies select verified approved release sets with current/previous
+fallback and an installed baseline; source checkouts keep their local set.
 Bundle discovery and writable data locations stay anchored to the Builder
 installation/data root. See [build design](build.md) for the contract.

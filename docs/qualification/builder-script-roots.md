@@ -71,6 +71,43 @@ unchanged; the Builder version is independent of Scout's 1.2.0.
 
 ## PR B Windows upgrade acceptance
 
+The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
+as the published 1.2.0 and legacy 1.1.x installations. The initial script-set
+metadata requires Builder 1.2.2. Scout remains 1.2.0; no release tag is created.
+
+The mocked release/activation tests and native disposable-directory tests pass
+under Windows PowerShell 5.1. They cover numeric versions, minimum Builder,
+official asset filtering, archive/file digests, offline worker output, corrupt
+state recovery, approved retry after interrupted publication, current/previous
+retention and refusal to prune a leased set. Native tests exercise child handles,
+rename denial, junction refusal and the real Apply/Later dialog. Packaging tests
+use clean committed disposable repositories with tags on main; dirty trees and
+tagged feature-only commits are refused.
+
+The MSI now embeds a dedicated initializer executable with its trusted
+controller source. It does not execute an installed script as SYSTEM or use
+LockPermissions on the legacy writable paths. Bootstrap tests compile the real
+wrapper with a harmless embedded function, exercise protected temporary
+compilation, and verify success/failure exit codes. They do not inspect or
+mutate live ProgramData. No host MSI upgrade or live data-root ACL migration
+was performed; the complete installer/upgrade cases below remain open.
+
+The Builder 1.2.2 MSI built from clean source
+`d14f4565ffcb5fc34d2e84da19c6d540fd3078ab`, staging 206 files. SHA-256:
+`679499c0f71bb980fa1145f578424e13e0d570fd8a7725d47d8a2355bebd47a9`.
+Read-only inspection confirmed its embedded initializer is a deferred,
+non-impersonating executable action (MSI type 3074). After merging main, the
+Windows PowerShell 5.1 suite passed all 1,293 tests with no failed containers.
+The final first-startup baseline selection change also passed its 15-test
+updater suite. These are unit/bootstrap/packaging checks, not a live upgrade.
+
+Legacy root ACLs may give SYSTEM full control and Users Modify without giving
+Administrators WRITE_DAC. The elevated worker scopes backup/restore privileges
+to migration, preserves data-child ACLs by handle without taking ownership,
+and opens/creates children relative to a pinned parent. Existing caches with
+unsafe ACLs and parent rights broader than the supported legacy Modify grant
+are refused. The cases below remain required before merge.
+
 - In an isolated fixture, install a 1.1.x MSI with its existing permissive EVAC
   data root. Populate work, wireless and output folders with canary files and
   representative existing outputs; retain their hashes and ACLs.

@@ -2,11 +2,20 @@
 
 ## Unreleased
 
+- Installed Builders offer verified stable Scout script releases independently
+  of MSI updates, with Apply/Later, minimum-Builder checks, protected staging,
+  atomic activation and current/previous fallback. Offline builds retain the
+  verified local set. Script-store ACL migration preserves existing data folders;
+  isolated Windows upgrade qualification remains required before release.
+- Add clean tagged-source script ZIP packaging and per-file SHA-256 manifests.
+- MSI setup uses an embedded initializer for checked data-root ACL migration,
+  with private compiler staging and preserved existing work/output permissions.
+
 - Separate the Builder shell root from its baseline script-set root. Payload
   inspection runs in an unelevated worker; builds receive the selected payload
   root explicitly. Browser, wireless and work paths remain rooted in the
-  Builder installation or data folder. Release downloads and ACL migration
-  are deferred to a separate change.
+  Builder installation or data folder. The release updater builds on this
+  separate root/process change.
 
 ## Builder 1.1.7 -- 2026-11-30
 

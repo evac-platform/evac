@@ -1,29 +1,87 @@
 # Build design
 
-## Builder shell and baseline script set
+## Builder shell and release script sets
 
-The window resolves two explicit roots. `BuilderRoot` owns the window, Builder
-version, setup and MSI updater, broker installer and optional bundle lookup.
-`ScriptSetRoot` owns media configuration, build entry points, profiles and
-runtime payload. At this stage the only set is the installed baseline, so both
-roots resolve to the same installation (or source checkout). No script release
-is discovered or downloaded, and no data-folder ACLs are changed.
+`BuilderRoot` owns the window, Builder version, MSI updater, ADK setup and broker
+installer. `ScriptSetRoot` owns media configuration, build entry points, profiles
+and runtime payload. The window imports shell modules only. Inspection and builds
+run in separate ordinary-user Windows PowerShell 5.1 processes. Builds receive
+an explicit `-PlatformRoot`; payload modules are never imported into the window.
 
-The window imports only shell modules. The shell-owned
-`build/Invoke-ScoutBuilderInspection.ps1` runs in a separate ordinary-user
-Windows PowerShell 5.1 process and imports payload modules from `ScriptSetRoot`.
-It returns ADK resolution, broker availability and the media basename as JSON.
-Inspection failures disable builds rather than selecting another root. Builds
-continue in a separate ordinary-user process, using that set's
-`build/Invoke-ScoutBuild.ps1` with explicit `-PlatformRoot`.
+Browser/wireless discovery and writable work/output paths continue to use the
+Builder installation or data root. They never derive from `ScriptSetRoot`.
+Source checkouts use their local payload and do not automatically activate
+release sets. Installed copies check on opening and before building. Check
+failure, offline operation and Later retain the verified local set; the window
+shows its script version. MSI updates remain independent.
 
-Chromium, wireless, work and output locations are independent inputs. Bundle
-discovery continues under `BuilderRoot` or the existing data root; wireless
-preparation receives an explicit destination there. Neither bundle discovery
-nor output placement derives from `ScriptSetRoot`. The DISM broker retains
-its ten fixed operations and does not execute these scripts.
+Only published stable `scout-v<version>` release attachments named exactly
+`EVAC-Scripts-<version>.zip` are accepted. The updater lists releases, validates
+the official asset URL and requires GitHub's `sha256:` digest before parsing or
+extracting the ZIP. The root `script-set.json` declares schema 1, Scout version,
+minimum Builder version, source commit and each payload file's path, size and
+SHA-256. It excludes itself; the archive digest authenticates it. Configuration,
+manifest and tag versions must agree. Three-part script versions compare as
+four parts with a zero revision; Builder versions remain three parts.
 
-Windows acceptance cases and the later ACL migration gate are recorded in
+The ZIP contains tracked source files under `launcher/`, `src/`, `schemas/`,
+`build/profiles/`, the build engine/validation/planning entry points and modules,
+`build/ScriptSet.psd1`, `tools/Prepare-ScoutWlan.ps1` and `LICENSE`. The accepted
+source extensions are ps1, psm1, psd1, cs, c, json and md. The precise allowlist
+is `Test-ScoutScriptPayloadPath` in the shell-owned updater module. Builder UI,
+version, MSI updater, ADK setup, release updater, installers, broker service and
+bundled third-party tools are excluded. Unknown ZIP entries, aliases, traversal,
+links, duplicate paths and size-limit violations are rejected.
+
+The highest newer stable candidate is verified before offering Apply/Later.
+An incompatible candidate is skipped, with the required Builder version shown.
+Apply opens the installed shell-owned updater with UAC. That worker independently
+re-fetches the exact release and verifies a fresh download into protected
+staging. It does not execute downloaded scripts, accept arbitrary destinations,
+or use the DISM broker. The broker's ten-operation allowlist is unchanged.
+
+Sets live in `C:\ProgramData\EVAC\ScriptSets\sets`. Protected store/root ACLs
+explicitly grant Administrators/SYSTEM full control and Users read/execute only.
+Migration preserves existing data-child permissions before protecting the root,
+including existing work/output content. Work, wireless and outputs subfolders
+remain writable. Unsafe ownership, reparses or open writer handles cause refusal.
+ACL migration uses pinned parent/child handles and temporarily scoped backup/
+restore privileges for legacy SYSTEM-owned roots; it does not take ownership
+of existing data. A pre-existing writable cache or legacy parent rights broader
+than Modify require administrator repair rather than automatic trust.
+MSI install/repair and consented activation use the same validated migration.
+The MSI carries its initializer and controller source in an embedded executable,
+not an installed or writable script path. It creates protected storage and the
+writable data subfolders without LockPermissions entries on legacy paths. Its
+PowerShell compiler uses a private temporary directory. An unsafe store is
+never loaded. MSI packaging references the installed Windows PowerShell 5.1
+assembly and .NET Framework compiler; neither OS component is redistributed.
+
+A complete verified version directory is published before atomically replacing
+`state.json`, which records current and one previous set. A backup state handles
+interrupted replacement. Startup verifies current, then previous, then the
+installed baseline; a newer installed baseline takes precedence over an older
+downloaded set. Staging/uncommitted directories are never selected. The updater
+can retry an interrupted publication only after another Apply decision, a fresh
+official download and complete re-verification of the existing directory.
+Each window
+holds a read lease on its selected set. An update that would prune a leased
+older set is refused until that window closes. Cleanup follows state commit.
+
+Package from a clean committed tree using:
+
+```powershell
+./installer/Build-EvacScriptSet.ps1
+```
+
+HEAD must be the matching `scout-v<version>` tag on a commit contained in local
+`main` or `origin/main`. Refresh refs before release packaging. The script archives
+committed bytes and adds the manifest, writing to ignored `dist/`. It never
+publishes or downloads branches. Attach the ZIP to the published release; clients
+require GitHub's resulting asset digest. No proprietary inputs or bundles enter
+this archive. Set `build/ScriptSet.psd1` MinimumBuilderVersion when contracts change.
+
+Windows acceptance and the 1.1.x writable-folder upgrade gate are recorded in
 [Builder root qualification](qualification/builder-script-roots.md).
 
 ## Build numbers and filenames
@@ -38,7 +96,7 @@ planning/review does not increment it. Builder default media names and CLI
 default output paths use this configured version.
 
 EVAC Builder has its own version in `build/BuilderVersion.psd1` (currently
-**1.2.1**, three parts only). It names `EVAC-Builder-<version>-x64.msi`, the
+**1.2.2**, three parts only). It names `EVAC-Builder-<version>-x64.msi`, the
 setup EXE, the `builder-v<version>` release tag and the window title, and it is
 bumped only for Builder releases, independently of `Platform.Version`. Runtime/provenance version and artifact
 names must agree. Dates remain in provenance and qualification records, and

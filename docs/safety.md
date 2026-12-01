@@ -369,7 +369,8 @@ that are disabled in the browser package's defaults. See
 
 Payload inspection and image builds run outside the Builder window in separate
 ordinary-user processes. The selected payload root does not select browser,
-wireless, work or output folders. The installed baseline is the only set in the
-initial separation change; release activation and ProgramData ACL migration
-remain deferred. The elevation broker runs only its fixed operations, never
+wireless, work or output folders. Release activation is an explicit Apply/Later decision. The elevated shell
+worker verifies files into protected ProgramData storage, without executing
+downloaded scripts. Unsafe ACLs/owners or redirected paths prevent loading;
+existing writable data-child permissions are preserved during migration. The elevation broker runs only its fixed operations, never
 build scripts. See [build design](build.md).

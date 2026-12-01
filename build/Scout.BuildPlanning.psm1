@@ -179,6 +179,16 @@ function Get-ScoutBuildIdentity {
         ChangedPaths = @()
         ChangedPathsTruncated = $false
     }
+    # Release sets have no .git. The protected, verified manifest binds their
+    # provenance to the committed release source rather than the Builder tree.
+    $releaseManifestPath = Join-Path $PlatformPath 'script-set.json'
+    if ((Test-Path -LiteralPath $releaseManifestPath) -and [string]::IsNullOrWhiteSpace($GitCommit)) {
+        $releaseManifest = Get-Content -LiteralPath $releaseManifestPath -Raw | ConvertFrom-Json
+        if ($releaseManifest.Version -cne $PlatformVersion -or $releaseManifest.SourceCommit -cnotmatch '^[a-f0-9]{40}$') {
+            throw 'Release script provenance does not match the selected payload.'
+        }
+        $GitCommit = $releaseManifest.SourceCommit
+    }
     $gitRoot = $script:ScoutBuildRepositoryRoot
     $gitMetadataPath = Join-Path $gitRoot '.git'
     $gitRepositoryAvailable = Test-Path -LiteralPath $gitMetadataPath

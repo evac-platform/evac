@@ -47,11 +47,18 @@
     <!-- Dedicated work folder: the only extra folder the elevation broker accepts. -->
     <DirectoryRef Id="EvacDataFolder">
       <Component Id="EvacDataFolderComponent" Guid="{6B0C2A55-0E35-4C2B-9B53-7E1F4F5C8A10}" Win64="yes">
-        <CreateFolder>
-          <Permission User="Users" GenericRead="yes" GenericWrite="yes" GenericExecute="yes" Delete="yes" />
-        </CreateFolder>
+        <!-- The embedded initializer validates and migrates the data root.
+             Never use LockPermissions on these legacy writable paths. -->
+        <CreateFolder />
       </Component>
     </DirectoryRef>
+
+    <Binary Id="EvacDataInitializerBinary" SourceFile="$(var.DataInitializerExe)" />
+    <CustomAction Id="InitializeEvacData" BinaryKey="EvacDataInitializerBinary" ExeCommand=""
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="InitializeEvacData" After="InstallFiles">NOT REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
 
     <DirectoryRef Id="StartMenuEvac">
       <Component Id="BuilderShortcutComponent" Guid="{3F7A9C1E-52D4-4B8A-A1C6-0D2E9B7F4A21}" Win64="yes">
