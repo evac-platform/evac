@@ -89,5 +89,12 @@ queue drain, so locked or replayed requests cannot cause an endless retry loop.
 
 Provisioning regressions exercise ACL decisions, refusal of a pre-created
 caller-owned script without touching its data/security, directory rename
-blocking, and simulated root/nested junctions before descent. Elevated fresh
-installation/update and the SYSTEM reader run remain qualification gates.
+blocking, and simulated root/nested junctions before descent.
+
+Windows qualification on 2026-12-01 passed an upgrade from broker 1.0.0, repeat
+installation of 1.0.1, unelevated access checks, the SYSTEM reader fixture (all
+eight checks), extra-property rejection and replay handling. Failed setup was
+also observed to leave the task disabled. The installer uses NullString.Value
+for File.Replace's optional backup path to avoid Windows PowerShell 5.1 treating
+null as an invalid empty path. Clean first-time installation remains a gate;
+WinPE destination writes and Windows boot remain separate qualification.

@@ -49,15 +49,20 @@ corrupt input, sparse zeros, short reads, write/read-back failure and cancellati
 The native reader fixture creates a small marked VHDX file and attaches it only
 read-only; it never opens a raw destination. It needs administrator privileges.
 An elevated attempt reached the reader but its test probe used an invalid
-single-byte raw read. The probe is corrected to a full sector; its elevated
-rerun and real WinPE destination-write/Windows-boot tests remain pending.
+single-byte raw read. The probe is corrected to a full sector. Its SYSTEM broker
+rerun passed on Windows on 2026-12-01; real WinPE destination-write and Windows
+boot tests remain pending.
 
 The separate [host-side qualification-only broker](../broker/Host/README.md) is
 implemented on its stacked feature branch. It runs one fixed disposable reader
 fixture from a protected payload and accepts no caller script, path, image or
 disk. Hardened setup rejects unsafe existing paths/ACLs and deploys fresh secured
-scripts. The existing DISM allowlist is unchanged. Elevated installation/update
-and the SYSTEM reader test remain unqualified; installation needs a separately
-reviewed administrator action. It never grants permission to restore host disks.
+scripts. The existing DISM allowlist is unchanged. On 2026-12-01, upgrading the
+existing broker and repeating installation passed, as did unelevated access
+checks, SYSTEM reader execution, extra-property rejection and replay handling.
+All eight reader checks passed, including a full-sector read, blocked source
+writes, unchanged source hash and released source handle. A clean first-time
+installation remains unqualified. Installation needs a reviewed administrator
+action. The broker never grants permission to restore host disks.
 
 See [implementation/qualification milestones](vhdx-restore-planning.md).

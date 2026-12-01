@@ -2,7 +2,9 @@
 
 Status: initial same-capacity implementation, 2026-12-01. VHDX capture is owner-confirmed successful.
 The [restore workflow](vhdx-restore.md) is implemented on the feature branch;
-physical-write/boot qualification and the requested host test broker remain pending.
+physical-write/boot qualification remains pending. The separate host test broker
+passed upgrade/reinstall, unelevated access and SYSTEM reader checks; clean
+first-time installation remains unqualified.
 This document sets the remaining work order and does not
 authorize writes to any disk.
 
