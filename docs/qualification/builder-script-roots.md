@@ -128,10 +128,17 @@ Its embedded MSI/version/checksums and delivered copies were verified. The
 bounded old-lifecycle fixture reproduced two offers and failed the regression;
 the corrected 15-test native UI suite passed, including delayed Later, queued
 callbacks during Apply handoff and cancelled elevation. No real elevated Apply
-was launched by those tests. Scout 1.2.1.1 is temporarily marked prerelease to
-withdraw it from automatic discovery. Scout 1.2.1.2 is prepared with minimum
+was launched by those tests. Scout 1.2.1.1 was initially marked prerelease, then
+unpublished at the operator's request. No public Builder 1.2.3 release or tag
+existed; its local installer copies were removed. Scout 1.2.1.2 is prepared with minimum
 Builder 1.2.4 for the next live exercise. The candidate installer is distinct
 from a future public Builder release, which must be built from its main tag.
+
+The operator installed Builder 1.2.4. Windows Installer reports 1.2.4 and the
+installed shell matches the tested candidate source. Work/output canary hashes
+and the protected root/store ACLs remain intact. Its Check worker reports
+bundled scripts 1.2.1.1 as current, with no active downloaded-set state. Live
+activation of the forthcoming 1.2.1.2 set remains pending publication.
 
 The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
 as the published 1.2.0 and legacy 1.1.x installations. The initial script-set

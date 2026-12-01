@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Prepare Scout 1.2.1.2 with minimum Builder 1.2.4 for the corrected live update
-  exercise. Scout 1.2.1.1 is temporarily a prerelease to stop automatic offers
-  in Builder 1.2.3. The new script set changes version metadata, with no
+  exercise. Scout 1.2.1.1 was unpublished after the Builder 1.2.3 dialog incident.
+  Defective local 1.2.3 installer copies were removed. The new set changes metadata, with no
   build-engine behavior changes and no newly qualified recovery media.
 
 - Builder 1.2.4 stops script-update polling while the Apply/Later dialog or
