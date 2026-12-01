@@ -45,6 +45,10 @@ explicitly grant Administrators/SYSTEM full control and Users read/execute only.
 Migration preserves existing data-child permissions before protecting the root,
 including existing work/output content. Work, wireless and outputs subfolders
 remain writable. Unsafe ownership, reparses or open writer handles cause refusal.
+ACL migration uses pinned parent/child handles and temporarily scoped backup/
+restore privileges for legacy SYSTEM-owned roots; it does not take ownership
+of existing data. A pre-existing writable cache or legacy parent rights broader
+than Modify require administrator repair rather than automatic trust.
 MSI repair no longer reapplies a writable root permission. Activation performs
 migration; a store with unsafe ACLs is never loaded.
 
@@ -52,7 +56,10 @@ A complete verified version directory is published before atomically replacing
 `state.json`, which records current and one previous set. A backup state handles
 interrupted replacement. Startup verifies current, then previous, then the
 installed baseline; a newer installed baseline takes precedence over an older
-downloaded set. Staging/uncommitted directories are never selected. Each window
+downloaded set. Staging/uncommitted directories are never selected. The updater
+can retry an interrupted publication only after another Apply decision, a fresh
+official download and complete re-verification of the existing directory.
+Each window
 holds a read lease on its selected set. An update that would prune a leased
 older set is refused until that window closes. Cleanup follows state commit.
 

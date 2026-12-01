@@ -58,6 +58,30 @@ results establish WIM assembly, not boot qualification or release approval.
 
 ## PR B Windows upgrade acceptance
 
+The mocked release/activation tests and native disposable-directory tests pass
+under Windows PowerShell 5.1. They cover numeric versions, minimum Builder,
+official asset filtering, archive/file digests, offline worker output, corrupt
+state recovery, approved retry after interrupted publication, current/previous
+retention and refusal to prune a leased set. Native tests exercise child handles,
+rename denial, junction refusal and the real Apply/Later dialog. Packaging tests
+use clean committed disposable repositories with tags on main; dirty trees and
+tagged feature-only commits are refused.
+
+The MSI built from clean source `0dbe63e65676300ebefeef046ec986d7a3e5f716`
+staged 206 files and compiled the scoped data-folder permissions. SHA-256:
+`9009da445d523d31ff54a882b924225f5eea9d8dfc5eac5a2d6e9a422b2d207c`.
+This is a packaging check, not an installed updater qualification. Later
+source changes add verified retry of uncommitted version directories and
+state-file ACL validation; they require the same upgrade acceptance below.
+No host MSI upgrade or live data-root ACL migration was performed.
+
+Legacy root ACLs may give SYSTEM full control and Users Modify without giving
+Administrators WRITE_DAC. The elevated worker scopes backup/restore privileges
+to migration, preserves data-child ACLs by handle without taking ownership,
+and opens/creates children relative to a pinned parent. Existing caches with
+unsafe ACLs and parent rights broader than the supported legacy Modify grant
+are refused. The cases below remain required before merge.
+
 - In an isolated fixture, install a 1.1.x MSI with its existing permissive EVAC
   data root. Populate work, wireless and output folders with canary files and
   representative existing outputs; retain their hashes and ACLs.

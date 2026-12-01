@@ -214,6 +214,12 @@ Describe 'Release script sets' {
                     if ($version -eq '1.2.2') {
                         (Install-ScoutScriptSet $version $baseline).Version | Should -Be '1.2.2'
                         (Get-ScoutScriptState $store).Previous.Version | Should -Be '1.2.1'
+                        # Simulate the directory publication succeeding while
+                        # activation was interrupted. Startup stays on 1.2.1;
+                        # a newly approved retry must safely reuse verified 1.2.2.
+                        Write-ScoutScriptState $store ([pscustomobject]@{SchemaVersion=1;Current=$record;Previous=$null})
+                        (Resolve-ScoutScriptSet $baseline '1.2.0').Version | Should -Be '1.2.1'
+                        (Install-ScoutScriptSet $version $baseline).Version | Should -Be '1.2.2'
                     }
                     else {
                         { Install-ScoutScriptSet $version $baseline } | Should -Throw

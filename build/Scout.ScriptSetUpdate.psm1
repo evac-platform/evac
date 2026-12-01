@@ -327,7 +327,7 @@ function Open-ScoutScriptMigrationHandle {
 function Assert-ScoutScriptStoreAcl {
     param([Parameter(Mandatory)][string]$Path, [switch]$AllowInheritance, $Acl)
     Assert-ScoutScriptNoReparsePoint $Path
-    if ($null -eq $Acl) { $Acl = Get-Acl -LiteralPath $Path }
+    if ($null -eq $Acl) { $Acl = Get-Acl -LiteralPath $Path -ErrorAction Stop }
     $trusted = @('S-1-5-18', 'S-1-5-32-544')
     $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
     if ($owner -notin $trusted -or (-not $AllowInheritance -and -not $acl.AreAccessRulesProtected)) { throw 'Script store has unsafe ownership or inherited permissions.' }
@@ -476,7 +476,12 @@ function Resolve-ScoutScriptSet {
         Assert-ScoutScriptStoreAcl (Join-Path $store 'leases')
         # Try both states, including the backup if a valid JSON state names bad files.
         foreach ($stateName in @('state.json', 'state.previous.json')) {
-            try { $state = Get-Content -LiteralPath (Join-Path $store $stateName) -Raw -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+            try {
+                $statePath = Join-Path $store $stateName
+                Assert-ScoutScriptStoreAcl $statePath -AllowInheritance
+                $state = Get-Content -LiteralPath $statePath -Raw -ErrorAction Stop | ConvertFrom-Json
+            }
+            catch { continue }
             if ($state.SchemaVersion -ne 1) { continue }
             foreach ($record in @($state.Current, $state.Previous)) {
                 if ($null -eq $record) { continue }
@@ -541,9 +546,20 @@ function Install-ScoutScriptSet {
         else { [void][IO.Directory]::CreateDirectory($leases); Set-ScoutScriptProtectedAcl $leases }
         $directory = $Version + '-' + $release.Sha256
         $destination = Join-Path $sets $directory
-        if (Test-Path -LiteralPath $destination) { throw 'A script version directory already exists; retained for inspection.' }
-        [IO.File]::WriteAllText((Join-Path $leases ($directory + '.lock')), '')
         $record = [pscustomobject]@{ Version = $Version; Directory = $directory; ManifestSha256 = (Get-FileHash (Join-Path $unpacked 'script-set.json') -Algorithm SHA256).Hash.ToLowerInvariant(); ArchiveSha256 = $release.Sha256 }
+        $reuse = Test-Path -LiteralPath $destination
+        if ($reuse) {
+            # A crash after directory publication but before the state commit
+            # leaves an unselected directory. Reuse only after renewed consent,
+            # a fresh official download and full ACL/manifest/file verification.
+            Assert-ScoutScriptStoreAcl $destination
+            foreach ($item in @(Get-ChildItem -LiteralPath $destination -Recurse -Force -ErrorAction Stop)) {
+                Assert-ScoutScriptStoreAcl $item.FullName -AllowInheritance
+            }
+            [void](Test-ScoutScriptDirectory $destination $Version $record.ManifestSha256)
+        }
+        $leasePath = Join-Path $leases ($directory + '.lock')
+        if (-not (Test-Path -LiteralPath $leasePath)) { [IO.File]::WriteAllText($leasePath, '') }
         $previous = $null
         if ($selected.Source -eq 'Downloaded') { $previous = $selected.Record }
         $obsolete = @()
@@ -556,7 +572,7 @@ function Install-ScoutScriptSet {
             $cleanupLeases.Add([IO.File]::Open((Join-Path $leases ($folder.Name + '.lock')), 'Open', 'ReadWrite', 'None'))
             $obsolete += $folder.FullName
         }
-        [IO.Directory]::Move($unpacked, $destination)
+        if (-not $reuse) { [IO.Directory]::Move($unpacked, $destination) }
         Write-ScoutScriptState $store ([pscustomobject]@{ SchemaVersion = 1; Current = $record; Previous = $previous })
         foreach ($folder in $obsolete) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction Stop }
         Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction Stop
