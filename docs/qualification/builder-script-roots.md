@@ -110,6 +110,36 @@ reports bundled scripts 1.2.1 as current. Scout 1.2.1.1 is prepared as the next
 version for the still-pending live Apply/Later activation exercise; its manifest
 requires Builder 1.2.3. No script activation is established by these checks.
 
+The live 1.2.1.1 offer exposed a modal timer re-entry defect in Builder 1.2.3:
+the 200 ms completion timer remained active during ShowDialog and repeatedly
+opened the same offer. The operator closed the windows and the remaining
+Builder process was stopped. No active downloaded-set state was present.
+Builder 1.2.4 stops polling and guards the handler before opening a modal
+dialog or requesting elevation, restarting only after the Apply worker is
+assigned. Native UI regression coverage holds the real offer open across
+several polling intervals, bounds the defective case at two dialogs, and
+checks Apply handoff and cancelled elevation without launching an installer.
+Actual installed Apply/Later activation remains pending.
+
+The corrected Builder 1.2.4 installer candidate was built from clean commit
+`cd52c275a0f12a3d077be75c766fea230d2c159d`, bundling scripts 1.2.1.1. Setup
+SHA-256: `db1008b591bbe71333dc4b502856dd0842303876363b6346bc9afda609ef8e88`.
+Its embedded MSI/version/checksums and delivered copies were verified. The
+bounded old-lifecycle fixture reproduced two offers and failed the regression;
+the corrected 15-test native UI suite passed, including delayed Later, queued
+callbacks during Apply handoff and cancelled elevation. No real elevated Apply
+was launched by those tests. Scout 1.2.1.1 was initially marked prerelease, then
+unpublished at the operator's request. No public Builder 1.2.3 release or tag
+existed; its local installer copies were removed. Scout 1.2.1.2 is prepared with minimum
+Builder 1.2.4 for the next live exercise. The candidate installer is distinct
+from a future public Builder release, which must be built from its main tag.
+
+The operator installed Builder 1.2.4. Windows Installer reports 1.2.4 and the
+installed shell matches the tested candidate source. Work/output canary hashes
+and the protected root/store ACLs remain intact. Its Check worker reports
+bundled scripts 1.2.1.1 as current, with no active downloaded-set state. Live
+activation of the forthcoming 1.2.1.2 set remains pending publication.
+
 The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
 as the published 1.2.0 and legacy 1.1.x installations. The initial script-set
 metadata requires Builder 1.2.2. Scout remains 1.2.0; no release tag is created.

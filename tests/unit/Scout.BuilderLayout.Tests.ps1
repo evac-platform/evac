@@ -222,6 +222,111 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         }
     }
 
+    It 'keeps one real update offer open across multiple polling intervals' {
+        $script:scriptUpdateApplying = $false
+        $script:scriptUpdateStarted = [DateTime]::UtcNow
+        $script:checkDisposals = 0
+        $worker = [pscustomobject]@{ HasExited=$true; ExitCode=0 }
+        $worker | Add-Member ScriptMethod Dispose { $script:checkDisposals++ }
+        $script:scriptUpdateProcess = $worker
+        $completion = New-Object 'Threading.Tasks.TaskCompletionSource[string]'
+        $completion.SetResult('{"Status":"Available","Version":"1.2.1.1","Message":"Scripts 1.2.1.1 available"}')
+        $script:scriptUpdateOutput = $completion.Task
+        $script:maxOffers = 0
+        $script:pollingDuringOffer = $false
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $observer = New-Object Windows.Forms.Timer
+        $observer.Interval = 50
+        $observer.Add_Tick({
+            $dialogs = @([Windows.Forms.Application]::OpenForms | Where-Object Text -eq 'Script update')
+            $script:maxOffers = [Math]::Max($script:maxOffers, $dialogs.Count)
+            if ($dialogs.Count -gt 0 -and $scriptUpdateTimer.Enabled) { $script:pollingDuringOffer = $true }
+            # A broken handler is bounded at two dialogs rather than flooding
+            # the desktop. Otherwise leave the real dialog open for many ticks.
+            if ($dialogs.Count -ge 2 -or $watch.ElapsedMilliseconds -gt 1000) {
+                [array]::Reverse($dialogs)
+                foreach ($dialog in $dialogs) { $dialog.DialogResult = 'Cancel'; $dialog.Close() }
+            }
+        })
+        try {
+            $observer.Start()
+            $scriptUpdateTimer.Start()
+            while ($script:scriptUpdateProcess -and $watch.ElapsedMilliseconds -lt 5000) {
+                [Windows.Forms.Application]::DoEvents()
+                Start-Sleep -Milliseconds 10
+            }
+            $script:maxOffers | Should -Be 1
+            $script:pollingDuringOffer | Should -BeFalse
+            $script:checkDisposals | Should -Be 1
+            $script:scriptUpdateProcess | Should -BeNullOrEmpty
+            $scriptUpdateTimer.Enabled | Should -BeFalse
+            $script:scriptUpdateHandling | Should -BeFalse
+        }
+        finally { $observer.Stop(); $observer.Dispose(); $watch.Stop(); $scriptUpdateTimer.Stop() }
+    }
+
+    It 'resumes polling only for the accepted Apply worker and completes it once' {
+        $script:scriptUpdateApplying = $false
+        $script:scriptUpdateStarted = [DateTime]::UtcNow
+        $worker = [pscustomobject]@{ HasExited=$true; ExitCode=0 }
+        $worker | Add-Member ScriptMethod Dispose { }
+        $script:scriptUpdateProcess = $worker
+        $completion = New-Object 'Threading.Tasks.TaskCompletionSource[string]'
+        $completion.SetResult('{"Status":"Available","Version":"1.2.1.1","Message":"Scripts available"}')
+        $script:scriptUpdateOutput = $completion.Task
+        $script:applyDisposals = 0
+        $script:applyWorker = [pscustomobject]@{ HasExited=$false; ExitCode=0 }
+        $script:applyWorker | Add-Member ScriptMethod Dispose { $script:applyDisposals++ }
+        Mock Show-ScriptUpdateOffer {
+            $scriptUpdateTimer.Enabled | Should -BeFalse
+            $script:scriptUpdateHandling | Should -BeTrue
+            # Simulate a queued callback during the modal message loop.
+            Receive-ScriptUpdate
+            return $true
+        }
+        Mock Start-Process {
+            $scriptUpdateTimer.Enabled | Should -BeFalse
+            $script:scriptUpdateHandling | Should -BeTrue
+            Receive-ScriptUpdate
+            $script:applyWorker
+        }
+        $scriptUpdateTimer.Start()
+        Receive-ScriptUpdate
+        $script:scriptUpdateProcess | Should -Be $script:applyWorker
+        $scriptUpdateTimer.Enabled | Should -BeTrue
+        $script:scriptUpdateHandling | Should -BeFalse
+        Should -Invoke Show-ScriptUpdateOffer -Exactly 1
+        Should -Invoke Start-Process -Exactly 1 -ParameterFilter { $Verb -eq 'RunAs' -and $WindowStyle -eq 'Hidden' }
+        $script:applyWorker.HasExited = $true
+        Receive-ScriptUpdate
+        $script:applyDisposals | Should -Be 1
+        $script:scriptUpdateProcess | Should -BeNullOrEmpty
+        $scriptUpdateTimer.Enabled | Should -BeFalse
+        Should -Invoke Show-ScriptUpdateOffer -Exactly 1
+    }
+
+    It 'stops polling and returns to the local set when elevation is cancelled' {
+        $script:scriptUpdateApplying = $false
+        $script:scriptUpdateStarted = [DateTime]::UtcNow
+        $script:checkDisposals = 0
+        $worker = [pscustomobject]@{ HasExited=$true; ExitCode=0 }
+        $worker | Add-Member ScriptMethod Dispose { $script:checkDisposals++ }
+        $script:scriptUpdateProcess = $worker
+        $completion = New-Object 'Threading.Tasks.TaskCompletionSource[string]'
+        $completion.SetResult('{"Status":"Available","Version":"1.2.1.1","Message":"Scripts available"}')
+        $script:scriptUpdateOutput = $completion.Task
+        Mock Show-ScriptUpdateOffer { $true }
+        Mock Start-Process { throw 'Elevation cancelled by user.' }
+        $scriptUpdateTimer.Start()
+        Receive-ScriptUpdate
+        $script:checkDisposals | Should -Be 1
+        $script:scriptUpdateProcess | Should -BeNullOrEmpty
+        $scriptUpdateTimer.Enabled | Should -BeFalse
+        $script:scriptUpdateHandling | Should -BeFalse
+        $log.Text | Should -Match 'Elevation cancelled by user'
+        Should -Invoke Start-Process -Exactly 1
+    }
+
     It 'collapses prerequisite actions when everything is installed and restores them if needed' {
         Mock Get-ScoutAdkPrerequisiteStatus {
             [pscustomobject]@{ AdkRoot = 'C:\ADK'; DeploymentToolsFound = $true; WinPeAddonFound = $true; Ready = $true }

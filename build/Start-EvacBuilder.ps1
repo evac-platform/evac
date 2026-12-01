@@ -43,6 +43,7 @@ $script:updateDownloading = $false
 $script:adkSetupProcess = $null
 $script:adkSetupInstalling = $false
 $script:scriptUpdateProcess = $null
+$script:scriptUpdateHandling = $false
 $script:scriptSetLease = $null
 $script:pendingBuild = $null
 $script:defaultBaseName = $null
@@ -766,13 +767,16 @@ function Complete-ScriptUpdate {
     }
 }
 
-$scriptUpdateTimer = New-Object Windows.Forms.Timer
-$scriptUpdateTimer.Interval = 200
-$scriptUpdateTimer.Add_Tick({
+function Receive-ScriptUpdate {
+    if ($script:scriptUpdateHandling) { return }
     $proc = $script:scriptUpdateProcess
     if (-not $proc) { return }
     if (-not $script:scriptUpdateApplying -and ([DateTime]::UtcNow - $script:scriptUpdateStarted).TotalSeconds -gt 240) { $proc.Kill() }
     if (-not $proc.HasExited) { return }
+    # ShowDialog and elevation both pump Windows messages. Stop polling before
+    # either can re-enter this handler for the same completed check worker.
+    $script:scriptUpdateHandling = $true
+    $scriptUpdateTimer.Stop()
     try {
         if ($script:scriptUpdateApplying) {
             if ($proc.ExitCode -ne 0) { Write-Log 'Script update was not applied. Keeping the local set.' }
@@ -786,14 +790,19 @@ $scriptUpdateTimer.Add_Tick({
                     (Join-Path $buildRoot 'Invoke-ScoutScriptSetUpdate.ps1'), '-Action', 'Apply', '-Version', $result.Version)
                 $script:scriptUpdateApplying = $true
                 $script:scriptUpdateProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe') -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList (ConvertTo-ScoutProcessArgumentString $arguments)
+                $scriptUpdateTimer.Start()
                 return
             }
         }
     }
     catch { Write-Log ('Script check/update unavailable: ' + $_.Exception.Message) }
-    finally { $proc.Dispose() }
+    finally { $proc.Dispose(); $script:scriptUpdateHandling = $false }
     Complete-ScriptUpdate
-})
+}
+
+$scriptUpdateTimer = New-Object Windows.Forms.Timer
+$scriptUpdateTimer.Interval = 200
+$scriptUpdateTimer.Add_Tick({ Receive-ScriptUpdate })
 
 $form.Add_Shown({
         Update-Prerequisite; Update-UsbList
