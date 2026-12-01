@@ -32,16 +32,13 @@
 - Operator confirms successful Maximum-compression capture and restore.
   The exact build, restore mode and subsequent Windows boot were not supplied.
 - Wi-Fi still fails on the operator's hardware.
-- VHDX testing is in progress; the 1.1.1 laptop run reached verification but
-  remains `.partial` without completion/restoration evidence. The operator
-  reports passing structural checks and subsequently confirms successful
-  Hyper-V boot of that capture. Full source-byte comparison, final source-state
-  restoration and publication remain unconfirmed. Laptop power loss during
-  verification was suspected by the operator, not established. The 1.1.1.1
-  checkpoint added destination-local stage/progress records and saved read-back
-  before hashing; its 68 capture and 31 build-validation tests passed. Those
-  changes are in current main, not pending work on `feature/vhdx`.
-  See [operator report](qualification/2026-11-29-operator-status.md).
+- The owner confirms VHDX capture completed successfully; it was slow but worked
+  correctly. **VHDX-to-physical-disk restore is the next development priority.**
+  Generalized Windows capture/deployment is a separate, untested end-to-end
+  workflow to qualify next. See the [current implementation and test plan](vhdx-restore-planning.md)
+  and [owner report](qualification/2026-12-01-vhdx-capture-success.md).
+  The older 1.1.1 `.partial` attempt remains historical evidence and does not
+  override this later capture-success report.
 - Historical checkpoints below describe their original builds. Their delivery,
   pending-test and priority statements do not override this current status.
   The server migration was completed separately; VHDX is now a general recovery
@@ -115,9 +112,9 @@ restore paths successful and candidate r5 booted on the laptop. Versioned 1.1
 media receives separate artifact/VM checks before delivery. Additional capabilities
 below retain their documented qualification boundaries.
 
-Next development priorities are real-Windows VHDX capture/VM-boot qualification,
-a guarded VHDX-to-physical-disk restore workflow, then a persistent Windows VHDX
-workstation alongside WinPE. Shared recovery engines and provider contracts stay
+Next development priorities are guarded VHDX-to-physical-disk restore, genuine
+generalized-image capture/deployment qualification, then Ranger's persistent
+Windows VHDX workstation alongside WinPE. Shared recovery engines and provider contracts stay
 independent of the disposable and persistent host builds. The earlier server-migration
 priority below records its original motivation; the user completed that migration
 by another method. Current planning treats VHDX as a general recovery workflow.
@@ -334,8 +331,8 @@ The original next step was to capture the cleanly shut down server and create
 a VM with matching
 firmware generation and all captured disks, boot it on an isolated network and
 validate applications and data before cutover. The server migration was later
-completed another way. General VHDX testing is now in progress, with the latest
-read-back failure recorded in the current status above. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
+completed another way. The owner now confirms successful VHDX capture; the earlier
+read-back failure is historical. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
 restore are not implemented. This raises P2V capture ahead of the WIM restore
 milestone below without marking full-machine WIM recovery complete.
 

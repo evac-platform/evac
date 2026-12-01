@@ -111,15 +111,19 @@ interrupted state and retention behavior; those do not replace native fault test
 The operator reports successful uncompressed whole-disk restore, Windows boot
 and sign-in, successful Maximum-compression capture/restore, MRIMG restore and
 physical browser testing. Exact build identities and broader Windows-boot
-results were not supplied for every report. The older VHDX `.partial` capture
+results were not supplied for every report. On December 1 the owner confirms
+that VHDX capture completed successfully, although it took a while. The older VHDX `.partial` capture
 was reported to boot in Hyper-V; complete retained comparison/source-restoration
 and publication evidence for that capture remains incomplete. Wi-Fi hardware
 association is still failing/unqualified. See the [roadmap](roadmap.md) and
 [qualification guide](testing-and-qualification.md).
 
-Next work includes wider exact-media VHDX/recovery evidence, guarded VHDX-to-disk
-restore planning, extended script-store interruption/concurrency/multi-account
-qualification, and later Ranger/Prime GUI work. The old server migration was
+Next work is guarded VHDX-to-physical-disk restore, followed by genuine generalized
+Windows capture/deployment qualification. The normal capture UI currently requests
+WindowsVolumeCapture; generalized metadata/API support is not a tested end-to-end
+capture flow. See the [implementation and test plan](vhdx-restore-planning.md).
+Extended script-store interruption/concurrency/multi-account qualification and
+Ranger/Prime GUI work remain later tasks. The old server migration was
 completed by another method and is not a current delivery task.
 
 ## Engineering and delivery
