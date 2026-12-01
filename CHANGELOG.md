@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Separate the Builder shell root from its baseline script-set root. Payload
+  inspection runs in an unelevated worker; builds receive the selected payload
+  root explicitly. Browser, wireless and work paths remain rooted in the
+  Builder installation or data folder. Release downloads and ACL migration
+  are deferred to a separate change.
+
 ## Builder 1.1.7 -- 2026-11-30
 
 - The supported build profile now targets ADK/WinPE `10.1.26100.9457`, the

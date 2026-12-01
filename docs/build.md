@@ -1,5 +1,31 @@
 # Build design
 
+## Builder shell and baseline script set
+
+The window resolves two explicit roots. `BuilderRoot` owns the window, Builder
+version, setup and MSI updater, broker installer and optional bundle lookup.
+`ScriptSetRoot` owns media configuration, build entry points, profiles and
+runtime payload. At this stage the only set is the installed baseline, so both
+roots resolve to the same installation (or source checkout). No script release
+is discovered or downloaded, and no data-folder ACLs are changed.
+
+The window imports only shell modules. The shell-owned
+`build/Invoke-ScoutBuilderInspection.ps1` runs in a separate ordinary-user
+Windows PowerShell 5.1 process and imports payload modules from `ScriptSetRoot`.
+It returns ADK resolution, broker availability and the media basename as JSON.
+Inspection failures disable builds rather than selecting another root. Builds
+continue in a separate ordinary-user process, using that set's
+`build/Invoke-ScoutBuild.ps1` with explicit `-PlatformRoot`.
+
+Chromium, wireless, work and output locations are independent inputs. Bundle
+discovery continues under `BuilderRoot` or the existing data root; wireless
+preparation receives an explicit destination there. Neither bundle discovery
+nor output placement derives from `ScriptSetRoot`. The DISM broker retains
+its ten fixed operations and does not execute these scripts.
+
+Windows acceptance cases and the later ACL migration gate are recorded in
+[Builder root qualification](qualification/builder-script-roots.md).
+
 ## Build numbers and filenames
 
 Future media use `EVAC-Scout-1.2.X.wim` and `.iso`. Increment X for a new build;
@@ -12,7 +38,7 @@ planning/review does not increment it. Builder default media names and CLI
 default output paths use this configured version.
 
 EVAC Builder has its own version in `build/BuilderVersion.psd1` (currently
-**1.2.0**, three parts only). It names `EVAC-Builder-<version>-x64.msi`, the
+**1.2.1**, three parts only). It names `EVAC-Builder-<version>-x64.msi`, the
 setup EXE, the `builder-v<version>` release tag and the window title, and it is
 bumped only for Builder releases, independently of `Platform.Version`. Runtime/provenance version and artifact
 names must agree. Dates remain in provenance and qualification records, and

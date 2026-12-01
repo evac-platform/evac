@@ -364,3 +364,12 @@ Chromium DLL are pinned. Software mode preserves renderer/GPU sandboxing and
 TLS validation; the qualification record separately reports sandbox features
 that are disabled in the browser package's defaults. See
 [package licensing and qualification](portable-chromium.md).
+
+## Builder script roots
+
+Payload inspection and image builds run outside the Builder window in separate
+ordinary-user processes. The selected payload root does not select browser,
+wireless, work or output folders. The installed baseline is the only set in the
+initial separation change; release activation and ProgramData ACL migration
+remain deferred. The elevation broker runs only its fixed operations, never
+build scripts. See [build design](build.md).
