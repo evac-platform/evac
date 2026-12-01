@@ -110,6 +110,17 @@ reports bundled scripts 1.2.1 as current. Scout 1.2.1.1 is prepared as the next
 version for the still-pending live Apply/Later activation exercise; its manifest
 requires Builder 1.2.3. No script activation is established by these checks.
 
+The live 1.2.1.1 offer exposed a modal timer re-entry defect in Builder 1.2.3:
+the 200 ms completion timer remained active during ShowDialog and repeatedly
+opened the same offer. The operator closed the windows and the remaining
+Builder process was stopped. No active downloaded-set state was present.
+Builder 1.2.4 stops polling and guards the handler before opening a modal
+dialog or requesting elevation, restarting only after the Apply worker is
+assigned. Native UI regression coverage holds the real offer open across
+several polling intervals, bounds the defective case at two dialogs, and
+checks Apply handoff and cancelled elevation without launching an installer.
+Actual installed Apply/Later activation remains pending.
+
 The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
 as the published 1.2.0 and legacy 1.1.x installations. The initial script-set
 metadata requires Builder 1.2.2. Scout remains 1.2.0; no release tag is created.

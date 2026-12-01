@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Builder 1.2.4 stops script-update polling while the Apply/Later dialog or
+  elevation prompt is open, preventing timer re-entry from opening repeated
+  dialogs. Polling resumes only for the accepted Apply worker.
+
 - Prepare Scout 1.2.1.1 to exercise Apply/Later from Builder 1.2.3's bundled
   scripts 1.2.1. Require Builder 1.2.3 for corrected Windows PowerShell release
   discovery. This changes script version identity/default media filenames,
