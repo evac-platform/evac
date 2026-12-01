@@ -36,6 +36,17 @@ Describe 'Unified setup options' -Skip:($env:OS -ne 'Windows_NT') {
         $bar.Style.ToString()|Should -Be 'Marquee'
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {$Verb -eq 'RunAs' -and $FilePath -eq 'setup.exe'}
     }
+    It 'opens the installed native Builder after successful setup without requesting elevation' {
+        $script:phase='Done'
+        $script:result=[pscustomobject]@{Success=$true;InstalledRoot=(Join-Path $payload 'Installed Builder')}
+        $open.Checked=$true;$install.Enabled=$true
+        Mock Start-Process { }
+        $install.PerformClick()
+        Should -Invoke Start-Process -Exactly 1 -ParameterFilter {
+            $FilePath -eq (Join-Path $script:result.InstalledRoot 'EVAC-Builder.exe') -and
+            $WorkingDirectory -eq $script:result.InstalledRoot -and -not $Verb -and -not $ArgumentList
+        }
+    }
     It 'shows a waiting indicator with elapsed time rather than a fabricated percentage' {
         Set-SetupStage 'Installing Windows PE add-on' $true
         $stage.Text|Should -Match 'Windows PE'

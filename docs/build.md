@@ -8,6 +8,18 @@ and runtime payload. The window imports shell modules only. Inspection and build
 run in separate ordinary-user Windows PowerShell 5.1 processes. Builds receive
 an explicit `-PlatformRoot`; payload modules are never imported into the window.
 
+The 1.2.5 source candidate adds `EVAC-Builder.exe`, compiled as a Windows GUI
+executable with an `asInvoker` manifest. Installed shortcuts and setup's Open
+Builder action use it. It resolves the fixed script beside its own executable,
+starts inbox Windows PowerShell 5.1 with no console, STA, no profile and no
+interactive console input, and does not accept alternate script arguments.
+The child reconstructs its own Windows PowerShell module path instead of
+inheriting PowerShell 7 paths. Normal startup does not request elevation.
+The launcher drains both output streams for the UI lifetime and waits for exit;
+nonzero exits or launch failures show an error and save a bounded stderr tail
+under the user's `LocalAppData/EVAC/Logs`. Successful exits create no startup log.
+The launcher is Builder shell code and is excluded from release script ZIPs.
+
 Browser/wireless discovery and writable work/output paths continue to use the
 Builder installation or data root. They never derive from `ScriptSetRoot`.
 Source checkouts use their local payload and do not automatically activate
@@ -99,7 +111,8 @@ planning/review does not increment it. Builder default media names and CLI
 default output paths use this configured version.
 
 EVAC Builder has its own version in `build/BuilderVersion.psd1` (currently
-**1.2.4**, three parts only). It names `EVAC-Builder-<version>-x64.msi`, the
+**1.2.5** source candidate; released Builder is **1.2.4**, three parts only).
+It names `EVAC-Builder-<version>-x64.msi`, the
 setup EXE, the `builder-v<version>` release tag and the window title, and it is
 bumped only for Builder releases, independently of `Platform.Version`. Runtime/provenance version and artifact
 names must agree. Dates remain in provenance and qualification records, and
@@ -227,7 +240,8 @@ child process. It imports no downloaded payload modules into the window.
   resumes only for its accepted Apply worker. Later retains the local set.
 
 Normal builds run in Windows PowerShell 5.1 using the fixed DISM helper. A brief
-PowerShell console may appear before the UI; removing it is future work.
+PowerShell console may appear before the 1.2.4 UI; the native 1.2.5 candidate
+addresses that startup behavior without changing the UI implementation.
 See [qualification](qualification/builder-script-roots.md) for exact test results.
 
 ## EVAC Builder installer (MSI)

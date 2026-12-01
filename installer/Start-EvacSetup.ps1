@@ -65,7 +65,7 @@ function Restore-SetupOptions {
 $install.Add_Click({
     try {
         if($script:phase -eq 'Done') {
-            if($script:result.Success -and $open.Checked) { Start-Process (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -ArgumentList (ConvertTo-ScoutProcessArgumentString @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',(Join-Path $script:result.InstalledRoot 'build\Start-EvacBuilder.ps1'))) }
+            if($script:result.Success -and $open.Checked) { Start-Process -FilePath (Join-Path $script:result.InstalledRoot 'EVAC-Builder.exe') -WorkingDirectory $script:result.InstalledRoot }
             $form.Close(); return
         }
         if(-not $accept.Checked){return}

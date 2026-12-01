@@ -1,7 +1,7 @@
 # Project context
 
 This is the current summary of EVAC's purpose, implementation and priorities.
-Status reconciled 2026-11-30. Exact historical evidence remains in dated
+Status reconciled 2026-12-01. Exact historical evidence remains in dated
 qualification records; it is not relabeled as a newer release.
 
 ## Products and current versions
@@ -13,6 +13,9 @@ qualification records; it is not relabeled as a newer release.
   Builder 1.2.4. Scout uses `launcher/config.psd1` Platform.Version.
 - **EVAC Builder 1.2.4** is the separate Windows setup/MSI application, versioned
   in `build/BuilderVersion.psd1`. See [Builder release](releases/builder-v1.2.4.md).
+- **Builder 1.2.5** is the source candidate for startup without an initial
+  PowerShell console. It keeps the current UI and caller privileges. See
+  [candidate qualification](qualification/2026-12-01-builder-native-launcher.md).
 - **Ranger** is the planned Tiny11-based persistent Windows VHDX workstation
   delivered through Ventoy. It has no implementation; Voyager is its old name.
 
@@ -56,8 +59,9 @@ explicit replacement decision. The raw MSI installs Builder alone. Microsoft
 payloads and wireless packages are not redistributed. A licensed prepared
 Chromium bundle and notices are included in Builder packages.
 
-A brief PowerShell console can appear at startup. A console-free native launcher
-is future work, not a change in 1.2.4. See the [roadmap](roadmap.md).
+A brief PowerShell console can appear at startup in released 1.2.4. The 1.2.5
+candidate uses a native launcher; this does not select a Prime GUI framework.
+See the [roadmap](roadmap.md).
 
 ## Recovery workflows and boundaries
 

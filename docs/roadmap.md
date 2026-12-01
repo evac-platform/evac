@@ -1,6 +1,10 @@
 # Roadmap
 
-## Current status - 2026-11-30
+## Current status - 2026-12-01
+
+- Builder **1.2.5** is the source candidate for native startup without the
+  initial PowerShell console. The published version remains 1.2.4; Scout scripts
+  remain 1.2.1.2. See [candidate qualification](qualification/2026-12-01-builder-native-launcher.md).
 
 - Builder **1.2.4** and independent Scout scripts **1.2.1.2** are released.
   Legacy writable-data migration and the first live Apply/Later activation
@@ -401,14 +405,16 @@ are prepared from each user's Windows installation. See
 and [Builder release](releases/builder-v1.2.4.md). Code signing remains a separate
 future decision. Publishing still requires the owner's approval.
 
-## Builder startup without a console -- future revision
+## Builder startup without a console -- 1.2.5 candidate
 
 Owner request (2026-11-30): opening Builder should show the application directly,
 without a PowerShell console appearing first. Builder 1.2.4 retains that known
-startup limitation. A possible later implementation is a small Windows-subsystem
-launcher that starts the existing unelevated PowerShell UI with no console and
-surfaces startup errors. This is a future launcher change, not a new Prime GUI
-framework decision and not part of the current release.
+startup limitation. The 1.2.5 candidate implements a small Windows-subsystem
+launcher for the installed shortcut and setup's Open Builder action. It starts
+the existing UI without requesting elevation or allocating a console, and
+surfaces startup failures. It is not a Prime GUI framework decision. Native
+fixture tests cover console absence, paths, lifecycle and readable failures;
+installed shortcut/upgrade qualification remains a release gate.
 
 ## Builder script updates from release tags -- implemented; first live activation verified
 

@@ -61,11 +61,14 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 - Prefer Windows PowerShell 5.1 compatibility unless a component documents a
   different runtime.
 
-## Current versions -- 2026-11-30
+## Current releases and source candidate -- 2026-12-01
 
 - **EVAC Builder 1.2.4:** Windows setup EXE and Builder-only MSI, with a prepared
   Chromium bundle and its license notices. See the
   [Builder release](docs/releases/builder-v1.2.4.md).
+- **Builder 1.2.5 source candidate:** starts the existing UI through a native
+  Windows launcher to avoid the initial PowerShell console. It is not yet a
+  published release. See [launcher qualification](docs/qualification/2026-12-01-builder-native-launcher.md).
 - **Scout scripts 1.2.1.2:** an independently versioned release ZIP requiring
   Builder 1.2.4. Installed Builders verify the GitHub asset digest and per-file
   hashes, then ask Apply/Later. The first live activation and legacy writable-data
@@ -78,7 +81,7 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 Builder version comes from `build/BuilderVersion.psd1`; Scout version comes from
 `launcher/config.psd1`. Releases are tags on `main`, with independent
 `builder-v<version>` and `scout-v<version>` tags. A brief PowerShell console at
-Builder startup is a known limitation; removing it is planned for a future revision.
+Builder startup is a limitation in 1.2.4; the 1.2.5 candidate addresses it.
 
 Current capture surfaces include Windows-volume WIM capture and Windows/NTFS
 offline used-space VHDX capture. WIM and supported Reflect 8 MRIMG restore have

@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+- Builder 1.2.5 adds a Windows-subsystem launcher for the installed shortcut
+  and setup's Open Builder action. It starts the existing Windows PowerShell
+  5.1 UI without a console, preserves the caller token, and reports startup
+  failures with a bounded diagnostic under the user's local application data.
+  Scout scripts remain 1.2.1.2; no build, broker or script-update behavior changes.
+
 - Align current documentation with independent Builder/Scout releases,
   prerequisite replacement, verified script activation and remaining limits.
   Scope home-server/Ventoy moving and retention to the owner's personal lab.
-- Record console-free Builder startup as future work; it is not implemented
-  in Builder 1.2.4.
+- Builder 1.2.4's console-free startup follow-up is implemented in the 1.2.5
+  candidate; installed-shortcut qualification is recorded separately.
 
 ## Builder 1.2.4 and Scout scripts 1.2.1.2 -- 2026-11-30
 
