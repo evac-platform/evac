@@ -85,6 +85,18 @@ This supersedes the earlier Tiny11-based description of Ranger.
 - Save a build report with the Windows source version, selected removals,
   included drivers and any skipped items.
 
+### Capture and Prime hosting -- planned
+
+Ranger runs the same Prime engine as Scout; see the
+[product model](product-model.md). It will offer standard and pre-generalized
+capture as Scout defines them, plus **automatic generalized capture**: Prime
+copies the explicitly selected source into an isolated staged copy and runs
+Sysprep `/generalize` only inside that copy, so the source is never booted,
+modified or generalized. Verification gates publication and a failure preserves
+the staged copy and the untouched source. None of this is designed in detail or
+implemented; the boot method, schema representation and edge cases are open
+decisions for an ADR.
+
 ### Validation target
 
 Confirm that the generated VHDX boots, the included browser works, Windows Update
@@ -92,14 +104,23 @@ and Defender remain functional, recovery tools are present, and selected drivers
 work on supported hardware, including the 13th Gen Intel Framework Laptop 13.
 These are acceptance targets, not claims of existing hardware qualification.
 
+Qualification is a set of separate gates, each with its own dated record (see
+the [product model](product-model.md#qualification-gates-for-ranger)):
+Hyper-V Generation 2 boot, native VHDX boot on disposable physical hardware,
+persistence across shutdown and reboot, source preservation, explicit
+destination validation by stable identity, and injected-failure validation.
+Automatic generalized capture additionally requires proof that Sysprep touched
+only the staged copy. None of these gates has been run for Ranger.
+
 ## EVAC naming and planned components
 
 The EVAC rename is complete (see [rebrand progress](rebrand/PROGRESS.md)).
-Prime is the recovery engine and its console interface (Prime TUI); a Prime GUI
-is planned. Scout is the disposable WinPE environment. **Ranger** is EVAC's
-planned custom trimmed full Windows environment, a persistent VHDX workstation
-delivered through Ventoy. Implementation has not started; it is documented here
-only. The Ranger name replaces Voyager as of November 30, 2026.
+Prime is the shared, capability-driven recovery engine and its console
+interface (Prime TUI); a Prime GUI is planned. Scout is the lightweight,
+disposable WinPE host. **Ranger** is EVAC's planned custom trimmed full Windows
+host, a persistent VHDX workstation delivered through Ventoy. Both hosts run
+Prime; see the [product model](product-model.md). Implementation of Ranger has
+not started; it is documented here only. The Ranger name replaces Voyager as of November 30, 2026.
 
 > **Mode regression checks:** the local-only `.mrimg` fixture test is
 > [`tests/integration/Prime.MacriumFixture.Tests.ps1`](../tests/integration/Prime.MacriumFixture.Tests.ps1).

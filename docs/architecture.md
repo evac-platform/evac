@@ -2,15 +2,18 @@
 
 ## EVAC components
 
-- **Prime** - the recovery engine: the core, storage, capture, restore,
-  repository, deployment and imaging/engine modules and services. **Prime TUI**
-  is the current console interface. **Prime GUI** is planned only.
-- **Scout** - the disposable WinPE environment, its build system and ISO/WIM
-  outputs.
-- **Ranger** - planned user-configurable, trimmed full Windows environment,
-  built from the user's official Windows ISO as a persistent VHDX workstation.
-  EVAC will supply its own DISM-based trimmer, not a prebuilt Windows image.
-  See the [Ranger builder roadmap](roadmap.md#user-configurable-ranger-vhdx-builder--planned).
+- **Prime** - the shared, capability-driven recovery engine: the core, storage,
+  capture, restore, repository, deployment and imaging/engine modules and
+  services. Hosts run Prime and do not carry their own copies of its workflows.
+  **Prime TUI** is the current console interface. **Prime GUI** is planned only.
+- **Scout** - the lightweight, disposable WinPE host, its build system and
+  ISO/WIM outputs. It supports standard and pre-generalized capture.
+- **Ranger** - planned persistent, full Windows VHDX host, built from the user's
+  official Windows ISO by EVAC's own DISM-based trimmer, not a prebuilt Windows
+  image. It will share Prime's capture contracts and add automatic generalized
+  capture (Sysprep on an isolated staged copy only). See the
+  [product model](product-model.md) and the
+  [Ranger builder roadmap](roadmap.md#user-configurable-ranger-vhdx-builder--planned).
 - **Modes** - format providers. *Native DISM/WIM mode* is wired through the
   imaging provider interface; *Macrium Reflect 8 `.mrimg` mode* is its own
   service family. These are not yet unified behind a stable mode SDK, and no
