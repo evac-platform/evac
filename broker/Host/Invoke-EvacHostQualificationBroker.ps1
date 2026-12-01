@@ -20,7 +20,7 @@ param ()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$BrokerVersion = '1.0.0'
+$BrokerVersion = '1.0.1'
 $BrokerRoot = 'C:\ProgramData\EvacHostQualification'
 $QueueRoot = Join-Path $BrokerRoot 'Queue'
 $ProcessingRoot = Join-Path $BrokerRoot 'Processing'
@@ -124,6 +124,25 @@ function Protect-ClaimedRequest {
     Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
+function Get-NextHostRequest {
+    param([string]$Root,[Collections.Generic.HashSet[string]]$Attempted)
+    Get-ChildItem -LiteralPath $Root -Filter '*.request.json' -File -Force |
+        Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and -not $Attempted.Contains($_.Name) } |
+        Sort-Object CreationTimeUtc,Name | Select-Object -First 1
+}
+function Read-HostBrokerRequest {
+    param([Parameter(Mandatory)][string]$Path)
+    # A queued entry can itself be a hard link or be held open by its writer.
+    # Reject links and acquire read-only custody before changing its ACL.
+    $guard=Open-HostBrokerEntry $Path $false;$stream=$null;$reader=$null
+    try{
+        $stream=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+        if($stream.Length -gt 4096){throw 'Request file exceeds the 4 KiB size limit.'}
+        Protect-ClaimedRequest -Path $Path
+        $reader=[IO.StreamReader]::new($stream,[Text.Encoding]::UTF8,$true)
+        $reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+    }finally{if($reader){$reader.Dispose()}elseif($stream){$stream.Dispose()};$guard.Dispose()}
+}
 function Clear-StaleBrokerFile {
     $cutoff = [DateTime]::UtcNow.AddDays(-14)
     Get-ChildItem -LiteralPath $ResultRoot -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -lt $cutoff } | Remove-Item -Force -ErrorAction SilentlyContinue
@@ -131,6 +150,9 @@ function Clear-StaleBrokerFile {
     Get-ChildItem -LiteralPath $WorkRoot -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^fixture-[0-9a-f]{32}$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+. (Join-Path $PSScriptRoot 'HostBrokerProtection.ps1')
+$pathGuards=Lock-HostBrokerRuntimePaths $BrokerRoot
+try {
 foreach ($directory in @($BrokerRoot, $QueueRoot, $ProcessingRoot, $ResultRoot, $LogRoot, $WorkRoot, $PayloadRoot)) {
     if (-not (Test-Path -LiteralPath $directory -PathType Container)) { throw "Broker directory is missing. Re-run the installer: $directory" }
     if ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Broker directories cannot be reparse points: $directory" }
@@ -139,11 +161,12 @@ foreach ($directory in @($BrokerRoot, $QueueRoot, $ProcessingRoot, $ResultRoot, 
 Clear-StaleBrokerFile
 Write-BrokerLog -Message "Host qualification broker $BrokerVersion started."
 
+$attempted=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 while ($true) {
-    $candidate = Get-ChildItem -LiteralPath $QueueRoot -Filter '*.request.json' -File -Force |
-        Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
-        Sort-Object CreationTimeUtc, Name | Select-Object -First 1
-    if ($null -eq $candidate) { break }
+    $candidate=Get-NextHostRequest -Root $QueueRoot -Attempted $attempted
+    if($null -eq $candidate){break}
+    # A locked, undeletable or replayed entry must not spin this drain forever.
+    [void]$attempted.Add($candidate.Name)
 
     $claimedPath = $null; $requestId = $null; $operation = $null
     $startedAt = [DateTimeOffset]::UtcNow
@@ -156,11 +179,9 @@ while ($true) {
     $script:ActiveRequestId = $requestId
     $claimedPath = Join-Path $ProcessingRoot ('{0}.{1}.processing.json' -f $requestId, [guid]::NewGuid().ToString('N'))
     try {
-        if (Test-Path -LiteralPath (Join-Path $ResultRoot "$requestId.result.json")) { throw "A result already exists for request $requestId; possible replay rejected." }
         Move-Item -LiteralPath $candidate.FullName -Destination $claimedPath -ErrorAction Stop
-        Protect-ClaimedRequest -Path $claimedPath
-        if ((Get-Item -LiteralPath $claimedPath -Force).Length -gt 4096) { throw 'Request file exceeds the 4 KiB size limit.' }
-        $request = [IO.File]::ReadAllText($claimedPath, [Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+        if (Test-Path -LiteralPath (Join-Path $ResultRoot "$requestId.result.json")) { throw "A result already exists for request $requestId; possible replay rejected." }
+        $request = Read-HostBrokerRequest -Path $claimedPath
         $operation = Assert-HostRequestShape -Request $request -FileRequestId $requestId
         Write-BrokerLog -Message "Processing operation: $operation"
         $data = Invoke-VhdxReaderTest
@@ -193,4 +214,5 @@ while ($true) {
 }
 $script:ActiveRequestId = '-'
 Write-BrokerLog -Message 'Queue drained; broker exiting.'
+} finally { Close-HostBrokerGuards $pathGuards }
 exit 0

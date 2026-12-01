@@ -1,5 +1,6 @@
 #requires -Version 5.1
 #requires -RunAsAdministrator
+#requires -PSEdition Desktop
 
 <#
 .SYNOPSIS
@@ -23,7 +24,7 @@ Account allowed to queue requests and read results (DOMAIN\User). Defaults to
 the current interactive user.
 
 .PARAMETER Uninstall
-Removes the scheduled task and the broker directory.
+Removes the scheduled task and retains broker files/requests without recursive cleanup.
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param (
@@ -54,78 +55,86 @@ $payloadSources = @(
     (Join-Path $repositoryRoot 'src\Capture\VhdxSparseWriter.cs')
 )
 
-if ($Uninstall) {
-    if (-not $PSCmdlet.ShouldProcess($BrokerRoot, "Remove the '$TaskName' scheduled task and broker directory")) { return }
-    if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false; Write-Host "[OK] Removed scheduled task: $TaskName" }
-    if (Test-Path -LiteralPath $BrokerRoot) { Remove-Item -LiteralPath $BrokerRoot -Recurse -Force; Write-Host "[OK] Removed broker directory: $BrokerRoot" }
+. (Join-Path $PSScriptRoot 'HostBrokerProtection.ps1')
+
+if($Uninstall){
+    if(-not $PSCmdlet.ShouldProcess($TaskName,'Unregister host qualification task; retain broker files and requests')){return}
+    $existing=Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    if($existing -and $existing.State -eq 'Running'){throw 'Wait for the current fixture test to finish before uninstalling.'}
+    if($existing){Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false}
+    Write-Host '[OK] Task removed. Broker files and queued requests were retained; no recursive cleanup was attempted.'
     return
 }
-
-foreach ($source in @($serverSource, $clientSource) + $payloadSources) {
-    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Required source file was not found: $source" }
+foreach($source in @($serverSource,$clientSource,(Join-Path $hostRoot 'HostBrokerProtection.ps1'),(Join-Path $hostRoot 'HostBrokerPathGuard.cs'))+$payloadSources){
+    if(-not(Test-Path -LiteralPath $source -PathType Leaf)){throw "Required source file was not found: $source"}
 }
-try { $technicianSid = (New-Object Security.Principal.NTAccount($TechnicianAccount)).Translate([Security.Principal.SecurityIdentifier]) }
-catch { throw "TechnicianAccount '$TechnicianAccount' could not be resolved: $($_.Exception.Message)" }
-$systemSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
-$administratorsSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
-
-function Set-HostBrokerDirectoryAcl {
-    [CmdletBinding(SupportsShouldProcess = $true)]
-    param ([Parameter(Mandatory)][string]$LiteralPath, [Security.AccessControl.FileSystemRights]$TechnicianRights)
-    if (-not $PSCmdlet.ShouldProcess($LiteralPath, 'Set least-privilege ACL')) { return }
-    $acl = New-Object Security.AccessControl.DirectorySecurity
-    $acl.SetAccessRuleProtection($true, $false)
-    $acl.SetOwner($administratorsSid)
-    $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
-    $none = [Security.AccessControl.PropagationFlags]::None
-    foreach ($sid in @($systemSid, $administratorsSid)) {
-        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, [Security.AccessControl.FileSystemRights]::FullControl, $inherit, $none, [Security.AccessControl.AccessControlType]::Allow)))
+$technicianSid=([Security.Principal.NTAccount]::new($TechnicianAccount)).Translate([Security.Principal.SecurityIdentifier])
+$readOnly=[Security.AccessControl.FileSystemRights]'ReadAndExecute,Synchronize'
+$modify=[Security.AccessControl.FileSystemRights]'Modify,Synchronize'
+$deploymentStarted=$false
+$guards=$null;$newGuards=[Collections.Generic.List[IDisposable]]::new()
+try{
+    # Read-only preflight first: never fix an attacker-owned tree in place.
+    $guards=Lock-HostBrokerTree $BrokerRoot
+    if(Test-Path -LiteralPath $directories.Payload){
+        if(@(Get-ChildItem -LiteralPath $directories.Payload -Force | Where-Object PSIsContainer).Count){throw 'Payload must be flat; refusing directory cleanup.'}
     }
-    if ($TechnicianRights) {
-        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($technicianSid, $TechnicianRights, $inherit, $none, [Security.AccessControl.AccessControlType]::Allow)))
+    if(-not $PSCmdlet.ShouldProcess($BrokerRoot,'Install protected broker files and register the SYSTEM qualification task')){return}
+    $deploymentStarted=$true
+    $existing=Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    if($existing){
+        Disable-ScheduledTask -TaskName $TaskName | Out-Null
+        $taskService=New-Object -ComObject 'Schedule.Service';$taskService.Connect()
+        if($taskService.GetFolder('\').GetTask("\$TaskName").GetInstances(0).Count -gt 0){
+            Enable-ScheduledTask -TaskName $TaskName | Out-Null
+            throw 'A fixture test is running. Wait for it to finish before updating.'
+        }
     }
-    Set-Acl -LiteralPath $LiteralPath -AclObject $acl
-}
-
-Write-Host "Installing the EVAC host qualification broker for $TechnicianAccount" -ForegroundColor Cyan
-foreach ($directory in @($BrokerRoot) + @($directories.Values)) {
-    if (-not (Test-Path -LiteralPath $directory -PathType Container) -and $PSCmdlet.ShouldProcess($directory, 'Create directory')) { [void](New-Item -ItemType Directory -Path $directory -Force) }
-}
-
-$readOnly = [Security.AccessControl.FileSystemRights]'ReadAndExecute, Synchronize'
-foreach ($path in @($BrokerRoot, $directories.Results, $directories.Logs, $directories.Client)) { Set-HostBrokerDirectoryAcl -LiteralPath $path -TechnicianRights $readOnly }
-# Queue is the only place the technician writes: dropping a request.
-Set-HostBrokerDirectoryAcl -LiteralPath $directories.Queue -TechnicianRights ([Security.AccessControl.FileSystemRights]'Modify, Synchronize')
-# Processing, Work and Payload are invisible to the technician: no in-flight
-# races, no fixture access, and no way to alter what SYSTEM executes.
-foreach ($path in @($directories.Processing, $directories.Work, $directories.Payload)) { Set-HostBrokerDirectoryAcl -LiteralPath $path }
-
-if ($PSCmdlet.ShouldProcess($directories.Payload, 'Deploy payload and SHA-256 manifest')) {
-    Get-ChildItem -LiteralPath $directories.Payload -Force | Remove-Item -Recurse -Force
-    $files = foreach ($source in $payloadSources) {
-        Copy-Item -LiteralPath $source -Destination $directories.Payload -Force
-        $copied = Join-Path $directories.Payload (Split-Path $source -Leaf)
-        [pscustomobject]@{ Name = (Split-Path $source -Leaf); Sha256 = (Get-FileHash -LiteralPath $copied -Algorithm SHA256).Hash.ToLowerInvariant() }
+    # .NET Framework creates new directories with their final DACL atomically.
+    # If somebody won the name first, inspect it before changing anything else.
+    foreach($path in @($BrokerRoot)+@($directories.Values)){
+        $rights=if($path -ieq $directories.Queue){$modify}elseif($path -in @($BrokerRoot,$directories.Results,$directories.Logs,$directories.Client)){$readOnly}else{0}
+        $acl=New-HostBrokerDirectorySecurity $technicianSid $rights
+        if(-not(Test-Path -LiteralPath $path)){
+            [void][IO.Directory]::CreateDirectory($path,$acl)
+        }
+        $newGuards.Add((Open-HostBrokerEntry $path $true))
+        Assert-HostBrokerSecurity (Get-Acl -LiteralPath $path) -Queue:($path -ieq $directories.Queue)
+        Set-Acl -LiteralPath $path -AclObject $acl
+        Assert-HostBrokerSecurity (Get-Acl -LiteralPath $path) -Queue:($path -ieq $directories.Queue)
     }
-    [IO.File]::WriteAllText((Join-Path $directories.Payload 'payload.manifest.json'), (([ordered]@{ SchemaVersion = 1; Files = @($files) }) | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
-}
-if ($PSCmdlet.ShouldProcess($serverDestination, 'Deploy broker server script')) { Copy-Item -LiteralPath $serverSource -Destination $serverDestination -Force }
-if ($PSCmdlet.ShouldProcess($directories.Client, 'Deploy broker client script')) { Copy-Item -LiteralPath $clientSource -Destination $directories.Client -Force }
-
-$action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
-    -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $serverDestination) -WorkingDirectory $BrokerRoot
-$principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances Queue -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
-if ($PSCmdlet.ShouldProcess($TaskName, 'Register scheduled task')) {
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Principal $principal -Settings $settings -Force `
-        -Description 'Restricted SYSTEM broker for one fixed disposable-fixture VHDX reader test. Never restores or opens a physical disk.' | Out-Null
-    $scheduler = New-Object -ComObject 'Schedule.Service'
-    $scheduler.Connect()
-    $scheduler.GetFolder('\').GetTask("\$TaskName").SetSecurityDescriptor(('O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;{0})' -f $technicianSid.Value), 0)
-}
-
-Write-Host "[OK] Broker installed at $BrokerRoot" -ForegroundColor Green
-Write-Host "[OK] Scheduled task '$TaskName' runs as SYSTEM on demand." -ForegroundColor Green
-Write-Host ''
-Write-Host 'Verify with (no elevation required):' -ForegroundColor Cyan
-Write-Host "  & '$(Join-Path $directories.Client 'Invoke-ElevatedHostQualification.ps1')'"
+    # The preflight rejects links, hard links and untrusted file ACLs/owners.
+    # Delete only ordinary validated payload files, never recurse.
+    foreach($entry in @(Get-ChildItem -LiteralPath $directories.Payload -Force)){
+        if($entry.PSIsContainer){throw 'Payload must contain files only.'}
+        Assert-HostBrokerFile $entry.FullName
+        [IO.File]::Delete($entry.FullName)
+    }
+    $files=foreach($source in $payloadSources){
+        $copied=Join-Path $directories.Payload (Split-Path $source -Leaf)
+        Install-HostBrokerFile $source $copied $technicianSid
+        [pscustomobject]@{Name=(Split-Path $source -Leaf);Sha256=(Get-FileHash -LiteralPath $copied -Algorithm SHA256).Hash.ToLowerInvariant()}
+    }
+    $manifestTemporary=Join-Path $directories.Payload ('.manifest-'+[Guid]::NewGuid().ToString('N')+'.tmp')
+    try{
+        [IO.File]::WriteAllText($manifestTemporary,([ordered]@{SchemaVersion=1;Files=@($files)} | ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
+        Install-HostBrokerFile $manifestTemporary (Join-Path $directories.Payload 'payload.manifest.json') $technicianSid
+    }finally{if([IO.File]::Exists($manifestTemporary)){[IO.File]::Delete($manifestTemporary)}}
+    foreach($name in @('HostBrokerProtection.ps1','HostBrokerPathGuard.cs')){
+        Install-HostBrokerFile (Join-Path $hostRoot $name) (Join-Path $BrokerRoot $name) $technicianSid
+    }
+    Install-HostBrokerFile $serverSource $serverDestination $technicianSid
+    Install-HostBrokerFile $clientSource (Join-Path $directories.Client (Split-Path $clientSource -Leaf)) $technicianSid -Readable
+    $action=New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $serverDestination) -WorkingDirectory $BrokerRoot
+    $principal=New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    $settings=New-ScheduledTaskSettingsSet -MultipleInstances Queue -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Principal $principal -Settings $settings -Force -Description 'Restricted fixed disposable-fixture VHDX reader qualification.' | Out-Null
+    $scheduler=New-Object -ComObject 'Schedule.Service';$scheduler.Connect()
+    $scheduler.GetFolder('\').GetTask("\$TaskName").SetSecurityDescriptor(('O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;{0})' -f $technicianSid.Value),0)
+    Write-Host "[OK] Protected host qualification broker installed at $BrokerRoot"
+}catch{
+    if($deploymentStarted){try{if(Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue){Disable-ScheduledTask -TaskName $TaskName -ErrorAction Stop | Out-Null}}catch{Write-Warning 'Could not disable the qualification task after failed setup.'}}
+    # Once deployment starts, leave an existing task disabled on error rather
+    # than allowing a partially updated privileged payload to execute.
+    throw
+}finally{Close-HostBrokerGuards $newGuards;Close-HostBrokerGuards $guards}

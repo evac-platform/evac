@@ -17,7 +17,7 @@ Describe 'Host qualification broker guardrails' {
         $ast = [Management.Automation.Language.Parser]::ParseFile($serverPath, [ref]$null, [ref]$null)
         $AllowedOperations = @('Test-VhdxReader')
         $AllowedRequestProperties = @('Id', 'Operation', 'CreatedAt')
-        foreach ($name in @('Assert-HostRequestShape', 'Test-HostPayloadIntegrity')) {
+        foreach ($name in @('Assert-HostRequestShape', 'Test-HostPayloadIntegrity', 'Read-HostBrokerRequest', 'Protect-ClaimedRequest', 'Get-NextHostRequest')) {
             $definition = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true))
             if ($definition.Count -ne 1) { throw "Expected one $name function." }
             Invoke-Expression $definition[0].Extent.Text
@@ -52,6 +52,31 @@ Describe 'Host qualification broker guardrails' {
         }
     }
 
+    Context 'queued file custody' -Skip:($env:OS -ne 'Windows_NT') {
+        BeforeAll {
+            . (Join-Path $script:repositoryRoot 'broker/Host/HostBrokerProtection.ps1')
+        }
+        It 'rejects linked requests before changing any file ACL' {
+            Mock Open-HostBrokerEntry {throw 'Request is a reparse point or hard link'}
+            Mock Protect-ClaimedRequest {throw 'Must not change a linked file ACL'}
+            {Read-HostBrokerRequest -Path (Join-Path $TestDrive 'linked.request.json')} | Should -Throw '*hard link*'
+            Should -Invoke Protect-ClaimedRequest -Times 0
+        }
+        It 'refuses a request with an existing writer before changing its ACL' {
+            $requestPath=Join-Path $TestDrive 'held.request.json';[IO.File]::WriteAllText($requestPath,'{}')
+            Mock Protect-ClaimedRequest {throw 'Must not change a file held by a writer'}
+            $writer=[IO.File]::Open($requestPath,[IO.FileMode]::Open,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+            try{{Read-HostBrokerRequest -Path $requestPath} | Should -Throw;Should -Invoke Protect-ClaimedRequest -Times 0}finally{$writer.Dispose()}
+        }
+    }
+    It 'does not repeatedly select a failed or replayed filename during one drain' {
+        $entry=[pscustomobject]@{Name='fixture.request.json';Attributes=[IO.FileAttributes]::Normal;CreationTimeUtc=[DateTime]::UtcNow}
+        Mock Get-ChildItem {$entry}
+        $attempted=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        (Get-NextHostRequest -Root $TestDrive -Attempted $attempted).Name | Should -Be $entry.Name
+        [void]$attempted.Add($entry.Name.ToUpperInvariant())
+        Get-NextHostRequest -Root $TestDrive -Attempted $attempted | Should -BeNullOrEmpty
+    }
     Context 'payload integrity' {
         BeforeEach {
             $script:payload = Join-Path $TestDrive ('payload-' + [guid]::NewGuid().ToString('N'))
@@ -81,12 +106,6 @@ Describe 'Host qualification broker guardrails' {
             $installer | Should -Match 'EvacHostQualification'
             $installer | Should -Match "EVAC Host Qualification Broker"
             $installer | Should -Not -Match 'EvacQualificationVM|EVAC Qualification VM Broker|ScoutElevation'
-        }
-        It 'hides Processing, Work and Payload from the technician and gives them no write access outside Queue' {
-            $installer = [IO.File]::ReadAllText($installerPath)
-            $installer | Should -Match '(?s)foreach \(\$path in @\(\$directories\.Processing, \$directories\.Work, \$directories\.Payload\)\) \{ Set-HostBrokerDirectoryAcl -LiteralPath \$path \}'
-            ([regex]::Matches($installer, "Modify, Synchronize")).Count | Should -Be 1
-            $installer | Should -Match 'GRGX'
         }
         It 'client accepts no script, path or disk parameters' {
             $ast = [Management.Automation.Language.Parser]::ParseFile($clientPath, [ref]$null, [ref]$null)

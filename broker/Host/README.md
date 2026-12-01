@@ -49,7 +49,7 @@ requests and requests with a mismatched file name are refused.
 
 Re-run after any change to the payload or the C# sources it compiles (it
 redeploys them and rewrites the manifest). `-TechnicianAccount DOMAIN\User`
-grants a different account; `-Uninstall` removes everything.
+grants a different account; `-Uninstall` unregisters the task and retains broker files and queued requests.
 
 ## Use (unelevated)
 
@@ -64,3 +64,30 @@ Exits non-zero and prints the failing checks if any check fails.
 This qualifies the read-only reader against a fixture. It is not WinPE write
 or boot qualification and does not replace a selected, confirmed physical-disk
 test.
+
+## Secure provisioning
+
+Run the installer in elevated Windows PowerShell 5.1. New directories receive
+protected Administrators/SYSTEM ownership and ACLs at creation. Existing trees
+must already be trusted; user-owned entries, untrusted write/ACL rights, reparse
+points and hard-linked files are refused without repairing them in place.
+Directory handles prevent path replacement during validation/deployment, and the
+running broker retains guards for its trusted paths. Queue contents are caller
+controlled and are never traversed by setup/security validation.
+
+Privileged scripts are deployed as fresh files with explicit owner/DACLs and
+atomic replacement, rather than overwriting a potentially caller-controlled
+file. Updates disable the existing task, refuse a running test, and leave the
+task disabled if deployment fails. Payload cleanup validates and deletes only
+ordinary files; it does not recursively traverse subdirectories. Uninstall
+removes the task but intentionally retains files and requests for separately
+reviewed cleanup. No unsafe pre-existing tree is silently adopted.
+
+Claimed requests reject links and existing writers before any ACL changes, and
+are parsed under read-only file custody. Each filename is attempted once per
+queue drain, so locked or replayed requests cannot cause an endless retry loop.
+
+Provisioning regressions exercise ACL decisions, refusal of a pre-created
+caller-owned script without touching its data/security, directory rename
+blocking, and simulated root/nested junctions before descent. Elevated fresh
+installation/update and the SYSTEM reader run remain qualification gates.

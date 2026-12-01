@@ -52,12 +52,12 @@ An elevated attempt reached the reader but its test probe used an invalid
 single-byte raw read. The probe is corrected to a full sector; its elevated
 rerun and real WinPE destination-write/Windows-boot tests remain pending.
 
-The owner requested a **host-side qualification-only broker**. It remains to be
-implemented: a separate protected, fixed compiled-fixture task, accepting no
-caller-supplied script, path, disk or command. It must not run writable repository
-scripts as SYSTEM or widen the existing ten-operation DISM broker. It may test
-read-only VHDX attachment and copies into its own disposable files only. It must
-never grant permission to restore host disks. Broker installation requires a
-separately reviewed one-time administrator action.
+The separate [host-side qualification-only broker](../broker/Host/README.md) is
+implemented on its stacked feature branch. It runs one fixed disposable reader
+fixture from a protected payload and accepts no caller script, path, image or
+disk. Hardened setup rejects unsafe existing paths/ACLs and deploys fresh secured
+scripts. The existing DISM allowlist is unchanged. Elevated installation/update
+and the SYSTEM reader test remain unqualified; installation needs a separately
+reviewed administrator action. It never grants permission to restore host disks.
 
 See [implementation/qualification milestones](vhdx-restore-planning.md).

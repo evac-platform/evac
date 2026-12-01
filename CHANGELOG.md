@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Harden host qualification setup: reject untrusted pre-existing owners/ACLs,
+  links and hard links, create protected directories atomically, pin paths and
+  replace scripts with fresh secured files. Remove recursive installer cleanup;
+  uninstall unregisters the task and retains files/requests for reviewed cleanup.
 - Add a guarded WinPE VHDX-to-disk restore service, discovered TUI choices and
   `evac rollout -Mode Vhdx`. Verify source custody/file SHA-256, require matching
   capacity/sector size and explicit overwrite confirmation, restore sparse zeros
