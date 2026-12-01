@@ -42,6 +42,15 @@ Still required before merge: isolated MSI install/upgrade, optional browser and
 wireless native inclusion, and ISO/boot qualification where applicable. These
 results establish WIM assembly, not boot qualification or release approval.
 
+## PR A current candidate packaging
+
+Builder 1.2.1 MSI built from clean source
+`c95f59a5a592dba76053fcdda6168094fcab21a5`, staging 203 files. SHA-256:
+`0d4432d667249ce323c72fd80e92852373bf9120f527ee35e1c91c8d365c130c`.
+After merging main, all 1,271 tests passed again under Windows PowerShell 5.1,
+with no failed containers. The payload/build-engine equivalence above remains
+unchanged; the Builder version is independent of Scout's 1.2.0.
+
 ## PR A Windows acceptance
 
 - Run repository validation, syntax checks and the full Pester suite, including
