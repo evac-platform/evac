@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Add a guarded WinPE VHDX-to-disk restore service, discovered TUI choices and
+  `evac rollout -Mode Vhdx`. Verify source custody/file SHA-256, require matching
+  capacity/sector size and explicit overwrite confirmation, restore sparse zeros
+  and verify complete logical read-back. Keep the destination offline. Native
+  WinPE write/boot qualification and the separate host test broker remain pending.
 
 ## Builder 1.2.6 -- 2026-12-01
 

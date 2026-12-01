@@ -23,6 +23,7 @@ foreach ($privateFile in @(
         'Host.ps1'
         'TimeMenu.ps1'
         'VhdxCaptureMenu.ps1'
+        'VhdxRestoreMenu.ps1'
         'MacriumRestoreMenu.ps1'
         'DiskWipeMenu.ps1'
         'EvacCommands.ps1'

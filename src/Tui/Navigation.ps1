@@ -91,6 +91,7 @@ function Invoke-PrimeTuiAction {
                 'capture-vhdx' = 'Invoke-PrimeTuiVhdxCapture'
                 restore = 'Invoke-PrimeTuiRestorePlan'
                 'restore-mrimg' = 'Invoke-PrimeTuiMacriumRestore'
+                'restore-vhdx' = 'Invoke-PrimeTuiVhdxRestore'
                 'wipe-disk' = 'Invoke-PrimeTuiDiskWipe'
                 deploy = 'Invoke-PrimeTuiDeploymentPlan'
                 'boot-repair' = 'Invoke-PrimeTuiBootRepairPlan'

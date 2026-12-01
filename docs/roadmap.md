@@ -33,7 +33,7 @@
   The exact build, restore mode and subsequent Windows boot were not supplied.
 - Wi-Fi still fails on the operator's hardware.
 - The owner confirms VHDX capture completed successfully; it was slow but worked
-  correctly. **VHDX-to-physical-disk restore is the next development priority.**
+  correctly. **VHDX-to-physical-disk restore is the active development priority.**
   Generalized Windows capture/deployment is a separate, untested end-to-end
   workflow to qualify next. See the [current implementation and test plan](vhdx-restore-planning.md)
   and [owner report](qualification/2026-12-01-vhdx-capture-success.md).
@@ -44,6 +44,17 @@
   The server migration was completed separately; VHDX is now a general recovery
   workflow. USB delivery is only performed on explicit request; disconnected
   media does not create a pending delivery task.
+
+## VHDX-to-disk restore -- initial feature implementation
+
+The feature branch implements a guarded same-capacity/same-sector restore of one
+verified EVAC VHDX capture to an explicitly selected disk, with full logical
+read-back, source custody, review/Y confirmation and an offline destination.
+Smaller/larger targets, resizing and raw host-Windows restores are refused.
+The TUI and `evac rollout -Mode Vhdx` share the service. Mock/file tests are not
+physical Windows boot qualification. Native-reader elevated rerun, marked WinPE
+write/boot tests and a separate host-only fixed-fixture broker remain pending.
+The existing DISM broker is unchanged. See the [restore scope](vhdx-restore.md).
 
 ## User-configurable Ranger VHDX builder -- planned
 
@@ -333,7 +344,8 @@ firmware generation and all captured disks, boot it on an isolated network and
 validate applications and data before cutover. The server migration was later
 completed another way. The owner now confirms successful VHDX capture; the earlier
 read-back failure is historical. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
-restore are not implemented. This raises P2V capture ahead of the WIM restore
+restore remain separate; the initial matching-capacity restore is implemented on
+the feature branch but is not physically qualified. This raises P2V capture ahead of the WIM restore
 milestone below without marking full-machine WIM recovery complete.
 
 ## Restore qualification beyond the reported successes

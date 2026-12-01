@@ -1,7 +1,9 @@
 # VHDX physical restore and generalized-image qualification
 
-Status: planning, 2026-12-01. VHDX capture is owner-confirmed successful.
-This document sets the next work order; it does not implement restoration or
+Status: initial same-capacity implementation, 2026-12-01. VHDX capture is owner-confirmed successful.
+The [restore workflow](vhdx-restore.md) is implemented on the feature branch;
+physical-write/boot qualification and the requested host test broker remain pending.
+This document sets the remaining work order and does not
 authorize writes to any disk.
 
 ## First: VHDX-to-physical-disk restore
