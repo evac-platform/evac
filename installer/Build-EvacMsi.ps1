@@ -58,6 +58,23 @@ if ($dirty.Count -gt 0 -and -not $AllowDirtyTree) {
 }
 $commit = (& $git -C $repositoryRoot rev-parse HEAD).Trim()
 
+# Embed trusted controller source in a bootstrap EXE carried by the MSI Binary
+# table. A deferred SYSTEM action must not execute a user-writable installed
+# path, or apply LockPermissions through legacy ProgramData junctions.
+$initializerBuild = Join-Path $repositoryRoot 'work\data-root-initializer'
+[void](New-Item -ItemType Directory -Path $initializerBuild -Force)
+$initializerExe = Join-Path $initializerBuild 'Evac.DataRootInitializer.exe'
+$framework = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
+$csc = Join-Path $framework 'csc.exe'
+$automation = Join-Path $env:SystemRoot 'Microsoft.NET\assembly\GAC_MSIL\System.Management.Automation\v4.0_3.0.0.0__31bf3856ad364e35\System.Management.Automation.dll'
+foreach ($dependency in @($csc, $automation)) {
+    if (-not (Test-Path -LiteralPath $dependency)) { throw "Windows PowerShell 5.1/.NET Framework dependency missing: $dependency" }
+}
+& $csc /nologo /target:exe /platform:x64 ("/out:$initializerExe") ("/reference:$automation") `
+    ("/resource:$(Join-Path $repositoryRoot 'build\Scout.ScriptSetUpdate.psm1'),Evac.ScriptStore.Source") `
+    (Join-Path $PSScriptRoot 'DataRootInitializer.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Could not compile the MSI data-root initializer.' }
+
 # --- Stage ---------------------------------------------------------------
 $stage = Join-Path $repositoryRoot ("work\msi-staging\$Version")
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
@@ -145,7 +162,7 @@ $output = Join-Path $OutputDirectory ("EVAC-Builder-$Version-x64.msi")
 $candle = Join-Path $WixRoot 'candle.exe'
 $light = Join-Path $WixRoot 'light.exe'
 & $candle -nologo -arch x64 -ext (Join-Path $WixRoot 'WixUIExtension.dll') `
-    "-dProductVersion=$Version" "-dUpgradeCode=$upgradeCode" "-dLicenseRtf=$licenseRtf" `
+    "-dProductVersion=$Version" "-dUpgradeCode=$upgradeCode" "-dLicenseRtf=$licenseRtf" "-dDataInitializerExe=$initializerExe" `
     -out ($build + '\') (Join-Path $PSScriptRoot 'EvacBuilder.wxs') $filesWxs
 if ($LASTEXITCODE -ne 0) { throw "candle failed ($LASTEXITCODE)." }
 & $light -nologo -ext (Join-Path $WixRoot 'WixUIExtension.dll') -cultures:en-us `

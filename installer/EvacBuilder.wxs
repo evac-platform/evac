@@ -39,11 +39,7 @@
         <Directory Id="StartMenuEvac" Name="EVAC" />
       </Directory>
       <Directory Id="CommonAppDataFolder">
-        <Directory Id="EvacDataFolder" Name="EVAC">
-          <Directory Id="EvacWorkFolder" Name="work" />
-          <Directory Id="EvacWlanFolder" Name="wlan-package" />
-          <Directory Id="EvacOutputsFolder" Name="outputs" />
-        </Directory>
+        <Directory Id="EvacDataFolder" Name="EVAC" />
       </Directory>
       <Directory Id="System64Folder" />
     </Directory>
@@ -51,27 +47,18 @@
     <!-- Dedicated work folder: the only extra folder the elevation broker accepts. -->
     <DirectoryRef Id="EvacDataFolder">
       <Component Id="EvacDataFolderComponent" Guid="{6B0C2A55-0E35-4C2B-9B53-7E1F4F5C8A10}" Win64="yes">
-        <!-- Script activation explicitly migrates existing data-child ACLs and
-             protects the root. MSI repair must not reintroduce writable root ACLs. -->
+        <!-- The embedded initializer validates and migrates the data root.
+             Never use LockPermissions on these legacy writable paths. -->
         <CreateFolder />
       </Component>
     </DirectoryRef>
 
-    <DirectoryRef Id="EvacWorkFolder">
-      <Component Id="EvacWorkFolderComponent" Guid="{CBA1B86A-23C1-4B1D-B195-F19AB47184ED}" Win64="yes">
-        <CreateFolder><Permission User="Users" GenericRead="yes" GenericWrite="yes" GenericExecute="yes" DeleteChild="yes" /></CreateFolder>
-      </Component>
-    </DirectoryRef>
-    <DirectoryRef Id="EvacWlanFolder">
-      <Component Id="EvacWlanFolderComponent" Guid="{BEA95E2B-0574-4DB6-BAF8-E97638B466CE}" Win64="yes">
-        <CreateFolder><Permission User="Users" GenericRead="yes" GenericWrite="yes" GenericExecute="yes" DeleteChild="yes" /></CreateFolder>
-      </Component>
-    </DirectoryRef>
-    <DirectoryRef Id="EvacOutputsFolder">
-      <Component Id="EvacOutputsFolderComponent" Guid="{273680D4-9BB1-45F2-A92E-D4DB8ABF475B}" Win64="yes">
-        <CreateFolder><Permission User="Users" GenericRead="yes" GenericWrite="yes" GenericExecute="yes" DeleteChild="yes" /></CreateFolder>
-      </Component>
-    </DirectoryRef>
+    <Binary Id="EvacDataInitializerBinary" SourceFile="$(var.DataInitializerExe)" />
+    <CustomAction Id="InitializeEvacData" BinaryKey="EvacDataInitializerBinary" ExeCommand=""
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="InitializeEvacData" After="InstallFiles">NOT REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
 
     <DirectoryRef Id="StartMenuEvac">
       <Component Id="BuilderShortcutComponent" Guid="{3F7A9C1E-52D4-4B8A-A1C6-0D2E9B7F4A21}" Win64="yes">
@@ -89,9 +76,6 @@
     <Feature Id="Complete" Title="EVAC Builder" Level="1">
       <ComponentGroupRef Id="EvacFiles" />
       <ComponentRef Id="EvacDataFolderComponent" />
-      <ComponentRef Id="EvacWorkFolderComponent" />
-      <ComponentRef Id="EvacWlanFolderComponent" />
-      <ComponentRef Id="EvacOutputsFolderComponent" />
       <ComponentRef Id="BuilderShortcutComponent" />
     </Feature>
   </Product>

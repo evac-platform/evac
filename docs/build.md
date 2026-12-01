@@ -49,8 +49,13 @@ ACL migration uses pinned parent/child handles and temporarily scoped backup/
 restore privileges for legacy SYSTEM-owned roots; it does not take ownership
 of existing data. A pre-existing writable cache or legacy parent rights broader
 than Modify require administrator repair rather than automatic trust.
-MSI repair no longer reapplies a writable root permission. Activation performs
-migration; a store with unsafe ACLs is never loaded.
+MSI install/repair and consented activation use the same validated migration.
+The MSI carries its initializer and controller source in an embedded executable,
+not an installed or writable script path. It creates protected storage and the
+writable data subfolders without LockPermissions entries on legacy paths. Its
+PowerShell compiler uses a private temporary directory. An unsafe store is
+never loaded. MSI packaging references the installed Windows PowerShell 5.1
+assembly and .NET Framework compiler; neither OS component is redistributed.
 
 A complete verified version directory is published before atomically replacing
 `state.json`, which records current and one previous set. A backup state handles

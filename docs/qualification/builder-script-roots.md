@@ -67,13 +67,13 @@ rename denial, junction refusal and the real Apply/Later dialog. Packaging tests
 use clean committed disposable repositories with tags on main; dirty trees and
 tagged feature-only commits are refused.
 
-The MSI built from clean source `0dbe63e65676300ebefeef046ec986d7a3e5f716`
-staged 206 files and compiled the scoped data-folder permissions. SHA-256:
-`9009da445d523d31ff54a882b924225f5eea9d8dfc5eac5a2d6e9a422b2d207c`.
-This is a packaging check, not an installed updater qualification. Later
-source changes add verified retry of uncommitted version directories and
-state-file ACL validation; they require the same upgrade acceptance below.
-No host MSI upgrade or live data-root ACL migration was performed.
+The MSI now embeds a dedicated initializer executable with its trusted
+controller source. It does not execute an installed script as SYSTEM or use
+LockPermissions on the legacy writable paths. Bootstrap tests compile the real
+wrapper with a harmless embedded function, exercise protected temporary
+compilation, and verify success/failure exit codes. They do not inspect or
+mutate live ProgramData. No host MSI upgrade or live data-root ACL migration
+was performed; the complete installer/upgrade cases below remain open.
 
 Legacy root ACLs may give SYSTEM full control and Users Modify without giving
 Administrators WRITE_DAC. The elevated worker scopes backup/restore privileges
