@@ -371,7 +371,7 @@ that are disabled in the browser package's defaults. See
 
 The 1.2.5 candidate's installed launcher runs as its caller and requests no
 elevation. It starts only inbox Windows PowerShell with its own sibling Builder
-entry point, accepts no alternate-script arguments and allocates no console.
+entry point, accepts no alternate-script arguments and shows no startup console.
 The existing explicit setup/update consent paths retain their responsibilities.
 Failure diagnostics go to user-local logs; they are not script-store state.
 

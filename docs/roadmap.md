@@ -411,7 +411,7 @@ Owner request (2026-11-30): opening Builder should show the application directly
 without a PowerShell console appearing first. Builder 1.2.4 retains that known
 startup limitation. The 1.2.5 candidate implements a small Windows-subsystem
 launcher for the installed shortcut and setup's Open Builder action. It starts
-the existing UI without requesting elevation or allocating a console, and
+the existing UI without requesting elevation or showing a console, and
 surfaces startup failures. It is not a Prime GUI framework decision. Native
 fixture tests cover console absence, paths, lifecycle and readable failures;
 installed shortcut/upgrade qualification remains a release gate.
