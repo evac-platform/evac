@@ -369,6 +369,12 @@ that are disabled in the browser package's defaults. See
 
 ## Builder script roots
 
+The 1.2.6 candidate's installed launcher runs as its caller and requests no
+elevation. It starts only inbox Windows PowerShell with its own sibling Builder
+entry point, accepts no alternate-script arguments and shows no startup console.
+The existing explicit setup/update consent paths retain their responsibilities.
+Failure diagnostics go to user-local logs; they are not script-store state.
+
 Payload inspection and image builds run outside the Builder window in separate
 ordinary-user processes. The selected payload root does not select browser,
 wireless, work or output folders. Release activation is an explicit Apply/Later decision. The elevated shell

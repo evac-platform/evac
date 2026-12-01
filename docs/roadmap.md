@@ -1,6 +1,10 @@
 # Roadmap
 
-## Current status - 2026-11-30
+## Current status - 2026-12-01
+
+- Builder **1.2.6** is the source candidate for native startup without the
+  initial PowerShell console. The published version remains 1.2.4; Scout scripts
+  remain 1.2.1.2. See [candidate qualification](qualification/2026-12-01-builder-native-launcher.md).
 
 - Builder **1.2.4** and independent Scout scripts **1.2.1.2** are released.
   Legacy writable-data migration and the first live Apply/Later activation
@@ -10,7 +14,7 @@
   [qualification](qualification/builder-script-roots.md).
 - The Scout source line is 1.2, selected after the owner's VHDX capture
   confirmation. The retained exact-media records below keep their original
-  versions and limits. Console-free Builder startup is planned for a future revision.
+  versions and limits. The Builder 1.2.6 candidate above addresses console-free startup.
 
 - Latest experimental build: `EVAC-Scout-1.1.2.iso` offers one VHDX capture mode
   (offline used space, Windows NTFS disks) and creates the `EvacBrowser`
@@ -42,12 +46,56 @@
   workflow. USB delivery is only performed on explicit request; disconnected
   media does not create a pending delivery task.
 
+## User-configurable Ranger VHDX builder -- planned
+
+Goal: let each user build a portable Ranger VHDX from their own Windows source,
+choose optional components to remove, and include drivers for the computers they
+plan to use. These are roadmap requirements; implementation has not started.
+This supersedes the earlier Tiny11-based description of Ranger.
+
+### Requirements
+
+- The user supplies their own official Windows ISO. EVAC distributes the builder,
+  not Windows media or a prebuilt Windows image.
+- EVAC implements its own Windows image trimmer using Microsoft DISM tools.
+  Do not package Tiny11 scripts unless the exact source license or permission
+  allows redistribution.
+- Before modifying an image, inventory its Windows edition, release, apps,
+  capabilities and optional features. Let the user select removals and record
+  anything EVAC skips.
+- Remove selected optional apps and features while preserving Windows Update,
+  servicing, Defender, recovery, and core boot and device support. Use supported
+  offline servicing operations for provisioned apps, capabilities and optional
+  features; a removable item is not automatically safe for Ranger to remove.
+  See Microsoft's [DISM app servicing](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/preinstall-apps-using-dism?view=windows-11),
+  [capability servicing](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-capabilities-package-servicing-command-line-options?view=windows-11)
+  and [feature servicing](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/enable-or-disable-windows-features-using-dism?view=windows-11)
+  documentation. Preservation must be validated on the generated image.
+- Let the user select extracted, signed INF driver packages to stage in the
+  image. Do not require one OEM's drivers or accept vendor `.exe` installers as
+  INF packages.
+- Include the same Chromium browser used in the EVAC WinPE image once its
+  package and update method are confirmed for Ranger.
+- Make Edge removal a separate, validated option. Preserve WebView2 Runtime,
+  which is separate from the Edge browser. Validate Windows features that depend
+  on Edge before enabling removal. See Microsoft's
+  [WebView2 distribution guidance](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution).
+- Save a build report with the Windows source version, selected removals,
+  included drivers and any skipped items.
+
+### Validation target
+
+Confirm that the generated VHDX boots, the included browser works, Windows Update
+and Defender remain functional, recovery tools are present, and selected drivers
+work on supported hardware, including the 13th Gen Intel Framework Laptop 13.
+These are acceptance targets, not claims of existing hardware qualification.
+
 ## EVAC naming and planned components
 
 The EVAC rename is complete (see [rebrand progress](rebrand/PROGRESS.md)).
 Prime is the recovery engine and its console interface (Prime TUI); a Prime GUI
 is planned. Scout is the disposable WinPE environment. **Ranger** is EVAC's
-planned Tiny11-based full Windows environment, a persistent VHDX workstation
+planned custom trimmed full Windows environment, a persistent VHDX workstation
 delivered through Ventoy. Implementation has not started; it is documented here
 only. The Ranger name replaces Voyager as of November 30, 2026.
 
@@ -401,14 +449,17 @@ are prepared from each user's Windows installation. See
 and [Builder release](releases/builder-v1.2.4.md). Code signing remains a separate
 future decision. Publishing still requires the owner's approval.
 
-## Builder startup without a console -- future revision
+## Builder startup without a console -- 1.2.6 candidate
 
 Owner request (2026-11-30): opening Builder should show the application directly,
 without a PowerShell console appearing first. Builder 1.2.4 retains that known
-startup limitation. A possible later implementation is a small Windows-subsystem
-launcher that starts the existing unelevated PowerShell UI with no console and
-surfaces startup errors. This is a future launcher change, not a new Prime GUI
-framework decision and not part of the current release.
+startup limitation. The 1.2.6 candidate implements a small Windows-subsystem
+launcher for the installed shortcut and setup's Open Builder action. It starts
+the existing UI without requesting elevation or showing a console, and
+surfaces startup failures. It is not a Prime GUI framework decision. Native
+fixture tests cover console absence, paths, lifecycle and readable failures;
+installed shortcut/upgrade qualification remains a release gate. The candidate
+also hides healthy prerequisite details while retaining errors and setup actions.
 
 ## Builder script updates from release tags -- implemented; first live activation verified
 

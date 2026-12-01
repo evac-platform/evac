@@ -7,8 +7,10 @@
   is the current console interface. **Prime GUI** is planned only.
 - **Scout** - the disposable WinPE environment, its build system and ISO/WIM
   outputs.
-- **Ranger** - planned Tiny11-based full Windows environment, delivered as a
-  persistent VHDX workstation via Ventoy. Roadmap only.
+- **Ranger** - planned user-configurable, trimmed full Windows environment,
+  built from the user's official Windows ISO as a persistent VHDX workstation.
+  EVAC will supply its own DISM-based trimmer, not a prebuilt Windows image.
+  See the [Ranger builder roadmap](roadmap.md#user-configurable-ranger-vhdx-builder--planned).
 - **Modes** - format providers. *Native DISM/WIM mode* is wired through the
   imaging provider interface; *Macrium Reflect 8 `.mrimg` mode* is its own
   service family. These are not yet unified behind a stable mode SDK, and no
@@ -358,6 +360,11 @@ is separate from cross-platform repository and PowerShell validation.
 See [portable Chromium](portable-chromium.md).
 
 ## Builder process boundary
+
+The 1.2.6 candidate's Windows-subsystem launcher starts the existing UI in
+Windows PowerShell 5.1 without a console and with the caller's token. It resolves
+the shell beside its executable; it cannot select another script or downloaded
+payload. It introduces no new GUI framework or privilege broker.
 
 The Builder window loads shell modules from `BuilderRoot` only. A separate
 unelevated Windows PowerShell inspection process imports the selected script

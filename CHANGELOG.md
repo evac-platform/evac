@@ -2,11 +2,24 @@
 
 ## Unreleased
 
+- Record the user-configurable Ranger VHDX builder roadmap: official user-owned
+  Windows input, EVAC's own DISM trimmer, selected removals and signed INF drivers,
+  browser/Edge/WebView2 boundaries, build reporting and hardware validation goals.
+
+- Hide the healthy ADK/WinPE/helper details above the Builder controls. Missing
+  prerequisites and inspection errors remain visible with their setup actions.
+
+- Builder 1.2.6 adds a Windows-subsystem launcher for the installed shortcut
+  and setup's Open Builder action. It starts the existing Windows PowerShell
+  5.1 UI without a console, preserves the caller token, and reports startup
+  failures with a bounded diagnostic under the user's local application data.
+  Scout scripts remain 1.2.1.2; no build, broker or script-update behavior changes.
+
 - Align current documentation with independent Builder/Scout releases,
   prerequisite replacement, verified script activation and remaining limits.
   Scope home-server/Ventoy moving and retention to the owner's personal lab.
-- Record console-free Builder startup as future work; it is not implemented
-  in Builder 1.2.4.
+- Builder 1.2.4's console-free startup follow-up is implemented in the 1.2.6
+  candidate; installed-shortcut qualification is recorded separately.
 
 ## Builder 1.2.4 and Scout scripts 1.2.1.2 -- 2026-11-30
 

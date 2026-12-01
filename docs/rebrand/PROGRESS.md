@@ -11,6 +11,11 @@ Ranger**, the Tiny11-based full Windows environment. Scout remains WinPE;
 Prime / Prime TUI remains the recovery engine and interface. Earlier Voyager
 mentions below describe the historical naming at those checkpoints.
 
+Design follow-up (2026-12-01): Ranger now means the planned user-configurable
+Windows VHDX builder using an official user-supplied ISO and EVAC's own DISM-based
+trimmer. The earlier Tiny11-based description above is superseded; see the
+[full Ranger roadmap](../roadmap.md#user-configurable-ranger-vhdx-builder--planned).
+
 Handoff: Phase 2 execution
 (8 steps, one commit each). `docs/rebrand/PHASE1-AUDIT.md` was not present in
 the repository when Phase 2 started.
