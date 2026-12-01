@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Prepare Scout 1.2.1.2 with minimum Builder 1.2.4 for the corrected live update
+  exercise. Scout 1.2.1.1 is temporarily a prerelease to stop automatic offers
+  in Builder 1.2.3. The new script set changes version metadata, with no
+  build-engine behavior changes and no newly qualified recovery media.
+
 - Builder 1.2.4 stops script-update polling while the Apply/Later dialog or
   elevation prompt is open, preventing timer re-entry from opening repeated
   dialogs. Polling resumes only for the accepted Apply worker.

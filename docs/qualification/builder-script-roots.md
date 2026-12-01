@@ -121,6 +121,18 @@ several polling intervals, bounds the defective case at two dialogs, and
 checks Apply handoff and cancelled elevation without launching an installer.
 Actual installed Apply/Later activation remains pending.
 
+The corrected Builder 1.2.4 installer candidate was built from clean commit
+`cd52c275a0f12a3d077be75c766fea230d2c159d`, bundling scripts 1.2.1.1. Setup
+SHA-256: `db1008b591bbe71333dc4b502856dd0842303876363b6346bc9afda609ef8e88`.
+Its embedded MSI/version/checksums and delivered copies were verified. The
+bounded old-lifecycle fixture reproduced two offers and failed the regression;
+the corrected 15-test native UI suite passed, including delayed Later, queued
+callbacks during Apply handoff and cancelled elevation. No real elevated Apply
+was launched by those tests. Scout 1.2.1.1 is temporarily marked prerelease to
+withdraw it from automatic discovery. Scout 1.2.1.2 is prepared with minimum
+Builder 1.2.4 for the next live exercise. The candidate installer is distinct
+from a future public Builder release, which must be built from its main tag.
+
 The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
 as the published 1.2.0 and legacy 1.1.x installations. The initial script-set
 metadata requires Builder 1.2.2. Scout remains 1.2.0; no release tag is created.
