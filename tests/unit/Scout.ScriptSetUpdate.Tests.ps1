@@ -72,6 +72,35 @@ Describe 'Release script sets' {
         Should -Invoke Invoke-ScoutScriptReleaseRequest -ModuleName Scout.ScriptSetUpdate -Exactly 1 -ParameterFilter { $Uri -like '*releases?per_page=100&page=1' }
     }
 
+    It 'discovers a newer stable release from a WinPS non-enumerated REST array' {
+        Mock Invoke-RestMethod -ModuleName Scout.ScriptSetUpdate {
+            $asset = [pscustomobject]@{ name='EVAC-Scripts-1.2.1.zip'; browser_download_url='https://github.com/evac-platform/evac/releases/download/scout-v1.2.1/EVAC-Scripts-1.2.1.zip'; digest=('sha256:' + ('a' * 64)) }
+            Write-Output -NoEnumerate @(
+                [pscustomobject]@{tag_name='builder-v9.9.9'; draft=$false; prerelease=$false},
+                [pscustomobject]@{tag_name='scout-v9.9.9'; draft=$true; prerelease=$false},
+                [pscustomobject]@{tag_name='scout-v1.2.1'; draft=$false; prerelease=$false; assets=@($asset)}
+            )
+        }
+        $update = Get-ScoutScriptUpdate '1.2.0'
+        $update.Version | Should -Be '1.2.1'
+        $update.Sha256 | Should -Be ('a' * 64)
+        Should -Invoke Invoke-RestMethod -ModuleName Scout.ScriptSetUpdate -Exactly 1
+    }
+
+    It 'paginates a full non-enumerated REST array before choosing the update' {
+        Mock Invoke-RestMethod -ModuleName Scout.ScriptSetUpdate {
+            if ($Uri -like '*page=1') {
+                Write-Output -NoEnumerate @(1..100 | ForEach-Object { [pscustomobject]@{tag_name='builder-v9.9.9'; draft=$false; prerelease=$false} })
+            }
+            else {
+                $asset = [pscustomobject]@{ name='EVAC-Scripts-1.2.1.zip'; browser_download_url='https://github.com/evac-platform/evac/releases/download/scout-v1.2.1/EVAC-Scripts-1.2.1.zip'; digest=('sha256:' + ('a' * 64)) }
+                Write-Output -NoEnumerate @([pscustomobject]@{tag_name='scout-v1.2.1'; draft=$false; prerelease=$false; assets=@($asset)})
+            }
+        }
+        (Get-ScoutScriptUpdate '1.2.0').Version | Should -Be '1.2.1'
+        Should -Invoke Invoke-RestMethod -ModuleName Scout.ScriptSetUpdate -Exactly 2
+    }
+
     It 'rejects an archive digest mismatch before manifest parsing or extraction' {
         $fixture = New-ScriptFixture
         $fixture.Release.Sha256 = 'b' * 64

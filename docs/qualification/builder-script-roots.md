@@ -91,6 +91,17 @@ activation/fallback. Those cases below remain open.
 
 ### Earlier candidate evidence and remaining cases
 
+Live release discovery after publishing Scout 1.2.1 exposed a WinPS 5.1 array
+enumeration defect in Builder 1.2.2: its Check worker reported scripts 1.2.0
+as current despite the published update. Builder 1.2.3 assigns and returns
+the REST response before filtering, matching the MSI updater's existing
+enumeration behavior. Regression tests reproduce the non-enumerated REST
+array, including a full first page followed by a second page with the update.
+With the corrected module under WinPS 5.1, the real public release check found
+1.2.1, downloaded its ZIP and verified its GitHub digest and manifest. No
+activation was performed by that check. Builder 1.2.3 bundles Scout 1.2.1,
+so its live Apply/Later exercise needs a subsequent newer Scout release.
+
 The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
 as the published 1.2.0 and legacy 1.1.x installations. The initial script-set
 metadata requires Builder 1.2.2. Scout remains 1.2.0; no release tag is created.

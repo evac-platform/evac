@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix script release discovery on Windows PowerShell 5.1: enumerate the REST
+  release array before filtering and pagination. Builder 1.2.3 includes this
+  shell fix; 1.2.2 incorrectly reports the local scripts as current.
+
 - Advance Scout scripts to 1.2.1 for the first independent script-set release
   exercise. Builder remains 1.2.2; runtime behavior is unchanged apart from
   version identity and default media filenames. No new recovery media is
