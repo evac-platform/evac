@@ -58,7 +58,10 @@ function Invoke-ScoutScriptReleaseRequest {
     $protocol = [Net.ServicePointManager]::SecurityProtocol
     try {
         [Net.ServicePointManager]::SecurityProtocol = $protocol -bor [Net.SecurityProtocolType]::Tls12
-        Invoke-RestMethod -Uri $Uri -Headers @{ 'User-Agent' = 'EVAC-Builder'; Accept = 'application/vnd.github+json' } -TimeoutSec 20 -ErrorAction Stop
+        # WinPS 5.1 writes a JSON array as one pipeline object. Assignment and
+        # return enumerate it, so callers receive individual release records.
+        $response = Invoke-RestMethod -Uri $Uri -Headers @{ 'User-Agent' = 'EVAC-Builder'; Accept = 'application/vnd.github+json' } -TimeoutSec 20 -ErrorAction Stop
+        return $response
     }
     finally { [Net.ServicePointManager]::SecurityProtocol = $protocol }
 }
