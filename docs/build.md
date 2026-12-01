@@ -8,7 +8,7 @@ and runtime payload. The window imports shell modules only. Inspection and build
 run in separate ordinary-user Windows PowerShell 5.1 processes. Builds receive
 an explicit `-PlatformRoot`; payload modules are never imported into the window.
 
-The 1.2.6 source candidate adds `EVAC-Builder.exe`, compiled as a Windows GUI
+The 1.2.6 release adds `EVAC-Builder.exe`, compiled as a Windows GUI
 executable with an `asInvoker` manifest. Installed shortcuts and setup's Open
 Builder action use it. It resolves the fixed script beside its own executable,
 starts inbox Windows PowerShell 5.1 with no console, STA, no profile and no
@@ -108,7 +108,7 @@ Windows acceptance and the 1.1.x writable-folder upgrade gate are recorded in
 Future media use `EVAC-Scout-1.2.X.wim` and `.iso`. Increment X for a new build;
 small revisions of that build append Y, for example `EVAC-Scout-1.2.0.1.iso`.
 The current Scout source version is **1.2.1.2**, released and activated on
-Builder 1.2.4, which fixes re-entrant update offers. The public 1.2.4 installer
+Builder 1.2.4, which fixes re-entrant update offers. The public 1.2.6 installer
 bundles scripts 1.2.1.2. The earlier accepted candidate bundled 1.2.1.1 and
 successfully applied 1.2.1.2; the 1.2.1.1 test release is unpublished.
 The next unused full build is **1.2.2**, or **1.2.1.3** for a minor revision.
@@ -118,7 +118,7 @@ planning/review does not increment it. Builder default media names and CLI
 default output paths use this configured version.
 
 EVAC Builder has its own version in `build/BuilderVersion.psd1` (currently
-**1.2.6** source candidate; released Builder is **1.2.4**, three parts only).
+**1.2.6**, three parts only).
 It names `EVAC-Builder-<version>-x64.msi`, the
 setup EXE, the `builder-v<version>` release tag and the window title, and it is
 bumped only for Builder releases, independently of `Platform.Version`. Runtime/provenance version and artifact
@@ -247,7 +247,7 @@ child process. It imports no downloaded payload modules into the window.
   resumes only for its accepted Apply worker. Later retains the local set.
 
 Normal builds run in Windows PowerShell 5.1 using the fixed DISM helper. A brief
-PowerShell console may appear before the 1.2.4 UI; the native 1.2.6 candidate
+PowerShell console may appear before the 1.2.4 UI; the native 1.2.6 release
 addresses that startup behavior without changing the UI implementation.
 See [qualification](qualification/builder-script-roots.md) for exact test results.
 

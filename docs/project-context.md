@@ -11,11 +11,11 @@ qualification records; it is not relabeled as a newer release.
 - **Scout** is the disposable WinPE host and its build/runtime script set.
   Current scripts are **1.2.1.2**, released from a tag on `main` and requiring
   Builder 1.2.4. Scout uses `launcher/config.psd1` Platform.Version.
-- **EVAC Builder 1.2.4** is the separate Windows setup/MSI application, versioned
-  in `build/BuilderVersion.psd1`. See [Builder release](releases/builder-v1.2.4.md).
-- **Builder 1.2.6** is the source candidate for startup without an initial
-  PowerShell console. It keeps the current UI and caller privileges. See
-  [candidate qualification](qualification/2026-12-01-builder-native-launcher.md).
+- **EVAC Builder 1.2.6** is the separate Windows setup/MSI application, versioned
+  in `build/BuilderVersion.psd1`. Its native launcher avoids the initial console
+  and the header hides healthy prerequisites. See the
+  [Builder release](releases/builder-v1.2.6.md) and
+  [Windows qualification](qualification/2026-12-01-builder-native-launcher.md).
 - **Ranger** is the planned user-configurable Windows VHDX builder: an official
   user-supplied Windows ISO, EVAC's own DISM-based trimmer, selected removals and
   signed INF drivers. See the [full requirements and validation target](roadmap.md#user-configurable-ranger-vhdx-builder--planned).
@@ -61,8 +61,8 @@ explicit replacement decision. The raw MSI installs Builder alone. Microsoft
 payloads and wireless packages are not redistributed. A licensed prepared
 Chromium bundle and notices are included in Builder packages.
 
-A brief PowerShell console can appear at startup in released 1.2.4. The 1.2.6
-candidate uses a native launcher; this does not select a Prime GUI framework.
+A brief PowerShell console can appear at startup in older 1.2.4. Builder 1.2.6
+uses a native launcher; this does not select a Prime GUI framework.
 See the [roadmap](roadmap.md).
 
 ## Recovery workflows and boundaries

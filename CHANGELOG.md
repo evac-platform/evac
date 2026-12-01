@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## Builder 1.2.6 -- 2026-12-01
+
 - Record the user-configurable Ranger VHDX builder roadmap: official user-owned
   Windows input, EVAC's own DISM trimmer, selected removals and signed INF drivers,
   browser/Edge/WebView2 boundaries, build reporting and hardware validation goals.
@@ -19,7 +21,7 @@
   prerequisite replacement, verified script activation and remaining limits.
   Scope home-server/Ventoy moving and retention to the owner's personal lab.
 - Builder 1.2.4's console-free startup follow-up is implemented in the 1.2.6
-  candidate; installed-shortcut qualification is recorded separately.
+  release; installed-shortcut qualification passed.
 
 ## Builder 1.2.4 and Scout scripts 1.2.1.2 -- 2026-11-30
 

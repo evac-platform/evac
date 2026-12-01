@@ -2,12 +2,12 @@
 
 ## Current entry points
 
-The 1.2.6 source candidate adds `EVAC-Builder.exe` as the installed Windows
+The 1.2.6 release adds `EVAC-Builder.exe` as the installed Windows
 launcher. It starts the existing UI in Windows PowerShell 5.1 without a console,
 with no elevation request or change to payload/build process ownership.
 
-EVAC Builder 1.2.4 is the Windows setup/MSI application. Scout scripts 1.2.1.2
-are independently versioned. See the [release guide](../docs/releases/builder-v1.2.4.md),
+EVAC Builder 1.2.6 is the Windows setup/MSI application. Scout scripts 1.2.1.2
+are independently versioned. See the [release guide](../docs/releases/builder-v1.2.6.md),
 [build design](../docs/build.md) and [current roadmap](../docs/roadmap.md).
 
 - `Start-EvacBuilder.ps1`: the existing WinForms Builder shell. It loads shell
@@ -69,7 +69,7 @@ A second downloaded-set rollback, deliberate interruption/concurrency attacks,
 and wider Windows/media qualification remain separate. See
 [Builder evidence](../docs/qualification/builder-script-roots.md).
 
-Startup without a console is implemented in the 1.2.6 source candidate. The
-published 1.2.4 retains the old startup behavior. This does not replace the
+Startup without a console is implemented in the 1.2.6 release. The
+older 1.2.4 retains the old startup behavior. This does not replace the
 recovery TUI or select a Prime GUI framework. See
 [native-launcher qualification](../docs/qualification/2026-12-01-builder-native-launcher.md).

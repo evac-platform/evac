@@ -369,7 +369,7 @@ that are disabled in the browser package's defaults. See
 
 ## Builder script roots
 
-The 1.2.6 candidate's installed launcher runs as its caller and requests no
+The 1.2.6 release's installed launcher runs as its caller and requests no
 elevation. It starts only inbox Windows PowerShell with its own sibling Builder
 entry point, accepts no alternate-script arguments and shows no startup console.
 The existing explicit setup/update consent paths retain their responsibilities.
