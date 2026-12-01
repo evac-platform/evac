@@ -71,6 +71,26 @@ unchanged; the Builder version is independent of Scout's 1.2.0.
 
 ## PR B Windows upgrade acceptance
 
+### Manual 1.1.7 to 1.2.2 migration check (2026-11-30)
+
+After uninstalling the candidate and installing the published 1.1.7 MSI, the
+operator installed the 1.2.2 candidate over it. Read-only checks confirmed
+Windows Installer reports 1.2.2. Both pre-existing work/output canary files
+retained their SHA-256 hashes and effective permissions. The legacy root had
+SYSTEM full control and Users Modify; the upgraded root and ScriptSets instead
+grant Administrators/SYSTEM full control and Users read/execute only, with
+protected DACLs. Existing work/output folders retain writable permissions.
+
+The tested setup EXE SHA-256 is
+`a300b6e17c59020041e62ebb55023b6f1bc3fdf5270027d1d9fc3eccc5e628c1`,
+built from `340f4b8eb34f33b7422b3fe26d0e6584e4eb2bb5` (the merged main tree
+is identical). No downloaded script set was active. This establishes this
+manual installer migration case; it does not establish post-upgrade build
+success, an in-app MSI update, multi-account attacks, cancelled UAC, or script
+activation/fallback. Those cases below remain open.
+
+### Earlier candidate evidence and remaining cases
+
 The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
 as the published 1.2.0 and legacy 1.1.x installations. The initial script-set
 metadata requires Builder 1.2.2. Scout remains 1.2.0; no release tag is created.
