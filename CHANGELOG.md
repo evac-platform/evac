@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Prepare Scout 1.2.1.1 to exercise Apply/Later from Builder 1.2.3's bundled
+  scripts 1.2.1. Require Builder 1.2.3 for corrected Windows PowerShell release
+  discovery. This changes script version identity/default media filenames,
+  with no build-engine behavior changes; no new recovery media is qualified.
+
 - Fix script release discovery on Windows PowerShell 5.1: enumerate the REST
   release array before filtering and pagination. Builder 1.2.3 includes this
   shell fix; 1.2.2 incorrectly reports the local scripts as current.

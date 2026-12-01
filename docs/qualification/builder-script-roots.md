@@ -102,6 +102,14 @@ With the corrected module under WinPS 5.1, the real public release check found
 activation was performed by that check. Builder 1.2.3 bundles Scout 1.2.1,
 so its live Apply/Later exercise needs a subsequent newer Scout release.
 
+The operator installed the corrected Builder 1.2.3 candidate. Registry version,
+the preserved work/output canary hashes and protected root/store ACLs were
+verified. The installed updater module matches the corrected source and finds
+the real published 1.2.1 release when queried from 1.2.0. Its normal Check worker
+reports bundled scripts 1.2.1 as current. Scout 1.2.1.1 is prepared as the next
+version for the still-pending live Apply/Later activation exercise; its manifest
+requires Builder 1.2.3. No script activation is established by these checks.
+
 The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
 as the published 1.2.0 and legacy 1.1.x installations. The initial script-set
 metadata requires Builder 1.2.2. Scout remains 1.2.0; no release tag is created.

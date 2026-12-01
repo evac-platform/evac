@@ -88,9 +88,10 @@ Windows acceptance and the 1.1.x writable-folder upgrade gate are recorded in
 
 Future media use `EVAC-Scout-1.2.X.wim` and `.iso`. Increment X for a new build;
 small revisions of that build append Y, for example `EVAC-Scout-1.2.0.1.iso`.
-The current Scout source version is **1.2.1**, prepared for the first independent
-script-set release exercise; the next unused full build is **1.2.2**, or
-**1.2.1.1** for a minor revision. Update `Platform.Version` in
+The current Scout source version is **1.2.1.1**, prepared for the live script-set
+update exercise from Builder 1.2.3's bundled 1.2.1 baseline. It requires Builder
+1.2.3, which fixes Windows PowerShell release discovery. The next unused full
+build is **1.2.2**, or **1.2.1.2** for a minor revision. Update `Platform.Version` in
 `launcher/config.psd1` to the next unused version before assembling media;
 planning/review does not increment it. Builder default media names and CLI
 default output paths use this configured version.
