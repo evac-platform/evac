@@ -1,4 +1,4 @@
 @{
     SchemaVersion = 1
-    MinimumBuilderVersion = '1.2.0'
+    MinimumBuilderVersion = '1.2.2'
 }

@@ -62,6 +62,10 @@ results establish WIM assembly, not boot qualification or release approval.
 
 ## PR B Windows upgrade acceptance
 
+The PR B candidate is Builder 1.2.2, allowing an upgrade from A's 1.2.1 as well
+as the published 1.2.0 and legacy 1.1.x installations. The initial script-set
+metadata requires Builder 1.2.2. Scout remains 1.2.0; no release tag is created.
+
 The mocked release/activation tests and native disposable-directory tests pass
 under Windows PowerShell 5.1. They cover numeric versions, minimum Builder,
 official asset filtering, archive/file digests, offline worker output, corrupt
