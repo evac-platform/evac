@@ -2,11 +2,13 @@
 
 ## Current status - 2026-12-01
 
-- Builder **1.2.6** is the source candidate for native startup without the
-  initial PowerShell console. The published version remains 1.2.4; Scout scripts
-  remain 1.2.1.2. See [candidate qualification](qualification/2026-12-01-builder-native-launcher.md).
+- Builder **1.2.6** is released with native startup without the initial PowerShell
+  console and a quiet healthy-prerequisite header. Scout scripts remain 1.2.1.2.
+  Installed upgrade/UI qualification and all 1,305 Windows tests passed. See the
+  [Builder release](releases/builder-v1.2.6.md) and
+  [qualification](qualification/2026-12-01-builder-native-launcher.md).
 
-- Builder **1.2.4** and independent Scout scripts **1.2.1.2** are released.
+- Builder **1.2.4** and independent Scout scripts **1.2.1.2** were released.
   Legacy writable-data migration and the first live Apply/Later activation
   passed; all 164 applied files and protected ACLs were verified. The Windows
   suite passed 1,298 tests. These are Builder/script results, not new ISO boot
@@ -14,7 +16,7 @@
   [qualification](qualification/builder-script-roots.md).
 - The Scout source line is 1.2, selected after the owner's VHDX capture
   confirmation. The retained exact-media records below keep their original
-  versions and limits. The Builder 1.2.6 candidate above addresses console-free startup.
+  versions and limits. The Builder 1.2.6 release above addresses console-free startup.
 
 - Latest experimental build: `EVAC-Scout-1.1.2.iso` offers one VHDX capture mode
   (offline used space, Windows NTFS disks) and creates the `EvacBrowser`
@@ -434,7 +436,7 @@ feature for installed Builders; this subsection concerns personal test-media fil
 
 ## Packaging the Builder -- implemented
 
-Builder 1.2.4 ships as a Windows x64 setup EXE and Builder-only MSI, built from
+Builder 1.2.6 ships as a Windows x64 setup EXE and Builder-only MSI, built from
 a clean release tag on main. It installs the shell, baseline scripts, Start Menu
 shortcut, protected script storage and writable data subfolders. The setup EXE
 offers separate helper and ADK/WinPE choices. It verifies Microsoft bootstrapper
@@ -446,19 +448,19 @@ The installer includes the prepared redistributable Chromium bundle and its
 notices, never Windows/ADK, wireless packages or recovery media. Wireless inputs
 are prepared from each user's Windows installation. See
 [unified setup](unified-setup.md), [prerequisite setup](adk-prerequisite-setup.md)
-and [Builder release](releases/builder-v1.2.4.md). Code signing remains a separate
+and [Builder release](releases/builder-v1.2.6.md). Code signing remains a separate
 future decision. Publishing still requires the owner's approval.
 
-## Builder startup without a console -- 1.2.6 candidate
+## Builder startup without a console -- released in 1.2.6
 
 Owner request (2026-11-30): opening Builder should show the application directly,
 without a PowerShell console appearing first. Builder 1.2.4 retains that known
-startup limitation. The 1.2.6 candidate implements a small Windows-subsystem
+startup limitation. The 1.2.6 release implements a small Windows-subsystem
 launcher for the installed shortcut and setup's Open Builder action. It starts
 the existing UI without requesting elevation or showing a console, and
 surfaces startup failures. It is not a Prime GUI framework decision. Native
 fixture tests cover console absence, paths, lifecycle and readable failures;
-installed shortcut/upgrade qualification remains a release gate. The candidate
+installed shortcut/upgrade qualification passed. Builder 1.2.6
 also hides healthy prerequisite details while retaining errors and setup actions.
 
 ## Builder script updates from release tags -- implemented; first live activation verified

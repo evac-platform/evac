@@ -37,7 +37,7 @@ setup applications in [Windows Installer best practices](https://learn.microsoft
 The setup EXE introduces no external dependencies or redistributed Microsoft
 ADK payloads. The existing .NET Framework, PowerShell and MSI toolchain are used.
 
-The 1.2.6 candidate's finish-page Open Builder action targets the installed
+The 1.2.6 release's finish-page Open Builder action targets the installed
 `EVAC-Builder.exe` Windows launcher rather than starting PowerShell directly.
 It runs as the original user and keeps administrator consent limited to the
 existing installation/activation actions.

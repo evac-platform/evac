@@ -361,7 +361,7 @@ See [portable Chromium](portable-chromium.md).
 
 ## Builder process boundary
 
-The 1.2.6 candidate's Windows-subsystem launcher starts the existing UI in
+The 1.2.6 release's Windows-subsystem launcher starts the existing UI in
 Windows PowerShell 5.1 without a console and with the caller's token. It resolves
 the shell beside its executable; it cannot select another script or downloaded
 payload. It introduces no new GUI framework or privilege broker.
