@@ -92,3 +92,27 @@ allows a major upgrade from the already installed 1.2.5 candidate. Scout remains
 healthy header and restoration of missing-prerequisite messages/actions.
 
 The 1.2.5-to-1.2.6 installed upgrade and final Start Menu/header check are pending.
+
+### Verified 1.2.6 artifact
+
+Clean source `ad0240be99680cfc91a285227ab2cb56f043865a` produced:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| MSI 1.2.6 | `5e7a56dc6c0fa709c4871f7cbc1252e039bf30e892784b0e73b1d71923e14f54` |
+| Setup EXE 1.2.6 | `7d94ba1c16a4357cb8d14c69b061398433d02b45154a4fbb6da344bee6677437` |
+| Packaged native launcher | `161c783496955bfd7da54848a973f3c9efbf8e77b7b59bebbaaf22d196564a55` |
+
+The setup payload version, embedded MSI hash, sidecar and delivered Desktop/output
+copies match. Read-only MSI inspection confirms 207 packaged files, native version
+1.2.6.0, unchanged shortcut target/working directory, asInvoker manifest, and
+extracted native bytes matching staging. Its Upgrade table retains the product
+family and includes both 1.1.7 and 1.2.5 for removal; RemoveExistingProducts runs
+before InstallFiles. The product code differs from installed 1.2.5. This package
+inspection does not replace the pending installed-upgrade check.
+
+All 1,305 Windows PowerShell 5.1/Pester 6.1.0 tests passed again across 96 files,
+including all 15 layout cases and the native-launcher/setup coverage. Repository
+policy and PowerShell syntax passed. The Windows-only cases still need Windows;
+Linux CI covers the platform-independent cases. No 1.2.6 installed launch or new
+recovery-media boot test is claimed here.
