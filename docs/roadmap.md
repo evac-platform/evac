@@ -52,7 +52,10 @@ verified EVAC VHDX capture to an explicitly selected disk, with full logical
 read-back, source custody, review/Y confirmation and an offline destination.
 Smaller/larger targets, resizing and raw host-Windows restores are refused.
 The TUI and `evac rollout -Mode Vhdx` share the service. Mock/file tests are not
-physical Windows boot qualification. Marked WinPE write/boot tests remain pending. The separate host-only fixed-fixture broker passed
+physical Windows boot qualification. A [synthetic WinPE VM restore](qualification/2026-12-01-vhdx-disk-restore-synthetic-vm.md)
+passed complete 1 GiB overwrite/read-back and offline-state checks. A real Windows
+capture/restore round trip, Windows boot and physical-hardware qualification remain
+pending. The separate host-only fixed-fixture broker passed
 upgrade/reinstall, unelevated access and SYSTEM reader qualification; clean first-time
 installation remains unqualified.
 The existing DISM broker is unchanged. See the [restore scope](vhdx-restore.md).

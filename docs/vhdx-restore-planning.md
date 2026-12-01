@@ -2,7 +2,10 @@
 
 Status: initial same-capacity implementation, 2026-12-01. VHDX capture is owner-confirmed successful.
 The [restore workflow](vhdx-restore.md) is implemented on the feature branch;
-physical-write/boot qualification remains pending. The separate host test broker
+physical-hardware and Windows boot qualification remain pending. A
+[synthetic WinPE VM restore](qualification/2026-12-01-vhdx-disk-restore-synthetic-vm.md)
+passed full 1 GiB overwrite/read-back and offline-state checks; its generated
+fixture does not qualify the real Windows capture workflow. The separate host test broker
 passed upgrade/reinstall, unelevated access and SYSTEM reader checks; clean
 first-time installation remains unqualified.
 This document sets the remaining work order and does not

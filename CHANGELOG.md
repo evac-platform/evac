@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Record Scout 1.2.2 synthetic WinPE VM VHDX restore qualification: full 1 GiB
+  overwrite/read-back, unchanged source hash and offline destination. Real Windows
+  capture/restore, Windows boot and physical-hardware qualification remain pending.
 - Harden host qualification setup: reject untrusted pre-existing owners/ACLs,
   links and hard links, create protected directories atomically, pin paths and
   replace scripts with fresh secured files. Remove recursive installer cleanup;
@@ -125,6 +128,9 @@
   scroll when needed. Rechecking prerequisites and resizing recalculate the layout.
 
 ## Unreleased
+- Record Scout 1.2.2 synthetic WinPE VM VHDX restore qualification: full 1 GiB
+  overwrite/read-back, unchanged source hash and offline destination. Real Windows
+  capture/restore, Windows boot and physical-hardware qualification remain pending.
 
 - Started the 1.2 stable line now that VHDX capture is confirmed: Scout
   (`Platform.Version`) and EVAC Builder are both 1.2.0. Scout 1.1.2 and
