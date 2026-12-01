@@ -472,6 +472,8 @@ function Resolve-ScoutScriptSet {
     try {
         Assert-ScoutScriptStoreAcl (Split-Path $store -Parent)
         Assert-ScoutScriptStoreAcl $store
+        if (-not (Test-Path -LiteralPath (Join-Path $store 'state.json') -PathType Leaf) -and
+            -not (Test-Path -LiteralPath (Join-Path $store 'state.previous.json') -PathType Leaf)) { return $result }
         Assert-ScoutScriptStoreAcl (Join-Path $store 'sets')
         Assert-ScoutScriptStoreAcl (Join-Path $store 'leases')
         # Try both states, including the backup if a valid JSON state names bad files.

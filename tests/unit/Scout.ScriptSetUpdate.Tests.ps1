@@ -177,6 +177,9 @@ Describe 'Release script sets' {
             (Resolve-ScoutScriptSet $baseline '1.2.0').Version | Should -Be '1.2.1'
             Remove-Item (Join-Path $store 'state.previous.json')
             (Resolve-ScoutScriptSet $baseline '1.2.0').Source | Should -Be 'InstalledBaseline'
+            Remove-Item (Join-Path $store 'state.json')
+            Mock Assert-ScoutScriptStoreAcl -ModuleName Scout.ScriptSetUpdate { throw 'Cache has not been created yet.' } -ParameterFilter { $Path -like '*leases' }
+            (Resolve-ScoutScriptSet $baseline '1.2.0').Warning | Should -BeNullOrEmpty
         }
 
         It 'keeps the verified local set usable when GitHub is offline' {
