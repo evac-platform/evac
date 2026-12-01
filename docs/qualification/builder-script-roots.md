@@ -4,6 +4,10 @@ PR A introduces explicit shell and payload roots with the baseline as the only
 set. PR B will introduce release activation and ACL migration separately.
 The acceptance checklist remains a merge gate; completed checks are recorded below.
 
+The PR A candidate is Builder 1.2.1 after publication of `builder-v1.2.0`;
+Scout remains 1.2.0. The native results below retain their exact earlier source
+identity. Main was merged after PR #7 merged, without rebasing or force-pushing.
+
 ## PR A native results - 2026-11-30
 
 Source `51cfdf9973cd6162d98f46f70f966f6d2830d7c2` built a WIM through the

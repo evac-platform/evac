@@ -96,7 +96,7 @@ planning/review does not increment it. Builder default media names and CLI
 default output paths use this configured version.
 
 EVAC Builder has its own version in `build/BuilderVersion.psd1` (currently
-**1.2.0**, three parts only). It names `EVAC-Builder-<version>-x64.msi`, the
+**1.2.1**, three parts only). It names `EVAC-Builder-<version>-x64.msi`, the
 setup EXE, the `builder-v<version>` release tag and the window title, and it is
 bumped only for Builder releases, independently of `Platform.Version`. Runtime/provenance version and artifact
 names must agree. Dates remain in provenance and qualification records, and
