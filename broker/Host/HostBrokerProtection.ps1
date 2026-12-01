@@ -72,7 +72,8 @@ function Install-HostBrokerFile([string]$Source,[string]$Destination,$Technician
         if($Readable){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($TechnicianSid,[Security.AccessControl.FileSystemRights]::ReadAndExecute,[Security.AccessControl.AccessControlType]::Allow))}
         Set-Acl -LiteralPath $temporary -AclObject $acl
         Assert-HostBrokerFile $temporary
-        if([IO.File]::Exists($Destination)){[IO.File]::Replace($temporary,$Destination,$null)}else{[IO.File]::Move($temporary,$Destination)}
+        # Windows PowerShell coerces $null to an empty string for this overload.
+        if([IO.File]::Exists($Destination)){[IO.File]::Replace($temporary,$Destination,[NullString]::Value)}else{[IO.File]::Move($temporary,$Destination)}
         # Replace preserves some destination metadata on Windows; explicitly
         # establish and verify the final file descriptor as well.
         Set-Acl -LiteralPath $Destination -AclObject $acl

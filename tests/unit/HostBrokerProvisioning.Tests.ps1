@@ -46,6 +46,16 @@ Describe 'Host broker secure provisioning' -Skip:($env:OS -ne 'Windows_NT') {
         [IO.File]::ReadAllText($destination) | Should -Be 'pre-created code'
         (Get-Acl -LiteralPath $destination).Sddl | Should -Be $before
     }
+    It 'atomically replaces an existing file on Windows PowerShell without a backup path' {
+        $source=Join-Path $TestDrive 'replacement-source.ps1';$destination=Join-Path $TestDrive 'replacement-destination.ps1'
+        [IO.File]::WriteAllText($source,'new content');[IO.File]::WriteAllText($destination,'old content')
+        # Isolate replacement semantics from privileged owner/ACL assignment.
+        Mock Assert-HostBrokerFile {}
+        Mock Set-Acl {}
+        Install-HostBrokerFile $source $destination $script:technician
+        [IO.File]::ReadAllText($destination) | Should -Be 'new content'
+        @(Get-ChildItem $TestDrive -Filter '.deploy-*.tmp' -Force).Count | Should -Be 0
+    }
     It 'pins ordinary directories against rename until the guard is released' {
         $path=Join-Path $TestDrive 'pinned';$moved=Join-Path $TestDrive 'renamed'
         [void][IO.Directory]::CreateDirectory($path)
