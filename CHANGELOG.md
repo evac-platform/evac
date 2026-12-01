@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Advance Scout scripts to 1.2.1 for the first independent script-set release
+  exercise. Builder remains 1.2.2; runtime behavior is unchanged apart from
+  version identity and default media filenames. No new recovery media is
+  qualified by this version-only change.
+- Verify the manual Windows Builder 1.1.7 to 1.2.2 upgrade preserves work/output
+  canary hashes and writable data permissions while protecting the data root
+  and script store. Remaining isolated/adversarial qualification is still open.
+
 - Installed Builders offer verified stable Scout script releases independently
   of MSI updates, with Apply/Later, minimum-Builder checks, protected staging,
   atomic activation and current/previous fallback. Offline builds retain the
