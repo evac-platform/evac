@@ -19,8 +19,13 @@ repository when several are found.
 ```powershell
 Import-Module ./src/Repositories/Prime.Repositories.psd1
 $repositories = @(Find-PrimeImageRepository -SearchRoot @('D:\', 'E:\'))
+for ($i = 0; $i -lt $repositories.Count; $i++) {
+    "{0}. {1}" -f ($i + 1), $repositories[$i].RepositoryPath
+}
+[int]$choice = Read-Host 'Repository number'
+if ($choice -lt 1 -or $choice -gt $repositories.Count) { throw 'Invalid selection.' }
 $catalog = Get-PrimeImageCatalog `
-    -RepositoryPath $repositories[0].RepositoryPath
+    -RepositoryPath $repositories[$choice - 1].RepositoryPath
 ```
 
 The caller must explicitly choose among multiple results before requesting a

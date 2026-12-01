@@ -88,10 +88,10 @@ Windows acceptance and the 1.1.x writable-folder upgrade gate are recorded in
 
 Future media use `EVAC-Scout-1.2.X.wim` and `.iso`. Increment X for a new build;
 small revisions of that build append Y, for example `EVAC-Scout-1.2.0.1.iso`.
-The current Scout source version is **1.2.1.2**, prepared for the corrected live
-script-set update exercise. It requires Builder 1.2.4, which fixes re-entrant
-update offers. The tested 1.2.4 installer candidate bundles scripts 1.2.1.1;
-Scout 1.2.1.1 was withdrawn from automatic discovery after the live UI defect.
+The current Scout source version is **1.2.1.2**, released and activated on
+Builder 1.2.4, which fixes re-entrant update offers. The public 1.2.4 installer
+bundles scripts 1.2.1.2. The earlier accepted candidate bundled 1.2.1.1 and
+successfully applied 1.2.1.2; the 1.2.1.1 test release is unpublished.
 The next unused full build is **1.2.2**, or **1.2.1.3** for a minor revision.
 Update `Platform.Version` in
 `launcher/config.psd1` to the next unused version before assembling media;
@@ -107,9 +107,9 @@ historical media retain their original names. Do not append a date or `-rN`.
 
 ## 1.0 source release -- 2026-11-25
 
-The platform configuration version is 1.0.0. Build instructions require your
-own local ADK/WinPE installation and licensed inputs; GitHub releases contain
-project source only. The preceding `WinPE-Recovery-20261125-r3` ISO passed 18
+At that historical checkpoint the configuration version was 1.0.0. Builds require your
+own local ADK/WinPE installation and licensed inputs; that source release contained no Windows media. Current Builder releases
+separately distribute reviewed redistributable installer/browser payloads. The preceding `WinPE-Recovery-20261125-r3` ISO passed 18
 artifact checks, exact-ISO VM boot and native RAW-disk layout execution and
 verification. The 1.0 version-label change does not constitute a new binary
 qualification. See [release notes](releases/v1.0.0.md) and the
@@ -122,7 +122,12 @@ baseline (14 CABs total). No ADK or Windows binary is redistributed in source.
 The amd64 inbox VirtDisk interop helper is source-only C#, compiled in memory
 by WinPE's .NET. WIM remains primary and ISO remains opt-in.
 
-## Latest recorded candidate -- updated 2026-11-06
+## Historical candidate evidence -- through 2026-11-06
+
+These dated records describe earlier media and the owner's personal lab.
+Their old delivery/pending statements do not override current instructions.
+Current source/Builder versions are above; newer retained media status is in
+[the roadmap](roadmap.md).
 
 `WinPE-Recovery-VHDX-20261106-r5` was built from clean `ec7a563`. All 18
 artifact checks passed. The exact ISO booted and completed option 18 Used space
@@ -156,16 +161,10 @@ restored real-Windows boot remains outstanding. See the
 The October 6/12 records below describe earlier candidates, not the latest
 implementation or delivery status.
 
-Test only the latest build. After replacement artifact verification and boot
-testing, retain one previous fallback in local `dist/` and on Ventoy.
-Local `dist/` retains WIM/ISO and checksum/provenance sidecars. The home-server
-mount and Ventoy receive ISO files only. Verify the share mapping and compare
-each copy's hash against `dist/`. Keep the latest verified ISO in the share
-root and move superseded ISOs into `WinPE Recovery - Old Builds`.
-Verify USB identity and replacement hash before older-platform cleanup. Preserve
-captures, analytics, qualification records and other rescue tools. See
-[retention and delivery](roadmap.md#retention-and-delivery); a disconnected USB
-remains pending rather than assumed delivered.
+Operators choose output/delivery locations and verify copied hashes. The
+home-server/Ventoy moving and retention rules are only the owner's personal
+workflow; see [retention and delivery](roadmap.md#retention-and-delivery).
+Disconnected USB is not a pending task, and unrelated data must be preserved.
 
 ## Earlier candidate evidence
 
@@ -198,49 +197,38 @@ shape the rest of `build/*.psm1` already expected from native
 `Get-WindowsImage`/`Get-WindowsPackage` cmdlets.
 
 Once installed, every command below runs from an ordinary, unelevated
-Windows PowerShell 5.1 session -- no further UAC prompts.
+Windows PowerShell 5.1 session for normal image builds. Installing/updating the
+Builder, prerequisites or script sets still requests administrator consent.
 
 ## EVAC Builder window
 
-`build/Start-EvacBuilder.ps1` opens a small Windows window for people who would
-rather not type the build command. It finds the installed Windows ADK WinPE
-add-on, lets you pick the output folder and file name, and runs
-`build/Invoke-ScoutBuild.ps1` for you. The window adds no build logic of its own.
+`build/Start-EvacBuilder.ps1` is the Windows Builder UI. It resolves the local
+ADK/WinPE source, lets the operator select output names/options, checks for a
+new script release and starts the selected build entry point in an unelevated
+child process. It imports no downloaded payload modules into the window.
 
-- **Review plan** runs the build script without `-ConfirmBuild`, so it prints the
-  plan and stops; nothing is created or changed.
-- **Build** asks for confirmation, then runs with `-ConfirmBuild`. A WIM is always
-  produced; tick the ISO box for a bootable ISO as well. Two checkboxes add the
-  optional portable browser and experimental wireless support (the same inputs as
-  `-ChromiumRoot` and `-WlanRoot`). They use the packages already prepared under
-  the ignored `work/` folder. If wireless support is not prepared yet, the window
-  offers to prepare it from this PC's own Windows files. The browser is never
-  downloaded: if it is not prepared, the window says how to prepare it
-  ([portable browser](portable-chromium.md)).
-- **Copy ISO to USB** copies the finished ISO's files onto a USB stick that is
-  already formatted FAT32 (needed for UEFI boot). It never formats, partitions or
-  erases anything and refuses system disks, non-USB drives and other file
-  systems; files with matching names on the stick are overwritten. Format the
-  stick yourself first (or use Ventoy and copy the ISO instead).
+- **Review plan** runs without `-ConfirmBuild`; **Build** reviews/approves the
+  confirmed build. WIM is primary and the ISO checkbox is opt-in.
+- Browser/wireless checkboxes use Builder/data-root packages. Installed Chromium
+  is under `bundles/portable-chromium`; source checkouts use their prepared local
+  bundle. Wireless preparation uses the user's own licensed Windows files and
+  the writable data root. Neither path comes from a downloaded script set.
+- **Copy ISO to USB** copies media files to an explicitly selected, already
+  formatted FAT32 USB drive. It refuses system/non-USB/unsupported filesystems,
+  never formats or partitions, and can overwrite matching filenames. Using
+  Ventoy instead is an operator choice, not an EVAC delivery requirement.
+- **Set up ADK and WinPE** downloads pinned Microsoft bootstrappers, verifies
+  their hashes/signatures and displays the original license before installation.
+  A mismatched ADK/WinPE version requires an explicit replacement decision.
+  Manual Microsoft download/installer fallback and ADK-folder selection remain
+  available. See [prerequisite setup](adk-prerequisite-setup.md).
+- Builder MSI updates and script Apply/Later are separate operations. The
+  completion timer stops while the script offer/elevation UI is open; polling
+  resumes only for its accepted Apply worker. Later retains the local set.
 
-- **Prerequisites.** The build needs two separate Microsoft downloads: the
-  Windows ADK (Deployment Tools) and the Windows PE add-on for the ADK. The
-  window checks for both. EVAC never downloads, mirrors or bundles them:
-  **Download prerequisites** only opens Microsoft's own ADK page. After you
-  download them, **I've downloaded it - install** checks that the file is
-  `adksetup.exe` or `adkwinpesetup.exe`, has a valid Microsoft Corporation
-  signature and (for the add-on) matches the installed ADK version, then starts
-  it normally so you see Microsoft's setup and accept its terms yourself; it is
-  never run silently. **Check again** re-detects after setup finishes. Detection looks in the default
-  Program Files location and wherever Windows recorded the install (so a custom
-  folder is found); **Locate ADK folder...** lets you point at it by hand. The
-  window then uses that kit's own `winpe.wim`.
-
-Run it from an ordinary Windows PowerShell 5.1 session after the one-time
-[broker install](../broker/README.md); the window says when the broker or ADK is
-missing. The validation and argument-building logic is in
-`build/Scout.BuilderModel.psm1` with unit tests; the window itself was checked
-by rendering it and running the same plan-only command it issues.
+Normal builds run in Windows PowerShell 5.1 using the fixed DISM helper. A brief
+PowerShell console may appear before the UI; removing it is future work.
+See [qualification](qualification/builder-script-roots.md) for exact test results.
 
 ## EVAC Builder installer (MSI)
 
@@ -253,11 +241,11 @@ published or uploaded. The MSI installs, per machine, under
 - the Builder window, build scripts, runtime source, launcher, schemas, the
   elevation broker scripts (not the Hyper-V test broker) and the wireless prepare script;
 - the prepared portable browser bundle under `bundles\portable-chromium`, with its
-  license and third-party notice files (BSD-style licenses permit this
-  redistribution with notices; see [portable browser](portable-chromium.md));
+  license and third-party notice files (see the reviewed bundle provenance in
+  [portable browser](portable-chromium.md));
 - a Start Menu shortcut, **EVAC Builder**, and the work folder
-  `C:\ProgramData\EVAC` (the one extra folder the broker accepts, writable by
-  users).
+  `C:\ProgramData\EVAC`. The root and script store are protected read/execute
+  for Users; work, output and wireless data subfolders remain writable.
 
 It never contains the Windows ADK, the WinPE add-on, a WIM/ISO or the wireless
 package (Microsoft binaries each user prepares from their own Windows files). In
@@ -459,11 +447,12 @@ The guarded executor implements these steps:
    and query the mounted image to prove every mandatory package is installed;
 4. copy the canonical `src/` runtime, launcher, and approved plugin payloads;
 5. configure startup, validate content, and safely unmount;
-6. write `dist/EVAC-Scout.wim` as the primary artifact; and
-7. optionally write `dist/EVAC-Scout.iso` only when explicitly requested.
+6. write `dist/EVAC-Scout-<version>.wim` as the primary artifact; and
+7. optionally write `dist/EVAC-Scout-<version>.iso` when explicitly requested.
 
-The pipeline never modifies source media in place or automatically downloads
-ADK, WinPE, drivers, Windows images, or third-party binaries. Intermediate and
+The image pipeline never modifies source media in place or downloads build
+inputs. The separate consented prerequisite setup downloads/verifies Microsoft
+bootstrappers and installs the local ADK/WinPE before assembly. Intermediate and
 output directories are ignored by Git.
 
 ## Development versus image assembly
@@ -547,7 +536,10 @@ CaptureReady includes inspection elapsed-time heartbeats and measured hash progr
 
 ## Combined capture and restore candidate (2026-10-12)
 
-The 2026-10-12 CaptureRestore candidate combines CaptureReady improvements with automatic repository discovery and prepared-target Windows volume restore. It is intended for joint capture/restore qualification. Desktop delivery is requested while Ventoy is disconnected; USB copy and old USB artifact cleanup remain pending.
+The 2026-10-12 CaptureRestore candidate combined CaptureReady improvements
+with repository discovery and prepared-target volume restore. Its recorded
+Desktop/USB requests were historical personal-lab delivery instructions, not
+current obligations or product defaults.
 
 ## Optional experimental Wi-Fi package
 

@@ -1,7 +1,7 @@
 # Offline capture planning
 
-`Prime.CapturePlanning` defines read-only planning contracts for future
-offline Windows capture. It does not execute DISM or create repository content.
+`Prime.CapturePlanning` defines read-only planning contracts used by offline
+Windows capture. This planning module does not execute DISM or create repository content.
 Every mutating capture plan binds an explicit provider, source root, stable
 partition identity, repository UUID/path, operation UUID, and Image Set UUID.
 Disk numbers and drive letters are rejected as stable identities.
@@ -16,10 +16,13 @@ The supported planning modes are:
   volume without claiming generalization or whole-disk reconstruction data.
 
 Plans stage beneath `EvacImages/.staging/<OperationId>` and never publish
-directly. Balanced compression and a single WIM are defaults. When a repository
+directly. The planning API defaults to Balanced and one WIM; the TUI explicitly
+selects Speed by default as described in [capture priority](capture-priority.md). When a repository
 advertises a maximum file size smaller than the conservative source-size input,
 the plan selects split-WIM output. Capture and verification are separate
-operation plans; even successful verification must not automatically publish.
+operation plans. Verification alone grants no publication authority. The TUI's
+single review can approve the complete sequence; its orchestrator publishes
+automatically only after verification and evidence succeed under that approval.
 
 Example planning flow:
 
@@ -96,12 +99,11 @@ WIM build identity in `PlatformContext`; clients cannot supply or replace it.
 Publication delegates to the existing repository lifecycle service after the
 command boundary validates the same shared challenge.
 
-The technician TUI exposes only the first, non-executing step. It collects an
-explicit offline Windows root, stable source and repository disk/partition
-identities, byte size, and friendly name; resolves the repository UUID through
-the read-only catalog command; and displays the returned mutation summary and
-warnings. The presentation layer retains only rendered text, never the plan or
-a confirmation challenge, and does not invoke `capture.execute`.
+The technician TUI collects an explicit offline Windows source, a discovered
+repository, image name and compression priority. One review/Y approves capture,
+verification, evidence and gated publication. Shared commands execute the bound
+plans and challenges internally; the TUI does not implement imaging or storage
+mutations. Failure preserves staging and diagnostics without automatic retry.
 
 `GeneralizedDeployment`, `PrimeSnapshot`, and split-WIM execution remain
 blocked until their execution metadata, staging, and verification contracts

@@ -4,7 +4,13 @@ The TUI follows one rule: **no input without a decision**. Enter selects or
 executes, Escape cancels or returns, and Q quits where appropriate. Routine
 success remains visible without an acknowledgement key.
 
-## Interaction audit
+## Historical interaction audit
+
+These counts describe recorded checkpoints, not current per-workflow input
+counts. Current repository/image selectors discover choices; Capture and
+Restore use a complete review/Y followed by guarded execution and verification.
+Generalized-deployment/layout planning still has manual stable-target fields;
+replacing those with discovered numbered choices remains a usability gap.
 
 Counts are semantic technician inputs/screens from the 2026-09-13 physical-test
 path, not individual characters typed inside a required value.

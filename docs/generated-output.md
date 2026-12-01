@@ -1,31 +1,42 @@
 # Generated output convention
 
-`dist/` is reserved for release candidates and contains no tracked artifacts.
+For source builds, `dist/` is ignored output, not tracked release content.
+Installed Builder uses its data/output root or an operator-selected folder. The tracked
+`.gitkeep` preserves the directory. Current default media names include the
+selected Scout script version:
 
-- `dist/EVAC-Scout.wim` — primary planned release artifact.
-- `dist/EVAC-Scout.wim.provenance.json` — source/output hashes and declared
-  build inputs for the generated WIM.
-- `dist/EVAC-Scout.wim.sha256` — checksum sidecar for independent output
-  verification.
-- `dist/EVAC-Scout.iso` — optional future artifact.
+- `EVAC-Scout-<version>.wim`: primary recovery artifact.
+- `.wim.provenance.json` and `.wim.sha256`: input/output identity and checksum.
+- `EVAC-Scout-<version>.iso`: implemented, explicit opt-in bootable output.
+  Its SHA-256 is returned in the build result; the image executor does not
+  automatically write an ISO checksum/provenance sidecar. Record the ISO hash
+  separately when qualifying or delivering media.
 
-Both files are build output and are ignored by Git. The tracked `.gitkeep`
-preserves this convention. Do not place licensed source images, ADK content,
-drivers, secrets, logs, mount directories, or customer data in `dist/`.
+Builder installers use their independent Builder version:
+`EVAC-Builder-<version>-x64.msi` and `EVAC-Builder-Setup-<version>-x64.exe`.
+Script releases use `EVAC-Scripts-<version>.zip` with `script-set.json` inside.
+The MSI packager reports its SHA-256; the setup packager writes its checksum
+sidecar. Release publication verifies GitHub asset digests against local files.
+
+Keep licensed source images, ADK content, drivers, secrets, customer data and
+mount/work directories out of `dist/` and Git. The installer may contain only
+reviewed redistributable bundles with their required notices.
 
 Verify a candidate without modifying it:
 
 ```powershell
+$version = (Import-PowerShellDataFile ./launcher/config.psd1).Platform.Version
 ./build/Test-ScoutBuildArtifact.ps1 `
-    -OutputWim ./dist/EVAC-Scout.wim `
+    -OutputWim (Join-Path ./dist ("EVAC-Scout-$version.wim")) `
     -BuildProfilePath ./build/profiles/EVAC-Scout.amd64.psd1
 ```
 
-Supplying `-SourceWim` additionally confirms that the operator-selected source
-still matches the hash recorded in provenance. Current builds use provenance
-schema 1.3, which records platform/Git identity, every runtime payload hash,
-and resolved mandatory-package identities and hashes. Supplying
-`-BuildProfilePath` confirms that the repository
-profile also matches its recorded hash. Validation also checks the adjacent
-`.sha256` sidecar. A successful hash/provenance check is not a substitute for
-Windows integration and boot qualification.
+`-SourceWim` additionally verifies the original selected source hash. Current
+provenance schema 1.3 records platform/Git identity, runtime payload hashes and
+resolved mandatory-package identities/hashes. `-BuildProfilePath` verifies the
+profile hash, and validation checks the adjacent checksum. This is artifact
+verification, separate from boot and recovery qualification.
+
+Operators explicitly choose delivery destinations and compare copy hashes.
+The owner's home-server/Ventoy moving and retention convention is a personal
+test workflow, described in the [roadmap](roadmap.md#retention-and-delivery).

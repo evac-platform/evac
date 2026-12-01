@@ -29,6 +29,12 @@ must revalidate provider, source, target, and environmental state immediately
 before the first mutation. The persisted challenge shape is defined by
 [`schemas/confirmation-challenge.schema.json`](../schemas/confirmation-challenge.schema.json).
 
+These are shared-service contracts. Current Capture/Restore TUI flows bind a
+single complete mutation review to the operator's Y/N decision, then use the
+matching internal challenges only for that approved sequence. They do not ask
+the operator to type UUID-based phrases or persist an approval for later reuse.
+Other API/harness and workflow confirmations retain their documented exact checks.
+
 The technician TUI requests this challenge only for destructive or materially
 high-risk operations. Session-only driver loading is modeled as a runtime
 mutation for auditing, but is low risk: the technician selects the INF path and

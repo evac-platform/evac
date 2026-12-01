@@ -2,7 +2,9 @@
 
 Current status: the rebrand is complete. The step-by-step entries below are
 historical checkpoints; later follow-ups supersede their pending items. See the
-[current roadmap](../roadmap.md).
+[current roadmap](../roadmap.md). Current Builder/script releases and delivery
+scope are recorded there; old server/Desktop/Ventoy statements below describe
+the owner's personal setup at those checkpoints.
 
 Naming follow-up (2026-11-30): the planned Voyager environment is now **EVAC
 Ranger**, the Tiny11-based full Windows environment. Scout remains WinPE;

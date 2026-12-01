@@ -54,15 +54,17 @@ The boot-repair harness copies only a detached, structurally verified deployment
 VHDX, preserves the source hash, recoverably stages a missing-BCD condition on
 the copy, and separates confirmed BCDBoot execution from verification.
 
-On WS01, run the complete unit suite in Windows PowerShell with the explicitly
-installed Pester version:
+The owner's Windows qualification environment uses Pester 6.1.0 in Windows
+PowerShell 5.1. This is a recorded host configuration, not a requirement to use
+that host. Linux CI installs Pester >=5.5.0 and <6 from the workflow. Example
+for reproducing the owner-host run:
 
 ```powershell
 Remove-Module Pester -Force -ErrorAction SilentlyContinue
 Import-Module Pester -RequiredVersion 6.1.0 -Force
 (Get-Module Pester).Version
 if ((Get-Module Pester).Version -ne [version]'6.1.0') {
-    throw 'Pester 6.1.0 is required on WS01.'
+    throw 'This example expects Pester 6.1.0.'
 }
 Invoke-Pester -Path ./tests/unit -CI
 ```
@@ -82,3 +84,11 @@ Windows Storage provider tests use client-only `MSFT_Partition` CIM fixtures
 to retain native parameter-binding checks. Linux absent-command shims cannot
 validate those native CIM types; passing Linux CI does not replace the Windows
 suite. All storage mutations remain mocked on both hosts.
+
+Use a fresh Windows PowerShell 5.1 host for the native Windows suite. A Windows
+PowerShell 7 parent can pass incompatible module search paths to 5.1 inspection
+workers; Linux CI is a separate platform-independent run. Keep the normal CI
+error preference when invoking Pester: a blanket runner-level Stop preference
+can terminate the initializer's intentional native-stderr refusal fixture
+before its exit-code assertions. Product operations retain their own strict
+error handling; this is guidance for reproducing the recorded test run.

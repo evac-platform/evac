@@ -31,7 +31,7 @@ Native resize/create/format operations are mockable boundaries; new EFI formatti
 is bound to the just-created GUID/offset/size. The TUI combines EFI preparation
 and restore in one review and uses fresh selected identities afterward.
 
-Queued restore verification custody: `Restore/VerificationAttempts.ps1` owns
+Restore verification custody: `Restore/VerificationAttempts.ps1` owns
 attempt-local hash/inspection state and read handles; `RestoreImageReadLease.cs`
 provides Windows file identity and read-sharing checks using inbox APIs. Explicit
 opaque attempt IDs cross the TUI, command and plan boundaries. Handles and cached

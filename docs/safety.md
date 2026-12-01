@@ -35,9 +35,11 @@ blocks publication. No source partition/filesystem writes or overwrite are plann
 For WMI-omitted NTFS WinRE/active boot partitions, capture requires a freshly
 identity-bound plain NTFS boot-header check. Known encrypted/suspended,
 failed/unknown assessments and ordinary data volumes cannot use this exception.
-Used-space mode refreshes its allocation map after the source is made read-only
-and before taking it offline. A changed map aborts capture and triggers flag
-restoration. Only free clusters inside validated NTFS areas may be omitted.
+The active TUI mode, UsedSpaceOffline, locks the bound source volumes, obtains
+a fresh NTFS allocation map, checks its reviewed digest and takes the selected
+disk offline before releasing locks. It does not request the read-only disk
+attribute. Other retained engine/API modes have separate state requirements
+and are not menu choices. A changed map aborts capture and triggers restoration. Only free clusters inside validated NTFS areas may be omitted.
 Disk and NTFS boundary regions are preserved. Verification checks both the
 preserved bytes and zero reads from omitted ranges before publication.
 

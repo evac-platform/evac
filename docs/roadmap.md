@@ -2,6 +2,16 @@
 
 ## Current status - 2026-11-30
 
+- Builder **1.2.4** and independent Scout scripts **1.2.1.2** are released.
+  Legacy writable-data migration and the first live Apply/Later activation
+  passed; all 164 applied files and protected ACLs were verified. The Windows
+  suite passed 1,298 tests. These are Builder/script results, not new ISO boot
+  evidence. See [Builder release](releases/builder-v1.2.4.md) and
+  [qualification](qualification/builder-script-roots.md).
+- The Scout source line is 1.2, selected after the owner's VHDX capture
+  confirmation. The retained exact-media records below keep their original
+  versions and limits. Console-free Builder startup is planned for a future revision.
+
 - Latest experimental build: `EVAC-Scout-1.1.2.iso` offers one VHDX capture mode
   (offline used space, Windows NTFS disks) and creates the `EvacBrowser`
   profile folder on demand. Full unit suite (1,208 tests) and 18 artifact
@@ -21,10 +31,10 @@
   reports passing structural checks and subsequently confirms successful
   Hyper-V boot of that capture. Full source-byte comparison, final source-state
   restoration and publication remain unconfirmed. Laptop power loss during
-  verification is suspected by the operator, not established. A new capture is
-  planned. Version 1.1.1.1 on
-  `feature/vhdx` adds destination-local capture stage/progress records and saves
-  read-back before hashing; 68 capture and 31 build-validation tests passed.
+  verification was suspected by the operator, not established. The 1.1.1.1
+  checkpoint added destination-local stage/progress records and saved read-back
+  before hashing; its 68 capture and 31 build-validation tests passed. Those
+  changes are in current main, not pending work on `feature/vhdx`.
   See [operator report](qualification/2026-11-29-operator-status.md).
 - Historical checkpoints below describe their original builds. Their delivery,
   pending-test and priority statements do not override this current status.
@@ -317,6 +327,10 @@ image to bypass that boundary. See the [restore contract](volume-restore.md) and
 
 ## Later recovery and release milestones
 
+- Finish discovered numbered target choices in the generalized-deployment and
+  standalone layout planning fields that still request stable identities by
+  hand. Repository/image and Restore selectors already use discovered choices;
+  this is a remaining usability gap, not a claim of completed implementation.
 - Full-machine development started 2026-10-28: `machine.capture.assess` now
   returns a versioned read-only source blueprint with complete partition
   accounting, geometry, content estimates and blockers. It does not capture or
@@ -346,46 +360,59 @@ image to bypass that boundary. See the [restore contract](volume-restore.md) and
 
 ## Retention and delivery
 
-Test only the latest build. After a replacement passes artifact verification and
-boot testing, retain locally the current build, the immediately preceding build
-as a rollback, and the last major release build (the rollback may be that
-release). The connected Ventoy USB mirrors the same set. Test revisions such as
-`-r2` are referred to by file name only and get no Ventoy menu alias; aliases
-are for long-term releases. Keep local WIM/ISO
-artifacts and their checksum/provenance sidecars under ignored `dist/`. Copy only
-ISOs to the verified home-server mount and Ventoy. Compare each copy's hash
-against `dist/` before reporting delivery.
-Keep only the latest verified recovery ISO in the home-server root. Move
-superseded ISOs into `WinPE Recovery - Old Builds` after verifying the
-replacement copy.
+Operators explicitly choose delivery destinations, verify copied hashes and
+preserve unrelated recovery content. EVAC has no required home-server share,
+Ventoy layout or automatic move policy for other users. Runtime protection of
+detected boot/recovery media is a separate safety boundary.
 
-Verify USB identity and the replacement hash before cleaning older platform
-builds. USB work requires an explicit request. Disconnected media is not a pending
-delivery or cleanup task.
-Preserve other rescue tools, captured recovery images, analytics, qualification
-records and failed staging. These are retention instructions, not evidence that
-any destination was freshly verified during this documentation survey.
+The following is the owner's personal test setup only, clarified 2026-11-30:
 
-## Packaging the Builder -- planned, not started
+- Test the latest build. After replacement artifact checks and boot testing,
+  keep current plus exactly one preceding local fallback and their sidecars.
+- Deliver recovery ISOs to the owner's home-server share. Keep the latest
+  verified ISO in its root; after verifying a replacement copy, move superseded
+  ISOs into `WinPE Recovery - Old Builds`. The designated stable Ventoy media
+  remains exempt until an owner-approved stable replacement.
+- Copy to USB/Ventoy only on explicit request after checking device identity.
+  Disconnected media creates no pending delivery or cleanup task. Copy only the
+  ISO and compare its hash; preserve other rescue tools, captures and evidence.
+- Dates and `-rN` names in old records remain historical identities. New media
+  use the configured Scout version; old test revisions do not gain menu aliases.
 
-Goal (owner, 2026-11-29): once the Builder is finished, ship it as a single
-installable package. Open choices: MSI (installs the Builder, its build modules
-and the platform payload, adds a Start Menu shortcut, and could offer the
-one-time elevation broker install) or a self-contained EXE/zip for truly
-portable use. Decision (owner, 2026-11-29): the package ships the prepared, hash-verified
-portable browser bundle (with its license and third-party notice files) so it
-works offline; the Builder looks for it in an installed `bundles\portable-chromium`
-folder. Wireless support is never shipped: each user prepares it from their own
-Windows files (Microsoft binaries are not redistributable). The browser bundle
-enters only the built package, never tracked source or Git. Constraints: the
-Windows ADK and WinPE add-on are never bundled
-or downloaded (the Builder sends users to Microsoft); a local build only, with
-no publishing or release without the owner's go-ahead; code signing is a
-separate decision.
+These instructions govern work on that personal lab. They are not implemented
+as product delivery rules, nor evidence that a destination was freshly checked.
+The script store's current/previous/baseline retention is a separate product
+feature for installed Builders; this subsection concerns personal test-media files.
 
-## Builder script updates from release tags -- implementation awaiting qualification
+## Packaging the Builder -- implemented
 
-Implementation is split into two PRs (owner, 2026-11-30):
+Builder 1.2.4 ships as a Windows x64 setup EXE and Builder-only MSI, built from
+a clean release tag on main. It installs the shell, baseline scripts, Start Menu
+shortcut, protected script storage and writable data subfolders. The setup EXE
+offers separate helper and ADK/WinPE choices. It verifies Microsoft bootstrapper
+hashes/signatures, presents licenses and obtains installation consent. A version
+mismatch requires an explicit replacement decision; declining keeps the existing
+ADK. The raw MSI performs no nested prerequisite installation.
+
+The installer includes the prepared redistributable Chromium bundle and its
+notices, never Windows/ADK, wireless packages or recovery media. Wireless inputs
+are prepared from each user's Windows installation. See
+[unified setup](unified-setup.md), [prerequisite setup](adk-prerequisite-setup.md)
+and [Builder release](releases/builder-v1.2.4.md). Code signing remains a separate
+future decision. Publishing still requires the owner's approval.
+
+## Builder startup without a console -- future revision
+
+Owner request (2026-11-30): opening Builder should show the application directly,
+without a PowerShell console appearing first. Builder 1.2.4 retains that known
+startup limitation. A possible later implementation is a small Windows-subsystem
+launcher that starts the existing unelevated PowerShell UI with no console and
+surfaces startup errors. This is a future launcher change, not a new Prime GUI
+framework decision and not part of the current release.
+
+## Builder script updates from release tags -- implemented; first live activation verified
+
+The original work was split into PRs #8 and #9 (both merged with owner approval):
 
 - PR A separates `BuilderRoot` and `ScriptSetRoot`, with the installed baseline
   as the only set. Payload inspection and builds run in separate unelevated
@@ -395,10 +422,16 @@ Implementation is split into two PRs (owner, 2026-11-30):
   and Apply/Later on top of A. Windows qualification must include an upgrade
   from 1.1.x with existing writable `C:\ProgramData\EVAC` work and output
   folders, preserving their content and usability while protecting scripts.
-  Neither PR is authorized to merge without the owner's approval.
+  The legacy 1.1.7 writable-folder migration and first live scripts 1.2.1.2
+  activation are now verified on Builder 1.2.4. Follow-up fixes corrected WinPS
+  release-array enumeration and modal-timer re-entry. All 1,298 Windows tests
+  passed. The defective local 1.2.3 installers were removed and Scout 1.2.1.1
+  was unpublished. A second downloaded-set rollback and extended interruption,
+  concurrency, multi-account and new-media build qualification remain separate.
+  See [the qualification record](qualification/builder-script-roots.md).
 
 Goal (owner, 2026-11-30): installed Builders keep their build scripts current
-without a new MSI for every script change. Decided so far:
+without a new MSI for every script change. Implemented contract:
 
 - The Builder app (`build/BuilderVersion.psd1`) and the scripts it runs
   (Scout, `launcher/config.psd1` Platform.Version) are versioned separately.

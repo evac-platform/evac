@@ -2,46 +2,48 @@
 
 ## Unreleased
 
-- Prepare Scout 1.2.1.2 with minimum Builder 1.2.4 for the corrected live update
-  exercise. Scout 1.2.1.1 was unpublished after the Builder 1.2.3 dialog incident.
-  Defective local 1.2.3 installer copies were removed. The new set changes metadata, with no
-  build-engine behavior changes and no newly qualified recovery media.
+- Align current documentation with independent Builder/Scout releases,
+  prerequisite replacement, verified script activation and remaining limits.
+  Scope home-server/Ventoy moving and retention to the owner's personal lab.
+- Record console-free Builder startup as future work; it is not implemented
+  in Builder 1.2.4.
 
-- Builder 1.2.4 stops script-update polling while the Apply/Later dialog or
-  elevation prompt is open, preventing timer re-entry from opening repeated
-  dialogs. Polling resumes only for the accepted Apply worker.
+## Builder 1.2.4 and Scout scripts 1.2.1.2 -- 2026-11-30
 
-- Prepare Scout 1.2.1.1 to exercise Apply/Later from Builder 1.2.3's bundled
-  scripts 1.2.1. Require Builder 1.2.3 for corrected Windows PowerShell release
-  discovery. This changes script version identity/default media filenames,
-  with no build-engine behavior changes; no new recovery media is qualified.
+- Builder 1.2.4 fixes repeated Apply/Later dialogs by stopping/guarding the
+  completion timer before modal UI or elevation, resuming only for Apply.
+- Installed Builders accept independently versioned stable Scout ZIP assets,
+  verify GitHub/per-file SHA-256 and minimum Builder, and activate whole sets
+  with protected staging, atomic state and current/previous/baseline fallback.
+- BuilderRoot and ScriptSetRoot are separate. Inspection/build workers remain
+  unelevated; bundle and writable data paths remain Builder/data-root based.
+  The fixed ten-operation DISM broker never executes build scripts.
+- MSI embeds a trusted data-root initializer and preserves legacy work/output
+  data and permissions while protecting script storage. No installed writable
+  script is executed as SYSTEM. Packaging requires a clean committed release
+  tag on main; Builder and Scout versions remain independent.
+- All 1,298 Windows unit tests and Linux CI passed. Legacy 1.1.7 migration,
+  corrected Builder 1.2.4 installation and first live scripts 1.2.1.2 activation
+  passed; all 164 applied files and protected ACLs were verified. Extended fault,
+  second-download rollback and new-media qualification remain separate.
+- Scout 1.2.1.1 was unpublished after the modal incident. Builder 1.2.3 was an
+  unpublished candidate; defective local installer copies were removed.
+- Public Builder 1.2.4 bundles scripts 1.2.1.2. The accepted local candidate
+  bundled 1.2.1.1 and updated to 1.2.1.2. These version-only script revisions
+  do not qualify newly built or booted recovery media.
 
-- Fix script release discovery on Windows PowerShell 5.1: enumerate the REST
-  release array before filtering and pagination. Builder 1.2.3 includes this
-  shell fix; 1.2.2 incorrectly reports the local scripts as current.
+## Scout scripts 1.2.1 -- 2026-11-30
 
-- Advance Scout scripts to 1.2.1 for the first independent script-set release
-  exercise. Builder remains 1.2.2; runtime behavior is unchanged apart from
-  version identity and default media filenames. No new recovery media is
-  qualified by this version-only change.
-- Verify the manual Windows Builder 1.1.7 to 1.2.2 upgrade preserves work/output
-  canary hashes and writable data permissions while protecting the data root
-  and script store. Remaining isolated/adversarial qualification is still open.
+- First independent script-set release with a minimum Builder version and
+  per-file manifest. Subsequent live testing exposed Builder 1.2.2's WinPS
+  release-array enumeration defect, corrected in the later Builder candidates.
 
-- Installed Builders offer verified stable Scout script releases independently
-  of MSI updates, with Apply/Later, minimum-Builder checks, protected staging,
-  atomic activation and current/previous fallback. Offline builds retain the
-  verified local set. Script-store ACL migration preserves existing data folders;
-  isolated Windows upgrade qualification remains required before release.
-- Add clean tagged-source script ZIP packaging and per-file SHA-256 manifests.
-- MSI setup uses an embedded initializer for checked data-root ACL migration,
-  with private compiler staging and preserved existing work/output permissions.
+## Internal Builder 1.2.1--1.2.3 candidates -- 2026-11-30
 
-- Separate the Builder shell root from its baseline script-set root. Payload
-  inspection runs in an unelevated worker; builds receive the selected payload
-  root explicitly. Browser, wireless and work paths remain rooted in the
-  Builder installation or data folder. The release updater builds on this
-  separate root/process change.
+- Separated shell/payload roots and worker processes, then added release
+  discovery, protected activation and explicit offers. Corrected WinPS REST
+  array enumeration. These candidates were not public Builder releases;
+  detailed source/artifact evidence remains in the Builder qualification record.
 
 ## Builder 1.1.7 -- 2026-11-30
 

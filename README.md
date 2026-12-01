@@ -61,7 +61,31 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 - Prefer Windows PowerShell 5.1 compatibility unless a component documents a
   different runtime.
 
-## Release status -- 1.1.0, 2026-11-25
+## Current versions -- 2026-11-30
+
+- **EVAC Builder 1.2.4:** Windows setup EXE and Builder-only MSI, with a prepared
+  Chromium bundle and its license notices. See the
+  [Builder release](docs/releases/builder-v1.2.4.md).
+- **Scout scripts 1.2.1.2:** an independently versioned release ZIP requiring
+  Builder 1.2.4. Installed Builders verify the GitHub asset digest and per-file
+  hashes, then ask Apply/Later. The first live activation and legacy writable-data
+  migration passed; extended failure/concurrency qualification remains separate.
+  See [Builder qualification](docs/qualification/builder-script-roots.md).
+- **Recovery media:** build your own WIM/optional ISO with licensed local inputs.
+  A Builder or script release does not establish new WinPE boot or hardware
+  qualification. Exact older media records remain in the [roadmap](docs/roadmap.md).
+
+Builder version comes from `build/BuilderVersion.psd1`; Scout version comes from
+`launcher/config.psd1`. Releases are tags on `main`, with independent
+`builder-v<version>` and `scout-v<version>` tags. A brief PowerShell console at
+Builder startup is a known limitation; removing it is planned for a future revision.
+
+Current capture surfaces include Windows-volume WIM capture and Windows/NTFS
+offline used-space VHDX capture. WIM and supported Reflect 8 MRIMG restore have
+separate qualified paths; physical VHDX restore remains planned. See
+[VHDX scope and evidence](docs/vhdx-capture.md).
+
+## Recovery workflow evidence -- 1.1.0 checkpoint, 2026-11-25
 
 **1.1 adds Macrium MRIMG restore, a guarded disk-wipe tool and terminal polish**
 to the existing native WIM capture/restore workflows. The operator reports
@@ -76,7 +100,9 @@ This is a tested path on specific equipment, not a guarantee for all hardware.
 The Windows PowerShell 5.1 console interface groups capture, deployment, system
 information and maintenance tools into submenus. Repository selectors search
 connected storage automatically; repositories, images and targets are explicitly
-selected by number. Diagnostic PowerShell and Command Prompt remain available.
+selected explicitly. Repository/image and Restore target selectors use numbers;
+some generalized-deployment and layout planning target fields still require
+manual stable identities. Diagnostic PowerShell and Command Prompt remain available.
 
 - **Capture:** choose a Windows NTFS source and a separate image repository;
   one review and approval cover capture, verification and gated publication.
@@ -113,9 +139,10 @@ selected by number. Diagnostic PowerShell and Command Prompt remain available.
   Standalone Boot Repair and Bare-Metal Layout pages remain planning surfaces.
   Full-machine backup/recovery remains in development.
 
-This is a **source release**. Build your own media using locally installed
+The 1.1.0 checkpoint was a **source release**. Build media using locally installed
 Windows ADK/WinPE inputs. No generated Windows ISO/WIM, drivers or optional
-third-party binaries are distributed. The 1.1 release media is rebuilt with
+third-party inputs are committed in Git. Builder installers separately include
+the redistributable browser bundle with notices. The 1.1 media used
 version 1.1.0 from the r5 behavior; candidate hardware results and exact-release
 VM qualification are recorded separately in the release notes.
 For historical evidence, the 1.0 source/configuration version does
@@ -152,10 +179,16 @@ and the [roadmap](docs/roadmap.md).
 
 Cross-platform documentation and source checks run on Linux. Actual image
 assembly requires a supported Windows build machine with a locally installed
-Windows ADK and Windows PE add-on. The project will not download those products.
+Windows ADK and Windows PE add-on. The optional prerequisite setup downloads
+pinned Microsoft bootstrapper files, verifies hashes/signatures, and presents
+their licenses before installation. They are separate Microsoft software,
+not bundled EVAC payloads. See
+[prerequisite setup](docs/adk-prerequisite-setup.md).
 
-Operators supply their own licensed `boot.wim` (or another `.wim`) explicitly.
-The repository copy is never selected automatically or modified in place.
+Builder resolves its base WIM from the locally installed ADK/WinPE tree. CLI
+callers can explicitly supply another licensed source WIM. The resolved source
+is bound into the build plan and is never modified in place; a repository
+`boot.wim` is never selected automatically.
 Build commands resolve the canonical local ADK/WinPE tree; explicit root overrides
 support nonstandard installations. The repository supplies no ADK packages.
 
@@ -176,22 +209,24 @@ nonstandard ADK installation.
 
 Generated artifacts belong under `dist/` and are never committed. The canonical
 defaults are `dist/EVAC-Scout-<version>.wim` and, only when requested,
-`dist/EVAC-Scout-<version>.iso`. Future builds use `1.1.X`; minor revisions use
-`1.1.X.Y`. Current source version is 1.1.2; the next build is 1.1.3 (or
-1.1.2.1 for a minor revision). Names have no date or `-rN` suffix. Set the same version in
+`dist/EVAC-Scout-<version>.iso`. New builds use `1.2.X`; minor revisions use
+`1.2.X.Y`. Current Scout source is 1.2.1.2; the next full build is 1.2.2 (or
+1.2.1.3 for a minor revision). Names have no date or `-rN` suffix. Set the version in
 `launcher/config.psd1` before building. After
-replacement artifact verification and boot testing, retain the current build and
-exactly one previous fallback. Keep WIM/checksum/provenance locally; deliver only
-ISOs to your chosen delivery location, comparing their hashes against `dist/`. Verify USB
-identity and the replacement hash before removing older platform builds;
-preserve captured images, analytics, qualification records and other rescue tools.
+artifact verification and boot testing, deliver to explicitly chosen destinations
+and compare copy hashes against the local artifacts. Preserve captured images,
+analytics, qualification records and other rescue tools. The home-server/Ventoy
+retention and moving instructions in the [roadmap](docs/roadmap.md#retention-and-delivery)
+describe the owner's personal test setup, not a requirement for other users.
 
 ## Legal limitations
 
 Project-authored source is licensed under GPL-3.0-or-later; see [LICENSE](LICENSE).
 Microsoft Windows, Windows PE, the Windows ADK, the WinPE add-on, drivers, and
-third-party technician tools have their own terms. They are not distributed by
-this repository. Contributors must have the right to use every build input and
+third-party technician tools have their own terms. Windows/ADK inputs, drivers
+and proprietary recovery tools are not bundled or committed. The Builder's
+reviewed redistributable Chromium bundle has its own license/notices in the
+installer. Contributors must have the right to use every build input and
 must not commit proprietary binaries, Windows images, credentials, recovery
 keys, customer data, or generated artifacts.
 

@@ -36,9 +36,10 @@ The shared command layer exposes this exact read-only boundary as
 `boot-repair.diagnose`; rejected identities, roots, or layout snapshots return
 a normalized validation error and never advance to repair planning.
 
-The technician TUI takes a fresh storage inventory before diagnosis and
-requires the entered disk and both partitions to resolve uniquely on one GPT
-disk, with the system partition classified as EFI. It displays non-repairable
+The technician TUI discovers offline Windows installations for numbered
+selection, then lists accessible EFI partitions on that same disk for an
+explicit numbered choice. Fresh inventory must resolve the bound disk and
+both partitions uniquely on one GPT disk. It displays non-repairable
 diagnosis results directly. Repairable evidence may advance only to
 `boot-repair.simulate`; the TUI does not retain the diagnosis or plan, create a
 confirmation challenge, or invoke repair execution. An existing BCD store
