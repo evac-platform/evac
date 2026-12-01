@@ -169,8 +169,8 @@ Describe 'Microsoft ADK prerequisite setup' {
 
         Context 'replacing an existing ADK' {
             BeforeAll {
-                $script:stubbedSignature = $false
                 # Get-AuthenticodeSignature exists only on Windows; CI also runs on Linux.
+                $script:stubbedSignature = $false
                 if (-not (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
                     function global:Get-AuthenticodeSignature { param($LiteralPath) }
                     $script:stubbedSignature = $true
