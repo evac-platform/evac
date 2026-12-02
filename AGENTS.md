@@ -53,10 +53,10 @@ These rules apply to the entire repository.
 - User build numbering preference (2026-11-29): future builds use `1.2.X`,
   incrementing X for each new build; small revisions use `1.2.X.Y`, starting Y
   at 1 and incrementing it within that build. Current Scout source version is
-  1.2.1.2 (released and activated with Builder 1.2.4). Qualification media have
-  used 1.2.2 and 1.2.2.1; 1.2.2.2 is the restore-completion candidate. The next
-  unused full build is 1.2.3 (or 1.2.2.3 for
-  a minor revision of the qualification build).
+  1.2.2.2 (scripts release `scout-v1.2.2.2`, minimum Builder 1.2.4; VHDX restore
+  and restore completion power choices). Qualification media have used 1.2.2,
+  1.2.2.1 and 1.2.2.2. The next unused full build is 1.2.3 (or 1.2.2.3 for a
+  minor revision). The 1.3 line is reserved for the planned speed upgrades.
 - EVAC Builder is versioned independently (decided 2026-11-30) in
   `build/BuilderVersion.psd1` (three parts, e.g. `1.2.0`; Windows Installer
   compares only three). It names the MSI/setup EXE, the `builder-v<version>`
@@ -171,10 +171,15 @@ These rules apply to the entire repository.
   generated output, secrets, and licensing concerns before committing.
 - Update architecture, safety, build, and roadmap documentation when contracts
   or project status change.
-- Required before every push (user requirement, 2026-11-26): run the same
-  checks CI runs and fix every failure first. That is
+- Required before every push (user requirement, 2026-11-26; scoped 2026-12-02):
+  run the quick CI checks and fix every failure first. That is
   `python tools/Test-Repository.py` (docs, links, text and tracked-artifact
   policy; ignore findings only under git-ignored folders such as `work/` and
-  `dist/`), `tools/Test-PowerShellSyntax.ps1`, and the Pester suite. A rename,
-  move or delete must also update links and references to the old path. Never
-  push on the assumption that CI will catch it.
+  `dist/`) and `tools/Test-PowerShellSyntax.ps1`. For Pester, run only the test
+  files that cover the changed code (and any test whose subject you touched);
+  do not run the full suite for every change. Docs-only or version-string-only
+  changes need no Pester run. Run the full suite only when a change touches
+  shared infrastructure (test runner, common modules, build tooling) or the user
+  asks; CI still runs everything. A rename, move or delete must also update
+  links and references to the old path. Never push on the assumption that CI
+  will catch it.

@@ -107,15 +107,16 @@ Windows acceptance and the 1.1.x writable-folder upgrade gate are recorded in
 
 Future media use `EVAC-Scout-1.2.X.wim` and `.iso`. Increment X for a new build;
 small revisions of that build append Y, for example `EVAC-Scout-1.2.0.1.iso`.
-The current Scout source version is **1.2.1.2**, released and activated on
-Builder 1.2.4, which fixes re-entrant update offers. The public 1.2.6 installer
-bundles scripts 1.2.1.2. The earlier accepted candidate bundled 1.2.1.1 and
-successfully applied 1.2.1.2; the 1.2.1.1 test release is unpublished.
-Qualification media have used **1.2.2** and **1.2.2.1**; see the
-[VHDX progress fix qualification](qualification/2026-12-02-vhdx-progress-overflow.md).
-The 1.2.2.2 candidate adds restore completion power choices. The next unused full
-build is **1.2.3**, or **1.2.2.3** for a minor revision of
-the qualification build.
+The current Scout source version is **1.2.2.2** (release `scout-v1.2.2.2`,
+minimum Builder 1.2.4). The public Builder 1.2.6 installer still bundles scripts
+1.2.1.2; installed Builders offer newer script releases through Apply/Later.
+Scripts 1.2.1.1 was an unpublished test release.
+Qualification media have used **1.2.2**, **1.2.2.1** and **1.2.2.2**; see the
+[VHDX progress fix qualification](qualification/2026-12-02-vhdx-progress-overflow.md)
+and the [restore power action check](qualification/2026-12-02-restore-power-actions-vm.md).
+1.2.2.2 carries VHDX restore and the restore completion power choices
+(stay/reboot/shutdown). The next unused full build is **1.2.3**, or **1.2.2.3** for
+a minor revision. The 1.3 line is reserved for the planned speed upgrades.
 Update `Platform.Version` in
 `launcher/config.psd1` to the next unused version before assembling media;
 planning/review does not increment it. Builder default media names and CLI
