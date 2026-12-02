@@ -382,3 +382,15 @@ worker verifies files into protected ProgramData storage, without executing
 downloaded scripts. Unsafe ACLs/owners or redirected paths prevent loading;
 existing writable data-child permissions are preserved during migration. The elevation broker runs only its fixed operations, never
 build scripts. See [build design](build.md).
+
+## VHDX-to-disk restore candidate
+
+The [initial restore](vhdx-restore.md) rejects mismatched capacity/sectors, image
+storage, boot/recovery media, removable targets and unknown or changing identity.
+A complete source file hash is verified under attempt-local read-only custody
+before the target goes offline. The raw handle is checked again before writes;
+complete logical read-back includes sparse zeros. Partial failure/cancellation
+retains a report and an offline destination, without automatic rollback/resume.
+This feature remains unqualified for physical use until marked WinPE write and
+Windows boot testing pass. Host-side qualification privileges must stay separate
+from runtime restoration and the Builder's unchanged fixed DISM broker.

@@ -417,11 +417,12 @@ function Start-PrimePlatform {
 }
 
 
-function Invoke-PrimeShutdown {
+function Invoke-PrimePowerAction {
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][string]$WpeUtilPath)
+    param ([Parameter(Mandatory)][string]$WpeUtilPath,
+        [ValidateSet('Shutdown','Reboot')][string]$Action='Shutdown')
 
-    $output = @(& $WpeUtilPath 'shutdown' 2>&1)
+    $output = @(& $WpeUtilPath $Action.ToLowerInvariant() 2>&1)
     return [pscustomobject][ordered]@{
         ExitCode = $LASTEXITCODE
         Output = @($output | ForEach-Object { [string]$_ })
@@ -429,21 +430,22 @@ function Invoke-PrimeShutdown {
 }
 
 function Stop-PrimePlatform {
-    <# .SYNOPSIS Shuts down an explicitly identified active WinPE runtime. #>
+    <# .SYNOPSIS Shuts down or reboots an explicitly identified active WinPE runtime. #>
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$Context)
+    param ([Parameter(Mandatory)][object]$Context,
+        [ValidateSet('Shutdown','Reboot')][string]$Action='Shutdown')
 
     if ($null -eq $Context.Environment -or -not [bool]$Context.Environment.IsWinPE) {
-        throw 'EVAC shutdown is available only in an active WinPE context.'
+        throw "EVAC $Action is available only in an active WinPE context."
     }
     $path = [string]$Context.Environment.Capabilities.WpeUtilPath
     if ([string]::IsNullOrWhiteSpace($path) -or
             -not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw 'The active WinPE context does not contain a usable wpeutil.exe path.'
     }
-    $result = Invoke-PrimeShutdown -WpeUtilPath $path
+    $result = Invoke-PrimePowerAction -WpeUtilPath $path -Action $Action
     if ($result.ExitCode -ne 0) {
-        throw "WinPE shutdown failed with exit code $($result.ExitCode): $($result.Output -join ' ')"
+        throw "WinPE $Action failed with exit code $($result.ExitCode): $($result.Output -join ' ')"
     }
     return $result
 }

@@ -1,17 +1,15 @@
 # Offline server-to-VM VHDX capture
 
-Current status (2026-11-30): source is on the **1.2 line**, selected after the
-owner confirmed VHDX capture. Wider exact-media and recovery qualification
-continues. This does not reconstruct missing evidence from the older attempt:
- The 1.1.1 laptop
-capture reached verification but remains in `.partial` staging without saved
-completion evidence. The operator reports passing structural checks and
-successful Hyper-V boot of that capture. Full source-byte comparison, final
-source restoration and publication remain unconfirmed. Power loss during
-verification was suspected, not established. Destination-local logging added in
-1.1.1.1 is part of current source for subsequent captures.
-See the [operator report](qualification/2026-11-29-operator-status.md).
-Retain the new capture's destination-local records through completion.
+Current status (2026-12-01): the owner confirms that VHDX capture completed
+successfully. It took a while but worked correctly. VHDX-to-physical-disk restore
+is now the next priority; see the [implementation and test plan](vhdx-restore-planning.md)
+and [owner report](qualification/2026-12-01-vhdx-capture-success.md).
+
+The earlier 1.1.1 `.partial` attempt and suspected power loss are historical;
+the later success report does not reconstruct its missing records. The source
+is on the 1.2 line, including destination-local capture/verification/restoration
+records introduced in 1.1.1.1. Retain those records for future exact-build
+qualification. See the [earlier operator report](qualification/2026-11-29-operator-status.md).
 
 The original server migration was completed by another method. This is now a
 general recovery workflow; the November 4 migration priority is historical.

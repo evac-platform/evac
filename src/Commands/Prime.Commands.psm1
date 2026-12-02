@@ -39,6 +39,7 @@ foreach ($serviceModule in @(
         'Restore/Prime.RestoreInspection.psd1'
         'Restore/Prime.RestorePreparation.psd1'
         'Restore/Prime.MacriumRestore.psd1'
+        'Restore/Prime.VhdxRestore.psd1'
         'MachineRecovery/Prime.MachineAssessment.psd1'
         'MachineRecovery/Prime.MachinePreparation.psd1'
         'Browser/Prime.Browser.psd1'
@@ -236,6 +237,11 @@ function Get-PrimeCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'boot-repair.verify'; Phase = 'Verification'; Category = 'BootRepair'; Description = 'Verify stable targets, boot artifacts, and a Windows loader entry through read-only BCD enumeration.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'layout.verify'; Phase = 'Verification'; Category = 'Layout'; Description = 'Verify exact GPT partition order, sizes, types, filesystems, and WinRE visibility without mutation.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
+        [pscustomobject][ordered]@{Name='restore.vhdx.images';Phase='Inventory';Category='Restore';Description='Discover local VHDX capture sets without selecting a source.';IsMutating=$false;Parameters=@();RequiredParameters=@()}
+        [pscustomobject][ordered]@{Name='restore.vhdx.sources';Phase='Inventory';Category='Restore';Description='List verified capture-set disk choices.';IsMutating=$false;Parameters=@('CaptureSetPath');RequiredParameters=@('CaptureSetPath')}
+        [pscustomobject][ordered]@{Name='restore.vhdx.targets';Phase='Inventory';Category='Restore';Description='Inspect a selected VHDX read-only and list eligible targets.';IsMutating=$false;Parameters=@('CaptureSetPath','ImageFileName');RequiredParameters=@('CaptureSetPath','ImageFileName')}
+        [pscustomobject][ordered]@{Name='restore.vhdx.plan';Phase='Simulation';Category='Restore';Description='Review an explicitly selected same-capacity VHDX disk overwrite.';IsMutating=$false;Parameters=@('CaptureSetPath','ImageFileName','TargetDiskStableId');RequiredParameters=@('CaptureSetPath','ImageFileName','TargetDiskStableId')}
+        [pscustomobject][ordered]@{Name='restore.vhdx.execute';Phase='Execution';Category='Restore';Description='Restore and verify a held VHDX logical disk after confirmation; keep the target offline.';IsMutating=$true;Parameters=@('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken');RequiredParameters=@('Plan','Challenge','ConfirmedPlanId','ConfirmationText')}
         [pscustomobject][ordered]@{ Name = 'capture.vhdx.inventory'; Phase = 'Inventory'; Category = 'Capture'; Description = 'Read-only whole-disk capture discovery and encryption assessment.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'capture.vhdx.plan'; Phase = 'Simulation'; Category = 'Capture'; Description = 'Plan offline VHDX capture from explicitly selected source disks to a separate NTFS partition.'; IsMutating = $false; Parameters = @('SourceDiskStableId','DestinationDiskStableId','DestinationPartitionStableId','DestinationRoot','Name','Mode'); RequiredParameters = @('SourceDiskStableId','DestinationDiskStableId','DestinationPartitionStableId','DestinationRoot','Name') }
         [pscustomobject][ordered]@{ Name = 'capture.vhdx.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Clone, fully verify, restore source flags, and publish a whole-disk VHDX capture set after one affirmative review.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CleanShutdownConfirmed'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CleanShutdownConfirmed') }
@@ -504,6 +510,25 @@ function Invoke-PrimeCommand {
     }
 
     $operationId = [Guid]::NewGuid()
+    if($Name -like 'restore.vhdx.*'){
+        try{
+            $data=switch($Name){
+                'restore.vhdx.images' {Get-PrimeVhdxRestoreImages}
+                'restore.vhdx.sources' {@(Get-PrimeVhdxRestoreSources @Parameters)}
+                'restore.vhdx.targets' {Get-PrimeVhdxRestoreAssessment @Parameters}
+                'restore.vhdx.plan' {New-PrimeVhdxRestorePlan @Parameters}
+                'restore.vhdx.execute' {
+                    if(-not $Context.Environment.IsWinPE){throw 'VHDX disk restoration requires WinPE.'}
+                    Invoke-PrimeVhdxRestore @Parameters
+                }
+            }
+            return New-PrimeOperationResult -OperationId $operationId -OperationType $Name -Status Succeeded -Data $data
+        }catch{
+            return New-PrimeOperationResult -OperationId $operationId -OperationType $Name -Status Failed -Errors @(
+                (New-PrimeOperationError -Code 'VhdxRestore.Rejected' -Category Safety -Stage $Name -Message $_.Exception.Message -SuggestedAction 'Keep incomplete targets offline. Reinspect the source and explicitly selected target before retrying.')
+            ) -Data ([pscustomobject]@{TargetMutationStarted=[bool]$_.Exception.Data['TargetMutationStarted'];TargetMayBeOffline=[bool]$_.Exception.Data['TargetMayBeOffline'];JournalPath=$_.Exception.Data['JournalPath']})
+        }
+    }
     if ($Name -like 'capture.vhdx.*') {
         try {
             $data = switch ($Name) {

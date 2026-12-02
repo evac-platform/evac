@@ -1,5 +1,10 @@
 # Windows volume recovery milestone
 
+Restore confirmation offers **Y/y** to restore and stay in recovery, **R/r** to
+reboot after verified success, or **S/s** to shut down after verified success.
+The same choice covers any reviewed target preparation. Failure or cancellation
+stays in recovery. See [completion choices](tui-interaction-model.md#restore-completion-choices).
+
 November 25 cleaned-disk execution follow-up: after `diskpart clean`, target
 discovery accepts the empty RAW disk. The layout provider now treats fresh RAW
 state with zero partitions as already cleared, avoiding the native `Clear-Disk`

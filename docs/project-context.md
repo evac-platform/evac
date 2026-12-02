@@ -1,8 +1,13 @@
 # Project context
 
 This is the current summary of EVAC's purpose, implementation and priorities.
-Status reconciled 2026-12-01. Exact historical evidence remains in dated
+Status reconciled 2026-12-02. Exact historical evidence remains in dated
 qualification records; it is not relabeled as a newer release.
+
+See the [current branch and PR snapshot](branches.md) for what is on GitHub,
+what has merged and what remains local. The VHDX work is consolidated in
+`feature/vhdx-restore` for one draft review, with production `main` unchanged.
+Product-model documentation and development-tool speedups are already on `main`.
 
 ## Products and current versions
 
@@ -23,14 +28,15 @@ qualification records; it is not relabeled as a newer release.
   and Scout and Ranger are its hosts; see the [product model](product-model.md)
   for capture modes and Ranger's qualification gates.
 
-The owner selected the 1.2 source line after confirming VHDX capture. This does
-not create new exact-media boot evidence. The latest retained experimental
-media record is [Scout 1.1.2](qualification/2026-11-30-scout-1.1.2.md): artifact
-checks and a VM menu observation passed, while optical-source qualification
-was incomplete. The last fully recorded verified server-root media is
-`EVAC-Scout-1.1.0-20261128.iso`; see [its record](qualification/2026-11-26-evac-scout-vm-boot.md).
-Those destinations describe the owner's personal lab, not a product requirement.
-No new 1.2 ISO/WIM or new hardware boot is established by the Builder release.
+The owner selected the 1.2 source line after confirming VHDX capture. Latest
+qualification media are [Scout 1.2.2.1](qualification/2026-12-02-vhdx-progress-overflow.md),
+built from the local overflow-fix branch: artifact checks, exact optical boot,
+native-counter progress and hash-verified server delivery passed. A complete
+physical Windows restore and subsequent Windows boot remain unqualified by that
+run. The preceding [Scout 1.2.2 synthetic restore](qualification/2026-12-01-vhdx-disk-restore-synthetic-vm.md)
+is separate raw-device write/read-back evidence. These media are not tagged
+public releases and do not change the released Builder/script versions above.
+Delivery destinations describe the owner's personal lab, not a product requirement.
 
 ## Builder and script delivery
 
@@ -113,15 +119,19 @@ interrupted state and retention behavior; those do not replace native fault test
 The operator reports successful uncompressed whole-disk restore, Windows boot
 and sign-in, successful Maximum-compression capture/restore, MRIMG restore and
 physical browser testing. Exact build identities and broader Windows-boot
-results were not supplied for every report. The older VHDX `.partial` capture
+results were not supplied for every report. On December 1 the owner confirms
+that VHDX capture completed successfully, although it took a while. The older VHDX `.partial` capture
 was reported to boot in Hyper-V; complete retained comparison/source-restoration
 and publication evidence for that capture remains incomplete. Wi-Fi hardware
 association is still failing/unqualified. See the [roadmap](roadmap.md) and
 [qualification guide](testing-and-qualification.md).
 
-Next work includes wider exact-media VHDX/recovery evidence, guarded VHDX-to-disk
-restore planning, extended script-store interruption/concurrency/multi-account
-qualification, and later Ranger/Prime GUI work. The old server migration was
+Next work is guarded VHDX-to-physical-disk restore, followed by genuine generalized
+Windows capture/deployment qualification. The normal capture UI currently requests
+WindowsVolumeCapture; generalized metadata/API support is not a tested end-to-end
+capture flow. See the [implementation and test plan](vhdx-restore-planning.md).
+Extended script-store interruption/concurrency/multi-account qualification and
+Ranger/Prime GUI work remain later tasks. The old server migration was
 completed by another method and is not a current delivery task.
 
 ## Engineering and delivery

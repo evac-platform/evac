@@ -1,6 +1,30 @@
 # Changelog
 
 ## Unreleased
+- Scout 1.2.2.2 adds stay/reboot/shutdown choices to the existing WIM, MRIMG and
+  VHDX restore confirmation, accepting either letter case. Queue power actions
+  only after successful verification and perform them after workflow/TUI cleanup
+  through the guarded WinPE host, including `evac rollout`.
+- Scout 1.2.2.1 fixes VHDX restore progress aborting on disk sizes above the
+  Int32 range in Windows PowerShell 5.1. Explicit floating-point overloads keep
+  progress arithmetic from narrowing byte counts; active-worker regression
+  cases cover 500,107,862,016 bytes, 4 TiB, completion and a zero total.
+- Record Scout 1.2.2 synthetic WinPE VM VHDX restore qualification: full 1 GiB
+  overwrite/read-back, unchanged source hash and offline destination. Real Windows
+  capture/restore, Windows boot and physical-hardware qualification remain pending.
+- Harden host qualification setup: reject untrusted pre-existing owners/ACLs,
+  links and hard links, create protected directories atomically, pin paths and
+  replace scripts with fresh secured files. Remove recursive installer cleanup;
+  uninstall unregisters the task and retains files/requests for reviewed cleanup.
+- Add a guarded WinPE VHDX-to-disk restore service, discovered TUI choices and
+  `evac rollout -Mode Vhdx`. Verify source custody/file SHA-256, require matching
+  capacity/sector size and explicit overwrite confirmation, restore sparse zeros
+  and verify complete logical read-back. Keep the destination offline. Native
+  WinPE write/boot qualification remains pending.
+- Add a separate host qualification broker (`broker/Host`): one fixed, disposable-fixture
+  `Test-VhdxReader` operation with no caller-supplied script, path or disk, a SHA-256
+  pinned payload and a protected queue. It cannot restore or open a physical disk. The
+  DISM broker and its ten-operation allowlist are unchanged.
 
 - Add the [product model](docs/product-model.md): Prime as the shared,
   capability-driven engine, Scout standard and pre-generalized capture, and
@@ -119,6 +143,9 @@
   scroll when needed. Rechecking prerequisites and resizing recalculate the layout.
 
 ## Unreleased
+- Record Scout 1.2.2 synthetic WinPE VM VHDX restore qualification: full 1 GiB
+  overwrite/read-back, unchanged source hash and offline destination. Real Windows
+  capture/restore, Windows boot and physical-hardware qualification remain pending.
 
 - Started the 1.2 stable line now that VHDX capture is confirmed: Scout
   (`Platform.Version`) and EVAC Builder are both 1.2.0. Scout 1.1.2 and

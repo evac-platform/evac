@@ -68,9 +68,11 @@ Describe 'TUI restore with wipe or reformat' {
             }
         }
     }
-    It 'reviews missing EFI creation together with option 1 restore and cancels without changes' -ForEach @(@{Answer='y';Runs=1},@{Answer='n';Runs=0}) {
-        InModuleScope Prime.Tui -Parameters @{Answer=$Answer;Runs=$Runs} {
-            param($Answer,$Runs)
+    It 'reviews missing EFI creation together with restore and retains the completion choice' -ForEach @(
+        @{Answer='y';Runs=1;Action='Stay'},@{Answer='n';Runs=0;Action='Stay'},@{Answer='r';Runs=1;Action='Reboot'},@{Answer='S';Runs=1;Action='Shutdown'}
+    ) {
+        InModuleScope Prime.Tui -Parameters @{Answer=$Answer;Runs=$Runs;Action=$Action} {
+            param($Answer,$Runs,$Action)
             $script:efiPlan=[pscustomobject]@{OperationId=[Guid]::NewGuid();Parameters=[pscustomobject]@{Target=[pscustomobject]@{EfiOffsetBytes=[UInt64]20GB}};PlannedMutations=@([pscustomobject]@{Action='CreateEfiPartition'})}
             Mock New-PrimeTuiEfiPlan { $script:efiPlan }
             Mock Invoke-PrimeTuiEfiPlanExecution { 'new-efi' }
@@ -85,7 +87,7 @@ Describe 'TUI restore with wipe or reformat' {
                 { Invoke-PrimeTuiMissingEfiRestore -State $script:state -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk -Target $target } | Should -Throw '*cancelled*'
             }
             Should -Invoke Invoke-PrimeTuiEfiPlanExecution -Times $Runs -Exactly
-            Should -Invoke Invoke-PrimeTuiConfirmedRestore -Times $Runs -Exactly -ParameterFilter { $PreApproved }
+            Should -Invoke Invoke-PrimeTuiConfirmedRestore -Times $Runs -Exactly -ParameterFilter { $PreApproved -and $CompletionAction -eq $Action }
             Should -Invoke Read-Host -Times 1 -Exactly
             $script:calls | Should -Not -Contain 'layout.execute'
             $script:calls | Should -Not -Contain 'restore.reformat.execute'
@@ -139,6 +141,22 @@ Describe 'TUI restore with wipe or reformat' {
             $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'verification passed'
             Should -Invoke Write-Host -ParameterFilter { $Object -match 'EVERYTHING ON IT WILL BE ERASED.*Disk 2' }
             Should -Invoke Write-Host -ParameterFilter { $Object -match 'Disk 0 Repo - it holds the image repository' }
+        }
+    }
+    It 'passes reboot and shutdown through wipe or format without another confirmation' -ForEach @(
+        @{Mode='Wipe';Choice='r';Action='Reboot'},@{Mode='Wipe';Choice='S';Action='Shutdown'},
+        @{Mode='Reformat';Choice='r';Action='Reboot'},@{Mode='Reformat';Choice='S';Action='Shutdown'}
+    ) {
+        InModuleScope Prime.Tui -Parameters @{Mode=$Mode;Choice=$Choice;Action=$Action} {
+            param($Mode,$Choice,$Action)
+            $script:state.PlatformContext | Add-Member NoteProperty Environment ([pscustomobject]@{IsWinPE=$true})
+            $script:answers.Enqueue('1')
+            if($Mode -eq 'Reformat'){$script:answers.Enqueue('1')}
+            $script:answers.Enqueue($Choice)
+            [void](Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode $Mode -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk)
+            $script:state.ExitAction | Should -Be $Action
+            $script:state.IsRunning | Should -BeFalse
+            Should -Invoke Read-Host -Times $(if($Mode -eq 'Wipe'){2}else{3}) -Exactly
         }
     }
     It 'rechecks the reviewed image before either destructive preparation mode' -ForEach @(@{Mode='Wipe'},@{Mode='Reformat'}) {

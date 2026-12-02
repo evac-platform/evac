@@ -19,6 +19,12 @@
   service family. These are not yet unified behind a stable mode SDK, and no
   third-party mode interface should be assumed.
 
+Future [Linux disk capture and restore](roadmap.md#linux-disk-capture-and-restore--future-provider-extension)
+is planned as an additional provider capability behind these shared boundaries.
+Provider selection, supported Linux layouts/filesystems and recovery-host
+requirements remain open; no Linux imaging implementation or stable public
+provider SDK is implied. Current restore reliability takes priority.
+
 Modules use the `Prime.*` names (the build system uses `Scout.*`) and exported
 functions use `Prime`/`Scout` nouns. Older sections and historical records may
 still mention the pre-EVAC `Recovery.*` names; the rename status is in
@@ -376,3 +382,13 @@ set's build modules; the build process runs its entry point with explicit
 fallback and an installed baseline; source checkouts keep their local set.
 Bundle discovery and writable data locations stay anchored to the Builder
 installation/data root. See [build design](build.md) for the contract.
+
+## VHDX physical restore boundary
+
+The initial [VHDX restore service](vhdx-restore.md) owns its explicit source and
+hardware-bound destination plan, read-only source custody and native logical copy.
+Commands/TUI only orchestrate selection, review and execution. Runtime raw writes
+require WinPE, matching capacity/sectors and target-bound confirmation. Neither
+WIM deployment nor the Builder's fixed DISM broker executes this restore. A
+future host qualification broker is restricted to its own disposable files and
+read-only image attachment; it must not accept raw disk targets or writable scripts.

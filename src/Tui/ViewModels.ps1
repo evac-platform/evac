@@ -22,6 +22,7 @@ function Get-PrimeTuiPageDefinitions {
         [pscustomobject]@{ Id = 'browser'; Title = 'Open Web Browser (Chromium)'; Command = 'tools.browser'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'restore-mrimg'; Title = 'Restore Macrium Reflect Image (.mrimg)'; Command = 'restore.macrium.images'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'wipe-disk'; Title = 'Wipe Disk (clear partitions)'; Command = 'storage.wipe.targets'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'restore-vhdx'; Title = 'Restore VHDX to Disk'; Command = 'restore.vhdx.images'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'capture-vhdx'; Title = 'Capture Whole Disks to VHDX (Server to VM)'; Command = 'capture.vhdx.inventory'; Wired = $true; CacheSeconds = 0 }
     )
 }
@@ -44,7 +45,7 @@ function Get-PrimeTuiMenuDefinitions {
         [pscustomobject]@{ Id = 'menu-capture'; Title = 'Capture'
             Items = @('capture', 'capture-vhdx') }
         [pscustomobject]@{ Id = 'menu-deployment'; Title = 'Deployment'
-            Items = @('restore', 'restore-mrimg', 'deploy', 'layout') }
+            Items = @('restore', 'restore-mrimg', 'restore-vhdx', 'deploy', 'layout') }
         [pscustomobject]@{ Id = 'menu-system'; Title = 'System Information'
             Items = @('home', 'storage', 'network', 'diagnostics', 'providers', 'images', 'analytics') }
         [pscustomobject]@{ Id = 'menu-tools'; Title = 'Maintenance & Tools'

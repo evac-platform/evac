@@ -91,8 +91,9 @@ Builder startup is a limitation in 1.2.4; the 1.2.6 release addresses it.
 
 Current capture surfaces include Windows-volume WIM capture and Windows/NTFS
 offline used-space VHDX capture. WIM and supported Reflect 8 MRIMG restore have
-separate qualified paths; physical VHDX restore remains planned. See
-[VHDX scope and evidence](docs/vhdx-capture.md).
+separate qualified paths; an initial matching-capacity VHDX restore is implemented on the feature branch
+and awaits WinPE/physical qualification. See
+[VHDX scope and evidence](docs/vhdx-capture.md) and [restore scope](docs/vhdx-restore.md).
 
 ## Recovery workflow evidence -- 1.1.0 checkpoint, 2026-11-25
 

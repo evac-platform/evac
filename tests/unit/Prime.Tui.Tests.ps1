@@ -27,12 +27,12 @@ Describe 'Prime.Tui' {
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics', 'restore', 'browser', 'restore-mrimg', 'wipe-disk', 'capture-vhdx'
+            'command-prompt', 'time', 'analytics', 'restore', 'browser', 'restore-mrimg', 'wipe-disk', 'restore-vhdx', 'capture-vhdx'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics', 'restore', 'browser', 'restore-mrimg', 'wipe-disk', 'capture-vhdx'
+            'command-prompt', 'time', 'analytics', 'restore', 'browser', 'restore-mrimg', 'wipe-disk', 'restore-vhdx', 'capture-vhdx'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
@@ -57,7 +57,7 @@ Describe 'Prime.Tui' {
             [void](Set-PrimeTuiMenuSelection -State $state -ItemId 'menu-deployment')
             [void](Invoke-PrimeTuiAction -State $state -Action Open)
             $state.MenuId | Should -Be 'menu-deployment'
-            @(Get-PrimeTuiMenuItems -State $state).Id | Should -Be @('restore', 'restore-mrimg', 'deploy', 'layout')
+            @(Get-PrimeTuiMenuItems -State $state).Id | Should -Be @('restore', 'restore-mrimg', 'restore-vhdx', 'deploy', 'layout')
             $state.SelectedIndex | Should -Be 0
             [void](Format-PrimeTuiScreen -State $state -Width 78)
             [void](Invoke-PrimeTuiAction -State $state -Action Down)
@@ -1909,7 +1909,7 @@ Describe 'Prime.Tui' {
             -Width 60
 
         $result.Initialized | Should -BeTrue
-        $result.PageCount | Should -Be 20
+        $result.PageCount | Should -Be 21
         $result.PageIds | Should -Contain 'tools'
         $result.PageIds | Should -Contain 'command-prompt'
         $result.RenderWidth | Should -Be 60

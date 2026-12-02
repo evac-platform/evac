@@ -1,6 +1,13 @@
 # Roadmap
 
-## Current status - 2026-12-01
+## Current status - 2026-12-02
+
+The [branch and PR snapshot](branches.md) distinguishes current GitHub branches,
+merged work and retained local topics. Product-model documentation (#20) and
+development-tool speedups (#21) are merged into `main`. The former VHDX stack
+(#17-#19), this session's fix and roadmap notes are consolidated in
+`feature/vhdx-restore` for one draft review. Production `main` is unchanged by
+that consolidation. The speedups concern checks/tests, not runtime pages.
 
 - Builder **1.2.6** is released with native startup without the initial PowerShell
   console and a quiet healthy-prerequisite header. Scout scripts remain 1.2.1.2.
@@ -18,35 +25,88 @@
   confirmation. The retained exact-media records below keep their original
   versions and limits. The Builder 1.2.6 release above addresses console-free startup.
 
-- Latest experimental build: `EVAC-Scout-1.1.2.iso` offers one VHDX capture mode
-  (offline used space, Windows NTFS disks) and creates the `EvacBrowser`
-  profile folder on demand. Full unit suite (1,208 tests) and 18 artifact
-  checks passed. See [test-media record](qualification/2026-11-30-scout-1.1.2.md).
-  The prior 1.1.1.2 build grouped standalone evidence under `EvacEvidence`; see
-  its [record](qualification/2026-11-30-evidence-folder-layout.md).
-  The server copy in `EVAC Test Builds` is hash-verified. The VM menu was observed;
-  optical-source qualification remains incomplete. Ventoy was disconnected.
-- The last fully recorded verified server-root media remains
-  `EVAC-Scout-1.1.0-20261128.iso`; see
-  [Scout qualification](qualification/2026-11-26-evac-scout-vm-boot.md).
+- Latest qualification media: **Scout 1.2.2.1**, from local
+  `fix/vhdx-restore-large-disk`, fixes the reported VHDX progress overflow.
+  All 18 artifact checks, exact-ISO optical boot and native-counter progress
+  checks passed; the home-server ISO copy was hash-verified. This is not a
+  tagged public release or a completed physical Windows restore qualification.
+  See [qualification and limits](qualification/2026-12-02-vhdx-progress-overflow.md).
+  Scout 1.2.2 remains the preceding fallback with separate
+  [synthetic write/read-back evidence](qualification/2026-12-01-vhdx-disk-restore-synthetic-vm.md).
+  Earlier [1.1.2](qualification/2026-11-30-scout-1.1.2.md) and
+  [evidence-folder](qualification/2026-11-30-evidence-folder-layout.md) records
+  retain their original versions and qualification limits.
 - Operator confirms successful Maximum-compression capture and restore.
   The exact build, restore mode and subsequent Windows boot were not supplied.
 - Wi-Fi still fails on the operator's hardware.
-- VHDX testing is in progress; the 1.1.1 laptop run reached verification but
-  remains `.partial` without completion/restoration evidence. The operator
-  reports passing structural checks and subsequently confirms successful
-  Hyper-V boot of that capture. Full source-byte comparison, final source-state
-  restoration and publication remain unconfirmed. Laptop power loss during
-  verification was suspected by the operator, not established. The 1.1.1.1
-  checkpoint added destination-local stage/progress records and saved read-back
-  before hashing; its 68 capture and 31 build-validation tests passed. Those
-  changes are in current main, not pending work on `feature/vhdx`.
-  See [operator report](qualification/2026-11-29-operator-status.md).
+- The owner confirms VHDX capture completed successfully; it was slow but worked
+  correctly. **VHDX-to-physical-disk restore is the active development priority.**
+  Generalized Windows capture/deployment is a separate, untested end-to-end
+  workflow to qualify next. See the [current implementation and test plan](vhdx-restore-planning.md)
+  and [owner report](qualification/2026-12-01-vhdx-capture-success.md).
+  The older 1.1.1 `.partial` attempt remains historical evidence and does not
+  override this later capture-success report.
 - Historical checkpoints below describe their original builds. Their delivery,
   pending-test and priority statements do not override this current status.
   The server migration was completed separately; VHDX is now a general recovery
   workflow. USB delivery is only performed on explicit request; disconnected
   media does not create a pending delivery task.
+
+## VHDX-to-disk restore -- initial feature implementation
+
+The feature branch implements a guarded same-capacity/same-sector restore of one
+verified EVAC VHDX capture to an explicitly selected disk, with full logical
+read-back, source custody, review/Y confirmation and an offline destination.
+Smaller/larger targets, resizing and raw host-Windows restores are refused.
+The TUI and `evac rollout -Mode Vhdx` share the service. Mock/file tests are not
+physical Windows boot qualification. A [synthetic WinPE VM restore](qualification/2026-12-01-vhdx-disk-restore-synthetic-vm.md)
+passed complete 1 GiB overwrite/read-back and offline-state checks. A real Windows
+capture/restore round trip, Windows boot and physical-hardware qualification remain
+pending. The separate host-only fixed-fixture broker passed
+upgrade/reinstall, unelevated access and SYSTEM reader qualification; clean first-time
+installation remains unqualified.
+The existing DISM broker is unchanged. See the [restore scope](vhdx-restore.md).
+
+## Direct deployment from a reference VM VHDX -- future idea
+
+Prepare and generalize Windows inside a reference VM, shut it down, copy its
+existing standalone VHDX to a deployment drive, and use that disk image to image
+other computers without a separate EVAC capture step. This is a future workflow
+to investigate after the existing VHDX restore works reliably; no implementation
+or successful cross-hardware deployment is claimed.
+
+It would need a reviewed import/validation path for VM disks without an EVAC
+capture manifest, source integrity and custody, explicit checkpoint/parent-chain
+handling, supported capacity/sector rules, and UEFI/GPT, drivers and Windows
+first-boot qualification. Generalization metadata alone must not count as proof
+of successful Sysprep. See the
+[future workflow and test gates](vhdx-restore-planning.md#future-option-deploy-an-existing-reference-vm-vhdx).
+
+## Linux disk capture and restore -- future provider extension
+
+Future idea recorded 2026-12-02: support capturing and restoring Linux disks
+through additional imaging providers behind Prime's shared capability and
+command boundaries. This is a reason to preserve the modular design: Linux
+support should extend the recovery engine without coupling it to the existing
+Windows imaging implementations. No Linux capture/restore provider is currently
+implemented or qualified, and this work follows current restore reliability.
+
+- Define the first supported disk layouts, filesystems, boot arrangements and
+  encryption/volume-management cases. Detect and clearly refuse unsupported
+  configurations; do not imply support for every Linux installation.
+- Evaluate provider tools, dependencies, licensing and host requirements before
+  choosing an implementation. Whether execution can use the existing host or
+  needs a Linux recovery host remains an open design decision.
+- Reuse explicit source/destination discovery, reviewed plans, target-bound
+  confirmation, source protection, integrity checks, progress and failure
+  evidence. Keep provider-specific behavior behind documented internal contracts.
+- Qualify capture-to-restore round trips, complete data verification, boot and
+  interruption/refusal behavior using disposable fixtures and then explicitly
+  selected physical hardware.
+
+This plans an internal provider extension, not a claim that a stable public
+third-party imaging-provider SDK already exists. See the
+[architecture boundaries](architecture.md).
 
 ## User-configurable Ranger VHDX builder -- planned
 
@@ -136,9 +196,9 @@ restore paths successful and candidate r5 booted on the laptop. Versioned 1.1
 media receives separate artifact/VM checks before delivery. Additional capabilities
 below retain their documented qualification boundaries.
 
-Next development priorities are real-Windows VHDX capture/VM-boot qualification,
-a guarded VHDX-to-physical-disk restore workflow, then a persistent Windows VHDX
-workstation alongside WinPE. Shared recovery engines and provider contracts stay
+Next development priorities are guarded VHDX-to-physical-disk restore, genuine
+generalized-image capture/deployment qualification, then Ranger's persistent
+Windows VHDX workstation alongside WinPE. Shared recovery engines and provider contracts stay
 independent of the disposable and persistent host builds. The earlier server-migration
 priority below records its original motivation; the user completed that migration
 by another method. Current planning treats VHDX as a general recovery workflow.
@@ -355,9 +415,10 @@ The original next step was to capture the cleanly shut down server and create
 a VM with matching
 firmware generation and all captured disks, boot it on an isolated network and
 validate applications and data before cutover. The server migration was later
-completed another way. General VHDX testing is now in progress, with the latest
-read-back failure recorded in the current status above. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
-restore are not implemented. This raises P2V capture ahead of the WIM restore
+completed another way. The owner now confirms successful VHDX capture; the earlier
+read-back failure is historical. Live/VSS capture, resizing, automated VM creation and VHDX-to-disk
+restore remain separate; the initial matching-capacity restore is implemented on
+the feature branch but is not physically qualified. This raises P2V capture ahead of the WIM restore
 milestone below without marking full-machine WIM recovery complete.
 
 ## Restore qualification beyond the reported successes

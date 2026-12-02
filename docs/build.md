@@ -111,7 +111,11 @@ The current Scout source version is **1.2.1.2**, released and activated on
 Builder 1.2.4, which fixes re-entrant update offers. The public 1.2.6 installer
 bundles scripts 1.2.1.2. The earlier accepted candidate bundled 1.2.1.1 and
 successfully applied 1.2.1.2; the 1.2.1.1 test release is unpublished.
-The next unused full build is **1.2.2**, or **1.2.1.3** for a minor revision.
+Qualification media have used **1.2.2** and **1.2.2.1**; see the
+[VHDX progress fix qualification](qualification/2026-12-02-vhdx-progress-overflow.md).
+The 1.2.2.2 candidate adds restore completion power choices. The next unused full
+build is **1.2.3**, or **1.2.2.3** for a minor revision of
+the qualification build.
 Update `Platform.Version` in
 `launcher/config.psd1` to the next unused version before assembling media;
 planning/review does not increment it. Builder default media names and CLI

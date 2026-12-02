@@ -1,5 +1,8 @@
 # Contributing
 
+See the [branch and pull-request snapshot](docs/branches.md) for current remote
+work, merged topics and retained local branches.
+
 ## Development workflow
 
 1. Discuss significant architecture, destructive behavior, or new dependencies

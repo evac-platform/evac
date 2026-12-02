@@ -24,6 +24,7 @@ Describe 'Macrium image restore TUI' {
         foreach ($answer in @('1', '1', 'Y')) { $script:answers.Enqueue($answer) }
         Mock -ModuleName Prime.Tui Read-Host { $script:answers.Dequeue() }
         Mock -ModuleName Prime.Tui Write-Host { }
+        $executionResult=[pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{ReadBackVerifiedBytes=60GB;PartitionsRestored=4;TargetDiskNumber=3};Errors=@()}
         Mock -ModuleName Prime.Tui Invoke-PrimeCommand {
             param($Name, $Parameters)
             switch ($Name) {
@@ -34,7 +35,7 @@ Describe 'Macrium image restore TUI' {
                             ExcludedDisks = @([pscustomobject]@{ Description = 'Disk 2 USB'; Reason = 'it holds the image file' }) } } }
                 restore.macrium.plan { [pscustomobject]@{ Status = 'Succeeded'; Data = $plan } }
                 operation.confirmation { [pscustomobject]@{ Status = 'Succeeded'; Data = [pscustomobject]@{ RequiredPhrase = 'Y' } } }
-                restore.macrium.execute { [pscustomobject]@{ Status = 'Succeeded'; Data = [pscustomobject]@{ PartitionsRestored = 4; TargetDiskNumber = 3; ReadBackVerifiedBytes = 60GB } } }
+                restore.macrium.execute { $executionResult }
                 default { throw "Unexpected command $Name." }
             }
         }
@@ -57,6 +58,25 @@ Describe 'Macrium image restore TUI' {
         $result = & (Get-Module Prime.Tui) { param($value) Invoke-PrimeTuiMacriumRestore -State $value } $state
         $result.CurrentViewModel.Status | Should -Be Cancelled
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'restore.macrium.execute' }
+    }
+    It 'requests the selected power action only after verified success' -ForEach @(
+        @{CompletionChoice='r';Action='Reboot'},@{CompletionChoice='S';Action='Shutdown'}
+    ) {
+        $state.PlatformContext | Add-Member NoteProperty Environment ([pscustomobject]@{IsWinPE=$true})
+        $script:answers.Clear();foreach($entry in @('1','1',$CompletionChoice)){$script:answers.Enqueue($entry)}
+        $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiMacriumRestore $value} $state
+        $result.ExitAction | Should -Be $Action
+        $result.IsRunning | Should -BeFalse
+        Should -Invoke -ModuleName Prime.Tui Read-Host -Exactly 3
+    }
+    It 'keeps recovery open for failed cancelled or unverified execution' -ForEach @(
+        @{ExecutionStatus='Failed';Verified=1GB},@{ExecutionStatus='Cancelled';Verified=1GB},@{ExecutionStatus='Succeeded';Verified=0}
+    ) {
+        $state.PlatformContext | Add-Member NoteProperty Environment ([pscustomobject]@{IsWinPE=$true})
+        $script:answers.Clear();foreach($entry in @('1','1','R')){$script:answers.Enqueue($entry)}
+        $executionResult.Status=$ExecutionStatus;$executionResult.Data.ReadBackVerifiedBytes=$Verified
+        $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiMacriumRestore $value} $state
+        $result.PSObject.Properties.Name | Should -Not -Contain 'ExitAction'
     }
     It 'never selects a disk by default' {
         $script:answers.Clear(); foreach ($answer in @('1', '')) { $script:answers.Enqueue($answer) }

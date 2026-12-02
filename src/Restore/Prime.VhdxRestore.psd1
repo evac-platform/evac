@@ -1,0 +1,10 @@
+@{
+    RootModule='Prime.VhdxRestore.psm1'
+    ModuleVersion='0.1.0'
+    GUID='d352a89d-c9ea-4ce4-bcc4-71428e18ee9b'
+    PowerShellVersion='5.1'
+    FunctionsToExport=@('Get-PrimeVhdxRestoreImages','Get-PrimeVhdxRestoreTargets','New-PrimeVhdxRestorePlan','Invoke-PrimeVhdxRestore','Get-PrimeVhdxRestoreSources','Get-PrimeVhdxRestoreAssessment')
+    CmdletsToExport=@()
+    VariablesToExport=@()
+    AliasesToExport=@()
+}

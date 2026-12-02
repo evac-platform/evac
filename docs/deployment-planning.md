@@ -80,3 +80,13 @@ a separate target-bound execution invocation, and retains a separate read-only
 verification result. The harness has not yet completed a real generalized-image
 run, so execution and boot remain unqualified and restricted to disposable UEFI
 infrastructure.
+
+## Generalized capture and first-boot qualification
+
+The owner confirms on 2026-12-01 that generalized Windows capture/deployment has
+not been tested end to end. The capture planner has generalized metadata and
+explicit-declaration support, while the normal capture TUI currently requests
+WindowsVolumeCapture. Complete the explicit generalized-capture route and use a
+Sysprep-prepared disposable reference VM before qualifying deployment to a
+separate prepared UEFI target and first-boot/OOBE behavior. See the
+[ordered implementation and qualification plan](vhdx-restore-planning.md).

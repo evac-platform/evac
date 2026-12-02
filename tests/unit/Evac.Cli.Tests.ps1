@@ -7,7 +7,7 @@ Describe 'evac command dispatcher' {
 
     It 'offers exactly the scan and rollout commands' {
         $text = Get-Content -LiteralPath (Join-Path $script:root 'launcher/evac.ps1') -Raw
-        $text | Should -Match "ValidateSet\('Wim', 'Deployment', 'Mrimg'\)"
+        $text | Should -Match "ValidateSet\('Wim', 'Deployment', 'Mrimg', 'Vhdx'\)"
         $text | Should -Match "-notin @\('scan', 'rollout'\)"
         $text | Should -Not -Match '(?i)transform'
         ([regex]::Matches($text, "(?m)^\s+'(scan|rollout)' \{")).Count | Should -Be 2
@@ -46,6 +46,7 @@ Describe 'evac command dispatcher' {
         @{ Mode = 'Wim'; Function = 'Invoke-PrimeTuiRestorePlan' }
         @{ Mode = 'Deployment'; Function = 'Invoke-PrimeTuiDeploymentPlan' }
         @{ Mode = 'Mrimg'; Function = 'Invoke-PrimeTuiMacriumRestore' }
+        @{ Mode = 'Vhdx'; Function = 'Invoke-PrimeTuiVhdxRestore' }
     ) {
         InModuleScope Prime.Tui -Parameters @{ Mode = $Mode; Function = $Function } {
             param($Mode, $Function)
@@ -55,6 +56,7 @@ Describe 'evac command dispatcher' {
             Mock Invoke-PrimeTuiRestorePlan { $script:called = 'Invoke-PrimeTuiRestorePlan'; $view }
             Mock Invoke-PrimeTuiDeploymentPlan { $script:called = 'Invoke-PrimeTuiDeploymentPlan'; $view }
             Mock Invoke-PrimeTuiMacriumRestore { $script:called = 'Invoke-PrimeTuiMacriumRestore'; $view }
+            Mock Invoke-PrimeTuiVhdxRestore { $script:called = 'Invoke-PrimeTuiVhdxRestore'; $view }
             $script:called = $null
             $result = Invoke-PrimeTuiRollout -PlatformContext ([pscustomobject]@{}) -Mode $Mode
             $script:called | Should -Be $Function

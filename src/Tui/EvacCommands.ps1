@@ -61,7 +61,7 @@ function Invoke-PrimeTuiRollout {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)][object]$PlatformContext,
-        [ValidateSet('Wim', 'Deployment', 'Mrimg')][string]$Mode
+        [ValidateSet('Wim', 'Deployment', 'Mrimg', 'Vhdx')][string]$Mode
     )
 
     $workflows = [ordered]@{
@@ -69,6 +69,7 @@ function Invoke-PrimeTuiRollout {
         Deployment = [pscustomobject]@{ Label = 'Deploy a generalized image (Native DISM/WIM mode)'; Function = 'Invoke-PrimeTuiDeploymentPlan' }
         Mrimg = [pscustomobject]@{ Label = 'Restore a Macrium Reflect 8 .mrimg backup (MRIMG mode)'; Function = 'Invoke-PrimeTuiMacriumRestore' }
     }
+    $workflows['Vhdx'] = [pscustomobject]@{ Label = 'Restore a VHDX capture to disk'; Function = 'Invoke-PrimeTuiVhdxRestore' }
     if ([string]::IsNullOrWhiteSpace($Mode)) {
         $choices = @($workflows.Keys | ForEach-Object {
                 [pscustomobject]@{ Label = $workflows[$_].Label; Value = $_ }
@@ -89,5 +90,6 @@ function Invoke-PrimeTuiRollout {
     return [pscustomobject][ordered]@{
         Mode = $Mode
         Status = [string](Get-PrimeTuiPropertyValue $view 'Status' 'Unknown')
+        ExitAction = [string](Get-PrimeTuiPropertyValue $state 'ExitAction' '')
     }
 }

@@ -7,7 +7,7 @@ EVAC command-line dispatcher. Exactly two commands are provided.
   evac scan      Fresh read-only storage discovery; add -IncludeWindows to also
                  list existing offline Windows installations.
   evac rollout   Restore a WIM image, deploy a generalized image or restore a
-                 Macrium Reflect 8 .mrimg backup. This runs the same Prime TUI
+                 Macrium Reflect 8 .mrimg backup, or restore a VHDX capture to disk. This runs the same Prime TUI
                  workflows as the console menus: image-type restrictions,
                  explicit target selection, one review and confirmation.
 #>
@@ -18,7 +18,7 @@ param (
 
     [switch]$IncludeWindows,
 
-    [ValidateSet('Wim', 'Deployment', 'Mrimg')]
+    [ValidateSet('Wim', 'Deployment', 'Mrimg', 'Vhdx')]
     [string]$Mode
 )
 
@@ -59,7 +59,10 @@ try {
         'rollout' {
             $arguments = @{ PlatformContext = $context }
             if (-not [string]::IsNullOrWhiteSpace($Mode)) { $arguments.Mode = $Mode }
-            [void](Invoke-PrimeTuiRollout @arguments)
+            $rollout=Invoke-PrimeTuiRollout @arguments
+            if($rollout.ExitAction -in @('Reboot','Shutdown')) {
+                Stop-PrimePlatform -Context $context -Action $rollout.ExitAction | Out-Null
+            }
         }
     }
 }
