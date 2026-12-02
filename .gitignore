@@ -52,5 +52,7 @@ __pycache__/
 *.py[cod]
 
 # Native assemblies prebuilt into staged images (never committed)
-src/**/native/
+src/Capture/native/
+src/Restore/native/
+src/Storage/native/
 launcher/native/
