@@ -33,6 +33,11 @@ Import-Module Pester -MinimumVersion 5.5.0
 Invoke-Pester -Path ./tests/unit -CI
 ```
 
+For routine changes, run only the Pester files that cover the changed code, for
+example `Invoke-Pester -Path ./tests/unit/<Affected>.Tests.ps1 -CI`, plus the quick
+repository and syntax checks; the full suite is reserved for shared-infrastructure
+changes or an explicit request (see AGENTS.md).
+
 If the checked-out branch includes `tools/Invoke-UnitTests.ps1`, a PowerShell 7.2+
 session can run that sharded runner instead of the final `Invoke-Pester` command.
 Apply the environment setup inside the already-running PowerShell 7 process
