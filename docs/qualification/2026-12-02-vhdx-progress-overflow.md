@@ -31,6 +31,10 @@ subsequent disk-sized total instead of bypassing the progress loop.
 The [Windows test-host instructions](../testing-and-qualification.md#windows-source-tests-host-module-path-isolation)
 document the Builder inspection failure, process-local module-path setup and
 the distinction between a focused rerun and a clean full-suite run.
+A later full consolidation check on the unchanged runtime source, with explicit
+host isolation, passed 1,376 tests with zero failures and one skipped under
+PowerShell 7.6.9/Pester 6.1.0. It used eight shards and completed in 315.3 seconds;
+this later result does not rewrite the initial failed-run evidence above.
 
 ## Exact media and provenance
 

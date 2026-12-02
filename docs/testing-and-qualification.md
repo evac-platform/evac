@@ -64,6 +64,14 @@ full run passed 1,376 tests with one skipped. See the
 A later consolidation check reproduced the single failure when launched through
 the desktop/cached runtime without explicit isolation.
 
+The subsequent complete consolidation run used PowerShell 7.6.9, Pester 6.1.0
+and the explicit process-local Windows module paths above. All 1,377 tests were
+accounted for: 1,376 passed, zero failed and one skipped across eight isolated
+shards in 315.3 seconds. The sharded runner and mock-binding setup from current
+`main` were used only as validation tooling under ignored `work/`; no runner or
+runtime implementation was merged into the VHDX branch for this check. This is
+a clean full-suite result, distinct from the earlier focused rerun.
+
 After fixing the environment, rerun the affected file to diagnose the cause,
 then run the complete suite before claiming a clean full-suite result. Record
 the host/version, full versus focused scope, counts, skips and any environment
