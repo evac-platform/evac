@@ -80,6 +80,32 @@ first-boot qualification. Generalization metadata alone must not count as proof
 of successful Sysprep. See the
 [future workflow and test gates](vhdx-restore-planning.md#future-option-deploy-an-existing-reference-vm-vhdx).
 
+## Linux disk capture and restore -- future provider extension
+
+Future idea recorded 2026-12-02: support capturing and restoring Linux disks
+through additional imaging providers behind Prime's shared capability and
+command boundaries. This is a reason to preserve the modular design: Linux
+support should extend the recovery engine without coupling it to the existing
+Windows imaging implementations. No Linux capture/restore provider is currently
+implemented or qualified, and this work follows current restore reliability.
+
+- Define the first supported disk layouts, filesystems, boot arrangements and
+  encryption/volume-management cases. Detect and clearly refuse unsupported
+  configurations; do not imply support for every Linux installation.
+- Evaluate provider tools, dependencies, licensing and host requirements before
+  choosing an implementation. Whether execution can use the existing host or
+  needs a Linux recovery host remains an open design decision.
+- Reuse explicit source/destination discovery, reviewed plans, target-bound
+  confirmation, source protection, integrity checks, progress and failure
+  evidence. Keep provider-specific behavior behind documented internal contracts.
+- Qualify capture-to-restore round trips, complete data verification, boot and
+  interruption/refusal behavior using disposable fixtures and then explicitly
+  selected physical hardware.
+
+This plans an internal provider extension, not a claim that a stable public
+third-party imaging-provider SDK already exists. See the
+[architecture boundaries](architecture.md).
+
 ## User-configurable Ranger VHDX builder -- planned
 
 Goal: let each user build a portable Ranger VHDX from their own Windows source,

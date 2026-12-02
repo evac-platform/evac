@@ -16,6 +16,12 @@
   service family. These are not yet unified behind a stable mode SDK, and no
   third-party mode interface should be assumed.
 
+Future [Linux disk capture and restore](roadmap.md#linux-disk-capture-and-restore--future-provider-extension)
+is planned as an additional provider capability behind these shared boundaries.
+Provider selection, supported Linux layouts/filesystems and recovery-host
+requirements remain open; no Linux imaging implementation or stable public
+provider SDK is implied. Current restore reliability takes priority.
+
 Modules use the `Prime.*` names (the build system uses `Scout.*`) and exported
 functions use `Prime`/`Scout` nouns. Older sections and historical records may
 still mention the pre-EVAC `Recovery.*` names; the rename status is in
