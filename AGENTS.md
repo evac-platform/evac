@@ -53,8 +53,9 @@ These rules apply to the entire repository.
 - User build numbering preference (2026-11-29): future builds use `1.2.X`,
   incrementing X for each new build; small revisions use `1.2.X.Y`, starting Y
   at 1 and incrementing it within that build. Current Scout source version is
-  1.2.1.2 (released and activated with Builder 1.2.4); the next
-  unused full build is 1.2.2 (or 1.2.1.3 for a minor revision).
+  1.2.1.2 (released and activated with Builder 1.2.4). Qualification media have
+  used 1.2.2 and 1.2.2.1; the next unused full build is 1.2.3 (or 1.2.2.2 for
+  a minor revision of the qualification build).
 - EVAC Builder is versioned independently (decided 2026-11-30) in
   `build/BuilderVersion.psd1` (three parts, e.g. `1.2.0`; Windows Installer
   compares only three). It names the MSI/setup EXE, the `builder-v<version>`
