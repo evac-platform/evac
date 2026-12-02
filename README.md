@@ -18,17 +18,22 @@ and restore disk images, including legacy formats like Macrium Reflect 8
 
 ## Architecture
 
-- **Prime** is the recovery engine: capture, verification, restore,
-  repositories, deployment and the image-format services.
+- **Prime** is the shared, capability-driven recovery engine: capture,
+  verification, restore, repositories, deployment and the image-format
+  services. Scout and Ranger are hosts that run it; neither forks it.
   - **Prime TUI** is the current console interface.
   - **Prime GUI** is planned; nothing exists yet.
-- **Scout** is the disposable Windows PE environment, its build system and the
-  WIM/ISO outputs. WinPE is simply what Scout currently happens to be.
-- **Ranger** is planned: a user-configurable, trimmed full Windows image built
-  from the user's official Windows ISO as a persistent VHDX workstation.
-  Users will select optional removals and signed INF drivers. See the
+- **Scout** is the lightweight, disposable Windows PE host, its build system
+  and the WIM/ISO outputs. It captures a Windows source as-is (standard) and
+  can capture a source the technician already generalized (pre-generalized;
+  engine-level, no TUI entry yet). Scout never runs Sysprep.
+- **Ranger** is planned: a persistent, full Windows VHDX host built from the
+  user's own official Windows ISO, with optional removals and signed INF
+  drivers. It will offer standard and pre-generalized capture plus automatic
+  generalized capture, which runs Sysprep only on an isolated staged copy and
+  never on the source. See the [product model](docs/product-model.md) and the
   [Ranger builder roadmap](docs/roadmap.md#user-configurable-ranger-vhdx-builder--planned);
-  there is no implementation.
+  there is no implementation and no qualification yet.
 - **Modes** are format providers. The two current modes are *Native DISM/WIM
   mode* and *Macrium Reflect 8 `.mrimg` mode*. They integrate differently today
   (DISM through the imaging provider interface, `.mrimg` through its own service

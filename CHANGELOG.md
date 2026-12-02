@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add the [product model](docs/product-model.md): Prime as the shared,
+  capability-driven engine, Scout standard and pre-generalized capture, and
+  Ranger's planned automatic generalized capture (isolated staged copy and
+  Sysprep, never on the source), with Hyper-V/native VHDX boot, persistence,
+  source-preservation, destination and failure qualification gates. Docs only;
+  no implementation or new qualification evidence.
+
 ## Builder 1.2.6 -- 2026-12-01
 
 - Record the user-configurable Ranger VHDX builder roadmap: official user-owned
