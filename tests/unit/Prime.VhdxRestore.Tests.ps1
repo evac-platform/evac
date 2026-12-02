@@ -195,10 +195,11 @@ using System.Threading;
 public sealed class EvacRestoreFaultStream : MemoryStream {
     public bool CorruptReads;
     public long FailWriteAt=-1;
+    public long FailReadAt=-1;
     public int MaxRead=int.MaxValue;
     public int DelayRead;
     public EvacRestoreFaultStream(byte[] bytes) : base(bytes,true) {}
-    public override int Read(byte[] buffer,int offset,int count){if(DelayRead>0)Thread.Sleep(DelayRead);int read=base.Read(buffer,offset,Math.Min(count,MaxRead));if(CorruptReads && read>0)buffer[offset]^=1;return read;}
+    public override int Read(byte[] buffer,int offset,int count){if(FailReadAt>=0 && Position>=FailReadAt)throw new IOException("fixture disk read failed");if(DelayRead>0)Thread.Sleep(DelayRead);int read=base.Read(buffer,offset,Math.Min(count,MaxRead));if(CorruptReads && read>0)buffer[offset]^=1;return read;}
     public override void Write(byte[] bytes,int offset,int count){if(FailWriteAt>=0 && Position>=FailWriteAt)throw new IOException("fixture disk write failed");base.Write(bytes,offset,count);}
 }
 '@
@@ -216,6 +217,19 @@ public sealed class EvacRestoreFaultStream : MemoryStream {
     It 'handles short stream reads without silently truncating data' {
         $bytes=New-Object byte[] (3MB);$bytes[-1]=71;$source=[EvacRestoreFaultStream]::new($bytes);$source.MaxRead=3072;$target=[IO.MemoryStream]::new((New-Object byte[] (3MB)),$true);$job=[Prime.VhdxRestore.CopyJob]::new()
         try{$job.Start($source,$target,3MB,(Get-FaultFixtureDigest $bytes));while(-not $job.Complete){Start-Sleep -Milliseconds 10};$job.CheckResult();$target.Position=3MB-1;$target.ReadByte() | Should -Be 71}finally{$job.Dispose();$source.Dispose();$target.Dispose()}
+    }
+    It 'copies many pipelined blocks byte-for-byte with a ragged final block' {
+        $length=(9*1MB)+512;$bytes=New-Object byte[] $length;(New-Object Random 12345).NextBytes($bytes)
+        $source=[IO.MemoryStream]::new($bytes,$false);$old=New-Object byte[] $length;for($i=0;$i -lt $old.Length;$i++){$old[$i]=255};$target=[IO.MemoryStream]::new($old,$true);$job=[Prime.VhdxRestore.CopyJob]::new()
+        try{$job.Start($source,$target,$length,(Get-FaultFixtureDigest $bytes));while(-not $job.Complete){Start-Sleep -Milliseconds 10};$job.CheckResult();$job.Stage | Should -Be 'Verified';$job.CompletedBytes | Should -Be $length;(Get-FaultFixtureDigest $old) | Should -Be (Get-FaultFixtureDigest $bytes)}finally{$job.Dispose();$source.Dispose();$target.Dispose()}
+    }
+    It 'fails cleanly without hanging when a source read fails mid-stream and never commits the prefix' {
+        $bytes=New-Object byte[] (8MB);$bytes[0]=55;$source=[EvacRestoreFaultStream]::new($bytes);$source.FailReadAt=4MB;$target=[IO.MemoryStream]::new((New-Object byte[] (8MB)),$true);$job=[Prime.VhdxRestore.CopyJob]::new()
+        try{$job.Start($source,$target,8MB,(Get-FaultFixtureDigest $bytes));$watch=[Diagnostics.Stopwatch]::StartNew();while(-not $job.Complete -and $watch.ElapsedMilliseconds -lt 10000){Start-Sleep -Milliseconds 10};$job.Complete | Should -BeTrue;{$job.CheckResult()} | Should -Throw '*fixture disk read failed*';$target.Position=0;$target.ReadByte() | Should -Be 0}finally{$job.Dispose();$source.Dispose();$target.Dispose()}
+    }
+    It 'fails cleanly without hanging when a late destination write fails in a multi-block copy' {
+        $bytes=New-Object byte[] (8MB);$bytes[0]=55;$source=[IO.MemoryStream]::new($bytes,$false);$target=[EvacRestoreFaultStream]::new((New-Object byte[] (8MB)));$target.FailWriteAt=6MB;$job=[Prime.VhdxRestore.CopyJob]::new()
+        try{$job.Start($source,$target,8MB,(Get-FaultFixtureDigest $bytes));$watch=[Diagnostics.Stopwatch]::StartNew();while(-not $job.Complete -and $watch.ElapsedMilliseconds -lt 10000){Start-Sleep -Milliseconds 10};$job.Complete | Should -BeTrue;{$job.CheckResult()} | Should -Throw '*fixture disk write failed*';$target.Position=0;$target.ReadByte() | Should -Be 0}finally{$job.Dispose();$source.Dispose();$target.Dispose()}
     }
     It 'cancels after data writes and keeps primary boot metadata invalidated' {
         $bytes=New-Object byte[] (3MB);$bytes[0]=55;$bytes[1MB]=33;$source=[EvacRestoreFaultStream]::new($bytes);$source.DelayRead=100;$target=[IO.MemoryStream]::new((New-Object byte[] (3MB)),$true);$job=[Prime.VhdxRestore.CopyJob]::new()

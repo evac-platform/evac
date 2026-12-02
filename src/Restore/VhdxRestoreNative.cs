@@ -1,6 +1,7 @@
 // Copyright contributors. SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.IO;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Threading;
 using System.Security.Cryptography;
@@ -146,25 +147,66 @@ namespace Prime.VhdxRestore {
         private void CheckCancel(){if(cancel)throw new OperationCanceledException("Restore cancelled; destination is incomplete and must remain offline.");}
         private void FlushTarget(){FileStream disk=target as FileStream;if(disk!=null)disk.Flush(true);else target.Flush();}
         private static string Hex(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
+        private const int BlockSize=1024*1024,QueueDepth=4;
+        private sealed class Block{public byte[] Data;public int Count;public long Position;}
+        // Reads and hashes the next blocks of input on a helper thread while the
+        // calling thread consumes (writes or counts) the previous one. The hash is
+        // fed strictly in stream order before a block is handed over, so the digest
+        // covers exactly the bytes consumed. Any failure or cancellation on either
+        // side stops both and is rethrown here.
+        private void Pump(Stream input,HashAlgorithm hash,Action<byte[],int,long> consume){
+            BlockingCollection<Block> full=new BlockingCollection<Block>(QueueDepth);
+            BlockingCollection<byte[]> free=new BlockingCollection<byte[]>();
+            for(int i=0;i<QueueDepth+1;i++)free.Add(new byte[BlockSize]);
+            Exception readFailure=null;
+            using(CancellationTokenSource stop=new CancellationTokenSource()){
+                Thread reader=new Thread(delegate(){
+                    try{
+                        long position=0;
+                        while(position<total){
+                            CheckCancel();
+                            byte[] buffer=free.Take(stop.Token);
+                            int count=(int)Math.Min(BlockSize,total-position);
+                            ReadExact(input,buffer,count);
+                            hash.TransformBlock(buffer,0,count,buffer,0);
+                            Block block=new Block();block.Data=buffer;block.Count=count;block.Position=position;
+                            full.Add(block,stop.Token);
+                            position+=count;
+                        }
+                    }catch(OperationCanceledException error){if(!stop.IsCancellationRequested)readFailure=error;}
+                    catch(Exception error){readFailure=error;}
+                    finally{full.CompleteAdding();}
+                });
+                reader.IsBackground=true;reader.Start();
+                try{
+                    foreach(Block block in full.GetConsumingEnumerable()){
+                        CheckCancel();
+                        consume(block.Data,block.Count,block.Position);
+                        free.Add(block.Data);
+                    }
+                    reader.Join();
+                    if(readFailure!=null)throw readFailure;
+                }catch{stop.Cancel();reader.Join();throw;}
+            }
+        }
         private void Run(){try{
-            byte[] buffer=new byte[1024*1024],prefix=new byte[1024*1024];
+            byte[] prefix=new byte[BlockSize];
             source.Position=0;target.Position=0;stage="Writing";CheckCancel();
             // Invalidate primary boot/table metadata first. Commit the original
             // prefix only after the entire held source logical digest matches.
             target.Write(new byte[prefix.Length],0,prefix.Length);FlushTarget();
             using(SHA256 hash=SHA256.Create()){
-                long position=0;
-                while(position<total){CheckCancel();int count=(int)Math.Min(buffer.Length,total-position);ReadExact(source,buffer,count);hash.TransformBlock(buffer,0,count,buffer,0);
-                    if(position==0)Array.Copy(buffer,prefix,count);else{target.Position=position;target.Write(buffer,0,count);}
-                    position+=count;Interlocked.Exchange(ref bytes,position);
-                }
+                Pump(source,hash,delegate(byte[] data,int count,long position){
+                    if(position==0)Array.Copy(data,prefix,count);else{target.Position=position;target.Write(data,0,count);}
+                    Interlocked.Exchange(ref bytes,position+count);
+                });
                 hash.TransformFinalBlock(new byte[0],0,0);
                 if(Hex(hash.Hash)!=expected)throw new IOException("Source logical digest differs from the verified capture manifest; boot metadata was not committed.");
             }
             CheckCancel();FlushTarget();target.Position=0;target.Write(prefix,0,prefix.Length);FlushTarget();
             stage="Verifying";Interlocked.Exchange(ref bytes,0);target.Position=0;
             using(SHA256 hash=SHA256.Create()){
-                long position=0;while(position<total){CheckCancel();int count=(int)Math.Min(buffer.Length,total-position);ReadExact(target,buffer,count);hash.TransformBlock(buffer,0,count,buffer,0);position+=count;Interlocked.Exchange(ref bytes,position);}
+                Pump(target,hash,delegate(byte[] data,int count,long position){Interlocked.Exchange(ref bytes,position+count);});
                 hash.TransformFinalBlock(new byte[0],0,0);VerifiedSha256=Hex(hash.Hash);
                 if(VerifiedSha256!=expected)throw new IOException("Destination logical read-back mismatch; disk must remain offline.");
             }
