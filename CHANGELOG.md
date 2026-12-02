@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Scout 1.2.2.2 adds stay/reboot/shutdown choices to the existing WIM, MRIMG and
+  VHDX restore confirmation, accepting either letter case. Queue power actions
+  only after successful verification and perform them after workflow/TUI cleanup
+  through the guarded WinPE host, including `evac rollout`.
 - Scout 1.2.2.1 fixes VHDX restore progress aborting on disk sizes above the
   Int32 range in Windows PowerShell 5.1. Explicit floating-point overloads keep
   progress arithmetic from narrowing byte counts; active-worker regression

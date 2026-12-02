@@ -44,6 +44,32 @@ Describe 'TUI guarded restore execution' {
             $script:state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
         }
     }
+    It 'queues the selected power action only after the separate WIM verification' -ForEach @(@{Answer='r';Action='Reboot'},@{Answer='S';Action='Shutdown'}) {
+        InModuleScope Prime.Tui -Parameters @{Answer=$Answer;Action=$Action} {
+            param($Answer,$Action)
+            $script:phrase=$Answer
+            $script:state.PlatformContext | Add-Member NoteProperty Environment ([pscustomobject]@{IsWinPE=$true})
+            [void](Invoke-PrimeTuiConfirmedRestore $script:state $script:plan)
+            $script:state.ExitAction | Should -Be $Action
+            $script:state.IsRunning | Should -BeFalse
+            Should -Invoke Invoke-PrimeCommand -Times 1 -Exactly -ParameterFilter {$Name -eq 'restore.verify'}
+            Should -Invoke Read-Host -Times 1 -Exactly
+        }
+    }
+    It 'stays in recovery when execution or verification fails with reboot selected' -ForEach @(
+        @{Execution='Failed';Verification='Succeeded';Passed=$true},@{Execution='Cancelled';Verification='Succeeded';Passed=$true},
+        @{Execution='Succeeded';Verification='Failed';Passed=$true},@{Execution='Succeeded';Verification='Succeeded';Passed=$false},
+        @{Execution='Succeeded';Verification='Succeeded';Passed='true'}
+    ) {
+        InModuleScope Prime.Tui -Parameters @{Execution=$Execution;Verification=$Verification;Passed=$Passed} {
+            param($Execution,$Verification,$Passed)
+            $script:phrase='R';$script:executionStatus=$Execution;$script:verificationStatus=$Verification;$script:passed=$Passed
+            $script:state.PlatformContext | Add-Member NoteProperty Environment ([pscustomobject]@{IsWinPE=$true})
+            [void](Invoke-PrimeTuiConfirmedRestore $script:state $script:plan)
+            $script:state.IsRunning | Should -BeTrue
+            $script:state.ExitAction | Should -BeNullOrEmpty
+        }
+    }
     It 'cancels without mutation or verification for a non-affirmative answer' -ForEach @(@{Phrase=''},@{Phrase='n'},@{Phrase='RESTORE target-disk'},@{Phrase='no'}) {
         InModuleScope Prime.Tui -Parameters @{Phrase=$Phrase} {
             param($Phrase)

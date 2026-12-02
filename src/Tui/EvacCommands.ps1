@@ -90,5 +90,6 @@ function Invoke-PrimeTuiRollout {
     return [pscustomobject][ordered]@{
         Mode = $Mode
         Status = [string](Get-PrimeTuiPropertyValue $view 'Status' 'Unknown')
+        ExitAction = [string](Get-PrimeTuiPropertyValue $state 'ExitAction' '')
     }
 }

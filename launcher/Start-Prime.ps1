@@ -44,9 +44,9 @@ try {
             Import-Module $tuiModule -Force -ErrorAction Stop
             $tuiResult = Start-PrimeTui -PlatformContext $global:PlatformContext
             if ($null -ne $tuiResult -and
-                    [string]$tuiResult.ExitAction -eq 'Shutdown') {
-                Write-Host 'Shutting down WinPE...'
-                Stop-PrimePlatform -Context $global:PlatformContext | Out-Null
+                    [string]$tuiResult.ExitAction -in @('Shutdown','Reboot')) {
+                Write-Host ('WinPE completion action: '+$tuiResult.ExitAction)
+                Stop-PrimePlatform -Context $global:PlatformContext -Action $tuiResult.ExitAction | Out-Null
                 return
             }
         }

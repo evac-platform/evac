@@ -15,6 +15,7 @@ Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) `
 foreach ($privateFile in @(
         'ViewModels.ps1'
         'CommandDispatch.ps1'
+        'RestoreCompletion.ps1'
         'RestoreMenu.ps1'
         'RestoreOverwrite.ps1'
         'Navigation.ps1'

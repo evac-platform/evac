@@ -179,9 +179,11 @@ function Invoke-PrimeTuiRestorePlan {
 
 function Invoke-PrimeTuiConfirmedRestore {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object]$State,[Parameter(Mandatory)][object]$Plan,[switch]$PreApproved)
+    param([Parameter(Mandatory)][object]$State,[Parameter(Mandatory)][object]$Plan,[switch]$PreApproved,
+        [ValidateSet('Stay','Reboot','Shutdown')][string]$CompletionAction='Stay')
     $lines=New-Object Collections.Generic.List[string]
     $status='Failed'
+    $verifiedRestore=$false
     try {
         if ($Plan.OperationType -ne 'RestoreOfflineWindows' -or $Plan.Parameters.Source.CaptureType -ne 'WindowsVolumeCapture') { throw 'This review requires a Windows volume restore plan.' }
         $prepared=Prime.Commands\Invoke-PrimeCommand -Name operation.confirmation -Context $State.PlatformContext -Parameters @{Plan=$Plan}
@@ -206,7 +208,9 @@ function Invoke-PrimeTuiConfirmedRestore {
         }
         else {
             Write-Host 'Windows volume only. Original EFI/MSR/WinRE contents are not restored. No disk is formatted or repartitioned.'
-            $answer=([string](Read-Host 'Restore and verify this Windows volume? [y/N]')).Trim()
+            $confirmation=Read-PrimeTuiRestoreConfirmation -Prompt 'Restore and verify this Windows volume'
+            $answer=if($confirmation.Confirmed){'y'}else{'n'}
+            $CompletionAction=$confirmation.CompletionAction
         }
         if ($answer -notin @('y','yes')) { $status='Cancelled';$lines.Add('Restore was cancelled. Nothing was changed.') }
         else {
@@ -222,6 +226,7 @@ function Invoke-PrimeTuiConfirmedRestore {
                     $verification.Parameters.DeploymentPlanFingerprint -cne $challenge.PlanFingerprint) { throw 'Restore verification is not bound to the approved operation.' }
                 $verified=Prime.Commands\Invoke-PrimeCommand -Name restore.verify -Context $State.PlatformContext -Parameters @{VerificationPlan=$verification}
                 if ($verified.Status -eq 'Succeeded' -and $verified.Data.Passed) {
+                    $verifiedRestore=$verified.Data.Passed -is [bool] -and $verified.Data.Passed
                     $status='SucceededWithWarnings';$lines.Add('Restore and offline structural verification passed. Windows boot must still be tested.')
                     $lines.Add("Restore evidence: $($result.Data.EvidencePath)")
                     foreach($note in @(Get-PrimeTuiPropertyValue $result 'Warnings' @() | Where-Object { [string]$_ -like 'The image already contained evidence*' })) { $lines.Add([string]$note) }
@@ -237,7 +242,8 @@ function Invoke-PrimeTuiConfirmedRestore {
         }
     } catch { $status='Failed';$lines.Add($_.Exception.Message) }
     $State.CurrentViewModel=[pscustomobject]@{PageId='restore';Title='Restore Windows Volume';Status=$status;Lines=$lines.ToArray()}
-    $history=[pscustomobject]@{Status=$status;Lines=$lines.ToArray()}
+    Set-PrimeTuiRestoreCompletion -State $State -CompletionAction $CompletionAction -Verified $verifiedRestore
+    $history=[pscustomobject]@{Status=$status;Lines=$State.CurrentViewModel.Lines}
     $existing=@(Get-PrimeTuiPropertyValue $State.PlatformContext 'RestoreHistory' @())
     $State.PlatformContext | Add-Member -NotePropertyName RestoreHistory -NotePropertyValue @(@($existing | Select-Object -Last 9)+@($history)) -Force
     return $State

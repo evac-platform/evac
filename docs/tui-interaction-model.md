@@ -143,6 +143,33 @@ checksum) and ask a single `y`. No typed phrase is needed; the service challenge
 are generated and consumed internally. After the erase, drive letters are
 assigned and the restore continues without a second prompt. When no target is
 eligible, the screen lists the reason for each candidate (at most six lines).
+## Restore completion choices
+
+WIM/Windows volume, MRIMG and VHDX restores include the completion choice in the
+existing final review/confirmation. No second erase confirmation is added:
+
+- **Y/y**: restore, verify, and stay in recovery (the normal completion behavior).
+- **R/r**: restore, verify, and reboot.
+- **S/s**: restore, verify, and shut down.
+
+`yes`, `reboot` and `shutdown` are also accepted in either case. Blank or any
+unrecognized response cancels the restore; it never silently approves a write
+or selects a power action. WIM erase/format/missing-EFI preparation carries the
+choice through to the final restore without asking again. Choices apply to one
+attempt only, not later restores.
+
+Failure, cancellation or absent/failed verification keeps recovery available.
+WIM requires its separate, operation-bound structural verification to pass;
+MRIMG must complete its verified read-back, and VHDX must report verified logical
+read-back. Restore success still does not establish that Windows boots.
+
+The UI queues a selected action only in a confirmed WinPE context. The launcher
+performs it using the context-owned `wpeutil.exe` after restore cleanup, source
+custody release and TUI-worker cleanup. The `evac rollout` launcher follows the
+same completion choice. Missing utilities or a native power-command failure are
+reported instead of being treated as a successful power action. Reboot does not
+choose a firmware boot device or change the VHDX destination-offline policy.
+
 ## Guarded deployment
 
 The Deployment page keeps plan-only use as the default. `E` opens a separate

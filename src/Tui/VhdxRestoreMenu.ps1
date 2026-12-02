@@ -1,6 +1,7 @@
 function Invoke-PrimeTuiVhdxRestore {
     [CmdletBinding()]param([Parameter(Mandatory)]$State)
     $State.CurrentPageId='restore-vhdx';$status='Cancelled';$lines=@('VHDX restore cancelled. No disk was written.')
+    $completionAction='Stay';$verifiedRestore=$false
     try{
         $result=Prime.Commands\Invoke-PrimeCommand -Name restore.vhdx.images -Context $State.PlatformContext
         if($result.Status -ne 'Succeeded'){throw ($result.Errors.Message -join '; ')}
@@ -25,13 +26,17 @@ function Invoke-PrimeTuiVhdxRestore {
         foreach($warning in @($plan.Warnings)){Write-Host $warning}
         $challenge=Prime.Commands\Invoke-PrimeCommand -Name operation.confirmation -Context $State.PlatformContext -Parameters @{Plan=$plan}
         if($challenge.Status -ne 'Succeeded'){throw 'Could not bind confirmation to the reviewed disk overwrite.'}
-        $answer=([string](Read-Host 'Overwrite this selected disk and verify the restore? Y to proceed; anything else cancels')).Trim()
-        if($answer -cne 'Y'){return $State}
+        $confirmation=Read-PrimeTuiRestoreConfirmation -Prompt 'Overwrite this selected disk and verify the restore'
+        if(-not $confirmation.Confirmed){return $State}
+        $completionAction=$confirmation.CompletionAction
         $result=Prime.Commands\Invoke-PrimeCommand -Name restore.vhdx.execute -Context $State.PlatformContext -Parameters @{Plan=$plan;Challenge=$challenge.Data;ConfirmedPlanId=$plan.OperationId;ConfirmationText='Y'}
         $status=$result.Status
+        $verifiedFlag=Get-PrimeTuiPropertyValue $result.Data 'Verified' $false
+        $verifiedRestore=$status -eq 'Succeeded' -and $verifiedFlag -is [bool] -and $verifiedFlag
         if($status -eq 'Succeeded'){$lines=@('Logical disk restoration and read-back verified.','Destination remains offline. Boot it separately to verify Windows.','Restore other required disks separately for multi-disk captures.','Report: '+$result.Data.JournalPath)}
         else{$lines=@($result.Errors.Message);if($result.Data.JournalPath){$lines+='Report: '+$result.Data.JournalPath}}
     }catch{$status=if($_.Exception.Message -match 'cancelled'){'Cancelled'}else{'Failed'};$lines=@($_.Exception.Message)}
     finally{$State.CurrentViewModel=[pscustomobject]@{PageId='restore-vhdx';Title='Restore VHDX to Disk';Status=$status;Lines=$lines}}
+    Set-PrimeTuiRestoreCompletion -State $State -CompletionAction $completionAction -Verified $verifiedRestore
     return $State
 }

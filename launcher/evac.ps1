@@ -59,7 +59,10 @@ try {
         'rollout' {
             $arguments = @{ PlatformContext = $context }
             if (-not [string]::IsNullOrWhiteSpace($Mode)) { $arguments.Mode = $Mode }
-            [void](Invoke-PrimeTuiRollout @arguments)
+            $rollout=Invoke-PrimeTuiRollout @arguments
+            if($rollout.ExitAction -in @('Reboot','Shutdown')) {
+                Stop-PrimePlatform -Context $context -Action $rollout.ExitAction | Out-Null
+            }
         }
     }
 }

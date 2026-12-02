@@ -11,6 +11,10 @@ image made by Macrium Reflect 8 to one explicitly selected whole disk, without
 any Macrium software. It sits beside Restore Windows Volume and follows the same
 rules. You choose the image and the disk by number, review once and answer Y.
 
+That confirmation also accepts **R/r** to reboot after verified success or
+**S/s** to shut down after verified success; **Y/y** keeps recovery open. Failure
+or cancellation stays in recovery. See [completion choices](tui-interaction-model.md#restore-completion-choices).
+
 ## What it does
 
 1. Searches connected drives (root and two folder levels) for `.mrimg` files

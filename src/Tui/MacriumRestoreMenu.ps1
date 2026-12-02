@@ -97,8 +97,8 @@ function Invoke-PrimeTuiMacriumRestore {
         foreach ($warning in @($plan.Warnings)) { Write-Host ('  Note: ' + $warning) }
         $challenge = Prime.Commands\Invoke-PrimeCommand -Name operation.confirmation -Context $State.PlatformContext -Parameters @{ Plan = $plan }
         if ($challenge.Status -ne 'Succeeded') { throw 'Could not bind the review to this restore plan.' }
-        $answer = ([string](Read-Host ('Erase disk {0} and restore this image? Y to start; anything else cancels' -f $target.DiskNumber))).Trim()
-        if ($answer -ine 'Y') { return $State }
+        $confirmation=Read-PrimeTuiRestoreConfirmation -Prompt ('Erase disk {0} and restore this image' -f $target.DiskNumber)
+        if (-not $confirmation.Confirmed) { return $State }
 
         $result = Prime.Commands\Invoke-PrimeCommand -Name restore.macrium.execute -Context $State.PlatformContext -Parameters @{
             Plan = $plan; Challenge = $challenge.Data; ConfirmedPlanId = $plan.OperationId; ConfirmationText = 'Y'
@@ -122,6 +122,10 @@ function Invoke-PrimeTuiMacriumRestore {
     }
     finally {
         $State.CurrentViewModel = [pscustomobject]@{ PageId = 'restore-mrimg'; Title = 'Restore Macrium Reflect Image'; Status = $status; Lines = $lines }
+    }
+    if($status -eq 'Succeeded') {
+        Set-PrimeTuiRestoreCompletion -State $State -CompletionAction $confirmation.CompletionAction `
+            -Verified ((Get-PrimeTuiPropertyValue $result.Data 'ReadBackVerifiedBytes' 0) -gt 0)
     }
     return $State
 }

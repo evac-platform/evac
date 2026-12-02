@@ -159,7 +159,7 @@ Describe 'Prime.Bootstrap' {
     It 'uses the context-owned wpeutil path for an explicit WinPE shutdown' {
         InModuleScope Prime.Bootstrap {
             Mock Test-Path { $true }
-            Mock Invoke-PrimeShutdown {
+            Mock Invoke-PrimePowerAction {
                 [pscustomobject]@{ ExitCode = 0; Output = @() }
             }
             $context = [pscustomobject]@{
@@ -174,12 +174,30 @@ Describe 'Prime.Bootstrap' {
             $result = Stop-PrimePlatform -Context $context
 
             $result.ExitCode | Should -Be 0
-            Should -Invoke Invoke-PrimeShutdown -Times 1 -ParameterFilter {
-                $WpeUtilPath -eq 'X:\Windows\System32\wpeutil.exe'
+            Should -Invoke Invoke-PrimePowerAction -Times 1 -ParameterFilter {
+                $WpeUtilPath -eq 'X:\Windows\System32\wpeutil.exe' -and $Action -eq 'Shutdown'
             }
         }
     }
 
+    It 'guards reboot against non-WinPE missing utilities and native failures' {
+        InModuleScope Prime.Bootstrap {
+            Mock Test-Path {$true}
+            Mock Invoke-PrimePowerAction {[pscustomobject]@{ExitCode=0;Output=@()}}
+            $context=[pscustomobject]@{Environment=[pscustomobject]@{IsWinPE=$true;Capabilities=[pscustomobject]@{WpeUtilPath='X:\Windows\System32\wpeutil.exe'}}}
+            [void](Stop-PrimePlatform -Context $context -Action Reboot)
+            Should -Invoke Invoke-PrimePowerAction -Times 1 -Exactly -ParameterFilter {$Action -eq 'Reboot'}
+            $context.Environment.IsWinPE=$false
+            {Stop-PrimePlatform -Context $context -Action Shutdown} | Should -Throw '*active WinPE*'
+            Should -Invoke Invoke-PrimePowerAction -Times 1 -Exactly
+            $context.Environment.IsWinPE=$true
+            Mock Test-Path {$false}
+            {Stop-PrimePlatform -Context $context -Action Reboot} | Should -Throw '*usable wpeutil*'
+            Mock Test-Path {$true}
+            Mock Invoke-PrimePowerAction {[pscustomobject]@{ExitCode=5;Output=@('denied')}}
+            {Stop-PrimePlatform -Context $context -Action Reboot} | Should -Throw '*Reboot failed*5*denied*'
+        }
+    }
     It 'runs a read-only module initializer in the background and returns its result' {
         InModuleScope Prime.Bootstrap -Parameters @{ Root = $root } {
             param($Root)

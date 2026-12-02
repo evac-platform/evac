@@ -192,13 +192,14 @@ function Invoke-PrimeTuiMissingEfiRestore {
     $lines=@(('Selected target: Disk {0}, Windows partition {1}, {2}.' -f $Target.Disk.DiskNumber,$Target.Partition.PartitionNumber,$Target.Root))
     $lines+=@(Get-PrimeTuiEfiReviewLines -Plan $efiPlan)
     Write-PrimeTuiOverwriteReview -Heading 'PREPARE EFI AND RESTORE - review' -Image $Image -Inspect $inspect -Catalog $Catalog -TargetLines $lines
-    if (([string](Read-Host 'Prepare EFI and restore this Windows partition? [y/N]')).Trim() -notin @('y','yes')) { throw [OperationCanceledException]::new('Restore was cancelled. No partition was created or changed.') }
+    $confirmation=Read-PrimeTuiRestoreConfirmation -Prompt 'Prepare EFI and restore this Windows partition'
+    if (-not $confirmation.Confirmed) { throw [OperationCanceledException]::new('Restore was cancelled. No partition was created or changed.') }
     Assert-PrimeTuiOverwriteSourceCurrent -State $State -Catalog $Catalog -Image $Image -Inspect $inspect
     $efiId=Invoke-PrimeTuiEfiPlanExecution -State $State -Plan $efiPlan
     $prepared=Get-PrimeTuiPreparedTarget -State $State -DiskStableId $Target.Disk.StableId -WindowsPartitionStableId $Target.Partition.StableId -EfiPartitionStableId $efiId
     $plan=New-PrimeTuiRestoreSimulation -State $State -Catalog $Catalog -Image $Image -Repo $Repo -RepoDisk $RepoDisk `
         -Disk $prepared.Disk -WindowsPartition $prepared.Windows -WindowsRoot $prepared.WindowsRoot -EfiPartition $prepared.Efi -EfiRoot $prepared.EfiRoot
-    return Invoke-PrimeTuiConfirmedRestore -State $State -Plan $plan -PreApproved
+    return Invoke-PrimeTuiConfirmedRestore -State $State -Plan $plan -PreApproved -CompletionAction $confirmation.CompletionAction
 }
 
 function Write-PrimeTuiOverwriteReview {
@@ -271,8 +272,8 @@ function Invoke-PrimeTuiWipeRestore {
     }
     $lines.Add(('    Unallocated: {0}' -f (Format-PrimeTuiRestoreSize $plan.Parameters.UnallocatedBytes)))
     Write-PrimeTuiOverwriteReview -Heading 'ERASE AND RESTORE - review' -Image $Image -Inspect $Inspect -Catalog $Catalog -TargetLines $lines.ToArray()
-    $answer = ([string](Read-Host ('Erase Disk {0} and restore this image? [y/N]' -f $disk.DiskNumber))).Trim()
-    if ($answer -notin @('y', 'yes')) { throw [OperationCanceledException]::new('Restore was cancelled. Nothing was erased or changed.') }
+    $confirmation=Read-PrimeTuiRestoreConfirmation -Prompt ('Erase Disk {0} and restore this image' -f $disk.DiskNumber)
+    if (-not $confirmation.Confirmed) { throw [OperationCanceledException]::new('Restore was cancelled. Nothing was erased or changed.') }
 
     Assert-PrimeTuiOverwriteSourceCurrent -State $State -Catalog $Catalog -Image $Image -Inspect $Inspect
 
@@ -298,7 +299,7 @@ function Invoke-PrimeTuiWipeRestore {
         throw ("The disk was erased and rebuilt, but the restore did not start: {0}{1}The image is untouched in the repository. Fix the problem, then run Restore again with option 1 on the new empty Windows partition." -f
             $_.Exception.Message, "`n")
     }
-    return Invoke-PrimeTuiConfirmedRestore -State $State -Plan $restorePlan -PreApproved
+    return Invoke-PrimeTuiConfirmedRestore -State $State -Plan $restorePlan -PreApproved -CompletionAction $confirmation.CompletionAction
 }
 
 function Invoke-PrimeTuiReformatRestore {
@@ -365,8 +366,8 @@ function Invoke-PrimeTuiReformatRestore {
     if ($null -ne $efiPlan) { $lines+=@(Get-PrimeTuiEfiReviewLines -Plan $efiPlan) }
     else { $lines+=('  EFI partition used for boot files: partition {0}{1}' -f $efi.Partition.PartitionNumber,$(if ($efi.Root) { ' ('+$efi.Root+')' } else { ' (drive letter will be assigned)' })) }
     Write-PrimeTuiOverwriteReview -Heading 'FORMAT AND RESTORE - review' -Image $Image -Inspect $Inspect -Catalog $Catalog -TargetLines $lines
-    $answer = ([string](Read-Host ('Format {0} and restore this image? [y/N]' -f $selected.Where))).Trim()
-    if ($answer -notin @('y', 'yes')) { throw [OperationCanceledException]::new('Restore was cancelled. Nothing was erased or changed.') }
+    $confirmation=Read-PrimeTuiRestoreConfirmation -Prompt ('Format {0} and restore this image' -f $selected.Where)
+    if (-not $confirmation.Confirmed) { throw [OperationCanceledException]::new('Restore was cancelled. Nothing was erased or changed.') }
 
     Assert-PrimeTuiOverwriteSourceCurrent -State $State -Catalog $Catalog -Image $Image -Inspect $Inspect
 
@@ -395,7 +396,7 @@ function Invoke-PrimeTuiReformatRestore {
         throw ("The partition was formatted, but the restore did not start: {0}{1}The image is untouched in the repository. Fix the problem, then run Restore again with option 1 on that now-empty partition." -f
             $_.Exception.Message, "`n")
     }
-    return Invoke-PrimeTuiConfirmedRestore -State $State -Plan $restorePlan -PreApproved
+    return Invoke-PrimeTuiConfirmedRestore -State $State -Plan $restorePlan -PreApproved -CompletionAction $confirmation.CompletionAction
 }
 
 function Invoke-PrimeTuiRestoreOverwrite {

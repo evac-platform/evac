@@ -4,6 +4,10 @@ Status: first implementation on the feature branch; not released or qualified fo
 physical use yet. Open **Deployment > Restore VHDX to Disk**, or run
 `evac rollout -Mode Vhdx` from Scout/WinPE.
 
+The final review accepts **Y/y** to restore and stay in recovery, **R/r** to reboot
+after verified success, or **S/s** to shut down after verified success. Failure
+or cancellation stays in recovery. See [completion choices](tui-interaction-model.md#restore-completion-choices).
+
 ## Supported scope
 
 - Published, verified EVAC capture sets on a separately inventoried local NTFS
