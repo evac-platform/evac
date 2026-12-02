@@ -5,8 +5,9 @@ Status reconciled 2026-12-02. Exact historical evidence remains in dated
 qualification records; it is not relabeled as a newer release.
 
 See the [current branch and PR snapshot](branches.md) for what is on GitHub,
-what has merged and what remains local. The VHDX restore PR stack remains in
-draft; product-model documentation and development-tool speedups are on `main`.
+what has merged and what remains local. The VHDX work is consolidated in
+`feature/vhdx-restore` for one draft review, with production `main` unchanged.
+Product-model documentation and development-tool speedups are already on `main`.
 
 ## Products and current versions
 

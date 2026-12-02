@@ -4,8 +4,10 @@
 
 The [branch and PR snapshot](branches.md) distinguishes current GitHub branches,
 merged work and retained local topics. Product-model documentation (#20) and
-development-tool speedups (#21) are merged into `main`; the VHDX PRs #17-#19
-remain an open draft stack. The speedups concern checks/tests, not runtime pages.
+development-tool speedups (#21) are merged into `main`. The former VHDX stack
+(#17-#19), this session's fix and roadmap notes are consolidated in
+`feature/vhdx-restore` for one draft review. Production `main` is unchanged by
+that consolidation. The speedups concern checks/tests, not runtime pages.
 
 - Builder **1.2.6** is released with native startup without the initial PowerShell
   console and a quiet healthy-prerequisite header. Scout scripts remain 1.2.1.2.

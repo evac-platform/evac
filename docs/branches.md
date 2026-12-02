@@ -7,18 +7,26 @@ or public release.
 
 ## Current GitHub branches
 
-| Branch | Observed head | Purpose and PR status |
+| Branch | Source baseline | Purpose and PR status |
 | --- | --- | --- |
 | `main` | `b5a505b` | Protected default/production branch. Includes merged product-model documentation and development-tool speedups. |
-| `feature/vhdx-physical-restore` | `f821387` | VHDX physical restore; [draft PR #17](https://github.com/evac-platform/evac/pull/17), targeting `main`. |
-| `feature/host-qualification-broker` | `734b9f7` | Separate fixed-fixture host qualification broker; [draft PR #18](https://github.com/evac-platform/evac/pull/18), targeting `feature/vhdx-physical-restore`. |
-| `feature/vhdx-restore-qualification` | `dc74669` | Synthetic WinPE restore qualification; [draft PR #19](https://github.com/evac-platform/evac/pull/19), targeting `feature/host-qualification-broker`. |
+| `feature/vhdx-restore` | Contains the original stack through `dc74669` and this session's fixes/docs through `c37f88e`. | Consolidated VHDX work, kept separate from production; one draft review against `main`. |
 
-The open stack is **#17 -> #18 -> #19**. Qualification evidence in a later PR
-supplements its parent work; it does not mean the parent has merged. Retarget
-children after their parents merge, preserving the existing no-rebase/no-force-push
-plan. Applicable checks, Windows qualification and owner merge approval remain
-required. Do not enable auto-merge.
+On the owner's request, the three already-stacked VHDX branches were consolidated
+under `feature/vhdx-restore`, preserving their complete commit history. Their
+redundant remote refs were retired and their old PRs closed as superseded, not
+merged into `main`. The original tips remain in local `archive/` refs:
+
+- `feature/vhdx-physical-restore`, `f821387`, [PR #17](https://github.com/evac-platform/evac/pull/17).
+- `feature/host-qualification-broker`, `734b9f7`, [PR #18](https://github.com/evac-platform/evac/pull/18).
+- `feature/vhdx-restore-qualification`, `dc74669`, [PR #19](https://github.com/evac-platform/evac/pull/19).
+
+The combined branch also contains the Scout 1.2.2.1 overflow fix, its regression
+tests and qualification record, and the future VM-VHDX/Linux roadmap ideas.
+No implementation changes from current `main` or the separate local Wi-Fi topic
+were merged into it for consolidation. Production `main` remains at `b5a505b`.
+Applicable checks, Windows qualification and owner merge approval remain required
+before production integration. Do not enable auto-merge or rewrite history.
 
 ## Merged work
 
@@ -38,7 +46,8 @@ current GitHub branch list. They must not be presented as published remote work.
 
 - `fix/vhdx-restore-large-disk`: based on the qualification branch; contains the
   Scout 1.2.2.1 progress-overflow correction, tests, qualification/delivery record
-  and this documentation follow-up. No GitHub PR exists for it at this snapshot.
+  and roadmap follow-ups. Its work is included in `feature/vhdx-restore`; this
+  local ref is retained, not a second pending remote topic.
   See [exact qualification and limits](qualification/2026-12-02-vhdx-progress-overflow.md).
 - `feature/wlan-diagnostics`: separate read-only portable Wi-Fi diagnostic-kit
   work. No GitHub PR exists for it at this snapshot.
@@ -50,6 +59,9 @@ current GitHub branch list. They must not be presented as published remote work.
   branch for new 1.2 work. New releases use tags on `main`.
 - `backup/pre-merge-qualified-362e3c0`: local preservation reference, not an active
   feature or public release branch.
+- `archive/vhdx-physical-restore`, `archive/host-qualification-broker` and
+  `archive/vhdx-restore-qualification`: local preservation refs for the three
+  superseded remote tips; all are ancestors of the consolidated branch.
 
 This inventory does not authorize branch deletion, retargeting, merging or release
 publication. Refresh GitHub metadata and remote-tracking refs before the next
