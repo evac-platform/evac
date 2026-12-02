@@ -11,7 +11,9 @@ Describe 'Unit test runner process failures' -Skip:(-not (Get-Command pwsh -Erro
             [void][IO.Directory]::CreateDirectory($folder)
         }
         Copy-Item (Join-Path $root 'tools/Invoke-UnitTests.ps1') $tools
-        Set-Content (Join-Path $fixture 'tests/CiShims.ps1') '# No host commands in this fixture.'
+        # Windows PowerShell can reset PSModulePath when it launches pwsh.
+        # Set the search path inside the child so it resolves this fixture.
+        Set-Content (Join-Path $fixture 'tests/CiShims.ps1') '$env:PSModulePath = (Join-Path $PSScriptRoot "../modules") + [IO.Path]::PathSeparator + $env:PSModulePath'
         Set-Content (Join-Path $tests 'Fixture.Tests.ps1') '# Discovered by the real runner.'
         Set-Content (Join-Path $pester 'Pester.psd1') "@{RootModule='Pester.psm1';ModuleVersion='99.0.0';GUID='cb355022-b55e-4304-984e-c4068834de40';FunctionsToExport=@('New-PesterConfiguration','Invoke-Pester')}"
         $runner = Join-Path $tools 'Invoke-UnitTests.ps1'
