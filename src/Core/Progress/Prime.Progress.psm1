@@ -110,10 +110,12 @@ function Invoke-PrimeActivity {
 
 function Get-PrimeFileSha256 {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$LiteralPath,[string]$Activity='Hashing')
+    param([Parameter(Mandatory)][string]$LiteralPath,[string]$Activity='Hashing',
+        # Callers that already show their own progress skip the activity line.
+        [switch]$NoActivity)
     $stream=$null;$algorithm=$null
     try {
-        $stream=[IO.File]::OpenRead($LiteralPath)
+        $stream=[IO.FileStream]::new($LiteralPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read,1048576,[IO.FileOptions]::SequentialScan)
         $algorithm=[Security.Cryptography.SHA256]::Create()
         $progress=[hashtable]::Synchronized(@{CompletedBytes=[long]0;TotalBytes=[long]$stream.Length})
         $hashWork={
@@ -126,7 +128,7 @@ function Get-PrimeFileSha256 {
             [void]$Algorithm.TransformFinalBlock((New-Object byte[] 0),0,0)
             return ([BitConverter]::ToString($Algorithm.Hash)).Replace('-','').ToLowerInvariant()
         }
-        if ($stream.Length -ge 1MB) {
+        if (-not $NoActivity -and $stream.Length -ge 1MB) {
             return Invoke-PrimeActivity -Activity "$Activity $([IO.Path]::GetFileName($LiteralPath))" `
                 -ScriptBlock $hashWork -ArgumentList @($stream,$algorithm,$progress) -ProgressState $progress
         }

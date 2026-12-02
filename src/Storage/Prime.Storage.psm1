@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $timeModule = Join-Path (Split-Path -Parent $PSScriptRoot) `
     'Core/Time/Prime.Time.psd1'
 Import-Module $timeModule -ErrorAction Stop
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Core/Native/Prime.Native.psd1') -ErrorAction Stop
 
 
 function Get-PrimeStorageProperty {
@@ -488,22 +489,8 @@ function Invoke-PrimeVolumeReadOnlyQuery {
     param([Parameter(Mandatory)][string]$VolumePath)
     if ($VolumePath -notmatch '^\\\\\?\\Volume\{[0-9a-fA-F-]{36}\}\\$') { return $null }
     try {
-        if ($null -eq ('Prime.NativeVolumeFlags' -as [type])) {
-            Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-namespace Prime {
-    public static class NativeVolumeFlags {
-        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool GetVolumeInformationW(string root,
-            IntPtr volumeName, uint volumeNameSize, out uint serial,
-            out uint maximumComponent, out uint flags,
-            IntPtr fileSystemName, uint fileSystemNameSize);
-    }
-}
-"@ -ErrorAction Stop
-        }
+        # Verified prebuilt DLL when the image build made one, else in-memory compile.
+        Initialize-PrimeNativeAssembly -Name 'VolumeFlags'
         [uint32]$serial=0;[uint32]$maximum=0;[uint32]$flags=0
         $ok=[Prime.NativeVolumeFlags]::GetVolumeInformationW(
             $VolumePath,[IntPtr]::Zero,0,[ref]$serial,[ref]$maximum,[ref]$flags,[IntPtr]::Zero,0)

@@ -71,9 +71,9 @@ function Get-ScoutBuildFileHash {
     $stream = $null
     $algorithm = $null
     try {
-        $stream = [System.IO.File]::OpenRead($LiteralPath)
+        $stream = [System.IO.FileStream]::new($LiteralPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read, 1048576, [System.IO.FileOptions]::SequentialScan)
         $algorithm = [Security.Cryptography.SHA256]::Create()
-        $bytes = $algorithm.ComputeHash($stream)
+        $bytes = (Get-LargeStreamHashBytes -Stream $stream -Algorithm $algorithm)
         return ([BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
     }
     finally {
@@ -486,6 +486,38 @@ function Assert-ScoutMountedImageContent {
             }
         }
     }
+}
+
+
+function New-ScoutPrebuiltNativeAssembly {
+    <# Prebuilds the platform's C# helpers inside the staged runtime src tree so
+       recovery media loads them instead of compiling at first use. The runtime
+       verifies each DLL against its source hashes and otherwise compiles the
+       sources as before, so a failure here only costs speed and is not fatal. #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [string]$MountedSrcRoot,
+
+        [string]$MountedLauncherRoot
+    )
+
+    $script = Join-Path $PSScriptRoot 'New-ScoutNativeAssembly.ps1'
+    $windowsPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not (Test-Path -LiteralPath $MountedSrcRoot -PathType Container) -or
+            -not (Test-Path -LiteralPath $script -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $windowsPowerShell -PathType Leaf)) {
+        Write-Warning 'Native assemblies were not prebuilt; they will compile at first use.'
+        return
+    }
+    $output = & $windowsPowerShell -NoProfile -NonInteractive -ExecutionPolicy Bypass `
+        -File $script -SrcRoot $MountedSrcRoot -LauncherRoot $MountedLauncherRoot 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning ("Prebuilding native assemblies failed; they will compile at first use. " +
+            (($output | Out-String).Trim()))
+        return
+    }
+    $output | ForEach-Object { Write-Host ([string]$_) -ForegroundColor DarkGray }
 }
 
 
@@ -1488,6 +1520,9 @@ function Invoke-ScoutImageBuild {
                     (Join-Path $Plan.MountedPayloadPath 'src') `
                     ([System.IO.Path]::GetFileName($modulePath)))
         }
+        New-ScoutPrebuiltNativeAssembly `
+            -MountedSrcRoot (Join-Path $Plan.MountedPayloadPath 'src') `
+            -MountedLauncherRoot (Join-Path $Plan.MountedPayloadPath 'launcher')
 
         $chromiumRoot = [string](Get-ScoutBuildProperty $Plan 'ChromiumRoot')
         if ($chromiumRoot) {
@@ -1643,6 +1678,21 @@ function Invoke-ScoutImageBuild {
     }
 }
 
+
+function Get-LargeStreamHashBytes {
+    # Hashes a stream with a 1 MiB buffer. HashAlgorithm.ComputeHash(Stream) reads
+    # 4 KiB at a time on .NET Framework, which is 2-3x slower on multi-GB images.
+    param(
+        [Parameter(Mandatory)][System.IO.Stream]$Stream,
+        [Parameter(Mandatory)][System.Security.Cryptography.HashAlgorithm]$Algorithm
+    )
+    $buffer = New-Object byte[] (1MB)
+    while (($count = $Stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        [void]$Algorithm.TransformBlock($buffer, 0, $count, $null, 0)
+    }
+    [void]$Algorithm.TransformFinalBlock($buffer, 0, 0)
+    return $Algorithm.Hash
+}
 
 Export-ModuleMember -Function @(
     'Invoke-ScoutImageBuild'

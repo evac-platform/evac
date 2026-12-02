@@ -155,10 +155,10 @@ function Get-PrimeDeploymentSha256 {
     $stream = $null
     $algorithm = $null
     try {
-        $stream = [System.IO.File]::OpenRead($LiteralPath)
+        $stream = [System.IO.FileStream]::new($LiteralPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read, 1048576, [System.IO.FileOptions]::SequentialScan)
         $algorithm = [Security.Cryptography.SHA256]::Create()
         return ([BitConverter]::ToString(
-                $algorithm.ComputeHash($stream)
+                (Get-LargeStreamHashBytes -Stream $stream -Algorithm $algorithm)
             )).Replace('-', '').ToLowerInvariant()
     }
     finally {
@@ -594,6 +594,21 @@ function New-PrimeOfflineVolumeRestoreVerificationPlan {
 
     New-PrimeOfflineImageApplicationVerificationPlan @PSBoundParameters -Workflow Restore
 }
+function Get-LargeStreamHashBytes {
+    # Hashes a stream with a 1 MiB buffer. HashAlgorithm.ComputeHash(Stream) reads
+    # 4 KiB at a time on .NET Framework, which is 2-3x slower on multi-GB images.
+    param(
+        [Parameter(Mandatory)][System.IO.Stream]$Stream,
+        [Parameter(Mandatory)][System.Security.Cryptography.HashAlgorithm]$Algorithm
+    )
+    $buffer = New-Object byte[] (1MB)
+    while (($count = $Stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        [void]$Algorithm.TransformBlock($buffer, 0, $count, $null, 0)
+    }
+    [void]$Algorithm.TransformFinalBlock($buffer, 0, 0)
+    return $Algorithm.Hash
+}
+
 Export-ModuleMember -Function @(
     'New-PrimeOfflineDeploymentPlan'
     'New-PrimeOfflineDeploymentVerificationPlan'

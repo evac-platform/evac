@@ -1,6 +1,25 @@
 # Changelog
 
 ## Unreleased
+- Prebuild the C# helpers (VHDX capture, VHDX restore, Macrium reader, image read lease) into DLLs
+  when the recovery image is assembled, so first use no longer compiles them in WinPE (about
+  4-5x faster to load on a warm desktop). The runtime loads a DLL only when its manifest matches
+  the DLL's SHA-256 and every shipped source file's SHA-256; otherwise it compiles the sources in
+  memory exactly as before. Also compare VHDX read-back eight bytes at a time and skip the Pester
+  install in CI when a 5.x version is already present. No verification step was removed.
+- Prebuild three more compile-on-first-use helpers: the launcher console-maximize helper (every
+  boot, with its own verifier in `launcher/ConsoleHost.ps1`), the volume read-only flag query and
+  the GPT layout reader (moved from inline `Add-Type` to `.cs` files in `src/Storage`).
+- Hash large files with a 1 MiB sequential-scan buffer instead of `ComputeHash(stream)`/`Get-FileHash`
+  (4 KiB reads on .NET Framework): about 2-3x faster on a cached 1 GB file. Applies to Builder WIM/ISO
+  hashing, deployment planning, image management and the VHDX restore/capture whole-image hashes
+  (`Get-PrimeFileSha256 -NoActivity`). Digests and comparisons are unchanged.
+- Overlap I/O and hashing in the VHDX restore copy: a reader thread reads and hashes the next
+  1 MiB blocks (bounded queue of four) while the writer writes the previous one, for both the
+  write pass and the full read-back. Ordering is unchanged: the boot prefix stays held back until
+  the whole source digest matches, then it is committed and the entire destination is read back
+  and hashed. Failures and cancellation on either side stop both. Native WinPE restore timing and
+  boot qualification of the new build remain pending.
 - Scout 1.2.2.2 adds stay/reboot/shutdown choices to the existing WIM, MRIMG and
   VHDX restore confirmation, accepting either letter case. Queue power actions
   only after successful verification and perform them after workflow/TUI cleanup

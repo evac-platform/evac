@@ -27,9 +27,7 @@ function New-PrimeRestoreImageReadLease {
     param([string]$ImagePath)
     # Unsupported hosts/filesystems safely retain full revalidation.
     try {
-        if ($null -eq ('Prime.Restore.ImageReadLease' -as [type])) {
-            Add-Type -Path (Join-Path $PSScriptRoot 'RestoreImageReadLease.cs') -ErrorAction Stop
-        }
+        Initialize-PrimeNativeAssembly -Name 'ImageReadLease'
         return New-Object Prime.Restore.ImageReadLease($ImagePath)
     } catch { return $null }
 }

@@ -50,3 +50,7 @@ Thumbs.db
 # Python
 __pycache__/
 *.py[cod]
+
+# Native assemblies prebuilt into staged images (never committed)
+src/**/native/
+launcher/native/
