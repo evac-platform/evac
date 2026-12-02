@@ -32,9 +32,14 @@ jobs:
       - name: Parse PowerShell sources
         shell: pwsh
         run: ./tools/Test-PowerShellSyntax.ps1
-      - name: Install Pester for the current CI user
+      - name: Install Pester for the current CI user (skipped when already present)
         shell: pwsh
-        run: Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force
+        run: |
+          $have = Get-Module -ListAvailable Pester |
+            Where-Object { $_.Version -ge [version]'5.5.0' -and $_.Version -lt [version]'6.0.0' }
+          if (-not $have) {
+            Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force
+          }
       - name: Run platform-independent Pester tests
         shell: pwsh
         run: ./tools/Invoke-UnitTests.ps1
