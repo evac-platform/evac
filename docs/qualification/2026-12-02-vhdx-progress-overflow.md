@@ -28,6 +28,10 @@ subsequent disk-sized total instead of bypassing the progress loop.
   setting the Windows PowerShell module paths inside the test process.
 - Repository policy and PowerShell syntax validation passed.
 
+The [Windows test-host instructions](../testing-and-qualification.md#windows-source-tests-host-module-path-isolation)
+document the Builder inspection failure, process-local module-path setup and
+the distinction between a focused rerun and a clean full-suite run.
+
 ## Exact media and provenance
 
 - Runtime fix commit: `41563f618f3d9be48693b1fe27780d903874d6eb`.

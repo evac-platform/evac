@@ -11,6 +11,67 @@ planning/safety logic, bounded repository discovery, disposable catalog-state
 classification, confirmed repository lifecycle behavior in disposable test
 directories, and documentation links.
 
+### Windows source tests: host module-path isolation
+
+Use Windows PowerShell 5.1 for the supported Windows-host run. Open a fresh
+`powershell.exe -NoProfile` session, change to the repository root, and run the
+commands below. A separate PowerShell 7 session can use the same setup for an
+additional cross-host run. Set these variables only in the disposable test
+process; do not persist them to a profile, user or machine environment.
+
+```powershell
+# Resolve this host's utility commands before changing the child search path.
+Import-Module Microsoft.PowerShell.Utility, Microsoft.PowerShell.Management
+$windowsModulePaths = @(
+    (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Modules')
+    (Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules')
+    (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules')
+)
+$env:PSModulePath = $windowsModulePaths -join [IO.Path]::PathSeparator
+$env:WindowsPowerShellPSModulePath = $env:PSModulePath
+Import-Module Pester -MinimumVersion 5.5.0
+Invoke-Pester -Path ./tests/unit -CI
+```
+
+If the checked-out branch includes `tools/Invoke-UnitTests.ps1`, a PowerShell 7.2+
+session can run that sharded runner instead of the final `Invoke-Pester` command.
+Apply the environment setup inside the already-running PowerShell 7 process
+before starting the runner. Setting it only in an outer launcher can let host
+startup reconstruct an unsuitable path. The runner removes its own PowerShell 7
+module directory, but desktop/cached runtimes can contribute additional host
+paths under different aliases; the explicit Windows paths avoid that ambiguity.
+Linux CI uses its checked-in mock-binding setup; do not apply these Windows paths
+on Linux. Tests remain mandatory and must not be skipped to hide host failures.
+
+#### Observed Builder inspection failure
+
+The affected test is `Builder shell and script set boundaries.Windows inspection
+process.loads the selected payload in a different process without importing it
+into the caller`, in `tests/unit/Scout.BuilderRoots.Tests.ps1`.
+
+Its worker is a separate inbox Windows PowerShell 5.1 process started through
+`ProcessStartInfo`, inheriting the parent's module environment. A PowerShell 7
+test host can supply incompatible host module directories. The observed worker
+then failed with `The term 'Import-PowerShellDataFile' is not recognized`, which
+the parent surfaced as `Script inspection failed`.
+
+This is a test-host/module-resolution failure, separate from the VHDX Int32
+progress overflow. On 2026-12-02, an initial PowerShell 7 full run reported 1,375
+passed, one failed and one skipped; all five Builder roots tests passed after
+the process-local module environment was corrected. The Windows PowerShell 5.1
+full run passed 1,376 tests with one skipped. See the
+[original qualification record](qualification/2026-12-02-vhdx-progress-overflow.md).
+A later consolidation check reproduced the single failure when launched through
+the desktop/cached runtime without explicit isolation.
+
+After fixing the environment, rerun the affected file to diagnose the cause,
+then run the complete suite before claiming a clean full-suite result. Record
+the host/version, full versus focused scope, counts, skips and any environment
+adjustment. A passing focused rerun does not turn the earlier failed full run
+into a passing full run. Investigate any remaining failure rather than assuming
+every Builder error has this cause. No runtime workaround or reduced assertions
+are required for this environment correction.
+
 ## Level 2: Windows and ADK build
 
 On a supported Windows host with legitimate local ADK/WinPE inputs and the
