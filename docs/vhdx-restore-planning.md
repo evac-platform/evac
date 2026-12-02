@@ -76,3 +76,29 @@ Microsoft references: [Sysprep generalization](https://learn.microsoft.com/en-us
 and [offline WIM capture/deployment](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/capture-and-apply-windows-using-a-single-wim?view=windows-11).
 See the current [deployment contract](deployment-planning.md). Ranger follows
 these recovery/deployment milestones; it remains its own Windows VHDX builder.
+
+## Future option: deploy an existing reference VM VHDX
+
+Idea recorded 2026-12-02: prepare the reference Windows installation inside a VM,
+generalize it there, shut it down, and copy the existing VHDX onto the deployment
+drive. Deploy its logical disk onto explicitly selected physical computers
+without performing a separate EVAC capture. Keep this as future investigation
+until the current VHDX restore is reliable; it is not implemented or qualified.
+
+- Add a reviewed import/validation workflow for VM VHDX files that do not already
+  have an EVAC capture manifest. Record provenance, generalization evidence and
+  content verification without relabeling an ordinary VM backup as generalized.
+- Require a cleanly shut-down source and define supported standalone images.
+  Detect checkpoint/differencing dependencies; refuse unsupported chains rather
+  than silently omitting parents or flattening them without review.
+- Preserve source integrity/read-only custody and explicit destination discovery,
+  overwrite review, target-bound confirmation and fresh pre-write checks.
+- Define supported target capacities and sector geometry, plus any separately
+  reviewed resizing, GPT relocation or boot preparation. The current exact-size
+  restriction remains in force until alternatives are implemented and tested.
+- Qualify UEFI/GPT layout, physical storage/device drivers, actual Sysprep outcome
+  and Windows specialization/OOBE on disposable targets, followed by supported
+  physical hardware. Offline byte verification does not establish first boot.
+
+This is a deployment-source option, separate from ordinary backup restoration
+and Ranger's persistent Windows workstation. See the [roadmap](roadmap.md).

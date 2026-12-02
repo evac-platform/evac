@@ -1,8 +1,12 @@
 # Project context
 
 This is the current summary of EVAC's purpose, implementation and priorities.
-Status reconciled 2026-12-01. Exact historical evidence remains in dated
+Status reconciled 2026-12-02. Exact historical evidence remains in dated
 qualification records; it is not relabeled as a newer release.
+
+See the [current branch and PR snapshot](branches.md) for what is on GitHub,
+what has merged and what remains local. The VHDX restore PR stack remains in
+draft; product-model documentation and development-tool speedups are on `main`.
 
 ## Products and current versions
 
@@ -21,14 +25,15 @@ qualification records; it is not relabeled as a newer release.
   signed INF drivers. See the [full requirements and validation target](roadmap.md#user-configurable-ranger-vhdx-builder--planned).
   It has no implementation; Voyager is its old name.
 
-The owner selected the 1.2 source line after confirming VHDX capture. This does
-not create new exact-media boot evidence. The latest retained experimental
-media record is [Scout 1.1.2](qualification/2026-11-30-scout-1.1.2.md): artifact
-checks and a VM menu observation passed, while optical-source qualification
-was incomplete. The last fully recorded verified server-root media is
-`EVAC-Scout-1.1.0-20261128.iso`; see [its record](qualification/2026-11-26-evac-scout-vm-boot.md).
-Those destinations describe the owner's personal lab, not a product requirement.
-No new 1.2 ISO/WIM or new hardware boot is established by the Builder release.
+The owner selected the 1.2 source line after confirming VHDX capture. Latest
+qualification media are [Scout 1.2.2.1](qualification/2026-12-02-vhdx-progress-overflow.md),
+built from the local overflow-fix branch: artifact checks, exact optical boot,
+native-counter progress and hash-verified server delivery passed. A complete
+physical Windows restore and subsequent Windows boot remain unqualified by that
+run. The preceding [Scout 1.2.2 synthetic restore](qualification/2026-12-01-vhdx-disk-restore-synthetic-vm.md)
+is separate raw-device write/read-back evidence. These media are not tagged
+public releases and do not change the released Builder/script versions above.
+Delivery destinations describe the owner's personal lab, not a product requirement.
 
 ## Builder and script delivery
 

@@ -1,6 +1,11 @@
 # Roadmap
 
-## Current status - 2026-12-01
+## Current status - 2026-12-02
+
+The [branch and PR snapshot](branches.md) distinguishes current GitHub branches,
+merged work and retained local topics. Product-model documentation (#20) and
+development-tool speedups (#21) are merged into `main`; the VHDX PRs #17-#19
+remain an open draft stack. The speedups concern checks/tests, not runtime pages.
 
 - Builder **1.2.6** is released with native startup without the initial PowerShell
   console and a quiet healthy-prerequisite header. Scout scripts remain 1.2.1.2.
@@ -18,17 +23,17 @@
   confirmation. The retained exact-media records below keep their original
   versions and limits. The Builder 1.2.6 release above addresses console-free startup.
 
-- Latest experimental build: `EVAC-Scout-1.1.2.iso` offers one VHDX capture mode
-  (offline used space, Windows NTFS disks) and creates the `EvacBrowser`
-  profile folder on demand. Full unit suite (1,208 tests) and 18 artifact
-  checks passed. See [test-media record](qualification/2026-11-30-scout-1.1.2.md).
-  The prior 1.1.1.2 build grouped standalone evidence under `EvacEvidence`; see
-  its [record](qualification/2026-11-30-evidence-folder-layout.md).
-  The server copy in `EVAC Test Builds` is hash-verified. The VM menu was observed;
-  optical-source qualification remains incomplete. Ventoy was disconnected.
-- The last fully recorded verified server-root media remains
-  `EVAC-Scout-1.1.0-20261128.iso`; see
-  [Scout qualification](qualification/2026-11-26-evac-scout-vm-boot.md).
+- Latest qualification media: **Scout 1.2.2.1**, from local
+  `fix/vhdx-restore-large-disk`, fixes the reported VHDX progress overflow.
+  All 18 artifact checks, exact-ISO optical boot and native-counter progress
+  checks passed; the home-server ISO copy was hash-verified. This is not a
+  tagged public release or a completed physical Windows restore qualification.
+  See [qualification and limits](qualification/2026-12-02-vhdx-progress-overflow.md).
+  Scout 1.2.2 remains the preceding fallback with separate
+  [synthetic write/read-back evidence](qualification/2026-12-01-vhdx-disk-restore-synthetic-vm.md).
+  Earlier [1.1.2](qualification/2026-11-30-scout-1.1.2.md) and
+  [evidence-folder](qualification/2026-11-30-evidence-folder-layout.md) records
+  retain their original versions and qualification limits.
 - Operator confirms successful Maximum-compression capture and restore.
   The exact build, restore mode and subsequent Windows boot were not supplied.
 - Wi-Fi still fails on the operator's hardware.
@@ -59,6 +64,21 @@ pending. The separate host-only fixed-fixture broker passed
 upgrade/reinstall, unelevated access and SYSTEM reader qualification; clean first-time
 installation remains unqualified.
 The existing DISM broker is unchanged. See the [restore scope](vhdx-restore.md).
+
+## Direct deployment from a reference VM VHDX -- future idea
+
+Prepare and generalize Windows inside a reference VM, shut it down, copy its
+existing standalone VHDX to a deployment drive, and use that disk image to image
+other computers without a separate EVAC capture step. This is a future workflow
+to investigate after the existing VHDX restore works reliably; no implementation
+or successful cross-hardware deployment is claimed.
+
+It would need a reviewed import/validation path for VM disks without an EVAC
+capture manifest, source integrity and custody, explicit checkpoint/parent-chain
+handling, supported capacity/sector rules, and UEFI/GPT, drivers and Windows
+first-boot qualification. Generalization metadata alone must not count as proof
+of successful Sysprep. See the
+[future workflow and test gates](vhdx-restore-planning.md#future-option-deploy-an-existing-reference-vm-vhdx).
 
 ## User-configurable Ranger VHDX builder -- planned
 
