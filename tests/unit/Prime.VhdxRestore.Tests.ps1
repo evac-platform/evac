@@ -65,16 +65,21 @@ Describe 'Guarded VHDX disk restore' {
         @{Total=[long]0;Done=[long]0;Percent=0}
     ) {
         $worker | Add-Member NoteProperty PollCount 0
-        $worker | Add-Member NoteProperty TotalBytes $Total
-        $worker | Add-Member NoteProperty CompletedBytes $Done
+        $worker | Add-Member NoteProperty CopyTotal $Total
+        $worker | Add-Member NoteProperty CopyDone $Done
+        # The native worker initially exposes zero before its thread sets total.
+        # Exercise the same progress call site both before and after that update.
+        $worker | Add-Member ScriptProperty TotalBytes {if($this.PollCount -eq 1){return [long]0};return $this.CopyTotal}
+        $worker | Add-Member ScriptProperty CompletedBytes {if($this.PollCount -eq 1){return [long]0};return $this.CopyDone}
         $worker | Add-Member NoteProperty Stage 'Writing'
-        $worker | Add-Member ScriptProperty Complete {$this.PollCount++;return $this.PollCount -gt 1} -Force
+        $worker | Add-Member ScriptProperty Complete {$this.PollCount++;return $this.PollCount -gt 2} -Force
         Mock -ModuleName Prime.VhdxRestore Write-Progress {}
         Mock -ModuleName Prime.VhdxRestore Start-Sleep {}
         $result=Invoke-RestoreFixture
         $result.Verified | Should -BeTrue
-        $worker.PollCount | Should -Be 2
-        Should -Invoke -ModuleName Prime.VhdxRestore Write-Progress -Times 1 -Exactly -ParameterFilter {
+        $worker.PollCount | Should -Be 3
+        $expectedUpdates=if($Percent -eq 0){2}else{1}
+        Should -Invoke -ModuleName Prime.VhdxRestore Write-Progress -Times $expectedUpdates -Exactly -ParameterFilter {
             $Id -eq 74 -and $PercentComplete -eq $Percent -and -not $Completed
         }
         $worker.Disposed | Should -BeTrue
