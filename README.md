@@ -75,8 +75,8 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
   PowerShell console, and healthy prerequisite details stay hidden. See the
   [Builder release](docs/releases/builder-v1.2.6.md) and
   [Windows qualification](docs/qualification/2026-12-01-builder-native-launcher.md).
-- **Scout scripts 1.2.1.2:** an independently versioned release ZIP requiring
-  Builder 1.2.4. Installed Builders verify the GitHub asset digest and per-file
+- **Scout scripts 1.3.0:** an independently versioned release ZIP requiring
+  Builder 1.2.4. It adds VHDX restore and stay/reboot/shutdown restore choices. Installed Builders verify the GitHub asset digest and per-file
   hashes, then ask Apply/Later. The first live activation and legacy writable-data
   migration passed; extended failure/concurrency qualification remains separate.
   See [Builder qualification](docs/qualification/builder-script-roots.md).
@@ -220,8 +220,8 @@ nonstandard ADK installation.
 Generated artifacts belong under `dist/` and are never committed. The canonical
 defaults are `dist/EVAC-Scout-<version>.wim` and, only when requested,
 `dist/EVAC-Scout-<version>.iso`. New builds use `1.2.X`; minor revisions use
-`1.2.X.Y`. Current Scout source is 1.2.1.2; the next full build is 1.2.2 (or
-1.2.1.3 for a minor revision). Names have no date or `-rN` suffix. Set the version in
+`1.2.X.Y`. Current Scout source is 1.3.0; the next full build is 1.3.1 (or
+1.3.0.1 for a minor revision). Names have no date or `-rN` suffix. Set the version in
 `launcher/config.psd1` before building. After
 artifact verification and boot testing, deliver to explicitly chosen destinations
 and compare copy hashes against the local artifacts. Preserve captured images,

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Scout scripts are versioned 1.3.0 (release `scout-v1.3.0`, minimum Builder 1.2.4),
+  carrying the 1.2.2.2 content below; the 1.3 line starts at 1.3.0 because script
+  versions need three or four numeric parts.
 - Scout 1.2.2.2 adds stay/reboot/shutdown choices to the existing WIM, MRIMG and
   VHDX restore confirmation, accepting either letter case. Queue power actions
   only after successful verification and perform them after workflow/TUI cleanup
