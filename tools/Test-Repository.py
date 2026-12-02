@@ -10,8 +10,24 @@ ROOT = Path(__file__).resolve().parents[1]
 errors: list[str] = []
 
 text_extensions = {".md", ".ps1", ".psm1", ".psd1", ".yml", ".yaml", ".json"}
-for path in ROOT.rglob("*"):
-    if not path.is_file() or ".git" in path.parts or path.suffix.lower() not in text_extensions:
+
+
+def candidate_files() -> list[Path]:
+    """Tracked plus untracked-but-not-ignored files.
+
+    Asking git avoids walking large git-ignored trees (work/, dist/, mount/)
+    while still covering every file that could be committed.
+    """
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT, check=True, capture_output=True,
+    ).stdout.split(b"\0")
+    paths = {ROOT / raw.decode() for raw in listed if raw}
+    return sorted(p for p in paths if p.is_file())
+
+
+for path in candidate_files():
+    if ".git" in path.parts or path.suffix.lower() not in text_extensions:
         continue
     data = path.read_bytes()
     if b"\x00" in data:

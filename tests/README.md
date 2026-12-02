@@ -80,6 +80,16 @@ if ($result.FailedCount -gt 0 -or $result.FailedContainersCount -gt 0) {
 }
 ```
 
+For a faster run on any PowerShell 7.2+ host, `tools/Invoke-UnitTests.ps1`
+shards the same `tests/unit` files across parallel `pwsh` processes (each with its
+own module state), loads the mock-binding shims from `tests/CiShims.ps1`, and
+fails on any test or container failure, missing summary, or nonzero child-process
+exit (even if that child printed a passing summary). CI uses it; the plain `Invoke-Pester`
+commands above remain valid.
+On Windows, each shard removes its PowerShell 7 host module directory from the
+inherited module search path after loading Pester, so Windows PowerShell 5.1
+inspection workers can resolve their own system modules.
+
 Windows Storage provider tests use client-only `MSFT_Partition` CIM fixtures
 to retain native parameter-binding checks. Linux absent-command shims cannot
 validate those native CIM types; passing Linux CI does not replace the Windows
