@@ -188,7 +188,9 @@ function Invoke-PrimeVhdxRestore {
         $lastStage='';$lastRecord=-5
         while(-not $job.Complete){
             $CancellationToken.ThrowIfCancellationRequested()
-            $percent=[int][Math]::Min(100,100.0*$job.CompletedBytes/[Math]::Max(1,$job.TotalBytes))
+            # Pin floating-point overloads: an Int32 first argument can narrow
+            # the Int64 disk capacity on Windows PowerShell 5.1.
+            $percent=[int][Math]::Min(100.0,100.0*$job.CompletedBytes/[Math]::Max(1.0,[double]$job.TotalBytes))
             Write-Progress -Id 74 -Activity 'Restore VHDX to disk' -Status ($job.Stage+' | elapsed '+$clock.Elapsed.ToString('hh\:mm\:ss')) -PercentComplete $percent
             if($job.Stage -ne $lastStage -or $clock.Elapsed.TotalSeconds - $lastRecord -ge 5){$evidence.WriteLine((@{Stage=$job.Stage;CompletedBytes=$job.CompletedBytes;TotalBytes=$job.TotalBytes;TimestampUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Compress));$lastStage=$job.Stage;$lastRecord=$clock.Elapsed.TotalSeconds}
             Start-Sleep -Milliseconds 100

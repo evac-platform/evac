@@ -58,6 +58,30 @@ Describe 'Guarded VHDX disk restore' {
         $events[-1].Stage | Should -Be Verified
         Should -Invoke -ModuleName Prime.VhdxRestore Set-VhdxRestoreOffline -Exactly 1
     }
+    It 'updates active copy progress for disk-sized byte counts' -ForEach @(
+        @{Total=[long]500107862016;Done=[long]250053931008;Percent=50},
+        @{Total=[long]4TB;Done=[long]3TB;Percent=75},
+        @{Total=[long]1GB;Done=[long]1GB;Percent=100},
+        @{Total=[long]0;Done=[long]0;Percent=0}
+    ) {
+        $worker | Add-Member NoteProperty PollCount 0
+        $worker | Add-Member NoteProperty TotalBytes $Total
+        $worker | Add-Member NoteProperty CompletedBytes $Done
+        $worker | Add-Member NoteProperty Stage 'Writing'
+        $worker | Add-Member ScriptProperty Complete {$this.PollCount++;return $this.PollCount -gt 1} -Force
+        Mock -ModuleName Prime.VhdxRestore Write-Progress {}
+        Mock -ModuleName Prime.VhdxRestore Start-Sleep {}
+        $result=Invoke-RestoreFixture
+        $result.Verified | Should -BeTrue
+        $worker.PollCount | Should -Be 2
+        Should -Invoke -ModuleName Prime.VhdxRestore Write-Progress -Times 1 -Exactly -ParameterFilter {
+            $Id -eq 74 -and $PercentComplete -eq $Percent -and -not $Completed
+        }
+        $worker.Disposed | Should -BeTrue
+        $image.Disposed | Should -BeTrue
+        $lease.Disposals | Should -Be 2
+        $storage.Disks[1].IsOffline | Should -BeTrue
+    }
     It 'rejects a smaller or larger target' -ForEach @(@{Size=2MB},@{Size=4MB}) {
         $storage.Disks[1].SizeBytes=$Size
         {New-PrimeVhdxRestorePlan -CaptureSetPath $folder -ImageFileName disk-001.vhdx -TargetDiskStableId target} | Should -Throw '*eligible target*'

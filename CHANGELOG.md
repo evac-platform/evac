@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Scout 1.2.2.1 fixes VHDX restore progress aborting on disk sizes above the
+  Int32 range in Windows PowerShell 5.1. Explicit floating-point overloads keep
+  progress arithmetic from narrowing byte counts; active-worker regression
+  cases cover 500,107,862,016 bytes, 4 TiB, completion and a zero total.
 - Record Scout 1.2.2 synthetic WinPE VM VHDX restore qualification: full 1 GiB
   overwrite/read-back, unchanged source hash and offline destination. Real Windows
   capture/restore, Windows boot and physical-hardware qualification remain pending.
