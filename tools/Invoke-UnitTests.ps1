@@ -42,6 +42,14 @@ param($Shim, $ListJson)
 $ErrorActionPreference = 'Stop'
 . $Shim
 Import-Module Pester -MinimumVersion 5.5.0
+# ProcessStartInfo-based Windows PowerShell workers inherit PSModulePath as-is.
+# Keep this host's bundled PowerShell 7 modules out of their search path; the
+# current process already loaded its utility commands and Pester above.
+if ($env:OS -eq 'Windows_NT') {
+    $hostModules = Join-Path $PSHOME 'Modules'
+    $env:PSModulePath = ($env:PSModulePath -split [IO.Path]::PathSeparator |
+        Where-Object { $_.TrimEnd('\', '/') -ne $hostModules.TrimEnd('\', '/') }) -join [IO.Path]::PathSeparator
+}
 $files = @($ListJson | ConvertFrom-Json)
 $cfg = New-PesterConfiguration
 $cfg.Run.Path = $files
@@ -66,6 +74,12 @@ $watch.Stop()
 
 $total = 0; $passed = 0; $failed = 0; $bad = $false
 foreach ($r in $results) {
+    if ($r.ExitCode -ne 0) {
+        $bad = $true
+        Write-Host "Shard process exited with code $($r.ExitCode)."
+        Write-Host $r.Output
+        continue
+    }
     if (-not $r.Summary) { $bad = $true; Write-Host $r.Output; continue }
     $s = $r.Summary | ConvertFrom-Json
     $total += $s.Total; $passed += $s.Passed; $failed += $s.Failed
