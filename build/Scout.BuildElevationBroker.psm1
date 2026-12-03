@@ -381,9 +381,9 @@ function Get-ScoutBrokerWimMetadata {
         $stream = $null
         $algorithm = $null
         try {
-            $stream = [System.IO.File]::OpenRead($resolvedPath)
+            $stream = [System.IO.FileStream]::new($resolvedPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read, 1048576, [System.IO.FileOptions]::SequentialScan)
             $algorithm = [System.Security.Cryptography.SHA256]::Create()
-            ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
+            ([BitConverter]::ToString((Get-LargeStreamHashBytes -Stream $stream -Algorithm $algorithm))).Replace('-', '').ToLowerInvariant()
         }
         finally {
             if ($algorithm) { $algorithm.Dispose() }
@@ -403,6 +403,21 @@ function Get-ScoutBrokerWimMetadata {
     }
 }
 
+
+function Get-LargeStreamHashBytes {
+    # Hashes a stream with a 1 MiB buffer. HashAlgorithm.ComputeHash(Stream) reads
+    # 4 KiB at a time on .NET Framework, which is 2-3x slower on multi-GB images.
+    param(
+        [Parameter(Mandatory)][System.IO.Stream]$Stream,
+        [Parameter(Mandatory)][System.Security.Cryptography.HashAlgorithm]$Algorithm
+    )
+    $buffer = New-Object byte[] (1MB)
+    while (($count = $Stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        [void]$Algorithm.TransformBlock($buffer, 0, $count, $null, 0)
+    }
+    [void]$Algorithm.TransformFinalBlock($buffer, 0, 0)
+    return $Algorithm.Hash
+}
 
 Export-ModuleMember -Function @(
     'Test-ScoutElevationBrokerAvailable'

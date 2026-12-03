@@ -1,13 +1,13 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-foreach($module in @('Storage/Prime.Storage.psd1','Core/Operations/Prime.Core.psd1','Core/Confirmation/Prime.Confirmation.psd1')){
+foreach($module in @('Storage/Prime.Storage.psd1','Core/Operations/Prime.Core.psd1','Core/Confirmation/Prime.Confirmation.psd1','Core/Native/Prime.Native.psd1','Core/Progress/Prime.Progress.psd1')){
     Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) $module) -ErrorAction Stop
 }
 function Get-VhdxRestoreValue($Item,[string]$Name,$Default=$null){if($null -ne $Item -and $null -ne $Item.PSObject.Properties[$Name]){return $Item.$Name};return $Default}
 function Initialize-VhdxRestoreNative {
-    if(-not ('Prime.VhdxRestore.Image' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'VhdxRestoreNative.cs') -ErrorAction Stop}
-    if(-not ('Prime.Restore.ImageReadLease' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'RestoreImageReadLease.cs') -ErrorAction Stop}
+    Initialize-PrimeNativeAssembly -Name 'VhdxRestore'
+    Initialize-PrimeNativeAssembly -Name 'ImageReadLease'
 }
 function Assert-VhdxRestorePath([string]$Path){
     $full=[IO.Path]::GetFullPath($Path)
@@ -164,7 +164,7 @@ function Invoke-PrimeVhdxRestore {
         if((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash -ine $p.ManifestSha256){throw 'Capture manifest changed during custody acquisition.'}
         $CancellationToken.ThrowIfCancellationRequested()
         Write-Progress -Id 74 -Activity 'Restore VHDX to disk' -Status 'Verifying held source file' -PercentComplete -1
-        if((Get-FileHash -LiteralPath $imagePath -Algorithm SHA256).Hash -ine $p.FileSha256){throw 'VHDX file digest mismatch; no disk was changed.'}
+        if((Get-PrimeFileSha256 -LiteralPath $imagePath -NoActivity) -ine $p.FileSha256){throw 'VHDX file digest mismatch; no disk was changed.'}
         $image=Open-VhdxRestoreImage $imagePath
         if((Get-VhdxRestoreOpenInfo $image | ConvertTo-Json -Compress) -cne ($p.Image | ConvertTo-Json -Compress)){throw 'Opened source metadata changed.'}
         $inventory=Get-PrimeStorageInventory

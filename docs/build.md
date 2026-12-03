@@ -103,6 +103,26 @@ this archive. Set `build/ScriptSet.psd1` MinimumBuilderVersion when contracts ch
 Windows acceptance and the 1.1.x writable-folder upgrade gate are recorded in
 [Builder root qualification](qualification/builder-script-roots.md).
 
+## Prebuilt native assemblies
+
+During image assembly, after the runtime payload is copied into the mounted image,
+`build/New-ScoutNativeAssembly.ps1` runs under Windows PowerShell 5.1 and compiles each C#
+helper listed in the catalog in `src/Core/Native/Prime.Native.psm1` into
+`src/<Module>/native/Prime.Native.<Name>.dll` with a `.manifest` recording the SHA-256 of the DLL
+and of every source file. These files exist only inside the built image (the folder is git-ignored).
+At runtime `Initialize-PrimeNativeAssembly` loads a DLL only when the manifest, the DLL bytes and
+all source hashes match; otherwise it compiles the shipped sources in memory as before, so a
+missing, stale or tampered DLL costs speed only. A failed prebuild logs a warning and does not
+fail the build. Adding a new C# helper means adding it to the catalog and calling
+`Initialize-PrimeNativeAssembly` instead of `Add-Type`. Boot qualification of a built ISO should
+confirm the first VHDX/MRIMG operation no longer pauses to compile.
+
+Prebuilt helpers: VHDX capture, VHDX restore, the Macrium reader, the restore image read lease,
+the volume flag query and the GPT layout reader (all under `src/`), plus the launcher console
+helper (`launcher/native/`, verified by its own loader in `launcher/ConsoleHost.ps1` because it
+runs before any platform module loads). The runtime tests assert no runtime module still calls
+`Add-Type` directly.
+
 ## Build numbers and filenames
 
 Future media use `EVAC-Scout-1.2.X.wim` and `.iso`. Increment X for a new build;

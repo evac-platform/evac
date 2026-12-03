@@ -2,7 +2,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 foreach ($module in @('Storage/Prime.Storage.psd1', 'Core/Operations/Prime.Core.psd1',
-        'Core/Confirmation/Prime.Confirmation.psd1')) {
+        'Core/Confirmation/Prime.Confirmation.psd1', 'Core/Native/Prime.Native.psd1',
+        'Core/Progress/Prime.Progress.psd1')) {
     Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) $module) -ErrorAction Stop
 }
 
@@ -295,11 +296,9 @@ function New-PrimeVhdxCapturePlan {
 
 function Test-PrimeVhdxWinPE { Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT' }
 function Initialize-PrimeVhdxNative {
-    if (-not ('Prime.Vhdx.CloneJob' -as [type])) {
-        $sources = @('VhdxNative.cs', 'VhdxNtfsAllocation.cs', 'VhdxSparseWriter.cs') |
-            ForEach-Object { Join-Path $PSScriptRoot $_ }
-        Add-Type -Path $sources -ErrorAction Stop
-    }
+    # Uses a verified prebuilt DLL when the image build produced one, otherwise
+    # compiles the same sources in memory (see src/Core/Native).
+    Initialize-PrimeNativeAssembly -Name 'VhdxCapture'
 }
 function Assert-PrimeVhdxSourceIdentity {
     param($Source, $Inventory)
@@ -589,7 +588,7 @@ function Invoke-PrimeVhdxCapture {
             Write-PrimeVhdxCaptureEvent $recordContext FileHash Started @{FileName=$source.FileName}
             Assert-PrimeVhdxDestination $p
             Write-Progress -Id 72 -Activity ('Hashing '+$source.FileName) -Status 'Full VHDX file SHA-256; allow another complete image read' -PercentComplete -1
-            try { $fileHash=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() }
+            try { $fileHash=Get-PrimeFileSha256 -LiteralPath $output -NoActivity }
             finally { Write-Progress -Id 72 -Activity 'Hashing VHDX file' -Completed }
             Write-PrimeVhdxCaptureEvent $recordContext FileHash Completed @{FileName=$source.FileName;Sha256=$fileHash}
             $records.Add([pscustomobject]@{Source=$source;FileName=$source.FileName;Verification=$verification;FileSha256=$fileHash;SourceProtection=$protection[$source.StableId]})

@@ -7,7 +7,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $srcRoot = Split-Path -Parent $PSScriptRoot
 foreach ($module in @('Storage/Prime.Storage.psd1', 'Core/Operations/Prime.Core.psd1',
-        'Core/Confirmation/Prime.Confirmation.psd1', 'Core/Journaling/Prime.Journaling.psd1')) {
+        'Core/Confirmation/Prime.Confirmation.psd1', 'Core/Journaling/Prime.Journaling.psd1',
+        'Core/Native/Prime.Native.psd1')) {
     Import-Module (Join-Path $srcRoot $module) -ErrorAction Stop
 }
 
@@ -15,14 +16,9 @@ $script:ProviderId = 'macrium.mrimg-reader'
 $script:OperationType = 'RestoreMacriumDiskImage'
 
 function Initialize-PrimeMacriumEngine {
-    # Compiles the reader in memory once per session (inbox .NET only).
-    if (-not ('Prime.Macrium.MrimgImage' -as [type])) {
-        $source = Join-Path $PSScriptRoot 'MacriumImage.cs'
-        # Windows PowerShell 5.1 (.NET Framework) needs System.Xml named; on
-        # PowerShell 7 naming references would replace the default set.
-        if ($PSVersionTable.PSEdition -eq 'Core') { Add-Type -Path $source -ErrorAction Stop }
-        else { Add-Type -Path $source -ReferencedAssemblies 'System.Xml' -ErrorAction Stop }
-    }
+    # Loads the reader once per session: a verified prebuilt DLL if present,
+    # otherwise an in-memory compile (inbox .NET only; see src/Core/Native).
+    Initialize-PrimeNativeAssembly -Name 'Macrium'
 }
 
 function Open-PrimeMacriumImageFile {

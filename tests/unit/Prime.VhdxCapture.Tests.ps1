@@ -71,7 +71,7 @@ Describe 'Offline whole-disk VHDX capture' -Skip:($env:OS -ne 'Windows_NT') {
         Test-Path $plan.Parameters.StagingPath | Should -BeFalse
     }
     It 'persists completed read-back before hashing and records a hash failure separately' {
-        Mock -ModuleName Prime.VhdxCapture Get-FileHash {throw 'mock hash failure'}
+        Mock -ModuleName Prime.VhdxCapture Get-PrimeFileSha256 {throw 'mock hash failure'}
         {Invoke-TestVhdxCapture} | Should -Throw '*mock hash failure*'
         $file=$plan.Parameters.Sources[0].FileName
         (Get-Content (Join-Path $plan.Parameters.StagingPath ($file+'.verification.json')) -Raw | ConvertFrom-Json).Verified | Should -BeTrue

@@ -502,6 +502,7 @@ Describe 'Scout.ImageBuild' {
         Mock -ModuleName Scout.ImageBuild Publish-ScoutBuildTextFile {}
         Mock -ModuleName Scout.ImageBuild Invoke-ScoutMountStagedImage {}
         Mock -ModuleName Scout.ImageBuild Copy-ScoutBuildDirectory {}
+        Mock -ModuleName Scout.ImageBuild New-ScoutPrebuiltNativeAssembly {}
         Mock -ModuleName Scout.ImageBuild Write-ScoutBuildTextFile {}
         Mock -ModuleName Scout.ImageBuild Set-ScoutMountedStartnet {}
         Mock -ModuleName Scout.ImageBuild Assert-ScoutMountedImageContent {}
@@ -576,6 +577,7 @@ Describe 'Scout.ImageBuild' {
         Mock -ModuleName Scout.ImageBuild Publish-ScoutBuildTextFile {}
         Mock -ModuleName Scout.ImageBuild Invoke-ScoutMountStagedImage {}
         Mock -ModuleName Scout.ImageBuild Copy-ScoutBuildDirectory {}
+        Mock -ModuleName Scout.ImageBuild New-ScoutPrebuiltNativeAssembly {}
         Mock -ModuleName Scout.ImageBuild Write-ScoutBuildTextFile {}
         Mock -ModuleName Scout.ImageBuild Set-ScoutMountedStartnet {}
         Mock -ModuleName Scout.ImageBuild Assert-ScoutMountedImageContent {}
@@ -650,6 +652,7 @@ Describe 'Scout.ImageBuild' {
         Mock -ModuleName Scout.ImageBuild Wait-ScoutMountedImageServicingReady {}
         Mock -ModuleName Scout.ImageBuild Invoke-ScoutAddOptionalComponent {}
         Mock -ModuleName Scout.ImageBuild Copy-ScoutBuildDirectory {}
+        Mock -ModuleName Scout.ImageBuild New-ScoutPrebuiltNativeAssembly {}
         Mock -ModuleName Scout.ImageBuild Write-ScoutBuildTextFile {}
         Mock -ModuleName Scout.ImageBuild Set-ScoutMountedStartnet {}
         Mock -ModuleName Scout.ImageBuild Assert-ScoutMountedImageContent {}

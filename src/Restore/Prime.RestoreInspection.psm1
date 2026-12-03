@@ -6,6 +6,7 @@ Import-Module (Join-Path $srcRoot 'Repositories/Prime.Repositories.psd1') -Error
 Import-Module (Join-Path $srcRoot 'Core/Progress/Prime.Progress.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Storage/Prime.Storage.psd1') -ErrorAction Stop
 Import-Module (Join-Path $srcRoot 'Imaging/Engine/Prime.Imaging.psd1') -ErrorAction Stop
+Import-Module (Join-Path $srcRoot 'Core/Native/Prime.Native.psd1') -ErrorAction Stop
 . (Join-Path $PSScriptRoot 'VerificationAttempts.ps1')
 
 function Assert-PrimeRestorePlainPath {

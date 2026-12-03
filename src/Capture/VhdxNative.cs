@@ -243,7 +243,12 @@ namespace Prime.Vhdx {
                             }
                         }
                         ReadExact(b, right, count);
-                        for (int i=0;i<count;i++) if (left[i]!=right[i]) throw new IOException("Logical disk mismatch at byte "+(position+i)+".");
+                        // Compare eight bytes at a time; fall back to the byte loop
+                        // only to locate the first differing byte for the error.
+                        int words=count&~7, mismatch=-1;
+                        for (int i=0;i<words;i+=8) if (BitConverter.ToInt64(left,i)!=BitConverter.ToInt64(right,i)) { mismatch=i; break; }
+                        if (mismatch<0) mismatch=words;
+                        for (int i=mismatch;i<count;i++) if (left[i]!=right[i]) throw new IOException("Logical disk mismatch at byte "+(position+i)+".");
                         sourceHash.TransformBlock(left, 0, count, left, 0);
                         imageHash.TransformBlock(right, 0, count, right, 0);
                         position+=count; Interlocked.Exchange(ref verifiedBytes, position);
