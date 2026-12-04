@@ -1524,6 +1524,12 @@ function Invoke-ScoutImageBuild {
             -MountedSrcRoot (Join-Path $Plan.MountedPayloadPath 'src') `
             -MountedLauncherRoot (Join-Path $Plan.MountedPayloadPath 'launcher')
 
+        $explorerPlusPlusRoot = [string](Get-ScoutBuildProperty $Plan 'ExplorerPlusPlusRoot')
+        if ($explorerPlusPlusRoot) {
+            Copy-ScoutBuildDirectory -Source $explorerPlusPlusRoot `
+                -Destination (Join-Path $Plan.MountedPayloadPath 'tools/explorerplusplus')
+        }
+
         $chromiumRoot = [string](Get-ScoutBuildProperty $Plan 'ChromiumRoot')
         if ($chromiumRoot) {
             [void](Get-PrimeChromiumPackage -Root $chromiumRoot)

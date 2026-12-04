@@ -16,4 +16,28 @@ Describe 'VHDX restore command facade' {
             Should -Invoke Invoke-PrimeVhdxRestore -Times 0
         }
     }
+    It 'finds only direct capture sets in the standard top-level folder' {
+        Import-Module (Join-Path $PSScriptRoot '../../src/Restore/Prime.VhdxRestore.psd1')
+        $letter = @('J','K','L','M','N','O','P','Q','R','S','T','U','V','W','Y' |
+            Where-Object { -not (Get-PSDrive -Name $_ -ErrorAction SilentlyContinue) })[0]
+        $fixture = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'DriveRoot')
+        foreach ($name in @('EvacVhdxCaptures\VhdxCapture-published',
+                'EvacVhdxCaptures\.vhdx-unpublished.partial',
+                'EvacVhdxCaptures\unrelated\nested-set', 'OtherFolder\Elsewhere')) {
+            $folder = New-Item -ItemType Directory -Path (Join-Path $fixture.FullName $name)
+            Set-Content -LiteralPath (Join-Path $folder.FullName 'capture-set.json') -Value '{}'
+        }
+        [void](New-PSDrive -Name $letter -PSProvider FileSystem -Root $fixture.FullName -Scope Global -ErrorAction Stop)
+        try {
+            $root = $letter + ':\'
+            $inventory = [pscustomobject]@{ Partitions = @(
+                [pscustomobject]@{ AccessPaths = @($root, $root.ToLowerInvariant()) },
+                [pscustomobject]@{ AccessPaths = @($root, ($root+'mount\')) }
+            ) }
+            $sets = @(Prime.VhdxRestore\Get-PrimeVhdxRestoreImages -Inventory $inventory)
+            $sets.Count | Should -Be 1
+            $sets[0].Name | Should -Be 'VhdxCapture-published'
+        }
+        finally { Remove-PSDrive -Name $letter -Scope Global }
+    }
 }

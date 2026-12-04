@@ -22,6 +22,8 @@ param (
 
     [string]$ChromiumRoot,
 
+    [string]$ExplorerPlusPlusRoot,
+
     [string]$WlanRoot,
 
     [ValidateNotNullOrEmpty()]
@@ -71,6 +73,7 @@ $parameters = @{
     OptionalComponentPath = $OptionalComponentPath
     BuildProfile = $buildProfile
     ChromiumRoot = $ChromiumRoot
+    ExplorerPlusPlusRoot = $ExplorerPlusPlusRoot
     WlanRoot = $WlanRoot
 }
 if ($PSBoundParameters.ContainsKey('WorkRoot')) {

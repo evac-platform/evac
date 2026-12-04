@@ -73,12 +73,31 @@ function Get-VhdxRestoreUnsafeReason($Disk,$Partitions,[switch]$Offline){
     return ''
 }
 function Get-PrimeVhdxRestoreImages {
-    [CmdletBinding()]param([object]$Inventory=(Get-PrimeStorageInventory),[ValidateRange(0,6)][int]$Depth=3)
-    $found=@(foreach($partition in @($Inventory.Partitions)){foreach($root in @($partition.AccessPaths | Where-Object {$_ -match '^[A-Za-z]:\\$'})){
-        if(Test-Path -LiteralPath $root -PathType Container){Get-ChildItem -LiteralPath $root -Filter 'capture-set.json' -File -Recurse -Depth $Depth -ErrorAction SilentlyContinue | Where-Object {$_.FullName -notmatch '\.partial[\\/]'} | ForEach-Object {[pscustomobject]@{CaptureSetPath=$_.DirectoryName;Name=$_.Directory.Name}}}
-    }})
+    [CmdletBinding()]
+    param([object]$Inventory=(Get-PrimeStorageInventory))
+
+    $roots = @(foreach ($partition in @($Inventory.Partitions)) {
+        $partition.AccessPaths | Where-Object { $_ -match '^[A-Za-z]:\\$' }
+    })
+    $unsupportedAttributes = [IO.FileAttributes]::ReparsePoint -bor
+        [IO.FileAttributes]::Compressed -bor [IO.FileAttributes]::Encrypted
+    $found = @(foreach ($root in ($roots | Sort-Object -Unique)) {
+        # This is the folder used by the Scout VHDX capture menu. Probe its
+        # exact path, then only its immediate children; never walk the drive.
+        $captureRoot = Get-Item -LiteralPath ($root + 'EvacVhdxCaptures') -Force -ErrorAction SilentlyContinue
+        if ($null -eq $captureRoot -or -not $captureRoot.PSIsContainer -or
+                ($captureRoot.Attributes -band $unsupportedAttributes)) { continue }
+        foreach ($folder in @(Get-ChildItem -LiteralPath $captureRoot.FullName -Directory -ErrorAction SilentlyContinue)) {
+            if ($folder.Name -like '*.partial' -or ($folder.Attributes -band $unsupportedAttributes)) { continue }
+            $manifest = Get-Item -LiteralPath (Join-Path $folder.FullName 'capture-set.json') -Force -ErrorAction SilentlyContinue
+            if ($null -eq $manifest -or $manifest.PSIsContainer -or
+                    ($manifest.Attributes -band $unsupportedAttributes)) { continue }
+            [pscustomobject]@{ CaptureSetPath = $folder.FullName; Name = $folder.Name }
+        }
+    })
     @($found | Sort-Object CaptureSetPath -Unique)
 }
+
 function Read-VhdxRestoreCapture([string]$CaptureSetPath,[string]$ImageFileName){
     $root=Assert-VhdxRestorePath $CaptureSetPath
     $path=Assert-VhdxRestorePath (Join-Path $root 'capture-set.json')
@@ -139,7 +158,10 @@ function Open-VhdxRestoreLease([string]$Path){Initialize-VhdxRestoreNative;[Prim
 function Open-VhdxRestoreImage([string]$Path){Initialize-VhdxRestoreNative;[Prime.VhdxRestore.Image]::new($Path)}
 function Set-VhdxRestoreOffline($Target){Set-Disk -Number $Target.DiskNumber -IsOffline $true -ErrorAction Stop}
 function Open-VhdxRestoreTarget($Target){[Prime.VhdxRestore.Device]::OpenTarget([int]$Target.DiskNumber,[long]$Target.SizeBytes,[int]$Target.LogicalSectorSize)}
-function New-VhdxRestoreCopyJob {[Prime.VhdxRestore.CopyJob]::new()}
+function New-VhdxRestoreCopyJob {
+    # Scout field-test preset; boot-prefix handling and full verification are unchanged.
+    [Prime.VhdxRestore.CopyJob]::new(4,4)
+}
 function Assert-VhdxRestoreTarget($Expected,$Inventory,[switch]$Offline){
     $found=@($Inventory.Disks | Where-Object {$_.StableId -ceq $Expected.StableId -and $_.DiskNumber -eq $Expected.DiskNumber})
     if($found.Count -ne 1 -or @($Inventory.Disks | Where-Object DiskNumber -eq $Expected.DiskNumber).Count -ne 1){throw 'Target disk identity became missing or ambiguous.'}
@@ -219,8 +241,8 @@ function Get-PrimeVhdxRestoreSources {
     foreach($disk in $disks){$capture=Read-VhdxRestoreCapture $root ([string]$disk.FileName);[pscustomobject]@{FileName=$capture.Disk.FileName;SizeBytes=$capture.Disk.Source.SizeBytes;PartitionStyle=$capture.Disk.Source.PartitionStyle;LogicalSectorSize=$capture.Disk.Source.LogicalSectorSize;CaptureName=$capture.Manifest.Name}}
 }
 function Get-PrimeVhdxRestoreAssessment {
-    [CmdletBinding()]param([Parameter(Mandatory)][string]$CaptureSetPath,[Parameter(Mandatory)][string]$ImageFileName)
-    $inventory=Get-PrimeStorageInventory;$capture=Read-VhdxRestoreCapture $CaptureSetPath $ImageFileName
+    [CmdletBinding()]param([Parameter(Mandatory)][string]$CaptureSetPath,[Parameter(Mandatory)][string]$ImageFileName,[object]$Inventory=(Get-PrimeStorageInventory))
+    $capture=Read-VhdxRestoreCapture $CaptureSetPath $ImageFileName
     $source=Get-VhdxRestoreOwner $capture.Root $inventory;$info=Get-VhdxRestoreImageInfo $capture.ImagePath
     if([UInt64]$info.SizeBytes -ne [UInt64]$capture.Disk.Source.SizeBytes -or $info.LogicalSectorSize -ne $capture.Disk.Source.LogicalSectorSize -or $info.PartitionStyle -ne $capture.Disk.Source.PartitionStyle){throw 'Native VHDX geometry differs from the capture manifest.'}
     $targets=Get-PrimeVhdxRestoreTargets -Image $info -Source $source -Inventory $inventory

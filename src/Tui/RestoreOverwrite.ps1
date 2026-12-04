@@ -238,7 +238,7 @@ function Invoke-PrimeTuiWipeRestore {
     Write-Host 'Choose the disk to ERASE and rebuild. The repository disk and unsafe disks are never offered.'
     Write-PrimeTuiNotOffered -Items @($Targets.Data.ExcludedDisks) -Format { param($d) '{0} - {1}' -f $d.Description, $d.Reason }
     $hints = @($Targets.Data.ExcludedDisks | Select-Object -First 6 | ForEach-Object { '{0} - {1}' -f $_.Description, $_.Reason })
-    $disk = Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Disk to ERASE number' `
+    $disk = Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Disk to ERASE number' -SingleChoiceLabel 'destination disk' `
         -EmptyMessage 'No disk can be wiped for this image.' -Hints $hints
 
     $simulated = Prime.Commands\Invoke-PrimeCommand -Name layout.simulate -Context $State.PlatformContext -Parameters @{
@@ -325,7 +325,7 @@ function Invoke-PrimeTuiReformatRestore {
     Write-Host 'Choose the Windows partition to FORMAT. Its files are erased; other partitions on the disk are kept.'
     Write-PrimeTuiNotOffered -Items @($Targets.Data.ExcludedPartitions) -Format { param($p) '{0} - {1}' -f $p.Where, $p.Reason }
     $hints = @($Targets.Data.ExcludedPartitions | Select-Object -First 6 | ForEach-Object { '{0} - {1}' -f $_.Where, $_.Reason })
-    $selected = Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Partition to FORMAT number' `
+    $selected = Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Partition to FORMAT number' -SingleChoiceLabel 'Windows target' `
         -EmptyMessage 'No Windows partition can be replaced for this image.' -Hints $hints
     $efiChoices = @($selected.EfiPartitions | ForEach-Object {
             [pscustomobject]@{
@@ -340,7 +340,7 @@ function Invoke-PrimeTuiReformatRestore {
         $efiPlan=New-PrimeTuiEfiPlan -State $State -Image $Image -Repo $Repo -RepoDisk $RepoDisk `
             -Target ([pscustomobject]@{Disk=$selected.Disk;Partition=$selected.Partition;Root=$selected.Root}) -Inspect $Inspect -WindowsWillBeFormatted
     } else {
-        $efi = Select-PrimeTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number' `
+        $efi = Select-PrimeTuiRestoreChoice -Choices $efiChoices -Prompt 'EFI partition number' -SingleChoiceLabel 'EFI partition' `
             -EmptyMessage 'No FAT32 EFI partition exists on that disk.'
     }
 

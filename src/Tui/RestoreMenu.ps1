@@ -2,9 +2,14 @@ function Select-PrimeTuiRestoreChoice {
     param(
         [object[]]$Choices,[string]$Prompt,
         [string]$EmptyMessage='No eligible choices are available. Restore requires prepared empty NTFS and accessible FAT32 EFI partitions.',
-        [string[]]$Hints=@()
+        [string[]]$Hints=@(),[string]$SingleChoiceLabel
     )
     if ($Choices.Count -eq 0) { throw ((@($EmptyMessage)+@($Hints)) -join "`n") }
+    # Opt in only where the caller still reviews the operation before executing it.
+    if ($Choices.Count -eq 1 -and $SingleChoiceLabel) {
+        Write-Host ('Only eligible {0}: {1}' -f $SingleChoiceLabel,$Choices[0].Label)
+        return $Choices[0].Value
+    }
     for($i=0;$i -lt $Choices.Count;$i++) { Write-Host ('{0}. {1}' -f ($i+1),$Choices[$i].Label) }
     $answer=([string](Read-Host ($Prompt+' (blank to cancel)'))).Trim()
     if ([string]::IsNullOrWhiteSpace($answer)) { throw [OperationCanceledException]::new('Restore selection was cancelled. Nothing was changed.') }
@@ -65,7 +70,7 @@ function Invoke-PrimeTuiRestorePlan {
     $State.CurrentPageId='restore'
     $verificationAttempt=[Guid]::Empty
     try {
-        $selection=Select-PrimeTuiRepository -State $State
+        $selection=Select-PrimeTuiRepository -State $State -Deployment
         if ([string]::IsNullOrWhiteSpace($selection.RepositoryPath)) { throw [OperationCanceledException]::new('No repository was selected. Nothing was changed.') }
         $catalog=Prime.Commands\Invoke-PrimeCommand -Name images.catalog -Context $State.PlatformContext -Parameters @{RepositoryPath=$selection.RepositoryPath}
         if ($catalog.Status -ne 'Succeeded') { throw 'The selected repository catalog could not be read.' }
@@ -123,7 +128,7 @@ function Invoke-PrimeTuiRestorePlan {
         if ($windowsNotes.Count -gt 6) { $windowsHints+=('...and {0} more.' -f ($windowsNotes.Count-6)) }
         if ($windowsNotes.Count -eq 0) { $windowsHints=@('No NTFS data partitions were found on any disk.') }
         $windowsHints+='Prepare an empty GPT disk with an EFI and an NTFS partition first (see "Preparing an empty target" in docs/volume-restore.md).'
-        $target=Select-PrimeTuiRestoreChoice -Choices $windowsChoices.ToArray() -Prompt 'Windows target number' `
+        $target=Select-PrimeTuiRestoreChoice -Choices $windowsChoices.ToArray() -Prompt 'Windows target number' -SingleChoiceLabel 'Windows target' `
             -EmptyMessage 'No empty Windows target is available. Restore needs an EMPTY NTFS partition with a drive letter on a GPT disk.' -Hints $windowsHints
         $existingEfi=@($inventory.Partitions | Where-Object { $_.DiskNumber -eq $target.Disk.DiskNumber -and $_.PartitionRole -eq 'EfiSystem' })
         if ($existingEfi.Count -eq 0) {

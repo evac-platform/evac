@@ -180,21 +180,27 @@ function Start-PrimePlatform {
         [string]$PlatformRoot,
 
         [Parameter(Mandatory)]
-        [string]$LauncherRoot
+        [string]$LauncherRoot,
+
+        [scriptblock]$StartupProgress
     )
 
     $PlatformRoot = [System.IO.Path]::GetFullPath($PlatformRoot)
     $LauncherRoot = [System.IO.Path]::GetFullPath($LauncherRoot)
 
-    Write-Host ''
-    Write-Host '========================================'
-    Write-Host ' EVAC Prime'
-    Write-Host '========================================'
-    Write-Host ''
+    $useStartupProgress = $null -ne $StartupProgress
+    if (-not $useStartupProgress) {
+        Write-Host ''
+        Write-Host '========================================'
+        Write-Host ' EVAC Prime'
+        Write-Host '========================================'
+        Write-Host ''
+    }
 
     $configuration = Get-PrimeConfiguration `
         -LauncherRoot $LauncherRoot `
         -PlatformRoot $PlatformRoot
+    if ($useStartupProgress) { & $StartupProgress 1 'Setting up the clock and logs' | Out-Null }
 
     #
     # Module initialization order is intentional.
@@ -226,15 +232,15 @@ function Start-PrimePlatform {
 
     if (Get-Command Write-PrimeLog -ErrorAction SilentlyContinue) {
         Write-PrimeLog `
-            -Level Information `
+            -NoConsole:$useStartupProgress -Level Information `
             -Message 'Starting EVAC Prime.'
 
         Write-PrimeLog `
-            -Level Debug `
+            -NoConsole:$useStartupProgress -Level Debug `
             -Message "Platform root: $PlatformRoot"
 
         Write-PrimeLog `
-            -Level Debug `
+            -NoConsole:$useStartupProgress -Level Debug `
             -Message "Launcher root: $LauncherRoot"
     }
 
@@ -287,13 +293,26 @@ function Start-PrimePlatform {
             -Initializer 'Initialize-PrimeDriverLoading'
     }
 
+    $completedModules = 0
     foreach ($module in $coreModules) {
+        if ($useStartupProgress) {
+            $label = switch ($module.Name) {
+                'Environment' { 'Preparing recovery environment' }
+                'Storage' { 'Preparing storage support' }
+                'Networking' { 'Preparing network support' }
+                'DriverLoading' { 'Preparing drivers' }
+                'Diagnostics' { 'Preparing diagnostics' }
+            }
+            & $StartupProgress (2 + $completedModules) $label | Out-Null
+        }
+        # An unavailable or disabled optional module is still a resolved stage.
+        $completedModules++
         if (-not (Test-PrimePlatformModuleEnabled `
                     -Configuration $configuration `
                     -Name $module.Name)) {
             if (Get-Command Write-PrimeLog -ErrorAction SilentlyContinue) {
                 Write-PrimeLog `
-                    -Level Information `
+                    -NoConsole:$useStartupProgress -Level Information `
                     -Message "Module disabled by configuration: $($module.Name)"
             }
 
@@ -310,7 +329,7 @@ function Start-PrimePlatform {
 
         if (Get-Command Write-PrimeLog -ErrorAction SilentlyContinue) {
             Write-PrimeLog `
-                -Level Debug `
+                -NoConsole:$useStartupProgress -Level Debug `
                 -Message "Loading module: $($module.Name)"
         }
 
@@ -375,18 +394,19 @@ function Start-PrimePlatform {
 
         if (Get-Command Write-PrimeLog -ErrorAction SilentlyContinue) {
             Write-PrimeLog `
-                -Level Information `
+                -NoConsole:$useStartupProgress -Level Information `
                 -Message "Module initialized: $($module.Name)"
         }
     }
 
     if (Get-Command Write-PrimeLog -ErrorAction SilentlyContinue) {
         Write-PrimeLog `
-            -Level Information `
+            -NoConsole:$useStartupProgress -Level Information `
             -Message 'EVAC Prime bootstrap completed successfully.'
     }
 
-    Write-Host 'EVAC Prime initialized.'
+    if ($useStartupProgress) { & $StartupProgress 7 'Loading imaging providers' | Out-Null }
+    else { Write-Host 'EVAC Prime initialized.' }
 
     Import-PrimePlatformModule `
         -PlatformRoot $PlatformRoot `

@@ -10,7 +10,7 @@ function Invoke-PrimeTuiDiskWipe {
         Write-Host 'Leaves the disk blank for restore. Does not overwrite every sector.'
         foreach ($hint in $hints) { Write-Host ('  Not offered: ' + $hint) }
         $choices=@($listed.Data.Disks | ForEach-Object { [pscustomobject]@{ Label=('{0}; {1} partition(s)' -f $_.Description,$_.PartitionCount); Value=$_ } })
-        $disk=Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Choose a disk' -EmptyMessage 'No disk can be safely cleared.' -Hints $hints
+        $disk=Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Choose a disk' -SingleChoiceLabel 'disk to clear' -EmptyMessage 'No disk can be safely cleared.' -Hints $hints
         $planned=Prime.Commands\Invoke-PrimeCommand -Name storage.wipe.plan -Context $State.PlatformContext -Parameters @{TargetDiskStableId=$disk.StableId}
         if ($planned.Status -ne 'Succeeded') { throw ('Could not plan disk clearing: ' + (Get-PrimeTuiDiskWipeError $planned)) }
         $plan=$planned.Data; $target=$plan.Parameters.Target; $hardware=$target.Hardware

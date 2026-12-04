@@ -4,6 +4,22 @@ The TUI follows one rule: **no input without a decision**. Enter selects or
 executes, Escape cancels or returns, and Q quits where appropriate. Routine
 success remains visible without an acknowledgement key.
 
+## Console presentation
+
+The console TUI is the priority; a future GUI can use the same Prime commands
+without changing the recovery engine. On Windows console hosts that support
+buffer writes, Scout highlights the selected row and updates only changed rows
+in place. The accent uses CSO yellow (#FFC700) where the console palette is available. Narrow consoles keep the active shortcut visible. Other hosts keep
+the plain-text renderer. Restore review and confirmation are unchanged.
+
+Scout draws its detailed ASCII logo from `launcher/StartupLogo.Large.txt` when
+the console has room, and falls back to the compact `launcher/StartupLogo.txt`.
+The replaceable logo appears after
+WinPE starts. Its progress bar advances as existing startup stages resolve and
+hands off directly to the menu. Startup warnings remain visible and the normal
+log files still capture the routine details. Noninteractive starts and small
+consoles keep the plain-text startup path.
+
 ## Historical interaction audit
 
 These counts describe recorded checkpoints, not current per-workflow input
@@ -234,7 +250,14 @@ before search can discover it.
 
 ## Combined capture and restore candidate (2026-10-12)
 
-Restore Windows Volume (Deployment menu) uses automatic repository search, numbered image/empty Windows/EFI selection, one full review and Y/N approval, then automatic structural verification. Existing source/target data is not erased. Repository search starts on entry throughout the TUI; S is retired.
+Scout opens the main menu before starting read-only disk detection. In Deployment,
+press **S** to rescan drives after connecting or disconnecting media. Restore
+and Deploy Generalized Image share the inventory for source discovery. VHDX and Macrium
+also use it to list candidate destination disks. No image search runs at startup.
+The inventory is not an authorization to write: planning and execution still
+recheck live identities and require explicit confirmation.
+
+Restore Windows Volume (Deployment menu) uses automatic repository search, numbered image/empty Windows/EFI selection, one full review and Y/N approval, then automatic structural verification. Existing source/target data is not erased. Repository search starts on entry; S in Deployment rescans drives.
 
 ## Image selection (2026-11-24)
 

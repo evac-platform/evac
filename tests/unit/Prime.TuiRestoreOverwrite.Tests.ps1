@@ -104,12 +104,12 @@ Describe 'TUI restore with wipe or reformat' {
             }
             Mock Invoke-PrimeTuiEfiPlanExecution { $script:calls.Add('efi.prepare');'new-efi' }
             Mock Get-PrimeTuiPreparedTarget { [pscustomobject]@{Disk=$script:disk;Windows=$script:partition;WindowsRoot='W:\';Efi=$script:efi;EfiRoot='S:\'} }
-            $script:answers.Enqueue('1');$script:answers.Enqueue('y')
+            $script:answers.Enqueue('y')
             [void](Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode Reformat -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk)
             Should -Invoke New-PrimeTuiEfiPlan -Times 1 -ParameterFilter { $WindowsWillBeFormatted }
             Should -Invoke Invoke-PrimeTuiEfiPlanExecution -Times 1 -Exactly
             $script:calls.IndexOf('efi.prepare') | Should -BeGreaterThan $script:calls.IndexOf('restore.reformat.execute')
-            Should -Invoke Read-Host -Times 2 -Exactly
+            Should -Invoke Read-Host -Times 1 -Exactly
             $script:state.CurrentViewModel.Status | Should -Be 'SucceededWithWarnings'
         }
     }
@@ -128,14 +128,14 @@ Describe 'TUI restore with wipe or reformat' {
     }
     It 'wipes only after the image is verified and one approval, then restores without asking again' {
         InModuleScope Prime.Tui {
-            $script:answers.Enqueue('1'); $script:answers.Enqueue('y')
+            $script:answers.Enqueue('y')
             [void](Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode Wipe -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk)
 
             $script:calls.ToArray() | Should -Be @(
                 'restore.inspect', 'restore.targets', 'layout.simulate', 'operation.confirmation', 'restore.inspect', 'layout.execute', 'layout.verify',
                 'storage.inventory', 'restore.target.access-paths', 'storage.inventory', 'restore.simulate', 'operation.confirmation',
                 'restore.execute', 'restore.verify')
-            Should -Invoke Read-Host -Times 2 -Exactly
+            Should -Invoke Read-Host -Times 1 -Exactly
             Should -Invoke Invoke-PrimeCommand -Times 1 -ParameterFilter { $Name -eq 'layout.execute' -and $Parameters.ConfirmationText -ceq 'ERASE-11111111-1111-1111-1111-111111111111' -and $Parameters.ConfirmedPlanId -eq '11111111-1111-1111-1111-111111111111' }
             $script:state.CurrentViewModel.Status | Should -Be 'SucceededWithWarnings'
             $script:state.CurrentViewModel.Lines -join ' ' | Should -Match 'verification passed'
@@ -150,13 +150,11 @@ Describe 'TUI restore with wipe or reformat' {
         InModuleScope Prime.Tui -Parameters @{Mode=$Mode;Choice=$Choice;Action=$Action} {
             param($Mode,$Choice,$Action)
             $script:state.PlatformContext | Add-Member NoteProperty Environment ([pscustomobject]@{IsWinPE=$true})
-            $script:answers.Enqueue('1')
-            if($Mode -eq 'Reformat'){$script:answers.Enqueue('1')}
             $script:answers.Enqueue($Choice)
             [void](Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode $Mode -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk)
             $script:state.ExitAction | Should -Be $Action
             $script:state.IsRunning | Should -BeFalse
-            Should -Invoke Read-Host -Times $(if($Mode -eq 'Wipe'){2}else{3}) -Exactly
+            Should -Invoke Read-Host -Times 1 -Exactly
         }
     }
     It 'rechecks the reviewed image before either destructive preparation mode' -ForEach @(@{Mode='Wipe'},@{Mode='Reformat'}) {
@@ -169,8 +167,6 @@ Describe 'TUI restore with wipe or reformat' {
                 $hash=if ($script:inspectionCount -eq 1) { 'before' } else { 'changed' }
                 [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{Source=[pscustomobject]@{Sha256=$hash};Requirements=[pscustomobject]@{NativeImageSizeBytes=[UInt64]10GB;RequiredFreeBytes=[UInt64]11GB}}}
             } -ParameterFilter { $Name -eq 'restore.inspect' }
-            $script:answers.Enqueue('1')
-            if ($Mode -eq 'Reformat') { $script:answers.Enqueue('1') }
             $script:answers.Enqueue('y')
             { Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode $Mode -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk } | Should -Throw '*changed after review*'
             $script:calls | Should -Not -Contain 'layout.execute'
@@ -180,7 +176,7 @@ Describe 'TUI restore with wipe or reformat' {
     }
     It 'erases nothing when the approval is declined' {
         InModuleScope Prime.Tui {
-            $script:answers.Enqueue('1'); $script:answers.Enqueue('n')
+            $script:answers.Enqueue('n')
             { Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode Wipe -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk } |
                 Should -Throw '*Nothing was erased*'
             $script:calls | Should -Not -Contain 'layout.execute'
@@ -213,7 +209,7 @@ Describe 'TUI restore with wipe or reformat' {
     }
     It 'reports a failed erase without starting the restore' {
         InModuleScope Prime.Tui {
-            $script:answers.Enqueue('1'); $script:answers.Enqueue('y')
+            $script:answers.Enqueue('y')
             $script:failures['layout.execute'] = 'Clear-Disk failed'
             { Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode Wipe -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk } |
                 Should -Throw '*Erasing and rebuilding Disk 2 failed: Clear-Disk failed*partly changed*'
@@ -222,7 +218,7 @@ Describe 'TUI restore with wipe or reformat' {
     }
     It 'says plainly that the disk was erased when the restore cannot start afterwards' {
         InModuleScope Prime.Tui {
-            $script:answers.Enqueue('1'); $script:answers.Enqueue('y')
+            $script:answers.Enqueue('y')
             $script:failures['restore.simulate'] = 'Native WIM inspection failed'
             { Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode Wipe -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk } |
                 Should -Throw '*The disk was erased and rebuilt, but the restore did not start*Native WIM inspection failed*untouched in the repository*'
@@ -231,14 +227,14 @@ Describe 'TUI restore with wipe or reformat' {
     }
     It 'formats the chosen partition after one approval, then restores' {
         InModuleScope Prime.Tui {
-            $script:answers.Enqueue('1'); $script:answers.Enqueue('1'); $script:answers.Enqueue('y')
+            $script:answers.Enqueue('y')
             [void](Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode Reformat -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk)
 
             $script:calls.ToArray() | Should -Be @(
                 'restore.inspect', 'restore.targets', 'restore.reformat.simulate', 'operation.confirmation', 'restore.inspect', 'restore.reformat.execute',
                 'storage.inventory', 'restore.target.access-paths', 'storage.inventory', 'restore.simulate', 'operation.confirmation',
                 'restore.execute', 'restore.verify')
-            Should -Invoke Read-Host -Times 3 -Exactly
+            Should -Invoke Read-Host -Times 1 -Exactly
             Should -Invoke Invoke-PrimeCommand -Times 1 -ParameterFilter { $Name -eq 'restore.reformat.execute' -and $Parameters.ConfirmationText -ceq 'ERASE-33333333-3333-3333-3333-333333333333' }
             Should -Invoke Write-Host -ParameterFilter { $Object -match '3 item\(s\) will be erased|Disk 2, partition 3' }
             Should -Invoke Write-Host -ParameterFilter { $Object -match 'drive letter will be assigned' }
@@ -247,7 +243,7 @@ Describe 'TUI restore with wipe or reformat' {
     }
     It 'formats nothing when the approval is declined' {
         InModuleScope Prime.Tui {
-            $script:answers.Enqueue('1'); $script:answers.Enqueue('1'); $script:answers.Enqueue('n')
+            $script:answers.Enqueue('n')
             { Invoke-PrimeTuiRestoreOverwrite -State $script:state -Mode Reformat -Catalog $script:catalog -Image $script:image -Repo $script:repo -RepoDisk $script:repoDisk } |
                 Should -Throw '*Nothing was erased*'
             $script:calls | Should -Not -Contain 'restore.reformat.execute'
