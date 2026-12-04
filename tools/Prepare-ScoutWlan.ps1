@@ -14,22 +14,43 @@ is unqualified until booted with a real Wi-Fi adapter.
 [CmdletBinding()]
 param(
     [string]$WindowsRoot = $env:SystemRoot,
-    [string]$Destination
+    [string]$Destination,
+    [guid]$InstalledPrepId = [guid]::Empty
 )
 $ErrorActionPreference='Stop'
 $repositoryRoot=Split-Path -Parent $PSScriptRoot
+$resultDir=$null
+if ($InstalledPrepId -ne [guid]::Empty) {
+    $installRoot = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'EVAC'
+    if ($Destination -or $PSBoundParameters.ContainsKey('WindowsRoot') -or $repositoryRoot -ne $installRoot) {
+        throw 'Elevated Wi-Fi preparation requires the default Builder installation.'
+    }
+    foreach ($p in @((Split-Path -Parent $installRoot),$installRoot,$PSScriptRoot,$PSCommandPath)) {
+        if ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected installation refused.' }
+    }
+    $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator approval is required.' }
+    $WindowsRoot = [Environment]::GetFolderPath('Windows')
+    $resultDir = Join-Path $installRoot ('WlanPrep-' + $InstalledPrepId.ToString('N'))
+    New-Item -Path $resultDir -ItemType Directory -ErrorAction Stop | Out-Null
+    $Destination = Join-Path $resultDir 'bundle'
+}
+try {
 if(-not $Destination) {$Destination=Join-Path $repositoryRoot 'work/wlan-package/bundle'}
 $workRoot=[IO.Path]::GetFullPath((Join-Path $repositoryRoot 'work')).TrimEnd('\')+'\'
 $programData=if($env:ProgramData){$env:ProgramData}else{'C:\ProgramData'}
 $dataRoot=[IO.Path]::GetFullPath((Join-Path $programData 'EVAC')).TrimEnd('\')+'\'
 $destinationPath=[IO.Path]::GetFullPath($Destination)
-if(-not ($destinationPath.StartsWith($workRoot,[StringComparison]::OrdinalIgnoreCase) -or
+if(($InstalledPrepId -eq [guid]::Empty) -and -not ($destinationPath.StartsWith($workRoot,[StringComparison]::OrdinalIgnoreCase) -or
         $destinationPath.StartsWith($dataRoot,[StringComparison]::OrdinalIgnoreCase))) {
     throw 'The WLAN package contains Windows binaries and must be written under the ignored work/ directory or the local EVAC data folder.'
 }
-if((Test-Path -LiteralPath $destinationPath) -and @(Get-ChildItem -LiteralPath $destinationPath -Force).Count -gt 0) {
-    throw "Destination is not empty: $destinationPath"
+$existingManifest = Join-Path $destinationPath 'wlan-package.json'
+if (Test-Path -LiteralPath $existingManifest) {
+    throw "A WLAN manifest already exists: $existingManifest. Leave the existing bundle in place."
 }
+# Prepare in a separate sibling first. A failed export must not poison the next attempt.
+$stagingPath = $destinationPath + '.staging-' + [Guid]::NewGuid().ToString('N')
 $system32=Join-Path $WindowsRoot 'System32'
 if(-not (Test-Path -LiteralPath (Join-Path $system32 'wlansvc.dll'))) {throw "No WLAN service found under $system32."}
 
@@ -49,7 +70,7 @@ foreach($relative in $candidates) {
         continue
     }
     $packagePath='files/'+$target
-    $copy=Join-Path $destinationPath ($packagePath -replace '/', '\')
+    $copy=Join-Path $stagingPath ($packagePath -replace '/', '\')
     [void][IO.Directory]::CreateDirectory((Split-Path -Parent $copy))
     Copy-Item -LiteralPath $source -Destination $copy
     $files.Add([ordered]@{Path=$packagePath;Target=$target;SizeBytes=(Get-Item -LiteralPath $copy).Length
@@ -57,7 +78,7 @@ foreach($relative in $candidates) {
 }
 
 function Export-ServiceKey {
-    param([Microsoft.Win32.RegistryKey]$Key,[string]$SubKey)
+    param([Microsoft.Win32.RegistryKey]$Key,[string]$SubKey,[string]$ServiceName)
     $values=foreach($name in $Key.GetValueNames()) {
         $kind=$Key.GetValueKind($name)
         $data=$Key.GetValue($name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
@@ -73,8 +94,13 @@ function Export-ServiceKey {
     }
     [ordered]@{SubKey=$SubKey;Values=@($values)}
     foreach($child in $Key.GetSubKeyNames()) {
-        $handle=$Key.OpenSubKey($child)
-        try {Export-ServiceKey -Key $handle -SubKey $(if($SubKey){$SubKey+'\'+$child}else{$child})} finally {$handle.Dispose()}
+        # These keys contain host runtime state, not portable service configuration.
+        if ($child -in @('State','SharedState')) { continue }
+        $path = if ($SubKey) { $SubKey+'\'+$child } else { $child }
+        try { $handle = $Key.OpenSubKey($child) }
+        catch { throw "Cannot read WLAN service configuration $ServiceName\${path}: $($_.Exception.Message)" }
+        if ($null -eq $handle) { throw "WLAN service configuration disappeared: $ServiceName\$path." }
+        try { Export-ServiceKey -Key $handle -SubKey $path -ServiceName $ServiceName } finally { $handle.Dispose() }
     }
 }
 
@@ -86,7 +112,7 @@ foreach($name in @('NativeWifiP','EapHost','WlanSvc','NetAdapterCx','WifiCx','Wd
     try {
         $type=[int]$key.GetValue('Type')
         $kind=if(($type -band 3) -ne 0) {'Driver'} else {'Service'}
-        $services.Add([ordered]@{Name=$name;Kind=$kind;Keys=@(Export-ServiceKey -Key $key -SubKey '')})
+        $services.Add([ordered]@{Name=$name;Kind=$kind;Keys=@(Export-ServiceKey -Key $key -SubKey '' -ServiceName $name)})
         $imagePath=[string]$key.GetValue('ImagePath',$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
         if($imagePath -match '(?i)svchost\.exe\s+-k\s+(\S+)') {$groups.Add([ordered]@{Group=$Matches[1];Service=$name})}
     }
@@ -102,5 +128,32 @@ $manifest=[ordered]@{
     Files=$files.ToArray();Services=$services.ToArray();SvchostGroups=$groups.ToArray()
     StartOrder=@('NativeWifiP','EapHost','WlanSvc')
 }
-$manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $destinationPath 'wlan-package.json') -Encoding UTF8
+$manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $stagingPath 'wlan-package.json') -Encoding UTF8
+# Serialize the publish step so concurrent retries cannot replace a ready bundle.
+$publishMutex = New-Object Threading.Mutex($false,'Local\EVACScoutWlanPreparation')
+$publishLocked = $false
+try {
+    try { $publishLocked = $publishMutex.WaitOne(10000) }
+    catch [Threading.AbandonedMutexException] { $publishLocked = $true }
+    if (-not $publishLocked) { throw 'Another Wi-Fi preparation is publishing a bundle. Try again.' }
+    if (Test-Path -LiteralPath $existingManifest) { throw "A WLAN manifest already exists: $existingManifest." }
+    if (Test-Path -LiteralPath $destinationPath) {
+        $existing = Get-Item -LiteralPath $destinationPath
+        if (-not $existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unsafe Wi-Fi bundle destination: $destinationPath"
+        }
+        $backup = $destinationPath + '-incomplete-' + [Guid]::NewGuid().ToString('N')
+        [IO.Directory]::Move($destinationPath,$backup)
+        Write-Warning "Preserved the incomplete Wi-Fi bundle at $backup."
+    }
+    [IO.Directory]::Move($stagingPath,$destinationPath)
+} finally {
+    if ($publishLocked) { $publishMutex.ReleaseMutex() }
+    $publishMutex.Dispose()
+}
 Write-Host ("Prepared {0} files and {1} services (source build {2}) at {3}" -f $files.Count,$services.Count,$manifest.SourceBuild,$destinationPath)
+
+} catch {
+    if ($resultDir) { [IO.File]::WriteAllText((Join-Path $resultDir 'error.txt'),$_.Exception.Message) }
+    throw
+}
