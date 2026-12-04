@@ -5,8 +5,7 @@ $ErrorActionPreference='Stop'
 # Experimental, unqualified prototype. The stock WinPE image has no WLAN
 # service. An explicitly prepared, hash-verified bundle (copied from a licensed
 # Windows install by tools/Prepare-ScoutWlan.ps1) is carried in the payload
-# and, only when a technician starts Wi-Fi discovery or association, copied into
-# the WinPE RAM disk and registered there. Nothing is written to a disk volume.
+# and staged into the offline WinPE image before boot. The service starts on demand.
 $script:WlanManifestName='wlan-package.json'
 # WifiCx, NetAdapterCx and WdiWiFi are demand-start driver services that
 # WifiCx/WDI Wi-Fi adapter drivers (for example Intel AX210) depend on.
@@ -91,8 +90,8 @@ function Get-PrimeWlanPackage {
 function Get-PrimeWlanSystemRoot {[Environment]::GetEnvironmentVariable('SystemRoot')}
 
 function Test-PrimeWlanServiceRegistered {
-    param([string]$Name)
-    Test-Path -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\{0}' -f $Name)
+    param([string]$Name,[Parameter(Mandatory)][string]$ServicesKey)
+    Test-Path -LiteralPath ('Registry::HKEY_LOCAL_MACHINE\{0}\{1}' -f $ServicesKey,$Name)
 }
 
 function ConvertTo-WlanRegistryValue {
@@ -109,12 +108,12 @@ function ConvertTo-WlanRegistryValue {
 }
 
 function Set-PrimeWlanServiceKey {
-    <# Writes one allowlisted service definition under the running WinPE registry.
+    <# Writes one allowlisted service definition in the offline WinPE registry.
        Never replaces a service that already exists; filters DependOnService to
        services that exist on this image. #>
-    param([object]$Service)
-    $path='SYSTEM\CurrentControlSet\Services\{0}' -f $Service.Name
-    if(Test-PrimeWlanServiceRegistered $Service.Name) {return $false}
+    param([object]$Service,[string]$ServicesKey,[string[]]$PackageNames)
+    $path='{0}\{1}' -f $ServicesKey,$Service.Name
+    if(Test-PrimeWlanServiceRegistered $Service.Name $ServicesKey) {return $false}
     foreach($key in @($Service.Keys)) {
         $subKey=if([string]::IsNullOrEmpty([string]$key.SubKey)) {$path} else {$path+'\'+[string]$key.SubKey}
         if($subKey -notmatch '^[A-Za-z0-9_. \\-]+$' -or $subKey -match '(^|\\)\.\.?(\\|$)') {throw 'WLAN manifest contains an unsafe registry key name.'}
@@ -124,7 +123,10 @@ function Set-PrimeWlanServiceKey {
                 $converted=ConvertTo-WlanRegistryValue $value
                 $data=$converted.Data
                 if([string]$value.Name -eq 'DependOnService' -and [string]::IsNullOrEmpty([string]$key.SubKey)) {
-                    $data=[string[]]@(@($data) | Where-Object {Test-PrimeWlanServiceRegistered $_ -or $_ -eq $Service.Name})
+                    $data=[string[]]@(@($data) | Where-Object {$_ -in $PackageNames -or (Test-PrimeWlanServiceRegistered $_ $ServicesKey)})
+                }
+                if ($service.Name -in @('WlanSvc','EapHost') -and $key.SubKey -eq '' -and $value.Name -eq 'Start') {
+                    $data=3 # User-mode services start only when requested.
                 }
                 $handle.SetValue([string]$value.Name,$data,[Microsoft.Win32.RegistryValueKind]$converted.Kind)
             }
@@ -135,9 +137,9 @@ function Set-PrimeWlanServiceKey {
 }
 
 function Set-PrimeWlanSvchostGroup {
-    param([string]$Group,[string]$Service)
+    param([string]$Group,[string]$Service,[string]$SoftwareKey)
     if($Group -notmatch '^[A-Za-z0-9_.-]{1,64}$') {throw 'WLAN manifest contains an unsafe svchost group name.'}
-    $handle=[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\Svchost')
+    $handle=[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("$SoftwareKey\Microsoft\Windows NT\CurrentVersion\Svchost")
     try {
         $current=@($handle.GetValue($Group,@(),[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))
         if($current -icontains $Service) {return $false}
@@ -148,8 +150,9 @@ function Set-PrimeWlanSvchostGroup {
 }
 
 function Set-PrimeWlanNetshHelper {
+    param([string]$SoftwareKey)
     # netsh needs its wlan helper registered before 'netsh wlan' works.
-    $handle=[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\Microsoft\NetSh')
+    $handle=[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("$SoftwareKey\Microsoft\NetSh")
     try {
         if($null -ne $handle.GetValue('wlancfg')) {return $false}
         $handle.SetValue('wlancfg','wlancfg.dll',[Microsoft.Win32.RegistryValueKind]::String)
@@ -175,50 +178,102 @@ function Start-PrimeWlanService {
     }
 }
 
-function Install-PrimeWlanStack {
-    <# Copies the verified bundle into this WinPE session's RAM disk and starts the
-       WLAN service. Idempotent; does nothing when no bundle is included. #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][object]$PlatformContext)
-    $none={param($state) [pscustomobject][ordered]@{State=$state;Copied=@();Skipped=@();ServicesRegistered=@();ServicesStarted=@();Warnings=@()}}
-    $environment=$PlatformContext.PSObject.Properties['Environment']
-    $platformRoot=$PlatformContext.PSObject.Properties['PlatformRoot']
-    if($null -eq $environment -or $null -eq $environment.Value -or $environment.Value.IsWinPE -ne $true) {return (& $none 'NotWinPE')}
-    if($null -eq $platformRoot -or [string]::IsNullOrWhiteSpace([string]$platformRoot.Value)) {return (& $none 'NotIncluded')}
-    $root=Join-Path ([string]$platformRoot.Value) 'tools/wlan'
-    if(-not (Test-Path -LiteralPath (Join-Path $root $script:WlanManifestName) -PathType Leaf)) {
-        return [pscustomobject][ordered]@{State='NotIncluded';Copied=@();Skipped=@();ServicesRegistered=@();ServicesStarted=@();Warnings=@()}
-    }
-    $systemRoot=Get-PrimeWlanSystemRoot
-    if([string]::IsNullOrWhiteSpace($systemRoot)) {throw 'The WinPE system root is unavailable.'}
-    if((Test-PrimeWlanServiceRegistered 'WlanSvc') -and (Test-Path -LiteralPath (Join-Path $systemRoot 'System32\wlansvc.dll'))) {
-        return [pscustomobject][ordered]@{State='AlreadyInstalled';Copied=@();Skipped=@();ServicesRegistered=@();ServicesStarted=@();Warnings=@()}
-    }
-    $package=Get-PrimeWlanPackage -Root $root
-    $copied=New-Object 'System.Collections.Generic.List[string]'
-    $skipped=New-Object 'System.Collections.Generic.List[string]'
-    $registered=New-Object 'System.Collections.Generic.List[string]'
-    $started=New-Object 'System.Collections.Generic.List[string]'
-    $warnings=New-Object 'System.Collections.Generic.List[string]'
-    foreach($file in $package.Files) {
-        $source=Join-Path $package.Root (([string]$file.Path) -replace '/', '\')
-        $destination=Join-Path $systemRoot (([string]$file.Target) -replace '/', '\')
-        if(Copy-PrimeWlanFile -Source $source -Destination $destination) {$copied.Add([string]$file.Target)} else {$skipped.Add([string]$file.Target)}
-    }
-    foreach($service in $package.Services) {
-        if(Set-PrimeWlanServiceKey -Service $service) {$registered.Add([string]$service.Name)}
-    }
-    foreach($group in $package.SvchostGroups) {
-        [void](Set-PrimeWlanSvchostGroup -Group ([string]$group.Group) -Service ([string]$group.Service))
-    }
-    [void](Set-PrimeWlanNetshHelper)
-    foreach($name in $package.StartOrder) {
-        try {Start-PrimeWlanService -Name ([string]$name); $started.Add([string]$name)}
-        catch {$warnings.Add(('Service {0} did not start: {1}' -f $name,$_.Exception.Message))}
-    }
-    $state=if($started -contains 'WlanSvc') {'Installed'} else {'InstalledNotStarted'}
-    [pscustomobject][ordered]@{State=$state;Copied=$copied.ToArray();Skipped=$skipped.ToArray()
-        ServicesRegistered=$registered.ToArray();ServicesStarted=$started.ToArray();Warnings=$warnings.ToArray()}
+function Invoke-PrimeWlanHiveCommand {
+    param([ValidateSet('LOAD','UNLOAD')][string]$Action,[string]$Name,[string]$HivePath)
+    $reg=(Get-Command reg.exe -CommandType Application -ErrorAction Stop).Source
+    $arguments=@($Action,"HKLM\$Name")
+    if ($Action -eq 'LOAD') { $arguments+= $HivePath }
+    $output=@(& $reg @arguments 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "Cannot $Action offline Wi-Fi hive $($Name): $($output -join ' ')" }
 }
 
-Export-ModuleMember -Function Get-PrimeWlanPackage,Install-PrimeWlanStack
+function Get-PrimeWlanOfflineServicesKey {
+    param([string]$SystemHiveName)
+    $select=Get-ItemProperty -LiteralPath "Registry::HKEY_LOCAL_MACHINE\$SystemHiveName\Select" -Name Default -ErrorAction Stop
+    $controlSet='ControlSet{0:D3}' -f [int]$select.Default
+    $servicesKey="$SystemHiveName\$controlSet\Services"
+    if (-not (Test-Path -LiteralPath "Registry::HKEY_LOCAL_MACHINE\$servicesKey")) {
+        throw "The offline WinPE SYSTEM hive has no $controlSet services key."
+    }
+    $servicesKey
+}
+
+function Add-PrimeWlanToOfflineImage {
+    <# Stage into the disposable DISM mount, never the host's active hives. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$MountPath,[Parameter(Mandatory)][string]$PackageRoot)
+    Assert-WlanPlainPath $MountPath
+    $mount=(Get-Item -LiteralPath $MountPath -ErrorAction Stop).FullName
+    $windows=Join-Path $mount 'Windows'
+    $live=(Get-Item -LiteralPath (Get-PrimeWlanSystemRoot) -ErrorAction Stop).FullName
+    if ($windows -eq $live -or $mount -eq [IO.Path]::GetPathRoot($mount)) {
+        throw 'Wi-Fi staging requires an offline WinPE image, not the running Windows installation.'
+    }
+    $config=Join-Path $windows 'System32/config'
+    foreach ($hive in 'SYSTEM','SOFTWARE') { Assert-WlanPlainPath (Join-Path $config $hive) }
+    $package=Get-PrimeWlanPackage -Root $PackageRoot
+    foreach ($file in $package.Files) {
+        $source=Join-Path $package.Root (([string]$file.Path) -replace '/', '\')
+        $destination=Join-Path $windows (([string]$file.Target) -replace '/', '\')
+        $parent=Split-Path -Parent $destination
+        if (Test-Path -LiteralPath $parent) { Assert-WlanPlainPath $parent }
+        [void](Copy-PrimeWlanFile -Source $source -Destination $destination)
+    }
+    $prefix='EVAC_WLAN_' + [Guid]::NewGuid().ToString('N')
+    $system=$prefix + '_SYSTEM'
+    $software=$prefix + '_SOFTWARE'
+    $loaded=[System.Collections.Generic.List[string]]::new()
+    try {
+        Invoke-PrimeWlanHiveCommand -Action LOAD -Name $system -HivePath (Join-Path $config 'SYSTEM')
+        $loaded.Insert(0,$system)
+        Invoke-PrimeWlanHiveCommand -Action LOAD -Name $software -HivePath (Join-Path $config 'SOFTWARE')
+        $loaded.Insert(0,$software)
+        $servicesKey=Get-PrimeWlanOfflineServicesKey -SystemHiveName $system
+        $names=[string[]]@($package.Services | ForEach-Object Name)
+        foreach ($service in $package.Services) {
+            [void](Set-PrimeWlanServiceKey -Service $service -ServicesKey $servicesKey -PackageNames $names)
+        }
+        if (-not (Test-PrimeWlanServiceRegistered 'WlanSvc' $servicesKey)) { throw 'WlanSvc did not stage into the WinPE image.' }
+        foreach ($group in $package.SvchostGroups) {
+            [void](Set-PrimeWlanSvchostGroup -Group ([string]$group.Group) -Service ([string]$group.Service) -SoftwareKey $software)
+        }
+        if (Test-Path -LiteralPath (Join-Path $windows 'System32/wlancfg.dll') -PathType Leaf) {
+            [void](Set-PrimeWlanNetshHelper -SoftwareKey $software)
+        }
+    } finally {
+        $unloadErrors=@(foreach ($name in $loaded) {
+            try { Invoke-PrimeWlanHiveCommand -Action UNLOAD -Name $name }
+            catch { $_.Exception.Message }
+        })
+        if ($unloadErrors.Count) { throw ($unloadErrors -join '; ') }
+    }
+}
+
+function Install-PrimeWlanStack {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$PlatformContext)
+    $result=[pscustomobject][ordered]@{State='NotWinPE';Copied=@();Skipped=@();ServicesRegistered=@();ServicesStarted=@();Warnings=@()}
+    $environment=$PlatformContext.PSObject.Properties['Environment']
+    $platformRoot=$PlatformContext.PSObject.Properties['PlatformRoot']
+    if ($null -eq $environment -or $null -eq $environment.Value -or $environment.Value.IsWinPE -ne $true) { return $result }
+    $result.State='NotIncluded'
+    if ($null -eq $platformRoot -or [string]::IsNullOrWhiteSpace([string]$platformRoot.Value)) { return $result }
+    $root=Join-Path ([string]$platformRoot.Value) 'tools/wlan'
+    if (-not (Test-Path -LiteralPath (Join-Path $root $script:WlanManifestName) -PathType Leaf)) { return $result }
+    $service=Get-Service -Name WlanSvc -ErrorAction SilentlyContinue
+    if ($null -eq $service) {
+        $result.State='NotRegistered'
+        $result.Warnings=@('The Wi-Fi bundle is present, but WinPE cannot see WlanSvc. Rebuild Scout with Wi-Fi support using the updated scripts.')
+        return $result
+    }
+    if ($service.Status -eq 'Running') { $result.State='AlreadyInstalled'; return $result }
+    $package=Get-PrimeWlanPackage -Root $root
+    foreach ($name in $package.StartOrder) {
+        try { Start-PrimeWlanService -Name ([string]$name); $result.ServicesStarted+= [string]$name }
+        catch { $result.Warnings+= ('Service {0} did not start: {1}' -f $name,$_.Exception.Message) }
+    }
+    $result.State=if ($result.ServicesStarted -contains 'WlanSvc') { 'Installed' } else { 'InstalledNotStarted' }
+    $result
+}
+
+Export-ModuleMember -Function Get-PrimeWlanPackage,Add-PrimeWlanToOfflineImage,Install-PrimeWlanStack

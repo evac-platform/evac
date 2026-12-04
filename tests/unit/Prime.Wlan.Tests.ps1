@@ -79,45 +79,83 @@ Describe 'Experimental WLAN support package' {
         (Install-PrimeWlanStack -PlatformContext $dev).State | Should -Be 'NotWinPE'
         Should -Invoke -ModuleName Prime.Wlan Copy-PrimeWlanFile -Times 0
     }
-    It 'copies, registers and starts the stack once' {
-        $runtime = Join-Path $script:platform 'X'
-        Mock -ModuleName Prime.Wlan Get-PrimeWlanSystemRoot { $runtime }.GetNewClosure()
-        Mock -ModuleName Prime.Wlan Test-PrimeWlanServiceRegistered { $false }
-        Mock -ModuleName Prime.Wlan Copy-PrimeWlanFile { $true }
+    It 'stages the stack into the offline default control set, then unloads both hives' {
+        $mount = Join-Path $script:platform 'mount'
+        $config = Join-Path $mount 'Windows/System32/config'
+        [void](New-Item -ItemType Directory -Path $config -Force)
+        foreach ($hive in 'SYSTEM','SOFTWARE') { Set-Content -LiteralPath (Join-Path $config $hive) 'test fixture' }
+        Mock -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand {}
+        Mock -ModuleName Prime.Wlan Get-PrimeWlanOfflineServicesKey { "$SystemHiveName\ControlSet002\Services" }
         Mock -ModuleName Prime.Wlan Set-PrimeWlanServiceKey { $true }
+        Mock -ModuleName Prime.Wlan Test-PrimeWlanServiceRegistered { $true }
         Mock -ModuleName Prime.Wlan Set-PrimeWlanSvchostGroup { $true }
-        Mock -ModuleName Prime.Wlan Set-PrimeWlanNetshHelper { $true }
+        Add-PrimeWlanToOfflineImage -MountPath $mount -PackageRoot $script:bundle
+        Test-Path -LiteralPath (Join-Path $mount 'Windows/System32/wlansvc.dll') | Should -BeTrue
+        Should -Invoke -ModuleName Prime.Wlan Set-PrimeWlanServiceKey -Times 2 -Exactly -ParameterFilter {
+            $ServicesKey -like 'EVAC_WLAN_*_SYSTEM\ControlSet002\Services' -and $PackageNames -contains 'NativeWifiP'
+        }
+        Should -Invoke -ModuleName Prime.Wlan Set-PrimeWlanSvchostGroup -Times 1 -Exactly -ParameterFilter {
+            $SoftwareKey -like 'EVAC_WLAN_*_SOFTWARE' -and $Service -eq 'WlanSvc'
+        }
+        Should -Invoke -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand -Times 2 -Exactly -ParameterFilter { $Action -eq 'UNLOAD' }
+    }
+
+    It 'unloads SYSTEM if the offline SOFTWARE hive fails to load' {
+        $mount = Join-Path $script:platform 'mount'
+        $config = Join-Path $mount 'Windows/System32/config'
+        [void](New-Item -ItemType Directory -Path $config -Force)
+        foreach ($hive in 'SYSTEM','SOFTWARE') { Set-Content -LiteralPath (Join-Path $config $hive) 'test fixture' }
+        Mock -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand {}
+        Mock -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand { throw 'SOFTWARE load failed' } -ParameterFilter {
+            $Action -eq 'LOAD' -and $Name -like '*_SOFTWARE'
+        }
+        { Add-PrimeWlanToOfflineImage -MountPath $mount -PackageRoot $script:bundle } | Should -Throw '*SOFTWARE load failed*'
+        Should -Invoke -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand -Times 1 -Exactly -ParameterFilter {
+            $Action -eq 'UNLOAD' -and $Name -like '*_SYSTEM'
+        }
+    }
+
+    It 'rejects targeting the live Windows installation' {
+        Mock -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand { throw 'not expected' }
+        { Add-PrimeWlanToOfflineImage -MountPath (Split-Path -Parent $env:SystemRoot) -PackageRoot $script:bundle } |
+            Should -Throw '*offline WinPE image*'
+        Should -Invoke -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand -Times 0 -Exactly
+    }
+
+    It 'does not report a manifest or registry key alone as an installed service' {
+        Mock -ModuleName Prime.Wlan Get-Service {} -ParameterFilter { $Name -eq 'WlanSvc' }
+        Mock -ModuleName Prime.Wlan Test-PrimeWlanServiceRegistered { $true }
+        Mock -ModuleName Prime.Wlan Set-PrimeWlanServiceKey { throw 'not expected' }
+        $result = Install-PrimeWlanStack -PlatformContext $script:context
+        $result.State | Should -Be 'NotRegistered'
+        $result.Warnings[0] | Should -BeLike '*Rebuild Scout*'
+        Should -Invoke -ModuleName Prime.Wlan Set-PrimeWlanServiceKey -Times 0 -Exactly
+    }
+
+    It 'does not restart a running WlanSvc' {
+        Mock -ModuleName Prime.Wlan Get-Service { [pscustomobject]@{Status='Running'} } -ParameterFilter { $Name -eq 'WlanSvc' }
+        Mock -ModuleName Prime.Wlan Start-PrimeWlanService { throw 'not expected' }
+        (Install-PrimeWlanStack -PlatformContext $script:context).State | Should -Be 'AlreadyInstalled'
+        Should -Invoke -ModuleName Prime.Wlan Start-PrimeWlanService -Times 0 -Exactly
+    }
+
+    It 'starts the registered but stopped service on demand' {
+        Mock -ModuleName Prime.Wlan Get-Service { [pscustomobject]@{Status='Stopped'} } -ParameterFilter { $Name -eq 'WlanSvc' }
         Mock -ModuleName Prime.Wlan Start-PrimeWlanService {}
         $result = Install-PrimeWlanStack -PlatformContext $script:context
         $result.State | Should -Be 'Installed'
-        @($result.Copied).Count | Should -Be 4
-        $result.ServicesStarted | Should -Be @('NativeWifiP', 'WlanSvc')
-        Should -Invoke -ModuleName Prime.Wlan Set-PrimeWlanServiceKey -Times 2
-        Should -Invoke -ModuleName Prime.Wlan Set-PrimeWlanSvchostGroup -Times 1 -ParameterFilter { $Group -eq 'LocalSystemNetworkRestricted' -and $Service -eq 'WlanSvc' }
+        $result.ServicesStarted | Should -Be @('NativeWifiP','WlanSvc')
     }
-    It 'is idempotent once WlanSvc and its DLL exist' {
-        $runtime = Join-Path $script:platform 'X'
-        [void](New-Item -ItemType Directory -Path (Join-Path $runtime 'System32') -Force)
-        Set-Content -LiteralPath (Join-Path $runtime 'System32/wlansvc.dll') -Value 'present'
-        Mock -ModuleName Prime.Wlan Get-PrimeWlanSystemRoot { $runtime }.GetNewClosure()
-        Mock -ModuleName Prime.Wlan Test-PrimeWlanServiceRegistered { $true }
-        Mock -ModuleName Prime.Wlan Copy-PrimeWlanFile { $true }
-        (Install-PrimeWlanStack -PlatformContext $script:context).State | Should -Be 'AlreadyInstalled'
-        Should -Invoke -ModuleName Prime.Wlan Copy-PrimeWlanFile -Times 0
-    }
-    It 'reports a service that fails to start without hiding the install' {
-        Mock -ModuleName Prime.Wlan Get-PrimeWlanSystemRoot { Join-Path $TestDrive 'X' }
-        Mock -ModuleName Prime.Wlan Test-PrimeWlanServiceRegistered { $false }
-        Mock -ModuleName Prime.Wlan Copy-PrimeWlanFile { $true }
-        Mock -ModuleName Prime.Wlan Set-PrimeWlanServiceKey { $true }
-        Mock -ModuleName Prime.Wlan Set-PrimeWlanSvchostGroup { $true }
-        Mock -ModuleName Prime.Wlan Set-PrimeWlanNetshHelper { $true }
+
+    It 'reports a service that fails to start without hiding the cause' {
+        Mock -ModuleName Prime.Wlan Get-Service { [pscustomobject]@{Status='Stopped'} } -ParameterFilter { $Name -eq 'WlanSvc' }
         Mock -ModuleName Prime.Wlan Start-PrimeWlanService { throw 'boom' } -ParameterFilter { $Name -eq 'WlanSvc' }
         Mock -ModuleName Prime.Wlan Start-PrimeWlanService {} -ParameterFilter { $Name -ne 'WlanSvc' }
         $result = Install-PrimeWlanStack -PlatformContext $script:context
         $result.State | Should -Be 'InstalledNotStarted'
         $result.Warnings[0] | Should -BeLike '*WlanSvc*boom*'
     }
+
     It 'includes only an explicitly selected package in build planning' {
         Import-Module (Join-Path $root 'build/Scout.BuildPlanning.psd1') -Force
         [void](New-Item -ItemType Directory -Path (Join-Path $script:platform 'launcher') -Force)
@@ -130,5 +168,7 @@ Describe 'Experimental WLAN support package' {
         $plan = New-ScoutImageBuildPlan -SourceWim $source -ImageIndex 1 -PlatformRoot $script:platform -WlanRoot $script:bundle
         @($plan.PayloadFiles | Where-Object RelativePath -like 'tools/wlan/*').Count | Should -Be 5
         $plan.PlannedMutations.Action | Should -Contain 'CopyWlanPackage'
+        $plan.PlannedMutations.Action | Should -Contain 'StageOfflineWlanStack'
+        $plain.PlannedMutations.Action | Should -Not -Contain 'StageOfflineWlanStack'
     }
 }

@@ -15,7 +15,7 @@ package adds the missing pieces from a Windows install you are licensed to use.
   `work/` tree, is never committed, and must not be redistributed. Images built
   with it carry those binaries and are for your own use.
 - Default builds are unchanged. Nothing is included unless `-WlanRoot` is given.
-- Nothing is written to a disk volume. At runtime files go to the WinPE RAM disk.
+- Build-time changes apply only to the staged boot image. The running host and target disks are untouched.
 
 ## Preparing the package
 
@@ -42,26 +42,29 @@ newer host build is a version-skew risk to confirm on hardware.
 
 ## Building
 
+Run the trusted local build from an elevated Windows PowerShell session when
+including Wi-Fi. The DISM broker cannot load offline registry hives on behalf
+of the build process. Non-Wi-Fi builds do not need this extra elevation.
+
 ```powershell
 ./build/Invoke-ScoutBuild.ps1 ... -WlanRoot work\wlan-package\bundle
 ```
 
-Planning verifies the package and hashes every file into the payload under
-`tools/wlan`. The build copies and re-verifies it in the mounted image. The
-elevation broker is unchanged: no System32 or registry edits happen at build time.
+Planning verifies the package and includes it under tools/wlan. With Wi-Fi selected,
+the elevated build stages the files, allowlisted services, svchost groups and netsh
+helper into the DISM-mounted image, without replacing existing files or services.
+Both offline hives are unloaded before the WIM is committed. Only dependencies
+present in the image or provided by the bundle are retained.
 
 ## Runtime behavior
 
-`Install-PrimeWlanStack` (module `Prime.Wlan`) runs only when a technician
-starts `network.wifi.discover` or `network.recover` with a Wi-Fi SSID. It
-re-verifies the package, copies files into `%SystemRoot%` without replacing any
-existing file, registers allowlisted services (never replacing an existing one,
-and dropping `DependOnService` entries that do not exist), adds the svchost group
-entries and the `netsh wlan` helper, then starts `NativeWifiP`, `EapHost` and
-`WlanSvc`. It is idempotent and reports `NotIncluded`, `AlreadyInstalled`,
-`Installed` or `InstalledNotStarted` with warnings. The result appears as
-`WlanSupport` in the discovery output. Existing capability reporting
-(`WlanCommandsAvailable` / `WlanCommandsUnavailable`) is unchanged.
+WinPE reads the service registrations at boot. When Wi-Fi is requested, Prime
+checks the Service Control Manager and starts the staged services on demand.
+If the bundle exists but WlanSvc is missing, Prime reports NotRegistered and
+asks the operator to rebuild. If the service exists but fails to start, Prime
+reports InstalledNotStarted with the startup errors. Discovery includes this
+information as WlanSupport. Registration is not a guarantee that the adapter
+driver loads or that it can connect.
 
 ## Still to qualify
 
