@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-Describe 'Scout taskbar startup handoff' {
+Describe 'Scout taskbar startup handoff' -Skip:($env:OS -ne 'Windows_NT') {
     BeforeAll {
         $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $windowsPowerShell = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'

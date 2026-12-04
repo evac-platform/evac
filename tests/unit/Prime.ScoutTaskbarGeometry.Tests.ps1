@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 # Runs the actual C# sizing and visibility logic with fake native snapshots.
 # Never reserves the host work area, changes focus or resizes a host window.
-Describe 'Scout taskbar geometry and fullscreen policy' {
+Describe 'Scout taskbar geometry and fullscreen policy' -Skip:($env:OS -ne 'Windows_NT' -or $PSVersionTable.PSEdition -ne 'Desktop') {
     BeforeAll {
         $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         if (-not ('Prime.Tests.TaskbarWindow' -as [type])) {
