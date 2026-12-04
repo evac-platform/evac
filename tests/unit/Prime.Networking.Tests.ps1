@@ -547,16 +547,22 @@ Describe 'Prime.Networking' {
         }
     }
 
-    It 'uses the full add profile command before requesting association' {
+    It 'creates a <Scope> Wi-Fi profile before requesting association' -TestCases @(@{Scope='all';IsWinPE=$true},@{Scope='current';IsWinPE=$false}) {
+        param($Scope,$IsWinPE)
+        if ($IsWinPE) {
+            Mock -ModuleName Prime.Networking Test-Path { $true } -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT' }
+        } else {
+            Mock -ModuleName Prime.Networking Test-Path { $false } -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT' }
+        }
         $runner = Join-Path $TestDrive 'netsh-fixture.ps1'
         @'
 $words = $args -join ' '
-if ($words -like 'wlan add profile filename=* user=current') {
+if ($words -like 'wlan add profile filename=* user=__SCOPE__') {
     [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'profile-added'),'yes')
     $global:LASTEXITCODE = 0
 }
-elseif ($words -eq 'wlan connect name=LabTest ssid=LabTest' -and
-        (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'profile-added'))) {
+elseif ($words -eq 'wlan connect name=LabTest' -and
+        ([IO.File]::Exists((Join-Path $PSScriptRoot 'profile-added')))) {
     $global:LASTEXITCODE = 0
     'Request accepted'
 }
@@ -564,7 +570,7 @@ else {
     $global:LASTEXITCODE = 1
     'Unexpected netsh arguments'
 }
-'@ | Set-Content -LiteralPath $runner
+'@.Replace('__SCOPE__',$Scope) | Set-Content -LiteralPath $runner
         Mock -ModuleName Prime.Networking Get-Command { [pscustomobject]@{Source=(Join-Path $TestDrive 'netsh-fixture.ps1')} } -ParameterFilter { $Name -eq 'netsh.exe' }
         $result = Invoke-PrimeWifiAssociation -Ssid 'LabTest'
         $result.Succeeded | Should -BeTrue
