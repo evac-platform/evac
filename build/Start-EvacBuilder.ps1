@@ -415,12 +415,22 @@ $chkWireless.Add_CheckedChanged({
             $prepArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $scriptSetRoot 'tools\Prepare-ScoutWlan.ps1'))
             $wlanDestination = if ($layout.IsInstalled) { $layout.WlanDestination } else { Join-Path $builderRoot 'work/wlan-package/bundle' }
             $prepArguments += @('-Destination', $wlanDestination)
-            $prep = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
-                -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument $prepArguments) `
-                -WindowStyle Hidden -Wait -PassThru
-            $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $builderRoot -DataRoot $dataRootArgument
-            if ($prep.ExitCode -ne 0 -or -not $bundle.Found) {
-                [void][System.Windows.Forms.MessageBox]::Show('Wireless support could not be prepared. Run tools\Prepare-ScoutWlan.ps1 in a PowerShell window to see why.', 'Not prepared', 'OK', 'Warning')
+            $detail = $null
+            $logPrefix = Join-Path ([IO.Path]::GetTempPath()) ('EVAC-WlanPrep-' + [Guid]::NewGuid().ToString('N'))
+            try {
+                $prep = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
+                    -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument $prepArguments) `
+                    -RedirectStandardOutput "$logPrefix.out.log" -RedirectStandardError "$logPrefix.err.log" `
+                    -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+                $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $builderRoot -DataRoot $dataRootArgument
+                if ($prep.ExitCode -ne 0 -or -not $bundle.Found) {
+                    $detail = (Get-Content -LiteralPath "$logPrefix.err.log" -TotalCount 12 -ErrorAction SilentlyContinue | Out-String).Trim()
+                    if (-not $detail) { $detail = "Prep exited with code $($prep.ExitCode) or did not produce a usable bundle." }
+                }
+            } catch { $detail = $_.Exception.Message }
+            if ($detail) {
+                Write-Log "Wireless support could not be prepared: $detail"
+                [void][System.Windows.Forms.MessageBox]::Show("Wireless support could not be prepared.`r`n`r`n$detail", 'Not prepared', 'OK', 'Warning')
                 $chkWireless.Checked = $false
                 return
             }

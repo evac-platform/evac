@@ -30,7 +30,12 @@ It copies 20 files (WLAN service, API, media-specific module, netsh helper, 802.
 and EAP libraries, `nwifi.sys`, the WifiCx stack `WifiCx.sys`, `WdiWiFi.sys` and
 `NetAdapterCx.sys`, and English MUI files), exports the `WlanSvc`, `NativeWifiP`,
 `EapHost`, `NetAdapterCx`, `WifiCx` and `WdiWiFi` registrations as data, and writes `wlan-package.json`
-with SHA-256 hashes. The source build is recorded; WinPE is 10.0.26100.1, so a
+with SHA-256 hashes. Host-only registry State and SharedState subkeys are not exported. Preparation
+stages a full bundle before publishing it, preserves an incomplete destination as
+a backup, and leaves any existing manifest in place. Builder reports the prep
+error if it cannot complete the bundle. No elevation is requested for prep.
+
+The source build is recorded; WinPE is 10.0.26100.1, so a
 newer host build is a version-skew risk to confirm on hardware.
 
 ## Building
