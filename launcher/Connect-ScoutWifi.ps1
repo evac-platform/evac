@@ -28,6 +28,7 @@ $context = [pscustomobject]@{
     PlatformRoot = $root
     Environment = [pscustomobject]@{ IsWinPE = $true }
 }
+if ($Interactive) { Write-Host 'Searching for Wi-Fi networks...' }
 $wlan = Install-PrimeWlanStack -PlatformContext $context
 if ($wlan.State -eq 'NotIncluded') {
     $service = Get-Service -Name 'WlanSvc' -ErrorAction SilentlyContinue

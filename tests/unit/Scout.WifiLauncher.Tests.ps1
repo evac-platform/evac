@@ -45,6 +45,7 @@ Describe 'Scout Wi-Fi launcher' {
         Mock Read-Host { '' }
         Mock Write-Host {}
         (& $launcher -Interactive) | Should -BeNullOrEmpty
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -eq 'Searching for Wi-Fi networks...' }
         Should -Invoke Invoke-PrimeWifiAssociation -Times 0 -Exactly
     }
     It 'starts native WinRE WLAN without an optional bundle' {
