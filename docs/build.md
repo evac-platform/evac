@@ -598,3 +598,14 @@ Build planning and assembly accept `-ChromiumRoot` for an explicitly prepared,
 hash-verified portable package. Its files are included in payload capacity and
 provenance checks; default images remain browser-free. See
 [browser preparation and qualification](portable-chromium.md).
+
+## Optional Wi-Fi source
+
+Builder Wi-Fi and CLI `-IncludeWifi` default off. Opt-in uses registered local
+WinRE through the fixed MSI source helper through the admin-enrolled Scout broker, then the normal
+hashed disposable-copy ADK servicing flow. Review requests no source preparation.
+Architecture, language and ADK compatibility remain mandatory; unsupported
+WinRE fails clearly. Explorer++ and the default ADK build are unchanged.
+The mounted copy's original shell is suppressed through the fixed startup
+operation, and signed native WLAN files are required before publication.
+See [Wi-Fi support](wlan-support.md) for security and pending Windows checks.

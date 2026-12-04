@@ -118,6 +118,21 @@ request that is already running.
 
 ## Updating the broker
 
+Version 1.5.2 adds `SuppressWinreShell` (Boolean) to `Set-ScoutStartnet`.
+When requested, the existing validated active read/write mount operation
+suppresses the fixed copied `Windows/System32/winpeshl.ini` before writing
+Scout startnet. No caller filename/content or general servicing command is
+accepted. Native Wi-Fi Builder builds require this broker revision; older
+installed brokers refuse the option. Updating an installed broker is a separate
+administrator operation and was not performed for this source change.
+
+The optional [WinRE source helper](../docs/wlan-support.md) is a fixed MSI
+executable. The matching MSI pins its SHA-256 in the packaged servicing worker.
+One administrator-approved enrollment installs the worker. The authorized
+technician can then request Prepare-WinreWifiSource with no paths or arguments;
+the same protected queue rejects any extra fields. No additional service or
+scheduled task is created. Checkout-only workers leave this action disabled.
+
 Edit the scripts in this directory (never the deployed copies under
 `C:\ProgramData\EvacScoutElevation` directly — they get overwritten on the
 next install) and re-run the installer. The scheduled task definition and

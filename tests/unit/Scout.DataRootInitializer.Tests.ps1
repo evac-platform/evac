@@ -50,7 +50,9 @@ Export-ModuleMember -Function Initialize-ScoutScriptStore
     }
     It 'fails installation when the embedded initializer fails' {
         $exe = New-InitializerFixture "function Initialize-ScoutScriptStore { throw 'fixture refusal' }; Export-ModuleMember -Function Initialize-ScoutScriptStore"
-        $output = & $exe 2>&1
+        # Windows PowerShell 5.1 maps expected native stderr into an error record.
+        # Keep reading it even if the surrounding runner uses Stop.
+        $output = & { $ErrorActionPreference = 'Continue'; & $exe 2>&1 }
         $LASTEXITCODE | Should -Be 1
         ($output -join ' ') | Should -Match 'fixture refusal'
     }

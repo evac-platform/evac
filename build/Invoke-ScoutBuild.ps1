@@ -24,6 +24,8 @@ param (
 
     [string]$WlanRoot,
 
+    [switch]$IncludeWifi,
+
     [string]$AdkRoot,
 
     [ValidateNotNullOrEmpty()]
@@ -56,6 +58,30 @@ $validationPath = Join-Path $PSScriptRoot 'Scout.BuildValidation.psm1'
 Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $imageBuildPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
+
+if ($IncludeWifi) {
+    if ($WlanRoot) { throw 'Wi-Fi with native WinRE cannot be combined with a grafted WLAN package.' }
+    Import-Module (Join-Path $PSScriptRoot 'Scout.WifiSource.psm1') -Force
+    if (-not $ConfirmBuild -or $WhatIfPreference) {
+        Write-Host (Invoke-ScoutWifiSourcePreparation -Enabled -Review)
+        return
+    }
+    # Check the servicing broker before prompting for a source copy. Older
+    # clients cannot suppress the recovery shell in the disposable mount.
+    Import-Module (Join-Path $PSScriptRoot 'Scout.BuildElevationBroker.psm1') -Force
+    $brokerClient = Get-Command -Name (Get-ScoutElevationBrokerClientPath) -CommandType ExternalScript -ErrorAction SilentlyContinue
+    $sourceAction = $false
+    if ($brokerClient -and $brokerClient.Parameters.ContainsKey('Operation')) {
+        $sourceAction = @($brokerClient.Parameters['Operation'].Attributes |
+            Where-Object { $_ -is [Management.Automation.ValidateSetAttribute] } |
+            ForEach-Object ValidValues) -contains 'Prepare-WinreWifiSource'
+    }
+    if (-not $sourceAction -or -not $brokerClient.Parameters.ContainsKey('SuppressWinreShell')) {
+        throw 'Wi-Fi requires the updated Scout servicing broker. Install or update it before building with Wi-Fi. Wi-Fi off is still available.'
+    }
+    $SourceWim = Invoke-ScoutWifiSourcePreparation -Enabled
+    $ImageIndex = 1
+}
 
 function Initialize-ScoutExplorerPlusPlus {
     [CmdletBinding()]
@@ -177,6 +203,7 @@ if ($PSBoundParameters.ContainsKey('OutputIso')) {
 }
 if ($PSBoundParameters.ContainsKey('ChromiumRoot')) { $planParameters.ChromiumRoot = $ChromiumRoot }
 if ($PSBoundParameters.ContainsKey('WlanRoot')) { $planParameters.WlanRoot = $WlanRoot }
+if ($IncludeWifi) { $planParameters.IncludeWifi = $true }
 
 $explorerBuildStage = $null
 try {

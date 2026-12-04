@@ -153,11 +153,17 @@ function Set-ScoutMountedStartnet {
         throw "The Scout elevation broker can only write the fixed startnet.cmd for PayloadRelativePath 'EVAC'; the plan specifies '$($Plan.PayloadRelativePath)'."
     }
 
-    [void] (Invoke-ScoutElevationBrokerOperation `
+    $startupParameters = @{}
+    if (Get-ScoutBuildProperty $Plan 'IncludeWifi') { $startupParameters.SuppressWinreShell = $true }
+    [void] (Invoke-ScoutElevationBrokerOperation @startupParameters `
             -Operation 'Set-ScoutStartnet' `
             -MountPath $Plan.MountPath `
             -TimeoutSeconds 300)
 
+    if ((Get-ScoutBuildProperty $Plan 'IncludeWifi') -and
+        (Test-Path -LiteralPath (Join-Path $Plan.MountPath 'Windows/System32/winpeshl.ini'))) {
+        throw 'Copied WinRE shell was not suppressed; refusing to publish.'
+    }
     $actualContent = [System.IO.File]::ReadAllText($Plan.StartnetPath, [Text.Encoding]::ASCII)
     if ($actualContent -cne $ExpectedContent) {
         throw "Mounted image startup script does not match the planned content after the broker write: $($Plan.StartnetPath)"
@@ -1043,6 +1049,7 @@ function Write-ScoutBuildProvenance {
             Sha256 = $Plan.SourceWim.Sha256
         }
         ImageIndex = $Plan.ImageIndex
+        NativeWifi = [bool](Get-ScoutBuildProperty $Plan 'IncludeWifi')
         PayloadRelativePath = $Plan.PayloadRelativePath
         BuildProfile = $(if ($null -eq $Plan.BuildProfile) {
                 $null
@@ -1488,6 +1495,10 @@ function Invoke-ScoutImageBuild {
         Write-Host "[STEP $buildStep/$buildStepCount] Mounting the staged WIM."
         Invoke-ScoutMountStagedImage -Plan $Plan
         $imageMounted = $true
+        if (Get-ScoutBuildProperty $Plan 'IncludeWifi') {
+            Import-Module (Join-Path $PSScriptRoot 'Scout.WifiSource.psm1') -Force
+            Assert-ScoutNativeWifi -MountPath $Plan.MountPath
+        }
 
         if (@($Plan.OptionalComponents).Count -gt 0) {
             Wait-ScoutMountedImageServicingReady `

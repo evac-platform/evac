@@ -153,7 +153,7 @@ $chkBrowser = New-Object System.Windows.Forms.CheckBox
 $chkBrowser.Text = 'Include the portable browser (lets you open web pages inside EVAC Scout)'
 $chkBrowser.Location = New-Object System.Drawing.Point(12, 290); $chkBrowser.AutoSize = $true
 $chkWireless = New-Object System.Windows.Forms.CheckBox
-$chkWireless.Text = 'Include wireless (Wi-Fi) support - experimental'
+$chkWireless.Text = 'Include Wi-Fi using this PC''s registered WinRE (optional)'
 $chkWireless.Location = New-Object System.Drawing.Point(12, 316); $chkWireless.AutoSize = $true
 $form.Controls.AddRange(@($chkBrowser, $chkWireless))
 $script:chromiumRoot = ''
@@ -316,7 +316,7 @@ function Start-BuildProcess([bool]$review, [bool]$skipScriptCheck = $false) {
     if (-not (Test-Path -LiteralPath $txtOut.Text)) { [void](New-Item -ItemType Directory -Path $txtOut.Text -Force) }
     $arguments = ConvertTo-ScoutBuildArgumentList -BuildScriptPath $buildScript -PlatformRoot $scriptSetRoot -SourceWim $txtWim.Text `
         -OutputFolder $txtOut.Text -BaseName $txtName.Text -CreateIso $chkIso.Checked `
-        -ChromiumRoot $script:chromiumRoot -WlanRoot $script:wlanRoot -AdkRoot $script:adkRootOverride -WorkRoot $layout.WorkRoot -ReplaceExisting:$chkReplace.Checked -Review:$review
+        -ChromiumRoot $script:chromiumRoot -IncludeWifi:$chkWireless.Checked -AdkRoot $script:adkRootOverride -WorkRoot $layout.WorkRoot -ReplaceExisting:$chkReplace.Checked -Review:$review
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $info.Arguments = ConvertTo-ScoutProcessArgumentString -Argument $arguments
@@ -403,93 +403,9 @@ $chkBrowser.Add_CheckedChanged({
         $chkBrowser.Checked = $false
     })
 $chkWireless.Add_CheckedChanged({
-        if (-not $chkWireless.Checked) { $script:wlanRoot = ''; return }
-        $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $builderRoot -DataRoot $dataRootArgument
-        if (-not $bundle.Found) {
-            $answer = [System.Windows.Forms.MessageBox]::Show(
-                "Wireless support has not been prepared yet.`r`n`r`nPrepare it now? Installed Builder asks for administrator approval for this step only. This copies the Wi-Fi service files from this PC's own Windows installation. They stay on this PC and are never committed or shared.",
-                'Prepare wireless support', 'YesNo', 'Question')
-            if ($answer -ne 'Yes') { $chkWireless.Checked = $false; return }
-            Write-Log 'Preparing wireless support from this PC...'
-            $form.Refresh()
-            if ($layout.IsInstalled) {
-                try {
-                    $installRoot = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'EVAC'
-                    $helper = Join-Path $installRoot 'tools\Prepare-ScoutWlan.ps1'
-                    if ($builderRoot -ne $installRoot -or -not (Test-Path -LiteralPath $helper -PathType Leaf)) {
-                        throw 'Automatic elevation requires the default EVAC installation. For a custom installation, run Wi-Fi prep manually as administrator.'
-                    }
-                    foreach ($p in @((Split-Path -Parent $installRoot),$installRoot,(Split-Path -Parent $helper),$helper)) {
-                        if ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected installation refused.' }
-                    }
-                    $id = [Guid]::NewGuid()
-                    $resultDir = Join-Path $installRoot ('WlanPrep-' + $id.ToString('N'))
-                    $commandArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$helper,'-InstalledPrepId',$id.ToString('D'))
-                    $exe = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
-                    $prep = Start-Process -FilePath $exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument $commandArgs)
-                    $source = Join-Path $resultDir 'bundle'
-                    if ($prep.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $source 'wlan-package.json') -PathType Leaf)) {
-                        $reason = Get-Content -LiteralPath (Join-Path $resultDir 'error.txt') -TotalCount 1 -ErrorAction SilentlyContinue
-                        if (-not $reason) { $reason = "The Wi-Fi helper did not prepare a bundle (exit $($prep.ExitCode))." }
-                        throw $reason
-                    }
-                    # Only the unelevated Builder may write to the shared data folder.
-                    $destination = $layout.WlanDestination
-                    $manifest = Join-Path $destination 'wlan-package.json'
-                    if (-not (Test-Path -LiteralPath $manifest)) {
-                        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
-                        $stage = $destination + '.staging-' + $id.ToString('N')
-                        Copy-Item -LiteralPath $source -Destination $stage -Recurse -ErrorAction Stop
-                        if (Test-Path -LiteralPath $destination) {
-                            $previous = Get-Item -LiteralPath $destination -Force
-                            if (-not $previous.PSIsContainer -or ($previous.Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Test-Path -LiteralPath $manifest)) {
-                                throw 'Wi-Fi destination changed during preparation. Existing data was not overwritten.'
-                            }
-                            [IO.Directory]::Move($destination,($destination + '-incomplete-' + $id.ToString('N')))
-                        }
-                        [IO.Directory]::Move($stage,$destination)
-                    }
-                    $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $builderRoot -DataRoot $dataRootArgument
-                    if (-not $bundle.Found) { throw 'Builder could not find the prepared bundle.' }
-                    $script:wlanRoot = $bundle.Path
-                    Write-Log 'Wireless support prepared.'
-                    return
-                } catch {
-                    $ex = $_.Exception
-                    while ($ex -and -not ($ex -is [ComponentModel.Win32Exception])) { $ex = $ex.InnerException }
-                    $detail = if ($ex -and $ex.NativeErrorCode -eq 1223) { 'Administrator approval was canceled.' } else { $_.Exception.Message }
-                    Write-Log "Wi-Fi preparation: $detail"
-                    [void][System.Windows.Forms.MessageBox]::Show($detail,'Wireless support not prepared','OK','Warning')
-                    $chkWireless.Checked = $false
-                    return
-                }
-            }
-            $prepArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $scriptSetRoot 'tools\Prepare-ScoutWlan.ps1'))
-            $wlanDestination = if ($layout.IsInstalled) { $layout.WlanDestination } else { Join-Path $builderRoot 'work/wlan-package/bundle' }
-            $prepArguments += @('-Destination', $wlanDestination)
-            $detail = $null
-            $logPrefix = Join-Path ([IO.Path]::GetTempPath()) ('EVAC-WlanPrep-' + [Guid]::NewGuid().ToString('N'))
-            try {
-                $prep = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
-                    -ArgumentList (ConvertTo-ScoutProcessArgumentString -Argument $prepArguments) `
-                    -RedirectStandardOutput "$logPrefix.out.log" -RedirectStandardError "$logPrefix.err.log" `
-                    -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
-                $bundle = Get-ScoutOptionalBundle -Kind Wireless -RepositoryRoot $builderRoot -DataRoot $dataRootArgument
-                if ($prep.ExitCode -ne 0 -or -not $bundle.Found) {
-                    $detail = (Get-Content -LiteralPath "$logPrefix.err.log" -TotalCount 12 -ErrorAction SilentlyContinue | Out-String).Trim()
-                    if (-not $detail) { $detail = "Prep exited with code $($prep.ExitCode) or did not produce a usable bundle." }
-                }
-            } catch { $detail = $_.Exception.Message }
-            if ($detail) {
-                Write-Log "Wireless support could not be prepared: $detail"
-                [void][System.Windows.Forms.MessageBox]::Show("Wireless support could not be prepared.`r`n`r`n$detail", 'Not prepared', 'OK', 'Warning')
-                $chkWireless.Checked = $false
-                return
-            }
-            Write-Log 'Wireless support prepared.'
+        if ($chkWireless.Checked) {
+            Write-Log 'Wi-Fi uses this PC''s registered WinRE with native WLAN. Build uses the installed Scout broker without a per-build prompt; Review does not prepare a source. Missing or unsupported WinRE stops the build.'
         }
-        $script:wlanRoot = $bundle.Path
-        Write-Log "Wireless support: using $($bundle.Path)"
     })
 $btnOpen.Add_Click({ if (Test-Path -LiteralPath $txtOut.Text) { Start-Process explorer.exe -ArgumentList ('"{0}"' -f $txtOut.Text) } })
 $btnUsbRefresh.Add_Click({ Update-UsbList })

@@ -17,7 +17,8 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$BrokerVersion = '1.4.0'
+$BrokerVersion = '1.5.2'
+$WinreSourceHelperSha256 = 'EVAC_MSI_WINRE_HELPER_SHA256'
 $BrokerRoot = 'C:\ProgramData\EvacScoutElevation'
 $QueueRoot = Join-Path $BrokerRoot 'Queue'
 $ProcessingRoot = Join-Path $BrokerRoot 'Processing'
@@ -87,7 +88,9 @@ $AllowedOperations = @(
     'Get-Packages',
     'Add-Package',
     'Get-PackageInfo',
-    'Set-ScoutStartnet'
+    'Set-ScoutStartnet',
+    'Set-ScoutWinpeshl',
+    'Prepare-WinreWifiSource'
 )
 
 $AllowedRequestProperties = @(
@@ -97,8 +100,52 @@ $AllowedRequestProperties = @(
     'MountPath',
     'PackagePaths',
     'Index',
-    'CreatedAt'
+    'CreatedAt',
+    'SuppressWinreShell'
 )
+
+function Assert-ScoutPackagedWifiHelper {
+    param([Parameter(Mandatory)][string]$Path)
+    $trusted = @('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+    $install = Split-Path -Parent $Path
+    for($cursor=$Path;$cursor;){
+        Assert-NoExistingReparsePoint -Path $cursor
+        $acl = Get-Acl -LiteralPath $cursor -ErrorAction Stop
+        $sd = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
+        if($null -eq $sd.DiscretionaryAcl -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted){
+            throw 'Wi-Fi helper path is not protected.'
+        }
+        $rights = [Security.AccessControl.FileSystemRights]'Write,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
+        if($cursor -ne $Path -and $cursor -ne $install){
+            $rights = $rights -band (-bnot [int][Security.AccessControl.FileSystemRights]'WriteData,AppendData')
+        }
+        foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+            if($rule.AccessControlType -eq 'Allow' -and ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and
+                ($rule.FileSystemRights -band $rights) -and $rule.IdentityReference.Value -notin $trusted){
+                throw 'Wi-Fi helper path is not protected.'
+            }
+        }
+        $next = Split-Path -Parent $cursor
+        if($next -eq $cursor){break}
+        $cursor=$next
+    }
+}
+
+function Disable-ScoutCopiedWinreShell {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$System32Path)
+    # Called only after active read/write mount and ancestor validation.
+    $shellPath = Join-Path $System32Path 'winpeshl.ini'
+    if (Test-Path -LiteralPath $shellPath) {
+        Assert-ScoutStartnetTarget -LiteralPath $shellPath
+        try { Remove-Item -LiteralPath $shellPath -Force -ErrorAction Stop }
+        catch [UnauthorizedAccessException] {
+            Repair-ScoutStartnetAcl -LiteralPath $shellPath
+            Remove-Item -LiteralPath $shellPath -Force -ErrorAction Stop
+        }
+    }
+    if (Test-Path -LiteralPath $shellPath) { throw 'Copied WinRE shell suppression failed.' }
+}
 
 function Write-BrokerLog {
     [CmdletBinding()]
@@ -419,8 +466,17 @@ function Assert-RequestShape {
         throw "Operation is not approved: $operation"
     }
 
-    if ($operation -eq 'Set-ScoutStartnet') {
+    if ($operation -eq 'Prepare-WinreWifiSource') {
+        foreach ($property in $Request.PSObject.Properties) {
+            if ($property.Name -notin @('Id', 'Operation', 'CreatedAt')) {
+                throw 'Prepare-WinreWifiSource takes no operation arguments.'
+            }
+        }
+    }
+
+    if ($operation -in @('Set-ScoutStartnet', 'Set-ScoutWinpeshl')) {
         $allowedProperties = @('Id', 'Operation', 'MountPath', 'CreatedAt')
+        if ($operation -eq 'Set-ScoutStartnet') { $allowedProperties += 'SuppressWinreShell' }
         foreach ($property in $Request.PSObject.Properties) {
             if ($property.Name -notin $allowedProperties) {
                 throw "Set-ScoutStartnet accepts only MountPath; unexpected request property: $($property.Name)"
@@ -428,6 +484,11 @@ function Assert-RequestShape {
         }
     }
 
+    if ($Request.PSObject.Properties['SuppressWinreShell']) {
+        if ($operation -ne 'Set-ScoutStartnet' -or $Request.SuppressWinreShell -isnot [bool]) {
+            throw 'SuppressWinreShell must be a Boolean on fixed Scout startup only.'
+        }
+    }
     if ($operation -eq 'Get-WimInfo') {
         $allowedProperties = @('Id', 'Operation', 'ImagePath', 'Index', 'CreatedAt')
         foreach ($property in $Request.PSObject.Properties) {
@@ -786,6 +847,34 @@ while ($true) {
         $execution = $null
         $operationData = $null
         switch ($operation) {
+            'Prepare-WinreWifiSource' {
+                $installedRoot = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'EVAC'
+                $helper = Join-Path $installedRoot 'EVAC-WinreSource.exe'
+                if ($WinreSourceHelperSha256 -cnotmatch '^[0-9a-f]{64}$') {
+                    throw 'Install the servicing broker from the matching Builder MSI to enable native Wi-Fi.'
+                }
+                Assert-ScoutPackagedWifiHelper -Path $helper
+                if (Test-Path -LiteralPath ($helper + '.config')) {
+                    throw 'Unexpected WinRE helper configuration; no source copy attempted.'
+                }
+                $heldHelper = [IO.File]::Open($helper, 'Open', 'Read', 'Read')
+                try {
+                    if ((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -ine $WinreSourceHelperSha256) {
+                        throw 'The installed Wi-Fi helper does not match the approved Builder package.'
+                    }
+                    $process = Start-Process -FilePath $helper -WorkingDirectory $installedRoot -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+                    switch ($process.ExitCode) {
+                        0 { }
+                        2 { throw 'Wi-Fi needs a supported locally registered WinRE image.' }
+                        10 { throw 'Wi-Fi helper refused the protected installation.' }
+                        11 { throw 'Wi-Fi helper could not validate the Windows recovery registration.' }
+                        12 { throw 'Wi-Fi helper could not validate the registered recovery image.' }
+                        13 { throw 'Wi-Fi helper could not write or update protected staging.' }
+                        default { throw ('WinRE source helper stopped with exit code {0}.' -f $process.ExitCode) }
+                    }
+                } finally { $heldHelper.Dispose() }
+                $execution = [pscustomobject]@{ ExitCode = 0; Output = @('Registered WinRE copied to fixed protected staging.') }
+            }
             'Mount-Wim' {
                 $imagePath = Resolve-AllowlistedImagePath -Path (
                     Get-RequiredRequestString -Request $request -Name 'ImagePath'
@@ -944,6 +1033,29 @@ while ($true) {
                 )
             }
 
+            'Set-ScoutWinpeshl' {
+                $mountPath = Resolve-AllowlistedMountPath -Path (
+                    Get-RequiredRequestString -Request $request -Name 'MountPath'
+                ) -MustExist
+                $system32Path = Join-Path $mountPath 'Windows\System32'
+                Assert-NoExistingReparsePoint -Path $system32Path
+                if (-not (Test-Path -LiteralPath $system32Path -PathType Container)) {
+                    throw "Mounted image System32 directory not found: $system32Path"
+                }
+                $mountInfo = Invoke-DismCommand -Arguments @('/English', '/Get-MountedImageInfo')
+                [void](Get-ActiveMountedImageRecord -MountPath $mountPath -DismOutput $mountInfo.Output)
+                Assert-NoExistingReparsePoint -Path $system32Path
+                $target = Join-Path $system32Path 'winpeshl.ini'
+                $content = @('[LaunchApp]', 'AppPath = %SystemDrive%\EVAC\launcher\ScoutBootShell.exe', '') -join [Environment]::NewLine
+                # Create one fixed file; never replace a custom configuration.
+                $file = [IO.File]::Open($target, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+                try {
+                    $bytes = [Text.Encoding]::ASCII.GetBytes($content)
+                    $file.Write($bytes, 0, $bytes.Length)
+                } finally { $file.Dispose() }
+                $execution = [pscustomobject]@{ ExitCode = 0; Output = @('Fixed WinPE boot entry installed.') }
+            }
+
             'Set-ScoutStartnet' {
                 $mountPath = Resolve-AllowlistedMountPath -Path (
                     Get-RequiredRequestString -Request $request -Name 'MountPath'
@@ -970,6 +1082,10 @@ while ($true) {
                     -MountPath $mountPath `
                     -DismOutput $mountedImageInfo.Output
 
+                # Only the fixed shell on a validated active read/write mount.
+                if ($request.PSObject.Properties['SuppressWinreShell'] -and $request.SuppressWinreShell) {
+                    Disable-ScoutCopiedWinreShell -System32Path $system32Path
+                }
                 $targetPath = Join-Path $system32Path 'startnet.cmd'
                 Assert-ScoutStartnetTarget -LiteralPath $targetPath
                 $content = @(

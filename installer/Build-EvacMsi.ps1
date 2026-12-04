@@ -8,8 +8,8 @@ Stages the tracked Builder, runtime, broker and launcher files from a clean
 Git tree plus the already prepared portable browser bundle, generates the file
 list, and runs candle/light. The MSI is written under ignored dist/. Nothing is
 installed, published or uploaded. The Windows ADK and WinPE add-on are never
-included, and neither is the wireless package (it contains Microsoft binaries
-that each user prepares from their own Windows files).
+included, and neither are WinRE images or wireless packages. Only the fixed-purpose
+WinRE source helper code is compiled and bundled.
 
 WiX is not bundled or downloaded by this script: pass -WixRoot to an extracted
 WiX 3.14 binaries folder (the default is work/tools/wix314).
@@ -75,6 +75,13 @@ foreach ($dependency in @($csc, $automation)) {
     (Join-Path $PSScriptRoot 'DataRootInitializer.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Could not compile the MSI data-root initializer.' }
 
+# Compile only project helper code; never include a recovery image or host files.
+$winreHelper = Join-Path $initializerBuild 'EVAC-WinreSource.exe'
+& $csc /nologo /target:exe /platform:x64 ("/out:$winreHelper") `
+    ("/win32manifest:$(Join-Path $PSScriptRoot 'WinreSourceBroker.manifest')") `
+    (Join-Path $PSScriptRoot 'WinreSourceBroker.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Could not compile the WinRE source helper.' }
+
 # --- Stage ---------------------------------------------------------------
 $stage = Join-Path $repositoryRoot ("work\msi-staging\$Version")
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
@@ -87,6 +94,15 @@ foreach ($relative in $tracked) {
     [void](New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force)
     Copy-Item -LiteralPath (Join-Path $repositoryRoot ($relative -replace '/', '\')) -Destination $target
 }
+Copy-Item -LiteralPath $winreHelper -Destination (Join-Path $stage 'EVAC-WinreSource.exe')
+# Bind the already existing, admin-enrolled servicing worker to exactly this
+# packaged executable. Checkout installers leave the opt-in action disabled.
+$stagedBroker = Join-Path $stage 'broker/Invoke-EvacScoutElevationBroker.ps1'
+$brokerSource = [IO.File]::ReadAllText($stagedBroker)
+$token = 'EVAC_MSI_WINRE_HELPER_SHA256'
+if ([regex]::Matches($brokerSource,$token).Count -ne 1) { throw 'Wi-Fi broker helper pin slot missing or ambiguous.' }
+$helperHash = (Get-FileHash -LiteralPath $winreHelper -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText($stagedBroker,$brokerSource.Replace($token,$helperHash),[Text.UTF8Encoding]::new($true))
 $bundleTarget = Join-Path $stage 'bundles\portable-chromium'
 [void](New-Item -ItemType Directory -Path $bundleTarget -Force)
 Copy-Item -Path (Join-Path $BrowserBundle '*') -Destination $bundleTarget -Recurse -Force

@@ -660,6 +660,8 @@ function New-ScoutImageBuildPlan {
 
         [string]$WlanRoot,
 
+        [switch]$IncludeWifi,
+
         [ValidateNotNullOrEmpty()]
         [string]$PayloadRelativePath = 'EVAC',
 
@@ -1036,6 +1038,11 @@ function New-ScoutImageBuildPlan {
             Source   = $stagedWimPath
             Target   = $mountPath
         })
+    if ($IncludeWifi) {
+        $sequence++
+        $mutations.Add([pscustomobject]@{Sequence=$sequence;Action='VerifySignedNativeWlan'
+            Source=$stagedWimPath;Target=$mountPath})
+    }
     foreach ($component in $optionalComponents) {
         $sequence++
         $mutations.Add([pscustomobject]@{
@@ -1057,6 +1064,12 @@ function New-ScoutImageBuildPlan {
         $sequence++
         $mutations.Add([pscustomobject]@{Sequence=$sequence;Action='CopyChromiumPackage'
             Source=$chromiumPath;Target=(Join-Path $mountedPayloadPath 'tools/chromium')})
+    }
+    if ($IncludeWifi -and $wlanPath) { throw 'Native WinRE Wi-Fi cannot use a grafted WLAN package.' }
+    if ($IncludeWifi) {
+        $sequence++
+        $mutations.Add([pscustomobject]@{Sequence=$sequence;Action='SuppressCopiedWinreShell'
+            Source=$null;Target=(Join-Path $mountPath 'Windows/System32/winpeshl.ini')})
     }
     if ($wlanPath) {
         $sequence++
@@ -1195,6 +1208,7 @@ function New-ScoutImageBuildPlan {
         ChromiumRoot            = $chromiumPath
         ExplorerPlusPlusRoot    = $explorerPlusPlusPath
         WlanRoot                = $wlanPath
+        IncludeWifi             = [bool]$IncludeWifi
         BuildIdentity           = $buildIdentity
         PayloadRelativePath     = $normalizedPayloadPath
         MountedPayloadPath      = $mountedPayloadPath
