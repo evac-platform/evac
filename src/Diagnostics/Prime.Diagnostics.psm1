@@ -258,10 +258,13 @@ function Start-PrimeDiagnosticShell {
     .DESCRIPTION
     Starts a separate process through the supported launcher in NoTui mode,
     giving it a freshly initialized PlatformContext and command catalog. It
-    waits for exit before returning to the TUI.
+    waits for exit before returning to the TUI unless NoWait is requested.
     #>
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$PlatformContext)
+    param (
+        [Parameter(Mandatory)][object]$PlatformContext,
+        [switch]$NoWait
+    )
 
     $systemRoot = [string]$env:SystemRoot
     if ([string]::IsNullOrWhiteSpace($systemRoot)) {
@@ -288,16 +291,16 @@ function Start-PrimeDiagnosticShell {
             '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $launcher),
             '-NoTui') `
         -WorkingDirectory $platformRoot `
-        -WindowStyle Normal -Wait -PassThru -ErrorAction Stop
+        -WindowStyle Normal -Wait:(-not $NoWait) -PassThru -ErrorAction Stop
     return [pscustomobject][ordered]@{
         Shell = 'Windows PowerShell'
         ProcessId = $process.Id
-        ExitCode = $process.ExitCode
+        ExitCode = $(if (-not $NoWait) { $process.ExitCode })
         ExecutablePath = $executable
         ContextAvailable = $true
         ContextMode = 'FreshLauncherContext'
         ParentSessionId = [string]$PlatformContext.SessionId
-        ReturnedToTui = $true
+        ReturnedToTui = -not $NoWait
         LauncherPath = $launcher
     }
 }

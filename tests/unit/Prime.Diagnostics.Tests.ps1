@@ -115,6 +115,22 @@ Describe 'Prime.Diagnostics' {
             }
     }
 
+    It 'opens the contextual taskbar shell without blocking its caller' {
+        Mock -ModuleName Prime.Diagnostics Test-Path { $true }
+        Mock -ModuleName Prime.Diagnostics Start-Process { [pscustomobject]@{ Id = 5252 } }
+        $root = Join-Path $TestDrive 'EVAC'
+        $context = [pscustomobject]@{ PlatformRoot = $root; SessionId = 'ScoutTaskbar' }
+        $result = Start-PrimeDiagnosticShell -PlatformContext $context -NoWait
+        $result.ProcessId | Should -Be 5252
+        $result.ExitCode | Should -BeNullOrEmpty
+        $result.ReturnedToTui | Should -BeFalse
+        $result.ContextMode | Should -Be 'FreshLauncherContext'
+        Should -Invoke -ModuleName Prime.Diagnostics Start-Process -Times 1 -Exactly -ParameterFilter {
+            -not $Wait -and $ArgumentList -contains '-NoTui' -and $ArgumentList -contains '-NoExit' -and
+                $WorkingDirectory -eq $root
+        }
+    }
+
     It 'opens Command Prompt and waits so exit returns to the TUI' {
         Mock -ModuleName Prime.Diagnostics Test-Path { $true }
         Mock -ModuleName Prime.Diagnostics Start-Process {
