@@ -784,7 +784,7 @@ function Invoke-PrimeWifiAssociation {
         }
         $xml = '<?xml version="1.0"?><WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"><name>' + $escapedSsid + '</name><SSIDConfig><SSID><hex>' + $ssidHex + '</hex><name>' + $escapedSsid + '</name></SSID><nonBroadcast>false</nonBroadcast></SSIDConfig><connectionType>ESS</connectionType><connectionMode>manual</connectionMode><MSM><security>' + $security + '</security></MSM></WLANProfile>'
         [IO.File]::WriteAllText($profilePath, $xml, [Text.Encoding]::UTF8)
-        $addOutput = @(& $netsh.Source 'wlan' 'add' `
+        $addOutput = @(& $netsh.Source 'wlan' 'add' 'profile' `
                 "filename=$profilePath" 'user=current' 2>&1)
         if ($LASTEXITCODE -ne 0) {
             throw "Wi-Fi profile creation failed: $(@($addOutput) -join ' ')"

@@ -2,6 +2,7 @@
 [CmdletBinding(DefaultParameterSetName='Connect')]
 param(
     [Parameter(ParameterSetName='List',Mandatory)][switch]$List,
+    [Parameter(ParameterSetName='Interactive',Mandatory)][switch]$Interactive,
     [Parameter(ParameterSetName='Connect',Mandatory)][ValidateNotNullOrEmpty()][string]$Ssid,
     [Parameter(ParameterSetName='Connect')][Security.SecureString]$Passphrase,
     [Parameter(ParameterSetName='Connect')][switch]$OpenNetwork
@@ -28,7 +29,23 @@ $context = [pscustomobject]@{
     Environment = [pscustomobject]@{ IsWinPE = $true }
 }
 $wlan = Install-PrimeWlanStack -PlatformContext $context
+if ($wlan.State -eq 'NotIncluded') {
+    $service = Get-Service -Name 'WlanSvc' -ErrorAction SilentlyContinue
+    if ($null -ne $service) {
+        if ($service.Status -ne 'Running') {
+            $service.Start()
+            $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(10))
+        }
+        $wlan.State = 'Native'
+    }
+}
 $scan = Invoke-PrimeWifiDiscovery
+if (-not $scan.Available -and $wlan.State -eq 'Native') {
+    $nativeScan = Get-PrimeWifiNetwork
+    if ($nativeScan.Available) {
+        $scan = [pscustomobject]@{Available=$true;CapabilityReason='NativeWlan';Networks=$nativeScan.Networks;Error=$null}
+    }
+}
 if ($List) {
     [pscustomobject]@{
         BundleState = $wlan.State
@@ -42,6 +59,26 @@ if ($List) {
 }
 if (-not $scan.Available) {
     throw ('Wi-Fi unavailable: {0}; bundle: {1}. {2}' -f $scan.CapabilityReason,$wlan.State,$scan.Error)
+}
+if ($Interactive) {
+    $networks = @($scan.Networks | Where-Object {
+        $_ -and $_ -notmatch '[\x00-\x1F\x7F]' -and [Text.Encoding]::UTF8.GetByteCount($_) -le 32
+    })
+    if ($networks.Count -eq 0) {
+        throw 'No networks found. Run Automatic Driver Recovery if the adapter is missing, then try again.'
+    }
+    for ($i=0; $i -lt $networks.Count; $i++) { Write-Host ('{0}. {1}' -f ($i+1),$networks[$i]) }
+    $choice = Read-Host 'Network number (Enter cancels)'
+    if ([string]::IsNullOrWhiteSpace($choice)) { return }
+    [int]$selection = 0
+    if (-not [int]::TryParse($choice,[ref]$selection) -or $selection -lt 1 -or $selection -gt $networks.Count) {
+        throw 'Choose one of the listed network numbers.'
+    }
+    $Ssid = $networks[$selection-1]
+    $security = Read-Host 'Security: Enter = WPA2-Personal, O = open, Q = cancel'
+    if ($security -eq 'q') { return }
+    if ($security -eq 'o') { $OpenNetwork = $true }
+    elseif (-not [string]::IsNullOrWhiteSpace($security)) { throw 'Choose WPA2-Personal or open.' }
 }
 if (-not $OpenNetwork) {
     if (-not $PSBoundParameters.ContainsKey('Passphrase')) {

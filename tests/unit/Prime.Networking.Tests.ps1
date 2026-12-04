@@ -547,6 +547,30 @@ Describe 'Prime.Networking' {
         }
     }
 
+    It 'uses the full add profile command before requesting association' {
+        $runner = Join-Path $TestDrive 'netsh-fixture.ps1'
+        @'
+$words = $args -join ' '
+if ($words -like 'wlan add profile filename=* user=current') {
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'profile-added'),'yes')
+    $global:LASTEXITCODE = 0
+}
+elseif ($words -eq 'wlan connect name=LabTest ssid=LabTest' -and
+        (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'profile-added'))) {
+    $global:LASTEXITCODE = 0
+    'Request accepted'
+}
+else {
+    $global:LASTEXITCODE = 1
+    'Unexpected netsh arguments'
+}
+'@ | Set-Content -LiteralPath $runner
+        Mock -ModuleName Prime.Networking Get-Command { [pscustomobject]@{Source=(Join-Path $TestDrive 'netsh-fixture.ps1')} } -ParameterFilter { $Name -eq 'netsh.exe' }
+        $result = Invoke-PrimeWifiAssociation -Ssid 'LabTest'
+        $result.Succeeded | Should -BeTrue
+    }
+
+
     It 'reports an unavailable WLAN stack without attempting association' {
         InModuleScope Prime.Networking {
             Mock Invoke-PrimePnpRediscovery { [pscustomobject]@{Succeeded=$true} }
