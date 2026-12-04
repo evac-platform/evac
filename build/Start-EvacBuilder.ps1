@@ -377,7 +377,8 @@ function Update-UsbList {
     foreach ($c in $script:usbCandidates) {
         [void]$cmbUsb.Items.Add($c.Display)
     }
-    if ($cmbUsb.Items.Count -gt 0) { $cmbUsb.SelectedIndex = 0 }
+    # A refresh invalidates the previous selection; require a fresh choice.
+    $cmbUsb.SelectedIndex = -1
 }
 
 function Select-Folder([System.Windows.Forms.TextBox]$target) {

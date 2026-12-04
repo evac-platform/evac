@@ -128,7 +128,7 @@ runs before any platform module loads). The runtime tests assert no runtime modu
 Future media use `EVAC-Scout-1.2.X.wim` and `.iso`. Increment X for a new build;
 small revisions of that build append Y, for example `EVAC-Scout-1.2.0.1.iso`.
 The current Scout source version is **1.3.0** (release `scout-v1.3.0`,
-minimum Builder 1.2.7). The Builder 1.2.7 installer includes this baseline;
+minimum Builder 1.2.7). The Builder 1.2.8 installer includes this baseline;
 older Builders keep their compatible script set until upgraded.
 Qualification media have used **1.2.2**, **1.2.2.1** and **1.2.2.2**; see the
 [VHDX progress fix qualification](qualification/2026-12-02-vhdx-progress-overflow.md)
@@ -142,7 +142,7 @@ planning/review does not increment it. Builder default media names and CLI
 default output paths use this configured version.
 
 EVAC Builder has its own version in `build/BuilderVersion.psd1` (currently
-**1.2.7**, three parts only).
+**1.2.8**, three parts only).
 It names `EVAC-Builder-<version>-x64.msi`, the
 setup EXE, the `builder-v<version>` release tag and the window title, and it is
 bumped only for Builder releases, independently of `Platform.Version`. Runtime/provenance version and artifact

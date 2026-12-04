@@ -16,4 +16,4 @@ from local licensed Windows ADK and WinPE inputs.
   verification reads. Full read-back verification remains mandatory. Actual
   throughput depends on the device and workload.
 
-Install [EVAC Builder 1.2.7](builder-v1.2.7.md) before applying the script update.
+Install [EVAC Builder 1.2.8](builder-v1.2.8.md) before applying the script update.

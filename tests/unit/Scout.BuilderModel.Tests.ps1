@@ -56,6 +56,42 @@ Describe 'Scout.BuilderModel' {
         }
     }
 
+    Context 'USB candidate inventory' -Skip:($env:OS -ne 'Windows_NT') {
+        BeforeEach {
+            Mock -ModuleName Scout.BuilderModel Get-Disk {
+                [pscustomobject]@{Number=0;BusType='SATA';FriendlyName='Internal';Size=32GB;IsSystem=$true;IsBoot=$true}
+                [pscustomobject]@{Number=8;BusType='USB';FriendlyName='USB fixture';Size=32GB;IsSystem=$false;IsBoot=$false}
+            }
+            Mock -ModuleName Scout.BuilderModel Get-Partition { [pscustomobject]@{ DriveLetter='E' } }
+            Mock -ModuleName Scout.BuilderModel Get-Volume { [pscustomobject]@{ FileSystemLabel='Rescue';FileSystem='FAT32' } }
+        }
+
+        It 'returns a flat list with exactly one candidate' {
+            $rows = @(Get-ScoutBuilderUsbCandidate)
+            $rows.Count | Should -Be 1
+            $rows[0].DriveLetter | Should -Be 'E'
+            $rows[0].DiskNumber | Should -Be 8
+            $rows[0].Display | Should -Match 'USB fixture'
+            Should -Invoke -ModuleName Scout.BuilderModel Get-Partition -Exactly -Times 1 -ParameterFilter { $DiskNumber -eq 8 }
+        }
+
+        It 'keeps multiple USB volumes as separately selectable rows' {
+            Mock -ModuleName Scout.BuilderModel Get-Partition {
+                [pscustomobject]@{ DriveLetter='E' }
+                [pscustomobject]@{ DriveLetter='F' }
+            }
+            $rows = @(Get-ScoutBuilderUsbCandidate)
+            $rows.Count | Should -Be 2
+            $rows[0].DriveLetter | Should -Be 'E'
+            $rows[1].DriveLetter | Should -Be 'F'
+        }
+
+        It 'returns no placeholder row when no eligible USB volumes are present' {
+            Mock -ModuleName Scout.BuilderModel Get-Volume {}
+            @(Get-ScoutBuilderUsbCandidate).Count | Should -Be 0
+        }
+    }
+
     Context 'Test-ScoutBuilderRequest' {
         It 'accepts a complete request' {
             $r = Test-ScoutBuilderRequest -SourceWim $script:wim -OutputFolder $script:out -BaseName 'EVAC-Scout-1'

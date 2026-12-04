@@ -279,7 +279,9 @@ function Get-ScoutBuilderUsbCandidate {
                 })
         }
     }
-    , @($results)
+    # Materialize the generic list and emit each candidate. Windows PowerShell
+    # can fail to bind @($results), and callers already collect pipeline output.
+    $results.ToArray()
 }
 
 function Copy-ScoutIsoToUsb {

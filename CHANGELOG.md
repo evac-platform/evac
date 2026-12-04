@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## Builder 1.2.8 -- 2026-12-04
+
+- Fix the Windows PowerShell USB dropdown enumeration and require the user
+  to choose a fresh target after a refresh. Copy confirmations, FAT32 checks,
+  and the no-format policy are unchanged.
+
 ## Scout 1.3.0 and Builder 1.2.7 -- 2026-12-04
 
 - Restore the original WinPE startup path, show Prime first, and reserve

@@ -6,9 +6,9 @@ The 1.2.6 release adds `EVAC-Builder.exe` as the installed Windows
 launcher. It starts the existing UI in Windows PowerShell 5.1 without a console,
 with no elevation request or change to payload/build process ownership.
 
-EVAC Builder 1.2.7 is the Windows setup/MSI application. Scout scripts 1.3.0
+EVAC Builder 1.2.8 is the Windows setup/MSI application. Scout scripts 1.3.0
 are independently versioned and require Builder 1.2.7 or newer.
-See the [release guide](../docs/releases/builder-v1.2.7.md),
+See the [release guide](../docs/releases/builder-v1.2.8.md),
 [build design](../docs/build.md) and [current roadmap](../docs/roadmap.md).
 
 - `Start-EvacBuilder.ps1`: the existing WinForms Builder shell. It loads shell
