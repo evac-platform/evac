@@ -70,9 +70,9 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 
 ## Current releases
 
-- **EVAC Builder 1.2.7:** Windows setup EXE and Builder-only MSI with Scout
+- **EVAC Builder 1.2.8:** Windows setup EXE and Builder-only MSI with Scout
   1.3.0 as the baseline. Confirmed Scout builds fetch and verify Explorer++
-  from upstream at build time. See the [Builder release guide](docs/releases/builder-v1.2.7.md).
+  from upstream at build time. See the [Builder release guide](docs/releases/builder-v1.2.8.md).
 - **Scout scripts 1.3.0:** an independently versioned release ZIP requiring
   Builder 1.2.7 or newer. Adds the WinPE taskbar, Explorer++ Browse Files,
   improved console rendering, and VHDX restore I/O changes. See the
