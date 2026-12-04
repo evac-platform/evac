@@ -601,7 +601,15 @@ function Invoke-PrimeTuiAutomaticDriverRecovery {
             }
             $State.NextConnectivityRefreshAtUtc = [DateTime]::UtcNow
             $lines.Add("Network state: $($network.Data.Connectivity.State)")
-            $lines.Add("Timestamps trusted: $($network.Data.Time.TimestampsTrusted)")
+            $trustProperty = if ($null -ne $network.Data.Time) {
+                $network.Data.Time.PSObject.Properties['TimestampsTrusted']
+            }
+            if ($null -eq $trustProperty) {
+                $lines.Add('Timestamps trusted: Not checked (no time synchronization result).')
+            }
+            else {
+                $lines.Add("Timestamps trusted: $([bool]$trustProperty.Value)")
+            }
             $State.LastOperationResult = [pscustomobject]@{
                 Name='LastRecovery'; Status='OK'
                 Detail="$($network.Data.Device) NET=$($network.Data.Connectivity.State)"

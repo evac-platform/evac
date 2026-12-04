@@ -1493,6 +1493,35 @@ Describe 'Prime.Tui' {
         }
     }
 
+    It 'keeps automatic driver recovery open when a recovered NIC is offline' {
+        InModuleScope Prime.Tui {
+            Mock Read-Host { '' }
+            Mock Write-Host {}
+            Mock Invoke-PrimeCommand {
+                switch ($Name) {
+                    'drivers.auto.recover' {
+                        [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{
+                            Status='Succeeded';TargetCount=1;RecoveredCount=1;FailedCount=0
+                            Devices=@([pscustomobject]@{State='Recovered';Target=[pscustomobject]@{
+                                FriendlyName='Intel AX210';InstanceId='PCI\WIFI';Category='Network'}
+                                Candidates=@();Attempts=@()})}}
+                    }
+                    'network.recover' {
+                        [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{
+                            Device='Intel AX210';AfterInventory=[pscustomobject]@{Adapters=@()}
+                            Connectivity=[pscustomobject]@{State='OFFLINE'};Time=$null}}
+                    }
+                    default { throw "Unexpected command $Name" }
+                }
+            }
+            $state=New-PrimeTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[Guid]::NewGuid()})
+            [void](Invoke-PrimeTuiAutomaticDriverRecovery -State $state)
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            ($state.CurrentViewModel.Lines -join ' ') | Should -Match 'Timestamps trusted: Not checked'
+            $state.NetworkConnectivity.State | Should -Be 'OFFLINE'
+        }
+    }
+
     It 'does nothing when the technician declines the automatic driver search' {
         InModuleScope Prime.Tui {
             Mock Read-Host { 'n' }
