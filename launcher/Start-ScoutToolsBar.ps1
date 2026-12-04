@@ -161,7 +161,11 @@ try {
         catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,'EVAC Scout') }
     } $chromiumAvailable
     Add-ScoutStartItem 'PowerShell' {
-        try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile' -ErrorAction Stop }
+        try {
+            Import-Module (Join-Path $platformRoot 'src/Diagnostics/Prime.Diagnostics.psd1') -ErrorAction Stop
+            $shellContext = [pscustomobject]@{ PlatformRoot = $platformRoot; SessionId = 'ScoutTaskbar' }
+            Prime.Diagnostics\Start-PrimeDiagnosticShell -PlatformContext $shellContext -NoWait | Out-Null
+        }
         catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,'EVAC Scout') }
     }
     Add-ScoutStartItem 'Command Prompt' {

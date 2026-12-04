@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## Scout 1.3.1 -- 2026-12-04
+
+- Open the contextual EVAC Prime PowerShell from the Scout taskbar,
+  with Prime commands loaded, without blocking the taskbar.
+
 ## Builder 1.2.8 -- 2026-12-04
 
 - Fix the Windows PowerShell USB dropdown enumeration and require the user
