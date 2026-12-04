@@ -73,3 +73,20 @@ entries and the `netsh wlan` helper, then starts `NativeWifiP`, `EapHost` and
    prepared before any network driver loads and the device is restarted after a
    load; confirm on hardware that the AX210 starts.
 4. Record build skew effects between WinPE 26100.1 and the host build.
+
+## Connecting from a Scout PowerShell session
+
+Boot the Wi-Fi-enabled ISO and load the Wi-Fi adapter driver if Scout has not
+already loaded it. The launcher can list networks or request a connection
+without rerunning the driver-recovery menu:
+
+```powershell
+& 'X:\EVAC\launcher\Connect-ScoutWifi.ps1' -List
+& 'X:\EVAC\launcher\Connect-ScoutWifi.ps1' -Ssid 'My network'
+netsh wlan show interfaces
+```
+
+The connection command prompts securely for a WPA2-Personal passphrase. Scripts
+may supply a SecureString with the Passphrase parameter, or use OpenNetwork for
+an explicitly open network. The command reports a submitted request; check the
+interface status and IP configuration to confirm association and DHCP.
