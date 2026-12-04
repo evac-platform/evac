@@ -251,7 +251,9 @@ function Write-PrimeLog {
         [ValidatePattern('^[A-Za-z0-9._-]+$')]
         [string]$Component = 'Platform',
 
-        [Nullable[Guid]]$OperationId
+        [Nullable[Guid]]$OperationId,
+
+        [switch]$NoConsole
     )
 
     if (-not $script:LoggingState.Initialized) {
@@ -290,11 +292,13 @@ function Write-PrimeLog {
         ProcessId = $PID
     }
 
-    switch ($Level) {
-        'Warning' { Write-Host $line -ForegroundColor Yellow }
-        'Error' { Write-Host $line -ForegroundColor Red }
-        'Debug' { Write-Host $line -ForegroundColor DarkGray }
-        default { Write-Host $line }
+    if (-not $NoConsole -or $Level -in @('Warning', 'Error')) {
+        switch ($Level) {
+            'Warning' { Write-Host $line -ForegroundColor Yellow }
+            'Error' { Write-Host $line -ForegroundColor Red }
+            'Debug' { Write-Host $line -ForegroundColor DarkGray }
+            default { Write-Host $line }
+        }
     }
 
     try {

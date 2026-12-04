@@ -1,20 +1,41 @@
+function Select-PrimeTuiVhdxCaptureFolder {
+    param([Parameter(Mandatory)][object]$State)
+
+    Write-Host 'Looking for VHDX captures in EvacVhdxCaptures at the top of each drive...'
+    $discovery = Get-PrimeTuiDeploymentDiscoveryParameters -State $State
+    $result = Prime.Commands\Invoke-PrimeCommand -Name restore.vhdx.images -Context $State.PlatformContext -Parameters $discovery
+    if ($result.Status -ne 'Succeeded') { throw ($result.Errors.Message -join '; ') }
+    $choices = @($result.Data | Where-Object { $null -ne $_ } | ForEach-Object {
+        [pscustomobject]@{ Label = $_.CaptureSetPath; Value = $_.CaptureSetPath }
+    })
+    if ($choices.Count -eq 0) {
+        return
+    }
+    return Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Capture set number'
+}
+
+
 function Invoke-PrimeTuiVhdxRestore {
     [CmdletBinding()]param([Parameter(Mandatory)]$State)
     $State.CurrentPageId='restore-vhdx';$status='Cancelled';$lines=@('VHDX restore cancelled. No disk was written.')
     $completionAction='Stay';$verifiedRestore=$false
     try{
-        $result=Prime.Commands\Invoke-PrimeCommand -Name restore.vhdx.images -Context $State.PlatformContext
-        if($result.Status -ne 'Succeeded'){throw ($result.Errors.Message -join '; ')}
-        $images=@($result.Data | Where-Object {$null -ne $_})
-        if($images.Count){$root=[string](Select-PrimeTuiRestoreChoice -Choices @($images | ForEach-Object {[pscustomobject]@{Label=$_.CaptureSetPath;Value=$_.CaptureSetPath}}) -Prompt 'Capture set number' -EmptyMessage 'No capture sets were found.')}
-        else{$root=([string](Read-Host 'No capture sets discovered. Capture set folder (blank cancels)')).Trim();if(-not $root){return $State}}
+        $root = Select-PrimeTuiVhdxCaptureFolder -State $State
+        if (-not $root) {
+            $lines = @('No capture sets found in the top-level EvacVhdxCaptures folder.',
+                'Connect your capture drive, press S in Deployment, and reopen VHDX restore.')
+            return $State
+        }
         $result=Prime.Commands\Invoke-PrimeCommand -Name restore.vhdx.sources -Context $State.PlatformContext -Parameters @{CaptureSetPath=$root}
         if($result.Status -ne 'Succeeded'){throw ($result.Errors.Message -join '; ')}
-        $file=[string](Select-PrimeTuiRestoreChoice -Choices @($result.Data | ForEach-Object {[pscustomobject]@{Label=('{0}: {1:N2} GiB, {2}, {3}-byte sectors' -f $_.FileName,($_.SizeBytes/1GB),$_.PartitionStyle,$_.LogicalSectorSize);Value=$_.FileName}}) -Prompt 'Captured disk number' -EmptyMessage 'No verified captured disks found.')
-        $result=Prime.Commands\Invoke-PrimeCommand -Name restore.vhdx.targets -Context $State.PlatformContext -Parameters @{CaptureSetPath=$root;ImageFileName=$file}
+        $file=[string](Select-PrimeTuiRestoreChoice -Choices @($result.Data | ForEach-Object {[pscustomobject]@{Label=('{0}: {1:N2} GiB, {2}, {3}-byte sectors' -f $_.FileName,($_.SizeBytes/1GB),$_.PartitionStyle,$_.LogicalSectorSize);Value=$_.FileName}}) -Prompt 'Captured disk number' -SingleChoiceLabel 'captured disk' -EmptyMessage 'No verified captured disks found.')
+        $targets = Get-PrimeTuiDeploymentDiscoveryParameters -State $State
+        $targets.CaptureSetPath = $root
+        $targets.ImageFileName = $file
+        $result=Prime.Commands\Invoke-PrimeCommand -Name restore.vhdx.targets -Context $State.PlatformContext -Parameters $targets
         if($result.Status -ne 'Succeeded'){throw ($result.Errors.Message -join '; ')}
         foreach($excluded in @($result.Data.ExcludedDisks)){Write-Host ('Excluded disk {0}: {1}' -f $excluded.DiskNumber,$excluded.Reason)}
-        $targetId=[string](Select-PrimeTuiRestoreChoice -Choices @($result.Data.Disks | ForEach-Object {[pscustomobject]@{Label=('Disk {0}, {1}, {2:N2} GiB, ID {3}; {4} partition(s)' -f $_.Disk.DiskNumber,$_.Disk.FriendlyName,($_.Disk.SizeBytes/1GB),$_.Disk.StableId,@($_.Partitions).Count);Value=$_.Disk.StableId}}) -Prompt 'Destination disk number' -EmptyMessage 'No safe matching-capacity destination disks are available.')
+        $targetId=[string](Select-PrimeTuiRestoreChoice -Choices @($result.Data.Disks | ForEach-Object {[pscustomobject]@{Label=('Disk {0}, {1}, {2:N2} GiB, ID {3}; {4} partition(s)' -f $_.Disk.DiskNumber,$_.Disk.FriendlyName,($_.Disk.SizeBytes/1GB),$_.Disk.StableId,@($_.Partitions).Count);Value=$_.Disk.StableId}}) -Prompt 'Destination disk number' -SingleChoiceLabel 'destination disk' -EmptyMessage 'No safe matching-capacity destination disks are available.')
         $result=Prime.Commands\Invoke-PrimeCommand -Name restore.vhdx.plan -Context $State.PlatformContext -Parameters @{CaptureSetPath=$root;ImageFileName=$file;TargetDiskStableId=$targetId}
         if($result.Status -ne 'Succeeded'){throw ($result.Errors.Message -join '; ')}
         $plan=$result.Data

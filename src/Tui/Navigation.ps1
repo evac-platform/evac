@@ -69,7 +69,7 @@ function Invoke-PrimeTuiAction {
     param (
         [Parameter(Mandatory)][object]$State,
         [Parameter(Mandatory)]
-        [ValidateSet('Up', 'Down', 'Open', 'Home', 'Refresh', 'Quit', 'Details')]
+        [ValidateSet('Up', 'Down', 'Open', 'Home', 'Refresh', 'ScanDrives', 'Quit', 'Details')]
         [string]$Action
     )
 
@@ -97,6 +97,7 @@ function Invoke-PrimeTuiAction {
                 'boot-repair' = 'Invoke-PrimeTuiBootRepairPlan'
                 layout = 'Invoke-PrimeTuiLayoutPlan'
                 browser = 'Invoke-PrimeTuiBrowser'
+                'browse-files' = 'Invoke-PrimeTuiBrowseFiles'
             }
             if ($workflows.ContainsKey([string]$page.Id)) {
                 try { return & $workflows[[string]$page.Id] -State $State }
@@ -119,7 +120,16 @@ function Invoke-PrimeTuiAction {
             Set-PrimeTuiStateValue $State 'LastLoad' $null
             return $State
         }
+        'ScanDrives' {
+            if ((Get-PrimeTuiPropertyValue $State 'MenuId' 'root') -ne 'menu-deployment') { return $State }
+            Start-PrimeTuiDriveScan -State $State
+            return Open-PrimeTuiMenu -State $State -MenuId 'menu-deployment'
+        }
         'Refresh' {
+            if ((Get-PrimeTuiPropertyValue $State 'MenuId' 'root') -eq 'menu-deployment') {
+                $State.LastMessage = 'Press S to rescan drives.'
+                return $State
+            }
             $current = @($State.Pages | Where-Object Id -eq $State.CurrentPageId)
             if ($current.Count -eq 1 -and
                     [int](Get-PrimeTuiPropertyValue $current[0] 'CacheSeconds' 0) -gt 0) {

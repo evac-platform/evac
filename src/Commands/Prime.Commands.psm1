@@ -226,7 +226,7 @@ function Get-PrimeCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'platform.command-shell'; Phase = 'Tool'; Category = 'Platform'; Description = 'Open a contextual Command Prompt and return to the TUI when it exits.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.destinations'; Phase = 'Inventory'; Category = 'Diagnostics'; Description = 'Discover USB, SD, MMC, or non-system SCSI/SAS paths eligible for an analytics dump.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'analytics.dump'; Phase = 'Tool'; Category = 'Diagnostics'; Description = 'Collect read-only discovery and diagnostic command output at an explicitly selected external path.'; IsMutating = $false; Parameters = @('EvidenceDirectory','CommandName'); RequiredParameters = @('EvidenceDirectory') }
-        [pscustomobject][ordered]@{ Name = 'images.repositories'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Find repository markers at known locations on freshly inventoried local partitions without recursive scanning or mutation.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'images.repositories'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Find repository markers at known locations on local partitions without recursive scanning or mutation.'; IsMutating = $false; Parameters = @('Inventory'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'images.catalog'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Read the disposable image catalog from one explicit repository path without hashing or mutation.'; IsMutating = $false; Parameters = @('RepositoryPath'); RequiredParameters = @('RepositoryPath') }
         [pscustomobject][ordered]@{ Name = 'images.layout'; Phase = 'Inventory'; Category = 'Imaging'; Description = 'Read the validated layout document for one explicit available Image Set.'; IsMutating = $false; Parameters = @('RepositoryPath','ImageSetId'); RequiredParameters = @('RepositoryPath','ImageSetId') }
         [pscustomobject][ordered]@{ Name = 'operation.confirmation'; Phase = 'Validation'; Category = 'Safety'; Description = 'Create a content-bound confirmation challenge for an exact simulated plan.'; IsMutating = $false; Parameters = @('Plan'); RequiredParameters = @('Plan') }
@@ -237,9 +237,9 @@ function Get-PrimeCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'boot-repair.verify'; Phase = 'Verification'; Category = 'BootRepair'; Description = 'Verify stable targets, boot artifacts, and a Windows loader entry through read-only BCD enumeration.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'layout.verify'; Phase = 'Verification'; Category = 'Layout'; Description = 'Verify exact GPT partition order, sizes, types, filesystems, and WinRE visibility without mutation.'; IsMutating = $false; Parameters = @('VerificationPlan'); RequiredParameters = @('VerificationPlan') }
         [pscustomobject][ordered]@{ Name = 'capture.execute'; Phase = 'Execution'; Category = 'Capture'; Description = 'Execute an exactly confirmed, revalidated single-WIM capture plan with persisted checkpoints and bounded cancellation.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
-        [pscustomobject][ordered]@{Name='restore.vhdx.images';Phase='Inventory';Category='Restore';Description='Discover local VHDX capture sets without selecting a source.';IsMutating=$false;Parameters=@();RequiredParameters=@()}
+        [pscustomobject][ordered]@{Name='restore.vhdx.images';Phase='Inventory';Category='Restore';Description='List VHDX capture sets directly under the standard EvacVhdxCaptures folder on local drives.';IsMutating=$false;Parameters=@('Inventory');RequiredParameters=@()}
         [pscustomobject][ordered]@{Name='restore.vhdx.sources';Phase='Inventory';Category='Restore';Description='List verified capture-set disk choices.';IsMutating=$false;Parameters=@('CaptureSetPath');RequiredParameters=@('CaptureSetPath')}
-        [pscustomobject][ordered]@{Name='restore.vhdx.targets';Phase='Inventory';Category='Restore';Description='Inspect a selected VHDX read-only and list eligible targets.';IsMutating=$false;Parameters=@('CaptureSetPath','ImageFileName');RequiredParameters=@('CaptureSetPath','ImageFileName')}
+        [pscustomobject][ordered]@{Name='restore.vhdx.targets';Phase='Inventory';Category='Restore';Description='Inspect a selected VHDX read-only and list eligible targets.';IsMutating=$false;Parameters=@('CaptureSetPath','ImageFileName','Inventory');RequiredParameters=@('CaptureSetPath','ImageFileName')}
         [pscustomobject][ordered]@{Name='restore.vhdx.plan';Phase='Simulation';Category='Restore';Description='Review an explicitly selected same-capacity VHDX disk overwrite.';IsMutating=$false;Parameters=@('CaptureSetPath','ImageFileName','TargetDiskStableId');RequiredParameters=@('CaptureSetPath','ImageFileName','TargetDiskStableId')}
         [pscustomobject][ordered]@{Name='restore.vhdx.execute';Phase='Execution';Category='Restore';Description='Restore and verify a held VHDX logical disk after confirmation; keep the target offline.';IsMutating=$true;Parameters=@('Plan','Challenge','ConfirmedPlanId','ConfirmationText','CancellationToken');RequiredParameters=@('Plan','Challenge','ConfirmedPlanId','ConfirmationText')}
         [pscustomobject][ordered]@{ Name = 'capture.vhdx.inventory'; Phase = 'Inventory'; Category = 'Capture'; Description = 'Read-only whole-disk capture discovery and encryption assessment.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
@@ -258,9 +258,9 @@ function Get-PrimeCommandCatalog {
         [pscustomobject][ordered]@{ Name = 'storage.wipe.targets'; Phase = 'Inventory'; Category = 'Storage'; Description = 'List eligible disks for a quick partition clear and explain exclusions; never selects one.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'storage.wipe.plan'; Phase = 'Simulation'; Category = 'Storage'; Description = 'Review clearing the partitions of one explicitly selected disk, leaving it RAW.'; IsMutating = $false; Parameters = @('TargetDiskStableId'); RequiredParameters = @('TargetDiskStableId') }
         [pscustomobject][ordered]@{ Name = 'storage.wipe.execute'; Phase = 'Execution'; Category = 'Storage'; Description = 'Clear the confirmed disk partition layout in WinPE and verify it is RAW; does not zero every sector.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
-        [pscustomobject][ordered]@{ Name = 'restore.macrium.images'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read-only search of connected volumes for Macrium Reflect image files (.mrimg). Lists choices; never selects one.'; IsMutating = $false; Parameters = @(); RequiredParameters = @() }
+        [pscustomobject][ordered]@{ Name = 'restore.macrium.images'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read-only search of connected volumes for Macrium Reflect image files (.mrimg). Lists choices; never selects one.'; IsMutating = $false; Parameters = @('Inventory'); RequiredParameters = @() }
         [pscustomobject][ordered]@{ Name = 'restore.macrium.inspect'; Phase = 'Inventory'; Category = 'Restore'; Description = 'Read one explicitly selected .mrimg, check its index checksum and report its disk layout; Full also checks every data block.'; IsMutating = $false; Parameters = @('ImagePath','Full'); RequiredParameters = @('ImagePath') }
-        [pscustomobject][ordered]@{ Name = 'restore.macrium.targets'; Phase = 'Inventory'; Category = 'Restore'; Description = 'List the disks a .mrimg could be restored to, with the reason every other disk is excluded. Never selects a target.'; IsMutating = $false; Parameters = @('ImagePath'); RequiredParameters = @('ImagePath') }
+        [pscustomobject][ordered]@{ Name = 'restore.macrium.targets'; Phase = 'Inventory'; Category = 'Restore'; Description = 'List the disks a .mrimg could be restored to, with the reason every other disk is excluded. Never selects a target.'; IsMutating = $false; Parameters = @('ImagePath','Inventory'); RequiredParameters = @('ImagePath') }
         [pscustomobject][ordered]@{ Name = 'restore.macrium.plan'; Phase = 'Simulation'; Category = 'Restore'; Description = 'Plan restoring one .mrimg to one explicitly selected whole disk, listing every partition that will be destroyed.'; IsMutating = $false; Parameters = @('ImagePath','TargetDiskStableId'); RequiredParameters = @('ImagePath','TargetDiskStableId') }
         [pscustomobject][ordered]@{ Name = 'restore.macrium.execute'; Phase = 'Execution'; Category = 'Restore'; Description = 'Verify the image, erase the exactly confirmed disk, write the image partitions and partition table, and read every block back.'; IsMutating = $true; Parameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText'); RequiredParameters = @('Plan','Challenge','ConfirmedPlanId','ConfirmationText') }
         [pscustomobject][ordered]@{ Name='restore.efi.simulate';Phase='Simulation';Category='Restore';Description='Plan creating a missing EFI partition on the selected restore disk, using free space or a reviewed empty-Windows shrink.';IsMutating=$false;Parameters=@('TargetDiskStableId','TargetWindowsPartitionStableId','WindowsRoot','RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId','WindowsWillBeFormatted');RequiredParameters=@('TargetDiskStableId','TargetWindowsPartitionStableId','WindowsRoot','RepositoryDiskStableId','RepositoryPartitionStableId','RequiredWindowsBytes','ImageSetId') }
@@ -513,7 +513,7 @@ function Invoke-PrimeCommand {
     if($Name -like 'restore.vhdx.*'){
         try{
             $data=switch($Name){
-                'restore.vhdx.images' {Get-PrimeVhdxRestoreImages}
+                'restore.vhdx.images' {Get-PrimeVhdxRestoreImages @Parameters}
                 'restore.vhdx.sources' {@(Get-PrimeVhdxRestoreSources @Parameters)}
                 'restore.vhdx.targets' {Get-PrimeVhdxRestoreAssessment @Parameters}
                 'restore.vhdx.plan' {New-PrimeVhdxRestorePlan @Parameters}
@@ -568,13 +568,17 @@ function Invoke-PrimeCommand {
     if ($Name -like 'restore.macrium.*') {
         try {
             $data = switch ($Name) {
-                'restore.macrium.images' { @(Find-PrimeMacriumImageFile -Inventory (Get-PrimeFreshStorageInventory)) }
+                'restore.macrium.images' {
+                    $inventory = if ($Parameters.ContainsKey('Inventory')) { $Parameters.Inventory } else { Get-PrimeFreshStorageInventory }
+                    @(Find-PrimeMacriumImageFile -Inventory $inventory)
+                }
                 'restore.macrium.inspect' {
                     if ($Parameters.ContainsKey('Full') -and [bool]$Parameters.Full) { Test-PrimeMacriumImage -ImagePath $Parameters.ImagePath }
                     else { Get-PrimeMacriumImage -ImagePath $Parameters.ImagePath }
                 }
                 'restore.macrium.targets' {
-                    Get-PrimeMacriumRestoreTargets -Inventory (Get-PrimeFreshStorageInventory) -Image (Get-PrimeMacriumImage -ImagePath $Parameters.ImagePath)
+                    $inventory = if ($Parameters.ContainsKey('Inventory')) { $Parameters.Inventory } else { Get-PrimeFreshStorageInventory }
+                    Get-PrimeMacriumRestoreTargets -Inventory $inventory -Image (Get-PrimeMacriumImage -ImagePath $Parameters.ImagePath)
                 }
                 'restore.macrium.plan' {
                     New-PrimeMacriumRestorePlan -ImagePath $Parameters.ImagePath -TargetDiskStableId $Parameters.TargetDiskStableId -Inventory (Get-PrimeFreshStorageInventory)
@@ -1531,7 +1535,7 @@ function Invoke-PrimeCommand {
             }
         }
         'images.repositories' {
-            $inventory = Get-PrimeFreshStorageInventory
+            $inventory = if ($Parameters.ContainsKey('Inventory')) { $Parameters.Inventory } else { Get-PrimeFreshStorageInventory }
             $repositories = New-Object System.Collections.Generic.List[object]
             $warnings = New-Object System.Collections.Generic.List[string]
             foreach ($partition in @($inventory.Partitions)) {

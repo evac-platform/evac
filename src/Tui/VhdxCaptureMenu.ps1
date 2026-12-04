@@ -15,29 +15,35 @@ function Invoke-PrimeTuiVhdxCapture {
             $disk = $disks[$i]
             Write-Host ('{0}. Disk {1}: {2}; {3:N2} GiB; {4}; {5}; ID {6}' -f ($i+1),$disk.DiskNumber,$disk.FriendlyName,($disk.SizeBytes/1GB),$disk.PartitionStyle,$disk.BusType,$disk.StableId)
         }
-        $answer = ([string](Read-Host 'Source disk numbers from this list, separated by commas (blank cancels)')).Trim()
-        if (-not $answer) { return $State }
-        $selected = @()
-        foreach ($entry in @($answer.Split(','))) {
-            [int]$number = 0
-            if (-not [int]::TryParse($entry.Trim(), [ref]$number) -or $number -lt 1 -or $number -gt $disks.Count) { throw 'Select source numbers from the displayed list.' }
-            $selected += $disks[$number-1]
+        if ($disks.Count -eq 0) { throw 'No eligible source disks were found.' }
+        if ($disks.Count -eq 1) {
+            Write-Host 'One source disk is available. Verify it in the capture review before starting.'
+            $selected = @($disks[0])
+        } else {
+            $answer = ([string](Read-Host 'Source disk numbers from this list, separated by commas (blank cancels)')).Trim()
+            if (-not $answer) { return $State }
+            $selected = @()
+            foreach ($entry in @($answer.Split(','))) {
+                [int]$number = 0
+                if (-not [int]::TryParse($entry.Trim(), [ref]$number) -or $number -lt 1 -or $number -gt $disks.Count) { throw 'Select source numbers from the displayed list.' }
+                $selected += $disks[$number-1]
+            }
         }
         if (@($selected.StableId | Select-Object -Unique).Count -ne $selected.Count) { throw 'Select each source disk only once.' }
         $destinations = @($inventory.Partitions | Where-Object {
             $_.FileSystem -eq 'NTFS' -and $_.IsReadOnly -eq $false -and $_.ParentDiskStableId -notin @($selected.StableId) -and
             @($_.AccessPaths | Where-Object { $_ -match '^[A-Za-z]:\\$' }).Count -gt 0
         })
-        Write-Host 'Select a separate destination disk/partition. No partition will be formatted.'
-        for ($i=0; $i -lt $destinations.Count; $i++) {
-            $partition = $destinations[$i]
-            Write-Host ('{0}. Disk {1}, partition {2}, {3}; {4:N2} GiB free; ID {5}' -f ($i+1),$partition.DiskNumber,$partition.PartitionNumber,($partition.AccessPaths -join ', '),($partition.SizeRemainingBytes/1GB),$partition.StableId)
-        }
-        $answer = ([string](Read-Host 'Destination partition number from this list (blank cancels)')).Trim()
-        if (-not $answer) { return $State }
-        [int]$number = 0
-        if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $destinations.Count) { throw 'Select one displayed destination partition.' }
-        $destination = $destinations[$number-1]
+        Write-Host 'Capture needs a separate destination disk. No partition will be formatted.'
+        $choices = @($destinations | ForEach-Object {
+            [pscustomobject]@{
+                Label = ('Disk {0}, partition {1}, {2}; {3:N2} GiB free; ID {4}' -f $_.DiskNumber,$_.PartitionNumber,($_.AccessPaths -join ', '),($_.SizeRemainingBytes/1GB),$_.StableId)
+                Value = $_
+            }
+        })
+        try {
+            $destination = Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Destination partition number' -SingleChoiceLabel 'destination partition' -EmptyMessage 'No separate writable NTFS destination partition is available.'
+        } catch [OperationCanceledException] { return $State }
         $access = @($destination.AccessPaths | Where-Object { $_ -match '^[A-Za-z]:\\$' })
         if ($access.Count -ne 1) { throw 'Destination needs one unambiguous drive-root access path; use the command API for other mounts.' }
         $name = ([string](Read-Host 'Capture name, for example Laptop (blank cancels)')).Trim()
@@ -55,10 +61,15 @@ function Invoke-PrimeTuiVhdxCapture {
         Write-Host ''
         Write-Host ('REVIEW: {0} ({1})' -f $plan.Parameters.Name,$mode)
         foreach ($source in @($plan.Parameters.Sources)) {
+            $sourceDisk = @($selected | Where-Object StableId -eq $source.StableId)
+            if ($sourceDisk.Count -eq 1) {
+                Write-Host ('SOURCE: disk {0}, {1}' -f $sourceDisk[0].DiskNumber,$sourceDisk[0].FriendlyName)
+            }
             Write-Host ('SOURCE ID {0}: {1:N2} GiB, {2}, {3}, {4} partitions -> {5}' -f $source.StableId,($source.SizeBytes/1GB),$source.PartitionStyle,$source.BootRecommendation,@($source.Partitions).Count,$source.FileName)
             Write-Host ('  Original flags: offline={0}, read-only={1}; these will be restored.' -f $source.OriginalIsOffline,$source.OriginalIsReadOnly)
             Write-Host ('  Estimated VHDX payload: {0:N2} GiB' -f ($source.SparsePayloadBytes/1GB))
         }
+        Write-Host ('DESTINATION: disk {0}, partition {1}, {2}' -f $destination.DiskNumber,$destination.PartitionNumber,$access[0])
         Write-Host ('DESTINATION disk ID {0}, partition ID {1}' -f $plan.Parameters.DestinationDiskStableId,$plan.Parameters.DestinationPartitionStableId)
         Write-Host ('STAGING: '+$plan.Parameters.StagingPath)
         Write-Host ('FINAL:   '+$plan.Parameters.FinalPath)

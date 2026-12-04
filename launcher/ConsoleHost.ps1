@@ -32,7 +32,21 @@ function Import-PrimeLauncherNativeAssembly {
     catch { return $false }
 }
 
-function Set-PrimeConsoleMaximized {
+function Set-PrimeConsoleTitle {
+    [CmdletBinding()]
+    param($HostUI = $Host.UI)
+
+    try {
+        $raw = $HostUI.RawUI
+        if ($null -eq $raw) { return }
+        $raw.WindowTitle = 'EVAC Prime'
+    }
+    catch {
+        Write-Verbose "Unable to set the EVAC console title: $($_.Exception.Message)"
+    }
+}
+
+function Get-PrimeConsoleWindowHandle {
     [CmdletBinding()]
     param()
 
@@ -47,10 +61,24 @@ function Set-PrimeConsoleMaximized {
             $nativeType = 'Prime.ConsoleNativeMethods' -as [type]
         }
 
-        $windowHandle = $nativeType::GetConsoleWindow()
+        return $nativeType::GetConsoleWindow()
+    }
+    catch {
+        Write-Verbose "Unable to get the EVAC console handle: $($_.Exception.Message)"
+        return [IntPtr]::Zero
+    }
+}
+
+function Set-PrimeConsoleMaximized {
+    [CmdletBinding()]
+    param()
+
+    try {
+        $windowHandle = Get-PrimeConsoleWindowHandle
         if ($windowHandle -eq [IntPtr]::Zero) {
             return $false
         }
+        $nativeType = 'Prime.ConsoleNativeMethods' -as [type]
         [void]$nativeType::ShowWindow($windowHandle, 3)
         return $true
     }

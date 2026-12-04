@@ -133,6 +133,17 @@ namespace Prime.VhdxRestore {
         private Exception failure;
         private Stream source,target;
         private string expected;
+        // Explicit per-job sizing; parameterless callers retain 1 MiB requests.
+        public int WriteRequestMiB {get; private set;}
+        public int VerificationRequestMiB {get; private set;}
+        public CopyJob() : this(1,1) {}
+        public CopyJob(int writeRequestMiB,int verificationRequestMiB) {
+            ValidateRequestSize(writeRequestMiB);ValidateRequestSize(verificationRequestMiB);
+            WriteRequestMiB=writeRequestMiB;VerificationRequestMiB=verificationRequestMiB;
+        }
+        private static void ValidateRequestSize(int size) {
+            if(size!=1 && size!=4 && size!=8)throw new ArgumentOutOfRangeException("size","Request size must be 1, 4 or 8 MiB.");
+        }
         public bool Complete {get{return complete;}}
         public string Stage {get{return stage;}}
         public long CompletedBytes {get{return Interlocked.Read(ref bytes);}}
@@ -147,28 +158,31 @@ namespace Prime.VhdxRestore {
         private void CheckCancel(){if(cancel)throw new OperationCanceledException("Restore cancelled; destination is incomplete and must remain offline.");}
         private void FlushTarget(){FileStream disk=target as FileStream;if(disk!=null)disk.Flush(true);else target.Flush();}
         private static string Hex(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
-        private const int BlockSize=1024*1024,QueueDepth=4;
+        private const int BootPrefixSize=1024*1024,PipelineByteBudget=16*1024*1024;
+        // At most five buffers (the original default), including producer and
+        // consumer ownership, within 16 MiB per phase. Prefix + invalidation
+        // buffers add a fixed 2 MiB; phases never allocate pools concurrently.
         private sealed class Block{public byte[] Data;public int Count;public long Position;}
-        // Reads and hashes the next blocks of input on a helper thread while the
-        // calling thread consumes (writes or counts) the previous one. The hash is
-        // fed strictly in stream order before a block is handed over, so the digest
-        // covers exactly the bytes consumed. Any failure or cancellation on either
-        // side stops both and is rethrown here.
-        private void Pump(Stream input,HashAlgorithm hash,Action<byte[],int,long> consume){
-            BlockingCollection<Block> full=new BlockingCollection<Block>(QueueDepth);
-            BlockingCollection<byte[]> free=new BlockingCollection<byte[]>();
-            for(int i=0;i<QueueDepth+1;i++)free.Add(new byte[BlockSize]);
+        // Only the producer reads the input and only the consumer uses blocks
+        // after enqueue. The write phase hashes on the producer; read-back hashes
+        // on the consumer so SHA-256 can overlap the next destination read.
+        private void Pump(Stream input,int requestMiB,HashAlgorithm producerHash,Action<byte[],int,long> consume){
+            int blockSize=requestMiB*1024*1024;
+            int bufferCount=Math.Min(5,PipelineByteBudget/blockSize);
             Exception readFailure=null;
+            using(BlockingCollection<Block> full=new BlockingCollection<Block>(bufferCount-1))
+            using(BlockingCollection<byte[]> free=new BlockingCollection<byte[]>())
             using(CancellationTokenSource stop=new CancellationTokenSource()){
+                for(int i=0;i<bufferCount;i++)free.Add(new byte[blockSize]);
                 Thread reader=new Thread(delegate(){
                     try{
                         long position=0;
                         while(position<total){
                             CheckCancel();
                             byte[] buffer=free.Take(stop.Token);
-                            int count=(int)Math.Min(BlockSize,total-position);
+                            int count=(int)Math.Min(blockSize,total-position);
                             ReadExact(input,buffer,count);
-                            hash.TransformBlock(buffer,0,count,buffer,0);
+                            if(producerHash!=null)producerHash.TransformBlock(buffer,0,count,buffer,0);
                             Block block=new Block();block.Data=buffer;block.Count=count;block.Position=position;
                             full.Add(block,stop.Token);
                             position+=count;
@@ -190,14 +204,16 @@ namespace Prime.VhdxRestore {
             }
         }
         private void Run(){try{
-            byte[] prefix=new byte[BlockSize];
+            byte[] prefix=new byte[BootPrefixSize];
             source.Position=0;target.Position=0;stage="Writing";CheckCancel();
             // Invalidate primary boot/table metadata first. Commit the original
             // prefix only after the entire held source logical digest matches.
             target.Write(new byte[prefix.Length],0,prefix.Length);FlushTarget();
             using(SHA256 hash=SHA256.Create()){
-                Pump(source,hash,delegate(byte[] data,int count,long position){
-                    if(position==0)Array.Copy(data,prefix,count);else{target.Position=position;target.Write(data,0,count);}
+                Pump(source,WriteRequestMiB,hash,delegate(byte[] data,int count,long position){
+                    int held=position==0?BootPrefixSize:0;
+                    if(held!=0)Array.Copy(data,prefix,held);
+                    if(count>held){target.Position=position+held;target.Write(data,held,count-held);}
                     Interlocked.Exchange(ref bytes,position+count);
                 });
                 hash.TransformFinalBlock(new byte[0],0,0);
@@ -206,7 +222,11 @@ namespace Prime.VhdxRestore {
             CheckCancel();FlushTarget();target.Position=0;target.Write(prefix,0,prefix.Length);FlushTarget();
             stage="Verifying";Interlocked.Exchange(ref bytes,0);target.Position=0;
             using(SHA256 hash=SHA256.Create()){
-                Pump(target,hash,delegate(byte[] data,int count,long position){Interlocked.Exchange(ref bytes,position+count);});
+                Pump(target,VerificationRequestMiB,null,delegate(byte[] data,int count,long position){
+                    hash.TransformBlock(data,0,count,data,0);
+                    Interlocked.Exchange(ref bytes,position+count);
+                });
+                CheckCancel();
                 hash.TransformFinalBlock(new byte[0],0,0);VerifiedSha256=Hex(hash.Hash);
                 if(VerifiedSha256!=expected)throw new IOException("Destination logical read-back mismatch; disk must remain offline.");
             }

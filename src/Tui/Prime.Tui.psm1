@@ -21,6 +21,7 @@ foreach ($privateFile in @(
         'Navigation.ps1'
         'Rendering.ps1'
         'Foundation.ps1'
+        'DriveScan.ps1'
         'Host.ps1'
         'TimeMenu.ps1'
         'VhdxCaptureMenu.ps1'

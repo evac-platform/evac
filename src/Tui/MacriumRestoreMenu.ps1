@@ -12,12 +12,17 @@ function Select-PrimeTuiMacriumImage {
     A typed path is offered only when nothing was found. Blank cancels.
     #>
     param([Parameter(Mandatory)][object]$State)
-    Write-Host 'Searching connected drives for Macrium Reflect images (.mrimg)...'
-    $found = Prime.Commands\Invoke-PrimeCommand -Name restore.macrium.images -Context $State.PlatformContext
-    if ($found.Status -ne 'Succeeded') { throw ('The image search failed: ' + (Get-PrimeTuiMacriumFailure $found)) }
-    $files = @($found.Data)
+    $files = @()
+    try { $discovery = Get-PrimeTuiDeploymentDiscoveryParameters -State $State }
+    catch { Write-Host $_.Exception.Message; $discovery = $null }
+    if ($null -ne $discovery) {
+        Write-Host 'Searching connected drives for Macrium Reflect images (.mrimg)...'
+        $found = Prime.Commands\Invoke-PrimeCommand -Name restore.macrium.images -Context $State.PlatformContext -Parameters $discovery
+        if ($found.Status -ne 'Succeeded') { throw ('The image search failed: ' + (Get-PrimeTuiMacriumFailure $found)) }
+        $files = @($found.Data)
+    }
     if ($files.Count -eq 0) {
-        Write-Host 'No .mrimg files were found in the top folders of connected drives.'
+        if ($null -ne $discovery) { Write-Host 'No .mrimg files were found in the top folders of connected drives.' }
         $typed = ([string](Read-Host 'Full path of the .mrimg file (blank to cancel)')).Trim().Trim('"')
         if ([string]::IsNullOrWhiteSpace($typed)) { throw [OperationCanceledException]::new('No image was selected. Nothing was changed.') }
         return $typed
@@ -62,7 +67,9 @@ function Invoke-PrimeTuiMacriumRestore {
         Write-PrimeTuiMacriumImage -Image $image
         if (-not $image.IsSupported) { throw ('This image cannot be restored: ' + (@($image.UnsupportedReasons) -join ' ')) }
 
-        $targets = Prime.Commands\Invoke-PrimeCommand -Name restore.macrium.targets -Context $State.PlatformContext -Parameters @{ ImagePath = $image.ImagePath }
+        $targetParameters = Get-PrimeTuiDeploymentDiscoveryParameters -State $State
+        $targetParameters.ImagePath = $image.ImagePath
+        $targets = Prime.Commands\Invoke-PrimeCommand -Name restore.macrium.targets -Context $State.PlatformContext -Parameters $targetParameters
         if ($targets.Status -ne 'Succeeded') { throw ('Target disks could not be listed: ' + (Get-PrimeTuiMacriumFailure $targets)) }
         Write-Host ''
         Write-Host 'Which disk should receive the image? Everything on it will be erased.'
@@ -71,7 +78,7 @@ function Invoke-PrimeTuiMacriumRestore {
         $choices = @(@($targets.Data.Disks) | ForEach-Object {
                 [pscustomobject]@{ Label = ('{0}; {1}; {2}; serial {3}; {4} partition(s) now' -f $_.Description, $_.BusType, $_.PartitionStyle, $_.SerialNumber, $_.PartitionCount); Value = $_ }
             })
-        $disk = Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Disk number' -EmptyMessage ('No disk can receive this image (it needs {0}).' -f (Format-PrimeTuiRestoreSize $image.RequiredDiskBytes)) -Hints $hints
+        $disk = Select-PrimeTuiRestoreChoice -Choices $choices -Prompt 'Disk number' -SingleChoiceLabel 'destination disk' -EmptyMessage ('No disk can receive this image (it needs {0}).' -f (Format-PrimeTuiRestoreSize $image.RequiredDiskBytes)) -Hints $hints
 
         $planned = Prime.Commands\Invoke-PrimeCommand -Name restore.macrium.plan -Context $State.PlatformContext -Parameters @{ ImagePath = $image.ImagePath; TargetDiskStableId = $disk.StableId }
         if ($planned.Status -ne 'Succeeded') { throw ('The restore could not be planned: ' + (Get-PrimeTuiMacriumFailure $planned)) }

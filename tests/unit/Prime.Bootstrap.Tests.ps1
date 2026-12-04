@@ -70,9 +70,15 @@ Describe 'Prime.Bootstrap' {
             }
         }
 
+        $startupStages = New-Object 'System.Collections.Generic.List[int]'
+        $progress = {
+            param($Completed, $Label)
+            $startupStages.Add($Completed)
+        }.GetNewClosure()
         $contexts = @(Start-PrimePlatform `
                 -PlatformRoot $root `
-                -LauncherRoot $launcherRoot)
+                -LauncherRoot $launcherRoot -StartupProgress $progress)
+        ($startupStages -join ',') | Should -Be '1,2,3,4,5,6,7'
         $contexts.Count | Should -Be 1
         $context = $contexts[0]
 

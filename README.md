@@ -68,18 +68,15 @@ Ventoy on physical hardware and as ISOs in a disposable UEFI VM.
 - Prefer Windows PowerShell 5.1 compatibility unless a component documents a
   different runtime.
 
-## Current releases -- 2026-12-01
+## Current releases
 
-- **EVAC Builder 1.2.6:** Windows setup EXE and Builder-only MSI, with a prepared
-  Chromium bundle and license notices. A native launcher avoids the initial
-  PowerShell console, and healthy prerequisite details stay hidden. See the
-  [Builder release](docs/releases/builder-v1.2.6.md) and
-  [Windows qualification](docs/qualification/2026-12-01-builder-native-launcher.md).
-- **Scout scripts 1.2.2.2:** an independently versioned release ZIP requiring
-  Builder 1.2.4. It adds VHDX restore and stay/reboot/shutdown restore choices. Installed Builders verify the GitHub asset digest and per-file
-  hashes, then ask Apply/Later. The first live activation and legacy writable-data
-  migration passed; extended failure/concurrency qualification remains separate.
-  See [Builder qualification](docs/qualification/builder-script-roots.md).
+- **EVAC Builder 1.2.7:** Windows setup EXE and Builder-only MSI with Scout
+  1.3.0 as the baseline. Confirmed Scout builds fetch and verify Explorer++
+  from upstream at build time. See the [Builder release guide](docs/releases/builder-v1.2.7.md).
+- **Scout scripts 1.3.0:** an independently versioned release ZIP requiring
+  Builder 1.2.7 or newer. Adds the WinPE taskbar, Explorer++ Browse Files,
+  improved console rendering, and VHDX restore I/O changes. See the
+  [Scout release guide](docs/releases/scout-v1.3.0.md).
 - **Recovery media:** build your own WIM/optional ISO with licensed local inputs.
   A Builder or script release does not establish new WinPE boot or hardware
   qualification. Exact older media records remain in the [roadmap](docs/roadmap.md).
@@ -220,8 +217,8 @@ nonstandard ADK installation.
 Generated artifacts belong under `dist/` and are never committed. The canonical
 defaults are `dist/EVAC-Scout-<version>.wim` and, only when requested,
 `dist/EVAC-Scout-<version>.iso`. New builds use `1.2.X`; minor revisions use
-`1.2.X.Y`. Current Scout source is 1.2.2.2; the next full build is 1.2.3 (or
-1.2.2.3 for a minor revision). Names have no date or `-rN` suffix. Set the version in
+`1.2.X.Y` in the 1.2 series; the current Scout source is 1.3.0.
+Names have no date or `-rN` suffix. Set the version in
 `launcher/config.psd1` before building. After
 artifact verification and boot testing, deliver to explicitly chosen destinations
 and compare copy hashes against the local artifacts. Preserve captured images,

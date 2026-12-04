@@ -53,10 +53,7 @@ These rules apply to the entire repository.
 - User build numbering preference (2026-11-29): future builds use `1.2.X`,
   incrementing X for each new build; small revisions use `1.2.X.Y`, starting Y
   at 1 and incrementing it within that build. Current Scout source version is
-  1.2.2.2 (scripts release `scout-v1.2.2.2`, minimum Builder 1.2.4; VHDX restore
-  and restore completion power choices). Qualification media have used 1.2.2,
-  1.2.2.1 and 1.2.2.2. The next unused full build is 1.2.3 (or 1.2.2.3 for a
-  minor revision). The 1.3 line is reserved for the planned speed upgrades.
+  1.3.0 (scripts release `scout-v1.3.0`, minimum Builder 1.2.7).
 - EVAC Builder is versioned independently (decided 2026-11-30) in
   `build/BuilderVersion.psd1` (three parts, e.g. `1.2.0`; Windows Installer
   compares only three). It names the MSI/setup EXE, the `builder-v<version>`
@@ -78,7 +75,7 @@ These rules apply to the entire repository.
   plus the immediately preceding one in local `dist/`. Remove older local
   builds and their sidecars.
   On the home-server share, keep only the latest verified recovery ISO in the
-  root. Move superseded recovery ISOs into `WinPE Recovery - Old Builds` and
+  root. Move superseded recovery ISOs into `EVAC Test Builds` and
   retain them there. Verify the new ISO against `dist/` before moving the
   previous ISO out of the root. Copy to USB/removable drives only when the user
   explicitly requests it; do not treat disconnected USB delivery or cleanup as

@@ -107,6 +107,7 @@ function Get-ScoutBuildPayloadFiles {
         [Parameter(Mandatory)]
         [string]$RuntimeSourcePath,
         [string]$ChromiumRoot,
+        [string]$ExplorerPlusPlusRoot,
         [string]$WlanRoot
     )
 
@@ -115,6 +116,7 @@ function Get-ScoutBuildPayloadFiles {
             [pscustomobject]@{ Prefix = 'launcher'; Path = $LauncherPath }
             [pscustomobject]@{ Prefix = 'src'; Path = $RuntimeSourcePath }
         )
+    if ($ExplorerPlusPlusRoot) { $roots += [pscustomobject]@{Prefix='tools/explorerplusplus';Path=$ExplorerPlusPlusRoot} }
     if ($ChromiumRoot) { $roots += [pscustomobject]@{Prefix='tools/chromium';Path=$ChromiumRoot} }
     if ($WlanRoot) { $roots += [pscustomobject]@{Prefix='tools/wlan';Path=$WlanRoot} }
     foreach ($root in $roots) {
@@ -654,6 +656,7 @@ function New-ScoutImageBuildPlan {
         [string]$OutputIso,
 
         [string]$ChromiumRoot,
+        [string]$ExplorerPlusPlusRoot,
 
         [string]$WlanRoot,
 
@@ -897,9 +900,39 @@ function New-ScoutImageBuildPlan {
             throw 'The prepared WLAN package must be outside the disposable build workspace.'
         }
     }
+    $explorerPlusPlusPath = $null
+    if (-not [string]::IsNullOrWhiteSpace($ExplorerPlusPlusRoot)) {
+        $explorerPlusPlusPath = Resolve-ScoutImagePath -Path $ExplorerPlusPlusRoot -BasePath $platformPath
+        if (Test-ScoutImagePathWithin -Path $explorerPlusPlusPath -Directory $workPath) {
+            throw 'The prepared Explorer++ package must be outside the disposable build workspace.'
+        }
+        $manifestPath = Join-Path $explorerPlusPlusPath 'explorerplusplus-package.json'
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -ErrorAction Stop | ConvertFrom-Json
+        $tag = [string]$manifest.Tag
+        $upstream = 'https://github.com/derceg/explorerplusplus'
+        if ($tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$' -or
+                $manifest.ArchiveUrl -cne "$upstream/releases/download/$tag/explorerpp_x64.zip" -or
+                $manifest.SourceUrl -cne "$upstream/tree/$tag" -or
+                $manifest.ArchiveSha256 -notmatch '^[a-fA-F0-9]{64}$') {
+            throw 'Invalid Explorer++ package provenance. Prepare it from the official build download.'
+        }
+        $expectedNames = @('Explorer++.exe','License.txt','Readme.txt','explorerplusplus-package.json')
+        $actualExplorerFiles = @(Get-ChildItem -LiteralPath $explorerPlusPlusPath -Force -ErrorAction Stop)
+        if ($actualExplorerFiles.Count -ne $expectedNames.Count) { throw 'Unexpected Explorer++ package contents.' }
+        foreach ($entry in $actualExplorerFiles) {
+            if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                    $entry.Name -cnotin $expectedNames) { throw "Unexpected Explorer++ package entry: $($entry.Name)" }
+            if ($entry.Name -eq 'explorerplusplus-package.json') { continue }
+            $record = $manifest.Files.PSObject.Properties[$entry.Name]
+            if ($null -eq $record -or $record.Value -notmatch '^[a-fA-F0-9]{64}$' -or
+                    (Get-FileHash -LiteralPath $entry.FullName -Algorithm SHA256).Hash -ne $record.Value) {
+                throw "Explorer++ file does not match its recorded SHA-256: $($entry.Name)"
+            }
+        }
+    }
     $payloadFiles = @(Get-ScoutBuildPayloadFiles `
             -LauncherPath $launcherPath `
-            -RuntimeSourcePath $modulesPath -ChromiumRoot $chromiumPath -WlanRoot $wlanPath)
+            -RuntimeSourcePath $modulesPath -ChromiumRoot $chromiumPath -WlanRoot $wlanPath -ExplorerPlusPlusRoot $explorerPlusPlusPath)
 
     $optionalComponents = New-Object System.Collections.Generic.List[object]
     $componentNumber = 0
@@ -1157,6 +1190,7 @@ function New-ScoutImageBuildPlan {
         ModulePayloads          = $modulePayloads
         PayloadFiles            = $payloadFiles
         ChromiumRoot            = $chromiumPath
+        ExplorerPlusPlusRoot    = $explorerPlusPlusPath
         WlanRoot                = $wlanPath
         BuildIdentity           = $buildIdentity
         PayloadRelativePath     = $normalizedPayloadPath

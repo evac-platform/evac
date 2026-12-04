@@ -1,6 +1,20 @@
 # Changelog
 
 ## Unreleased
+
+## Scout 1.3.0 and Builder 1.2.7 -- 2026-12-04
+
+- Restore the original WinPE startup path, show Prime first, and reserve
+  taskbar space without stealing keyboard focus. Draw shortcuts on the last
+  visible console row.
+- Bundle verified Explorer++ from upstream in every confirmed Scout build.
+  Open it from the taskbar or Maintenance & Tools; no Explorer++ binary is
+  included in the Windows Builder installer or Scout scripts archive.
+- Scan deployment disks in the background, allow an explicit rescan, and
+  show confirmation directly when only one disk is eligible. Restore
+  verification and destructive-operation confirmations remain required.
+- Require Builder 1.2.7 or newer for Scout scripts 1.3.0.
+
 - Prebuild the C# helpers (VHDX capture, VHDX restore, Macrium reader, image read lease) into DLLs
   when the recovery image is assembled, so first use no longer compiles them in WinPE (about
   4-5x faster to load on a warm desktop). The runtime loads a DLL only when its manifest matches

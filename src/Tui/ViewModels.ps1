@@ -19,6 +19,7 @@ function Get-PrimeTuiPageDefinitions {
         [pscustomobject]@{ Id = 'time'; Title = 'Time & Date'; Command = 'platform.status'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'analytics'; Title = 'Dump Analytics'; Command = 'analytics.destinations'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'restore'; Title = 'Restore Windows Volume'; Command = 'restore.simulate'; Wired = $true; CacheSeconds = 0 }
+        [pscustomobject]@{ Id = 'browse-files'; Title = 'Browse Files'; Command = 'tools.browse-files'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'browser'; Title = 'Open Web Browser (Chromium)'; Command = 'tools.browser'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'restore-mrimg'; Title = 'Restore Macrium Reflect Image (.mrimg)'; Command = 'restore.macrium.images'; Wired = $true; CacheSeconds = 0 }
         [pscustomobject]@{ Id = 'wipe-disk'; Title = 'Wipe Disk (clear partitions)'; Command = 'storage.wipe.targets'; Wired = $true; CacheSeconds = 0 }
@@ -49,7 +50,7 @@ function Get-PrimeTuiMenuDefinitions {
         [pscustomobject]@{ Id = 'menu-system'; Title = 'System Information'
             Items = @('home', 'storage', 'network', 'diagnostics', 'providers', 'images', 'analytics') }
         [pscustomobject]@{ Id = 'menu-tools'; Title = 'Maintenance & Tools'
-            Items = @('boot-repair', 'drivers', 'time', 'browser', 'wipe-disk') }
+            Items = @('boot-repair', 'drivers', 'time', 'browser', 'wipe-disk', 'browse-files') }
     )
 }
 
@@ -162,6 +163,9 @@ function New-PrimeTuiState {
         LastMessage = $null
         LastOperationResult = $null
         NetworkConnectivity = $cachedConnectivity
+        DriveScan = $null
+        DriveInventory = $null
+        DriveScanStatus = 'Inactive'
         ConnectivityRefresh = $null
         ConnectivityRefreshIntervalSeconds = 30
         NextConnectivityRefreshAtUtc = [DateTime]::UtcNow.AddSeconds(10)

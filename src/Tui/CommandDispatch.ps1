@@ -1,10 +1,12 @@
 function Select-PrimeTuiRepository {
     [CmdletBinding()]
-    param ([Parameter(Mandatory)][object]$State)
+    param ([Parameter(Mandatory)][object]$State, [switch]$Deployment)
     Write-Host 'Finding connected recovery image repositories...'
     $choices=@()
     try {
-        $result=Prime.Commands\Invoke-PrimeCommand -Name 'images.repositories' -Context $State.PlatformContext
+        $discovery = if ($Deployment) { Get-PrimeTuiDeploymentDiscoveryParameters -State $State }
+        else { @{} }
+        $result=Prime.Commands\Invoke-PrimeCommand -Name 'images.repositories' -Context $State.PlatformContext -Parameters $discovery
         if ($result.Status -ne 'Succeeded') { throw 'Automatic repository discovery failed.' }
         foreach($warning in @(Get-PrimeTuiPropertyValue $result.Data 'SearchWarnings' @())) { Write-Host $warning }
         $choices=@($result.Data.Repositories | Where-Object CanSelect -eq $true)
@@ -558,7 +560,7 @@ function Invoke-PrimeTuiDeploymentPlan {
     $page = @($State.Pages | Where-Object Id -eq 'deploy')[0]
     $State.CurrentPageId = 'deploy'
     try {
-        $repositorySelection = Select-PrimeTuiRepository -State $State
+        $repositorySelection = Select-PrimeTuiRepository -State $State -Deployment
         $repositoryPath = [string]$repositorySelection.RepositoryPath
     }
     catch {
@@ -1450,6 +1452,28 @@ function Set-PrimeTuiBrowserCancelled {
     $State.CurrentViewModel = [pscustomobject][ordered]@{
         PageId = 'browser'; Title = $Page.Title; Status = 'Cancelled'
         Lines = @('Browser launch cancelled. Nothing was opened or created.')
+    }
+    return $State
+}
+
+function Invoke-PrimeTuiBrowseFiles {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $State.CurrentPageId = 'browse-files'
+    try {
+        $root = [string]$State.PlatformContext.PlatformRoot
+        if ([string]::IsNullOrWhiteSpace($root)) { throw 'EVAC runtime folder is not available.' }
+        & (Join-Path $root 'launcher/Start-ScoutExplorerPlusPlus.ps1')
+        $status = 'Completed'
+        $lines = @('Opened Explorer++. Scout remains available in this console.')
+    }
+    catch {
+        $status = 'Failed'
+        $lines = @('Explorer++ was not opened.', $_.Exception.Message)
+    }
+    $State.CurrentViewModel = [pscustomobject][ordered]@{
+        PageId = 'browse-files'; Title = 'Browse Files'; Status = $status; Lines = $lines
     }
     return $State
 }

@@ -163,8 +163,13 @@ function Format-PrimeTuiScreen {
     $menuId = [string](Get-PrimeTuiPropertyValue $State 'MenuId' 'root')
     $menuTitle = @(Get-PrimeTuiMenuDefinitions | Where-Object Id -eq $menuId)[0].Title
     $pageCount = $menuItems.Count
-    # Leave room for wrapped result text even in the smallest WinPE console.
-    $navigationRows = [Math]::Min($pageCount, [Math]::Max(1, $Height - 17))
+    $viewModel = $State.CurrentViewModel
+    $hasResult = $null -ne $viewModel -and
+        -not ($viewModel.Status -eq 'Menu' -and $viewModel.PageId -eq $menuId)
+    # A plain menu only needs room for its heading and footer. Reserve extra
+    # space when there is an actual result rather than repeat the menu entries.
+    $reservedRows = if ($hasResult) { 17 } else { 11 }
+    $navigationRows = [Math]::Min($pageCount, [Math]::Max(1, $Height - $reservedRows))
     $navigationStart = [Math]::Max(0, $State.SelectedIndex -
         [Math]::Floor($navigationRows / 2))
     $navigationStart = [Math]::Min($navigationStart,
@@ -180,9 +185,8 @@ function Format-PrimeTuiScreen {
                 -Width $Width))
     }
     $lines.Add('')
-    $viewModel = $State.CurrentViewModel
-    if ($null -eq $viewModel) {
-        $lines.Add('Select a destination and press Enter.')
+    if (-not $hasResult) {
+        $lines.Add('Use arrows or type a number.')
     }
     else {
         $lines.Add((Limit-PrimeTuiText -Text $viewModel.Title -Width $Width))
@@ -230,7 +234,8 @@ function Format-PrimeTuiScreen {
     }
     $lines.Add((Limit-PrimeTuiText -Text $lastResult -Width $Width))
     $message = if ([string]::IsNullOrWhiteSpace([string]$State.LastMessage)) {
-        ''
+        if ($menuId -eq 'menu-deployment') { [string](Get-PrimeTuiDriveScanStatusText -State $State) }
+        else { '' }
     }
     else { [string]$State.LastMessage }
     $lines.Add((Limit-PrimeTuiText -Text $message -Width $Width))
@@ -238,7 +243,15 @@ function Format-PrimeTuiScreen {
         'Number+Enter'
     }
     else { "Option: $($State.NumberBuffer)_" }
-    $lines.Add((Limit-PrimeTuiText -Width $Width -Text `
-            "D details | $numberHint | Up/Down | Enter select | R refresh | Esc main menu | Q shutdown"))
+    $refreshHint = if ($menuId -eq 'menu-deployment') { 'S rescan drives' } else { 'R refresh' }
+    $help = if ($Width -ge 65) {
+        "D details | $numberHint | Arrows/Enter | $refreshHint | Esc back | Q quit"
+    }
+    else {
+        $compactRefresh = if ($menuId -eq 'menu-deployment') { 'S rescan' } else { 'R refresh' }
+        if ($State.NumberBuffer.Length -gt 0) { "$numberHint | Enter | Esc back" }
+        else { "$compactRefresh | Arrows/Enter | Esc back | Q" }
+    }
+    $lines.Add((Limit-PrimeTuiText -Width $Width -Text $help))
     return $lines.ToArray()
 }

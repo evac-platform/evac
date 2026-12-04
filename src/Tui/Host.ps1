@@ -13,6 +13,7 @@ function ConvertFrom-PrimeTuiKey {
         'Escape' { return 'Home' }
         'Q' { return 'Quit' }
         'R' { return 'Refresh' }
+        'S' { return 'ScanDrives' }
         'D' { return 'Details' }
         'Backspace' { return 'Backspace' }
     }
@@ -26,6 +27,7 @@ function ConvertFrom-PrimeTuiKey {
             27 { return 'Home' }
             81 { return 'Quit' }
             82 { return 'Refresh' }
+            83 { return 'ScanDrives' }
             68 { return 'Details' }
             8 { return 'Backspace' }
         }
@@ -43,8 +45,98 @@ function ConvertFrom-PrimeTuiKey {
     }
     if ([char]::ToUpperInvariant($character) -eq 'Q') { return 'Quit' }
     if ([char]::ToUpperInvariant($character) -eq 'R') { return 'Refresh' }
+    if ([char]::ToUpperInvariant($character) -eq 'S') { return 'ScanDrives' }
     if ([char]::ToUpperInvariant($character) -eq 'D') { return 'Details' }
     return $null
+}
+
+function Write-PrimeTuiBufferRows {
+    param([object]$RawUI, [string[]]$Rows, [int]$StartRow)
+
+    $cells = $RawUI.NewBufferCellArray($Rows, $RawUI.ForegroundColor, $RawUI.BackgroundColor)
+    for ($y = 0; $y -lt $Rows.Count; $y++) {
+        $selected = $Rows[$y] -match '^>\s+\d+\. '
+        $title = $Rows[$y] -match '^\| EVAC Prime\s'
+        if (-not ($selected -or $title)) { continue }
+        $fg = if ($selected) { [ConsoleColor]::Black } else { [ConsoleColor]::Yellow }
+        $bg = if ($selected) { [ConsoleColor]::Yellow } else { [ConsoleColor]::Black }
+        for ($x = 0; $x -lt $cells.GetLength(1); $x++) {
+            $cell = $cells[$y,$x]
+            $cell.ForegroundColor = $fg
+            $cell.BackgroundColor = $bg
+            $cells[$y,$x] = $cell
+        }
+    }
+    $RawUI.SetBufferContents([System.Management.Automation.Host.Coordinates]::new(0, $StartRow), $cells)
+}
+
+function Write-PrimeTuiBufferFrame {
+    param([object]$State, [object]$RawUI, [string[]]$Frame, [int]$Width)
+
+    if ($null -eq $RawUI.PSObject.Methods['SetBufferContents'] -or
+            $null -eq $RawUI.PSObject.Methods['NewBufferCellArray'] -or
+            (Get-PrimeTuiPropertyValue $State 'BufferRenderingUnavailable' $false)) { return $false }
+    try {
+        $size = $RawUI.BufferSize
+        # Buffer writes do not emit newlines, so the final visible row is safe.
+        if ($Width -ge $size.Width -or $Frame.Length -gt $size.Height) { return $false }
+
+        $previous = Get-PrimeTuiPropertyValue $State 'LastFrame'
+        $canDiff = $State.RenderInitialized -and
+            (Get-PrimeTuiPropertyValue $State 'FrameUsesBuffer' $false) -and
+            $null -ne $previous -and @($previous).Count -gt 0 -and
+            $previous[0].Length -eq $Width
+        if (-not $canDiff) {
+            Clear-Host
+            if ($Frame.Length -gt 0) {
+                Write-PrimeTuiBufferRows -RawUI $RawUI -Rows $Frame -StartRow 0
+            }
+        }
+        else {
+            $blank = ' ' * $Width
+            $limit = [Math]::Min([int]$size.Height, [Math]::Max($previous.Length, $Frame.Length))
+            $dirtyRows = New-Object 'Collections.Generic.List[string]'
+            for ($i = 0; $i -le $limit; $i++) {
+                # One sentinel at the end flushes the last run of changed rows.
+                $next = if ($i -lt $Frame.Length) { $Frame[$i] } else { $blank }
+                $old = if ($i -lt $previous.Length) { $previous[$i] } else { $blank }
+                if ($i -lt $limit -and $old -cne $next) {
+                    $dirtyRows.Add($next)
+                    continue
+                }
+                if ($dirtyRows.Count -gt 0) {
+                    Write-PrimeTuiBufferRows -RawUI $RawUI -Rows $dirtyRows.ToArray() -StartRow ($i - $dirtyRows.Count)
+                    $dirtyRows.Clear()
+                }
+            }
+        }
+        if (-not $canDiff -or $Frame.Length -ne $previous.Length) {
+            # Parking below a full-height frame would scroll the viewport.
+            # Use the spare column beside the footer in that case.
+            $visibleRows = [int]$size.Height
+            $viewport = $RawUI.PSObject.Properties['WindowSize']
+            if ($null -ne $viewport -and $null -ne $viewport.Value) {
+                $visibleRows = [Math]::Min($visibleRows, [int]$viewport.Value.Height)
+            }
+            $RawUI.CursorPosition = if ($Frame.Length -ge $visibleRows) {
+                [System.Management.Automation.Host.Coordinates]::new($Width, $Frame.Length - 1)
+            } else {
+                [System.Management.Automation.Host.Coordinates]::new(0, $Frame.Length)
+            }
+        }
+        Set-PrimeTuiStateValue $State 'FrameUsesBuffer' $true
+        Set-PrimeTuiStateValue $State 'LastFrame' $Frame
+        $State.RenderInitialized = $true
+        $State.RenderedLineCount = $Frame.Length
+        return $true
+    }
+    catch {
+        # Non-classic hosts may advertise RawUI methods without implementing
+        # them. Repaint once through the plain-text path and stay there.
+        Set-PrimeTuiStateValue $State 'BufferRenderingUnavailable' $true
+        $State.RenderInitialized = $false
+        return $false
+    }
 }
 
 function Write-PrimeTuiFrame {
@@ -65,7 +157,12 @@ function Write-PrimeTuiFrame {
     # the clock). Any doubt falls back to a clear-and-repaint of the full frame.
     $padded = New-Object 'string[]' $Lines.Count
     for ($row = 0; $row -lt $Lines.Count; $row++) {
-        $padded[$row] = ([string]$Lines[$row]).PadRight($Width)
+        $padded[$row] = (Limit-PrimeTuiText -Text ([string]$Lines[$row]) -Width $Width).PadRight($Width)
+    }
+    if (Write-PrimeTuiBufferFrame -State $State -RawUI $RawUI -Frame $padded -Width $Width) { return }
+    if (Get-PrimeTuiPropertyValue $State 'FrameUsesBuffer' $false) {
+        $State.RenderInitialized = $false
+        Set-PrimeTuiStateValue $State 'FrameUsesBuffer' $false
     }
     $previous = Get-PrimeTuiPropertyValue $State 'LastFrame'
     $canDiff = $State.RenderInitialized -and $null -ne $previous -and
@@ -112,7 +209,15 @@ function Write-PrimeTuiFrame {
             Clear-Host
         }
     }
-    Write-Host ([string]::Join("`n", $padded))
+    # If direct buffer writes just failed, this frame may still span the
+    # viewport. Suppress its trailing newline so the fallback does not scroll.
+    $viewport = $RawUI.PSObject.Properties['WindowSize']
+    if ($null -ne $viewport -and $null -ne $viewport.Value -and
+            $padded.Length -eq $viewport.Value.Height -and $Width -lt $viewport.Value.Width) {
+        Write-Host -NoNewline ([string]::Join("`n", $padded))
+    } else {
+        Write-Host ([string]::Join("`n", $padded))
+    }
     Set-PrimeTuiStateValue $State 'LastFrame' $padded
     $State.RenderedLineCount = $padded.Length
 }
@@ -225,6 +330,20 @@ function Complete-PrimeTuiConnectivityRefresh {
     return $true
 }
 
+function Get-PrimeTuiFrameSize {
+    param([object]$RawUI, [int]$Width = 78, [int]$Height = 30, [object]$State, [switch]$TextOnly)
+    $windowSize = $RawUI.PSObject.Properties['WindowSize']
+    if ($null -ne $windowSize -and $null -ne $windowSize.Value) {
+        $Width = [Math]::Max(40, [Math]::Min(160, [int]$windowSize.Value.Width - 1))
+        $canUseLastRow = -not $TextOnly -and $null -ne $RawUI.PSObject.Methods['SetBufferContents'] -and
+            $null -ne $RawUI.PSObject.Methods['NewBufferCellArray'] -and
+            ($null -eq $State -or -not (Get-PrimeTuiPropertyValue $State 'BufferRenderingUnavailable' $false))
+        $reserved = if ($canUseLastRow) { 0 } else { 1 }
+        $Height = [Math]::Max(16, [Math]::Min(200, [int]$windowSize.Value.Height - $reserved))
+    }
+    return @{ Width = $Width; Height = $Height }
+}
+
 function Read-PrimeTuiKeyWithRefresh {
     [CmdletBinding()]
     param (
@@ -238,18 +357,32 @@ function Read-PrimeTuiKeyWithRefresh {
         return $RawUI.ReadKey('NoEcho,IncludeKeyDown')
     }
     while ($true) {
-        $changed = Complete-PrimeTuiConnectivityRefresh -State $State
+        $frame = Get-PrimeTuiFrameSize -RawUI $RawUI -Width $Width -Height $Height -State $State
+        $resized = $Width -ne $frame.Width -or $Height -ne $frame.Height
+        $Width = $frame.Width
+        $Height = $frame.Height
+        $changed = Complete-PrimeTuiDriveScan -State $State
+        if (Complete-PrimeTuiConnectivityRefresh -State $State) { $changed = $true }
         if ($null -eq $State.ConnectivityRefresh -and
                 [DateTime]::UtcNow -ge $State.NextConnectivityRefreshAtUtc) {
             [void](Start-PrimeTuiConnectivityRefresh -State $State)
         }
         $clock = Get-PrimeTuiClockText -State $State
-        if ($changed -or $clock -ne $State.LastClockText) {
+        if ($resized -or $changed -or $clock -ne $State.LastClockText) {
             $State.LastClockText = $clock
+            if ($resized) {
+                # Conhost may clear or scroll the viewport when restored.
+                # The old diff frame is no longer authoritative.
+                $State.RenderInitialized = $false
+            }
             $screen = @(Format-PrimeTuiScreen -State $State `
                     -Width $Width -Height $Height)
             Write-PrimeTuiFrame -State $State -RawUI $RawUI `
                 -Lines $screen -Width $Width
+            if ($resized -and $null -ne $RawUI.PSObject.Properties['WindowPosition']) {
+                try { $RawUI.WindowPosition = [System.Management.Automation.Host.Coordinates]::new(0,0) }
+                catch { Write-Verbose 'The console host could not reset its viewport.' }
+            }
         }
         try {
             if ($RawUI.KeyAvailable) {
@@ -271,86 +404,106 @@ function Start-PrimeTui {
     }
     $state = New-PrimeTuiState -PlatformContext $PlatformContext
     $state.CurrentPageId = 'root'
-    while ($state.IsRunning) {
-        $screenWidth = 78
-        $screenHeight = 30
-        $windowSize = $Host.UI.RawUI.PSObject.Properties['WindowSize']
-        if ($null -ne $windowSize -and $null -ne $windowSize.Value) {
-            $screenWidth = [Math]::Max(40,
-                [Math]::Min(160, [int]$windowSize.Value.Width - 1))
-            $screenHeight = [Math]::Max(16,
-                [Math]::Min(200, [int]$windowSize.Value.Height - 1))
+    $consoleNative = 'Prime.ConsoleNativeMethods' -as [type]
+    [uint32]$previousYellow = 0
+    $paletteChanged = $false
+    if ($null -ne $consoleNative) {
+        try {
+            # COLORREF is 0x00BBGGRR. The CSO logo yellow is RGB #FFC700.
+            $paletteChanged = $consoleNative::TrySetYellow(0x0000C7FF, [ref]$previousYellow)
         }
-        $screen = @(Format-PrimeTuiScreen -State $state `
-                -Width $screenWidth -Height $screenHeight)
-        Write-PrimeTuiFrame -State $state -RawUI $Host.UI.RawUI `
-            -Lines $screen -Width $screenWidth
-        $key = Read-PrimeTuiKeyWithRefresh -State $state `
-            -RawUI $Host.UI.RawUI -Width $screenWidth -Height $screenHeight
-        $action = ConvertFrom-PrimeTuiKey -KeyInfo $key
-        if ($action -eq 'Details') {
-            Show-PrimeTuiDetails -State $state -Width $screenWidth -Height $screenHeight
-        }
-        elseif ($action -like 'Digit:*') {
-            $digit = $action.Substring(6)
-            $candidate = $state.NumberBuffer + $digit
-            $number = 0
-            $itemCount = @(Get-PrimeTuiMenuItems -State $state).Count
-            if ($candidate.Length -le $itemCount.ToString().Length -and
-                    [int]::TryParse($candidate, [ref]$number) -and
-                    $number -ge 1 -and $number -le $itemCount) {
-                $state.NumberBuffer = $candidate
-                $state.LastMessage = $null
+        catch { Write-Verbose 'Using the console default yellow.' }
+    }
+    try {
+        while ($state.IsRunning) {
+            $frame = Get-PrimeTuiFrameSize -RawUI $Host.UI.RawUI -State $state
+            $screenWidth = $frame.Width
+            $screenHeight = $frame.Height
+            $screen = @(Format-PrimeTuiScreen -State $state `
+                    -Width $screenWidth -Height $screenHeight)
+            Write-PrimeTuiFrame -State $state -RawUI $Host.UI.RawUI `
+                -Lines $screen -Width $screenWidth
+            # Draw the first frame before launching the read-only scan.
+            if ($state.DriveScanStatus -eq 'Inactive') { Start-PrimeTuiDriveScan -State $state }
+            $key = Read-PrimeTuiKeyWithRefresh -State $state `
+                -RawUI $Host.UI.RawUI -Width $screenWidth -Height $screenHeight
+            $action = ConvertFrom-PrimeTuiKey -KeyInfo $key
+            if ($action -eq 'ScanDrives' -and $state.MenuId -ne 'menu-deployment') { continue }
+            if ($action -eq 'Details') {
+                $frame = Get-PrimeTuiFrameSize -RawUI $Host.UI.RawUI -TextOnly
+                Show-PrimeTuiDetails -State $state @frame
             }
-            else {
+            elseif ($action -like 'Digit:*') {
+                $digit = $action.Substring(6)
+                $candidate = $state.NumberBuffer + $digit
+                $number = 0
+                $itemCount = @(Get-PrimeTuiMenuItems -State $state).Count
+                if ($candidate.Length -le $itemCount.ToString().Length -and
+                        [int]::TryParse($candidate, [ref]$number) -and
+                        $number -ge 1 -and $number -le $itemCount) {
+                    $state.NumberBuffer = $candidate
+                    $state.LastMessage = $null
+                }
+                else {
+                    $state.NumberBuffer = ''
+                    $state.LastMessage = "No option $candidate. Enter 1-$itemCount."
+                }
+            }
+            elseif ($action -eq 'Backspace') {
+                if ($state.NumberBuffer.Length -gt 0) {
+                    $state.NumberBuffer = $state.NumberBuffer.Substring(
+                        0, $state.NumberBuffer.Length - 1)
+                }
+            }
+            elseif ($action -eq 'Open' -and $state.NumberBuffer.Length -gt 0) {
+                $selected = [int]$state.NumberBuffer - 1
                 $state.NumberBuffer = ''
-                $state.LastMessage = "No option $candidate. Enter 1-$itemCount."
-            }
-        }
-        elseif ($action -eq 'Backspace') {
-            if ($state.NumberBuffer.Length -gt 0) {
-                $state.NumberBuffer = $state.NumberBuffer.Substring(
-                    0, $state.NumberBuffer.Length - 1)
-            }
-        }
-        elseif ($action -eq 'Open' -and $state.NumberBuffer.Length -gt 0) {
-            $selected = [int]$state.NumberBuffer - 1
-            $state.NumberBuffer = ''
-            $state.SelectedIndex = $selected
-            $state.LastMessage = $null
-            Show-PrimeTuiLoading -State $state -RawUI $Host.UI.RawUI `
-                -Width $screenWidth -Height $screenHeight
-            [void](Invoke-PrimeTuiAction -State $state -Action Open)
-        }
-        elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'analytics' -and
-                (Get-PrimeTuiSelectedItem -State $state).Id -eq 'analytics') {
-            [void](Invoke-PrimeTuiAnalyticsDump -State $state)
-            [void](Clear-PrimeTuiPageCache -State $state)
-        }
-        elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'drivers' -and
-                (Get-PrimeTuiSelectedItem -State $state).Id -eq 'drivers') {
-            [void](Invoke-PrimeTuiAutomaticDriverRecovery -State $state)
-            [void](Clear-PrimeTuiPageCache -State $state)
-        }
-        elseif ($null -ne $action) {
-            $state.NumberBuffer = ''
-            $state.LastMessage = $null
-            if ($action -in @('Open', 'Home', 'Refresh')) {
+                $state.SelectedIndex = $selected
+                $state.LastMessage = $null
                 Show-PrimeTuiLoading -State $state -RawUI $Host.UI.RawUI `
-                    -Width $screenWidth -Height $screenHeight -Action $action
+                    -Width $screenWidth -Height $screenHeight
+                [void](Invoke-PrimeTuiAction -State $state -Action Open)
             }
-            [void](Invoke-PrimeTuiAction -State $state -Action $action)
+            elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'analytics' -and
+                    (Get-PrimeTuiSelectedItem -State $state).Id -eq 'analytics') {
+                [void](Invoke-PrimeTuiAnalyticsDump -State $state)
+                [void](Clear-PrimeTuiPageCache -State $state)
+            }
+            elseif ($action -eq 'Open' -and $state.CurrentPageId -eq 'drivers' -and
+                    (Get-PrimeTuiSelectedItem -State $state).Id -eq 'drivers') {
+                [void](Invoke-PrimeTuiAutomaticDriverRecovery -State $state)
+                [void](Clear-PrimeTuiPageCache -State $state)
+            }
+            elseif ($null -ne $action) {
+                $state.NumberBuffer = ''
+                $state.LastMessage = $null
+                if ($action -in @('Open', 'Home', 'Refresh')) {
+                    Show-PrimeTuiLoading -State $state -RawUI $Host.UI.RawUI `
+                        -Width $screenWidth -Height $screenHeight -Action $action
+                }
+                [void](Invoke-PrimeTuiAction -State $state -Action $action)
+            }
         }
     }
-    if ($null -ne $state.ConnectivityRefresh) {
-        try { $state.ConnectivityRefresh.Worker.Stop() } catch {}
-        $state.ConnectivityRefresh.Worker.Dispose()
-        $state.ConnectivityRefresh = $null
-    }
-    $runspace = Get-PrimeTuiPropertyValue $state 'ConnectivityRunspace'
-    if ($null -ne $runspace) {
-        try { $runspace.Dispose() } catch {}
-        $state.ConnectivityRunspace = $null
+    finally {
+        if ($paletteChanged) {
+            try {
+                [uint32]$ignored = 0
+                [void]$consoleNative::TrySetYellow($previousYellow, [ref]$ignored)
+            }
+            catch { Write-Verbose 'Unable to restore the console yellow palette entry.' }
+        }
+        Close-PrimeTuiDriveScan -State $state
+        if ($null -ne $state.ConnectivityRefresh) {
+            try { $state.ConnectivityRefresh.Worker.Stop() } catch {}
+            $state.ConnectivityRefresh.Worker.Dispose()
+            $state.ConnectivityRefresh = $null
+        }
+        $runspace = Get-PrimeTuiPropertyValue $state 'ConnectivityRunspace'
+        if ($null -ne $runspace) {
+            try { $runspace.Dispose() } catch {}
+            $state.ConnectivityRunspace = $null
+        }
     }
     return $state
 }

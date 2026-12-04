@@ -227,6 +227,27 @@ public sealed class EvacRestoreFaultStream : MemoryStream {
         $bytes=New-Object byte[] (8MB);$bytes[0]=55;$source=[EvacRestoreFaultStream]::new($bytes);$source.FailReadAt=4MB;$target=[IO.MemoryStream]::new((New-Object byte[] (8MB)),$true);$job=[Prime.VhdxRestore.CopyJob]::new()
         try{$job.Start($source,$target,8MB,(Get-FaultFixtureDigest $bytes));$watch=[Diagnostics.Stopwatch]::StartNew();while(-not $job.Complete -and $watch.ElapsedMilliseconds -lt 10000){Start-Sleep -Milliseconds 10};$job.Complete | Should -BeTrue;{$job.CheckResult()} | Should -Throw '*fixture disk read failed*';$target.Position=0;$target.ReadByte() | Should -Be 0}finally{$job.Dispose();$source.Dispose();$target.Dispose()}
     }
+    It 'fails when the destination cannot be read back after successful writes' {
+        $length=7MB;$bytes=New-Object byte[] $length;$source=[IO.MemoryStream]::new($bytes,$false);$target=[EvacRestoreFaultStream]::new((New-Object byte[] $length));$target.FailReadAt=3MB;$job=[Prime.VhdxRestore.CopyJob]::new()
+        try{$job.Start($source,$target,$length,(Get-FaultFixtureDigest $bytes));$watch=[Diagnostics.Stopwatch]::StartNew();while(-not $job.Complete -and $watch.ElapsedMilliseconds -lt 10000){Start-Sleep -Milliseconds 10};$job.Complete | Should -BeTrue;$job.Stage | Should -Be 'Failed';$job.CompletedBytes | Should -Be 3MB;$job.VerifiedSha256 | Should -BeNullOrEmpty;{$job.CheckResult()} | Should -Throw '*fixture disk read failed*'}
+        finally{$job.Dispose();$source.Dispose();$target.Dispose()}
+    }
+    It 'cancels while reading back the destination without reporting a verified result' {
+        $length=8MB;$bytes=New-Object byte[] $length;$source=[IO.MemoryStream]::new($bytes,$false);$target=[EvacRestoreFaultStream]::new((New-Object byte[] $length));$target.DelayRead=100;$job=[Prime.VhdxRestore.CopyJob]::new()
+        try{
+            $job.Start($source,$target,$length,(Get-FaultFixtureDigest $bytes))
+            $watch=[Diagnostics.Stopwatch]::StartNew()
+            while(($job.Stage -ne 'Verifying' -or $job.CompletedBytes -lt 1MB) -and -not $job.Complete -and $watch.ElapsedMilliseconds -lt 10000){Start-Sleep -Milliseconds 5}
+            $job.Stage | Should -Be 'Verifying'
+            $job.Cancel()
+            $watch.Restart()
+            while(-not $job.Complete -and $watch.ElapsedMilliseconds -lt 10000){Start-Sleep -Milliseconds 10}
+            $job.Complete | Should -BeTrue
+            $job.Stage | Should -Be 'Cancelled'
+            $job.VerifiedSha256 | Should -BeNullOrEmpty
+            {$job.CheckResult()} | Should -Throw '*cancelled*'
+        }finally{$job.Dispose();$source.Dispose();$target.Dispose()}
+    }
     It 'fails cleanly without hanging when a late destination write fails in a multi-block copy' {
         $bytes=New-Object byte[] (8MB);$bytes[0]=55;$source=[IO.MemoryStream]::new($bytes,$false);$target=[EvacRestoreFaultStream]::new((New-Object byte[] (8MB)));$target.FailWriteAt=6MB;$job=[Prime.VhdxRestore.CopyJob]::new()
         try{$job.Start($source,$target,8MB,(Get-FaultFixtureDigest $bytes));$watch=[Diagnostics.Stopwatch]::StartNew();while(-not $job.Complete -and $watch.ElapsedMilliseconds -lt 10000){Start-Sleep -Milliseconds 10};$job.Complete | Should -BeTrue;{$job.CheckResult()} | Should -Throw '*fixture disk write failed*';$target.Position=0;$target.ReadByte() | Should -Be 0}finally{$job.Dispose();$source.Dispose();$target.Dispose()}

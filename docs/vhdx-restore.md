@@ -23,8 +23,13 @@ or cancellation stays in recovery. See [completion choices](tui-interaction-mode
 
 ## Operation
 
-Discovery lists capture sets, captured files and eligible disks. Manual capture
-folder entry is available when automatic discovery finds no sets. The review
+Scout lists captures first and asks you to select one by number. It checks only
+the top-level **EvacVhdxCaptures** folder on each detected drive, for example
+`E:\EvacVhdxCaptures\VhdxCapture-<operation UUID>\capture-set.json`. It
+does not search unrelated folders or descend into nested capture folders.
+If the drive was just connected, press **S** in Deployment and reopen VHDX
+restore. Use the restore command API for capture sets stored outside this layout.
+Scout then lists captured files and eligible disks. The review
 names the selected source/target and every existing destination partition, and
 requires one affirmative Y bound to the exact plan.
 
@@ -37,8 +42,9 @@ offline/writable state before writing.
 The entire logical disk is restored, including zero-filled sparse ranges. The
 primary boot/table prefix is invalidated first and committed only after the
 source logical digest matches the capture manifest. Destination read-back must
-match the complete captured logical SHA-256. Progress uses measured bytes and
-elapsed time; a per-attempt JSONL report is kept beside the capture set.
+match the complete captured logical SHA-256. In the Scout field-test build, restore writes use up to 4 MiB per request;
+post-flush verification reads use up to 4 MiB per request. Progress uses measured
+bytes and elapsed time; a per-attempt JSONL report is kept beside the capture set.
 
 The destination stays offline after success, cancellation or failure. There is
 no automatic rollback, resume, boot repair or online transition. Reboot/bring it

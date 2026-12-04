@@ -21,7 +21,7 @@ Describe 'Macrium image restore TUI' {
             PlannedMutations = @([pscustomobject]@{ Sequence = 1; Description = 'Verify' }); Warnings = @('Note')
         }
         $script:answers = New-Object 'System.Collections.Generic.Queue[string]'
-        foreach ($answer in @('1', '1', 'Y')) { $script:answers.Enqueue($answer) }
+        foreach ($answer in @('1', 'Y')) { $script:answers.Enqueue($answer) }
         Mock -ModuleName Prime.Tui Read-Host { $script:answers.Dequeue() }
         Mock -ModuleName Prime.Tui Write-Host { }
         $executionResult=[pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{ReadBackVerifiedBytes=60GB;PartitionsRestored=4;TargetDiskNumber=3};Errors=@()}
@@ -40,10 +40,10 @@ Describe 'Macrium image restore TUI' {
             }
         }
     }
-    It 'restores through image and disk selection by number and one Y' {
+    It 'keeps image selection and goes directly to review for one disk' {
         $result = & (Get-Module Prime.Tui) { param($value) Invoke-PrimeTuiMacriumRestore -State $value } $state
         $result.CurrentViewModel.Status | Should -Be Succeeded
-        Should -Invoke -ModuleName Prime.Tui Read-Host -Times 3 -Exactly
+        Should -Invoke -ModuleName Prime.Tui Read-Host -Times 2 -Exactly
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter { $Name -eq 'restore.macrium.plan' -and $Parameters.TargetDiskStableId -eq 'target' -and $Parameters.ImagePath -eq 'E:\Backups\PC.mrimg' }
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 1 -ParameterFilter { $Name -eq 'restore.macrium.execute' -and $Parameters.ConfirmationText -ceq 'Y' }
     }
@@ -54,7 +54,7 @@ Describe 'Macrium image restore TUI' {
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -like 'restore.macrium.plan' -or $Name -eq 'restore.macrium.execute' }
     }
     It 'cancels at review without erasing' {
-        $script:answers.Clear(); foreach ($answer in @('1', '1', 'n')) { $script:answers.Enqueue($answer) }
+        $script:answers.Clear(); foreach ($answer in @('1', 'n')) { $script:answers.Enqueue($answer) }
         $result = & (Get-Module Prime.Tui) { param($value) Invoke-PrimeTuiMacriumRestore -State $value } $state
         $result.CurrentViewModel.Status | Should -Be Cancelled
         Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'restore.macrium.execute' }
@@ -63,26 +63,26 @@ Describe 'Macrium image restore TUI' {
         @{CompletionChoice='r';Action='Reboot'},@{CompletionChoice='S';Action='Shutdown'}
     ) {
         $state.PlatformContext | Add-Member NoteProperty Environment ([pscustomobject]@{IsWinPE=$true})
-        $script:answers.Clear();foreach($entry in @('1','1',$CompletionChoice)){$script:answers.Enqueue($entry)}
+        $script:answers.Clear();foreach($entry in @('1',$CompletionChoice)){$script:answers.Enqueue($entry)}
         $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiMacriumRestore $value} $state
         $result.ExitAction | Should -Be $Action
         $result.IsRunning | Should -BeFalse
-        Should -Invoke -ModuleName Prime.Tui Read-Host -Exactly 3
+        Should -Invoke -ModuleName Prime.Tui Read-Host -Exactly 2
     }
     It 'keeps recovery open for failed cancelled or unverified execution' -ForEach @(
         @{ExecutionStatus='Failed';Verified=1GB},@{ExecutionStatus='Cancelled';Verified=1GB},@{ExecutionStatus='Succeeded';Verified=0}
     ) {
         $state.PlatformContext | Add-Member NoteProperty Environment ([pscustomobject]@{IsWinPE=$true})
-        $script:answers.Clear();foreach($entry in @('1','1','R')){$script:answers.Enqueue($entry)}
+        $script:answers.Clear();foreach($entry in @('1','R')){$script:answers.Enqueue($entry)}
         $executionResult.Status=$ExecutionStatus;$executionResult.Data.ReadBackVerifiedBytes=$Verified
         $result=& (Get-Module Prime.Tui) {param($value) Invoke-PrimeTuiMacriumRestore $value} $state
         $result.PSObject.Properties.Name | Should -Not -Contain 'ExitAction'
     }
-    It 'never selects a disk by default' {
+    It 'does not execute when Enter is pressed at the single-disk review' {
         $script:answers.Clear(); foreach ($answer in @('1', '')) { $script:answers.Enqueue($answer) }
         $result = & (Get-Module Prime.Tui) { param($value) Invoke-PrimeTuiMacriumRestore -State $value } $state
         $result.CurrentViewModel.Status | Should -Be Cancelled
-        Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'restore.macrium.plan' }
+        Should -Invoke -ModuleName Prime.Tui Invoke-PrimeCommand -Times 0 -ParameterFilter { $Name -eq 'restore.macrium.execute' }
     }
     It 'stops before choosing a disk when the image is not supported' {
         $image.IsSupported = $false; $image.UnsupportedReasons = @('The image is encrypted.')

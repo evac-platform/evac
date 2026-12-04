@@ -323,7 +323,7 @@ Describe 'WinPE recovery build profile' {
         Test-Path -LiteralPath $plan.WorkRoot | Should -BeFalse
     }
 
-    It 'wires the default profile through public plan and WhatIf entry points' {
+    It 'wires the default profile through planning and never downloads Explorer++ on WhatIf' {
         $platformRoot = Join-Path $TestDrive 'entry-platform'
         [void] [System.IO.Directory]::CreateDirectory(
             (Join-Path $platformRoot 'launcher')
@@ -345,6 +345,7 @@ Describe 'WinPE recovery build profile' {
             Should -Be 'winpe-recovery-amd64-26100'
         $publicPlan.OptionalComponents.Count | Should -Be 14
 
+        Mock Invoke-RestMethod { throw "WhatIf must not contact upstream" }
         $whatIfResult = & $buildScriptPath `
             -SourceWim $sourceWim `
             -ImageIndex 1 `
@@ -354,7 +355,8 @@ Describe 'WinPE recovery build profile' {
             -IncludeIso `
             -OutputIso (Join-Path $TestDrive 'entry-output.iso') `
             -OptionalComponentRoot $componentRoot `
-            -WhatIf
+            -ConfirmBuild -WhatIf
+        Should -Invoke Invoke-RestMethod -Exactly -Times 0
         $whatIfResult.Status | Should -Be 'WhatIf'
         $whatIfResult.OutputWim | Should -Be `
             (Join-Path $TestDrive 'entry-output.wim')

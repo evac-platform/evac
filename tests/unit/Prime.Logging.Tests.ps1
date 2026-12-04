@@ -17,6 +17,17 @@ Describe 'Prime.Logging' {
         Remove-Module Prime.Logging -ErrorAction SilentlyContinue
     }
 
+    It 'retains routine startup logs on disk while still showing warnings' {
+        Mock -ModuleName Prime.Logging Write-Host {}
+        $configuration = @{ Logging = @{ Path = (Join-Path $TestDrive 'startup.log') } }
+        $state = Initialize-PrimeLogging -PlatformRoot $testRoot -Configuration $configuration
+        Write-PrimeLog -Level Information -Message 'Storage ready' -NoConsole
+        Write-PrimeLog -Level Warning -Message 'Limited networking' -NoConsole
+        Should -Invoke -ModuleName Prime.Logging Write-Host -Times 1 -Exactly -ParameterFilter { $ForegroundColor -eq 'Yellow' }
+        Get-Content -LiteralPath $state.LogPath -Raw | Should -Match 'Storage ready'
+        Get-Content -LiteralPath $state.StructuredLogPath -Raw | Should -Match 'Limited networking'
+    }
+
     It 'creates a timestamped log in the configured directory' {
         $logDirectory = Join-Path $TestDrive 'configured-logs'
         $configuration = @{
