@@ -14,16 +14,34 @@ is unqualified until booted with a real Wi-Fi adapter.
 [CmdletBinding()]
 param(
     [string]$WindowsRoot = $env:SystemRoot,
-    [string]$Destination
+    [string]$Destination,
+    [guid]$InstalledPrepId = [guid]::Empty
 )
 $ErrorActionPreference='Stop'
 $repositoryRoot=Split-Path -Parent $PSScriptRoot
+$resultDir=$null
+if ($InstalledPrepId -ne [guid]::Empty) {
+    $installRoot = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'EVAC'
+    if ($Destination -or $PSBoundParameters.ContainsKey('WindowsRoot') -or $repositoryRoot -ne $installRoot) {
+        throw 'Elevated Wi-Fi preparation requires the default Builder installation.'
+    }
+    foreach ($p in @((Split-Path -Parent $installRoot),$installRoot,$PSScriptRoot,$PSCommandPath)) {
+        if ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected installation refused.' }
+    }
+    $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator approval is required.' }
+    $WindowsRoot = [Environment]::GetFolderPath('Windows')
+    $resultDir = Join-Path $installRoot ('WlanPrep-' + $InstalledPrepId.ToString('N'))
+    New-Item -Path $resultDir -ItemType Directory -ErrorAction Stop | Out-Null
+    $Destination = Join-Path $resultDir 'bundle'
+}
+try {
 if(-not $Destination) {$Destination=Join-Path $repositoryRoot 'work/wlan-package/bundle'}
 $workRoot=[IO.Path]::GetFullPath((Join-Path $repositoryRoot 'work')).TrimEnd('\')+'\'
 $programData=if($env:ProgramData){$env:ProgramData}else{'C:\ProgramData'}
 $dataRoot=[IO.Path]::GetFullPath((Join-Path $programData 'EVAC')).TrimEnd('\')+'\'
 $destinationPath=[IO.Path]::GetFullPath($Destination)
-if(-not ($destinationPath.StartsWith($workRoot,[StringComparison]::OrdinalIgnoreCase) -or
+if(($InstalledPrepId -eq [guid]::Empty) -and -not ($destinationPath.StartsWith($workRoot,[StringComparison]::OrdinalIgnoreCase) -or
         $destinationPath.StartsWith($dataRoot,[StringComparison]::OrdinalIgnoreCase))) {
     throw 'The WLAN package contains Windows binaries and must be written under the ignored work/ directory or the local EVAC data folder.'
 }
@@ -134,3 +152,8 @@ try {
     $publishMutex.Dispose()
 }
 Write-Host ("Prepared {0} files and {1} services (source build {2}) at {3}" -f $files.Count,$services.Count,$manifest.SourceBuild,$destinationPath)
+
+} catch {
+    if ($resultDir) { [IO.File]::WriteAllText((Join-Path $resultDir 'error.txt'),$_.Exception.Message) }
+    throw
+}
