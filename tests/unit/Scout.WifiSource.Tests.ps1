@@ -150,6 +150,16 @@ Describe 'Fixed source helper security and packaging' -Skip:($env:OS -ne 'Window
             ("/win32manifest:$(Join-Path $root 'installer/WinreSourceBroker.manifest')") (Join-Path $root 'installer/WinreSourceBroker.cs')
         if ($LASTEXITCODE -ne 0) { throw 'Production helper/manifest compilation failed.' }
     }
+    It 'allows Windows servicing hard links only on the exact TrustedInstaller-owned reagentc path' {
+        $m = [Evac.Winre.SourceBroker].GetMethod('AllowsFileLinks', [Reflection.BindingFlags]'Static,NonPublic')
+        $systemExe = [IO.Path]::Combine([Environment]::SystemDirectory, 'reagentc.exe')
+        $trustedInstaller = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+        $m.Invoke($null, [object[]]@($systemExe, [uint32]2, $trustedInstaller)) | Should -BeTrue
+        $m.Invoke($null, [object[]]@($systemExe, [uint32]2, 'S-1-5-18')) | Should -BeFalse
+        $m.Invoke($null, [object[]]@(([IO.Path]::Combine($TestDrive, 'reagentc.exe')), [uint32]2, $trustedInstaller)) | Should -BeFalse
+        $m.Invoke($null, [object[]]@(([IO.Path]::Combine($TestDrive, 'source.wim')), [uint32]2, $trustedInstaller)) | Should -BeFalse
+        $m.Invoke($null, [object[]]@($systemExe, [uint32]0, $trustedInstaller)) | Should -BeFalse
+    }
     It 'accepts only a single registered local partition location' {
         [Evac.Winre.SourceBroker]::RegisteredLocation('Windows RE location: \\?\GLOBALROOT\device\harddisk2\partition4\Recovery\WindowsRE') |
             Should -Be '\\?\GLOBALROOT\device\harddisk2\partition4\Recovery\WindowsRE'
@@ -186,7 +196,7 @@ Describe 'Fixed source helper security and packaging' -Skip:($env:OS -ne 'Window
         $code = Get-Content (Join-Path $root 'installer/WinreSourceBroker.cs') -Raw
         $code | Should -Match 'args.Length!=0'
         $code | Should -Match '0x02200000' # OPEN_REPARSE_POINT, pin without delete sharing
-        $code | Should -Match 'info.Links != 1'
+        $code | Should -Match 'AllowsFileLinks\(path, info\.Links, acl\.GetOwner'
         $code | Should -Not -Match 'SetAccessControl|powershell.exe|schtasks.exe'
     }
 }

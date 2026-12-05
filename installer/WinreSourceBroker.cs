@@ -51,6 +51,14 @@ namespace Evac.Winre {
             out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr descriptor);
         [DllImport("advapi32.dll")] static extern uint GetSecurityDescriptorLength(IntPtr descriptor);
         [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
+        internal static bool AllowsFileLinks(string path, uint links, string owner) {
+            if (links == 1) return true;
+            // Windows component servicing hard-links this exact system binary.
+            // Every caller still pins it and verifies reparse, owner and DACL.
+            return links > 1 && String.Equals(owner, Trusted[2], StringComparison.Ordinal) &&
+                String.Equals(path, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "reagentc.exe"),
+                    StringComparison.OrdinalIgnoreCase);
+        }
         static SafeFileHandle Guard(string path, bool directory, bool ancestor, List<IDisposable> held) {
             // Pin directory identity without delete sharing while allowing
             // protected child creation. Files also deny write sharing.
@@ -58,8 +66,7 @@ namespace Evac.Winre {
             held.Add(handle);
             Info info;
             if (handle.IsInvalid || !GetFileInformationByHandle(handle, out info) ||
-                (info.Attributes & 0x400) != 0 || ((info.Attributes & 0x10) != 0) != directory ||
-                (!directory && info.Links != 1)) throw new IOException("Redirected or unavailable privileged path.");
+                (info.Attributes & 0x400) != 0 || ((info.Attributes & 0x10) != 0) != directory) throw new IOException("Redirected or unavailable privileged path.");
             // Read the ACL from the pinned object, including hidden recovery
             // partitions. Do not send GLOBALROOT paths through .NET Framework's
             // legacy path normalizer, or re-resolve an ACL by filename.
@@ -73,6 +80,8 @@ namespace Evac.Winre {
                 FileSystemSecurity acl=directory ? (FileSystemSecurity)new DirectorySecurity() : new FileSecurity();
                 acl.SetSecurityDescriptorBinaryForm(bytes);
                 CheckAcl(acl,ancestor);
+                if (!directory && !AllowsFileLinks(path, info.Links, acl.GetOwner(typeof(SecurityIdentifier)).Value))
+                    throw new IOException("Multiple links on a privileged non-serviced file refused.");
             } finally { LocalFree(descriptor); }
             return handle;
         }
@@ -183,10 +192,10 @@ namespace Evac.Winre {
                 CopyRegistered(held,install,ref phase);
                 return 0;
             } catch(UnsupportedWinre) { return 2;
-            } catch(IOException) { return 3;
+            } catch(IOException) { return phase;
             } catch(Exception) {
                 // Exit codes are deliberately nonsensitive; no host paths/profile data.
-                return 1;
+                return phase;
             } finally { for(int i=held.Count-1;i>=0;i--) held[i].Dispose(); }
         }
     }
