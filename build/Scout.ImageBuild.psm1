@@ -262,6 +262,34 @@ function Copy-ScoutBuildDirectory {
 }
 
 
+function Copy-ScoutPlannedExplorerPackage {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Plan,
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination
+    )
+
+    $members = @('Explorer++.exe','License.txt','Readme.txt','explorerplusplus-package.json')
+    $files = @($Plan.PayloadFiles | Where-Object { $_.RelativePath -clike 'tools/explorerplusplus/*' })
+    if ($files.Count -ne $members.Count) { throw 'Explorer++ must include all four verified package files.' }
+    foreach ($name in $members) {
+        $entry = @($files | Where-Object RelativePath -CEQ "tools/explorerplusplus/$name")
+        if ($entry.Count -ne 1) { throw "Explorer++ build plan is missing verified member '$name'." }
+        $sourcePath = Join-Path $Source $name
+        $destinationPath = Join-Path $Destination $name
+        $sourceItem = Get-Item -LiteralPath $sourcePath -Force -ErrorAction Stop
+        if ($sourceItem.PSIsContainer -or ($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Explorer++ build input is not a regular file: $sourcePath"
+        }
+        Copy-ScoutBuildFile -Source $sourcePath -Destination $destinationPath
+        if ((Get-ScoutBuildFileHash -LiteralPath $destinationPath) -ne $entry[0].Sha256) {
+            throw "Explorer++ staged file does not match the planned SHA-256: $name"
+        }
+    }
+}
+
+
 function New-ScoutIsoStaging {
     [CmdletBinding()]
     param (
@@ -1491,6 +1519,15 @@ function Invoke-ScoutImageBuild {
             }
         }
 
+        # Freeze the verified package with the other disposable build inputs
+        # before DISM work. A temp-folder purge during servicing cannot remove it.
+        $stagedExplorerPlusPlusRoot = $null
+        $explorerPlusPlusRoot = [string](Get-ScoutBuildProperty $Plan 'ExplorerPlusPlusRoot')
+        if ($explorerPlusPlusRoot) {
+            $stagedExplorerPlusPlusRoot = Join-Path $Plan.WorkRoot 'staging/explorerplusplus'
+            Copy-ScoutPlannedExplorerPackage -Plan $Plan -Source $explorerPlusPlusRoot -Destination $stagedExplorerPlusPlusRoot
+        }
+
         $buildStep++
         Write-Host "[STEP $buildStep/$buildStepCount] Mounting the staged WIM."
         Invoke-ScoutMountStagedImage -Plan $Plan
@@ -1541,10 +1578,9 @@ function Invoke-ScoutImageBuild {
             -MountedSrcRoot (Join-Path $Plan.MountedPayloadPath 'src') `
             -MountedLauncherRoot (Join-Path $Plan.MountedPayloadPath 'launcher')
 
-        $explorerPlusPlusRoot = [string](Get-ScoutBuildProperty $Plan 'ExplorerPlusPlusRoot')
-        if ($explorerPlusPlusRoot) {
-            Copy-ScoutBuildDirectory -Source $explorerPlusPlusRoot `
-                -Destination (Join-Path $Plan.MountedPayloadPath 'tools/explorerplusplus')
+        if ($stagedExplorerPlusPlusRoot) {
+            $mountedExplorerPlusPlus = Join-Path $Plan.MountedPayloadPath 'tools/explorerplusplus'
+            Copy-ScoutPlannedExplorerPackage -Plan $Plan -Source $stagedExplorerPlusPlusRoot -Destination $mountedExplorerPlusPlus
         }
 
         $chromiumRoot = [string](Get-ScoutBuildProperty $Plan 'ChromiumRoot')
