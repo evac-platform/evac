@@ -865,15 +865,16 @@ while ($true) {
                     $process = Start-Process -FilePath $helper -WorkingDirectory $installedRoot -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
                     switch ($process.ExitCode) {
                         0 { }
-                        2 { throw 'Wi-Fi needs a supported locally registered WinRE image.' }
+                        2 { throw 'Wi-Fi needs a supported locally registered WinRE image or an administrator-provisioned WinRE under Program Files\EVAC\WinreInput. See docs/wlan-support.md. Wi-Fi off is still available.' }
                         10 { throw 'Wi-Fi helper refused the protected installation.' }
                         11 { throw 'Wi-Fi helper could not validate the Windows recovery registration.' }
-                        12 { throw 'Wi-Fi helper could not validate the registered recovery image.' }
+                        12 { throw 'Wi-Fi cannot use this PC''s registered recovery partition safely. Use Wi-Fi off, or have an administrator provision an original matching Microsoft WinRE under Program Files\EVAC\WinreInput. See docs/wlan-support.md; do not change recovery-partition permissions.' }
                         13 { throw 'Wi-Fi helper could not write or update protected staging.' }
+                        14 { throw 'Wi-Fi helper refused the fixed WinreInput directory or source.wim. An administrator must supply a local, non-redirected, protected input or remove the provisioning directory to use registered WinRE. See docs/wlan-support.md.' }
                         default { throw ('WinRE source helper stopped with exit code {0}.' -f $process.ExitCode) }
                     }
                 } finally { $heldHelper.Dispose() }
-                $execution = [pscustomobject]@{ ExitCode = 0; Output = @('Registered WinRE copied to fixed protected staging.') }
+                $execution = [pscustomobject]@{ ExitCode = 0; Output = @('Validated WinRE copied to fixed protected staging.') }
             }
             'Mount-Wim' {
                 $imagePath = Resolve-AllowlistedImagePath -Path (

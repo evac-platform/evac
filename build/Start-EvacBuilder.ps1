@@ -153,7 +153,7 @@ $chkBrowser = New-Object System.Windows.Forms.CheckBox
 $chkBrowser.Text = 'Include the portable browser (lets you open web pages inside EVAC Scout)'
 $chkBrowser.Location = New-Object System.Drawing.Point(12, 290); $chkBrowser.AutoSize = $true
 $chkWireless = New-Object System.Windows.Forms.CheckBox
-$chkWireless.Text = 'Include Wi-Fi using this PC''s registered WinRE (optional)'
+$chkWireless.Text = 'Include Wi-Fi using native WinRE (optional)'
 $chkWireless.Location = New-Object System.Drawing.Point(12, 316); $chkWireless.AutoSize = $true
 $form.Controls.AddRange(@($chkBrowser, $chkWireless))
 $script:chromiumRoot = ''
@@ -404,7 +404,7 @@ $chkBrowser.Add_CheckedChanged({
     })
 $chkWireless.Add_CheckedChanged({
         if ($chkWireless.Checked) {
-            Write-Log 'Wi-Fi uses this PC''s registered WinRE with native WLAN. Build uses the installed Scout broker without a per-build prompt; Review does not prepare a source. Missing or unsupported WinRE stops the build.'
+            Write-Log 'Wi-Fi uses this PC''s registered WinRE or a fixed administrator-provisioned copy with native WLAN. Build uses the installed Scout broker without a per-build prompt; Review does not prepare a source. Missing or unsupported WinRE stops the build.'
         }
     })
 $btnOpen.Add_Click({ if (Test-Path -LiteralPath $txtOut.Text) { Start-Process explorer.exe -ArgumentList ('"{0}"' -f $txtOut.Text) } })

@@ -22,6 +22,10 @@ Describe 'Optional native Wi-Fi source' {
         Should -Invoke Get-ScoutWifiSourceLayout -ModuleName Scout.WifiSource -Times 0
         Should -Invoke Start-Process -ModuleName Scout.WifiSource -Times 0
     }
+    It 'mentions the administrator provision option in the read-only review' {
+        Invoke-ScoutWifiSourcePreparation -Enabled -Review | Should -Match 'fixed administrator-provisioned WinRE'
+        Should -Invoke Get-ScoutWifiSourceLayout -ModuleName Scout.WifiSource -Times 0
+    }
     It 'reports the MSI prerequisite without elevating checkout scripts' {
         { Invoke-ScoutWifiSourcePreparation -Enabled } | Should -Throw '*MSI-installed*'
         Should -Invoke Start-Process -ModuleName Scout.WifiSource -Times 0
@@ -181,6 +185,20 @@ Describe 'Fixed source helper security and packaging' -Skip:($env:OS -ne 'Window
         $acl.SetOwner($users)
         { [Evac.Winre.SourceBroker]::CheckAcl($acl, $true) } | Should -Throw
     }
+    It 'keeps the alternate source tied to the protected installation rather than a user path' {
+        $m = [Evac.Winre.SourceBroker].GetMethod('ProvisionedInputDirectory', [Reflection.BindingFlags]'Static,NonPublic')
+        $m.GetParameters().Count | Should -Be 0
+        $m.Invoke($null, $null) | Should -Be (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'EVAC\WinreInput')
+        $code = Get-Content (Join-Path $root 'installer/WinreSourceBroker.cs') -Raw
+        $code | Should -Match 'GuardTree\(directory,true,held\)'
+        $code | Should -Match 'return Guard\(Path.Combine\(directory,"source.wim"\),false,false,held\)'
+        $code | Should -Match 'if\(source==null\) source=OpenRegistered\(held,ref phase\)'
+    }
+    It 'surfaces registered and owned-source refusal before any staging is reused' {
+        $code = Get-Content (Join-Path $root 'broker/Invoke-EvacScoutElevationBroker.ps1') -Raw
+        $code | Should -Match '12 \{ throw .*do not change recovery-partition permissions'
+        $code | Should -Match '14 \{ throw .*refused the fixed WinreInput'
+    }
     It 'rejects a null DACL even with a trusted owner' {
         $acl = New-Object Security.AccessControl.FileSecurity
         $acl.SetSecurityDescriptorSddlForm('O:BAG:BA')
@@ -189,6 +207,7 @@ Describe 'Fixed source helper security and packaging' -Skip:($env:OS -ne 'Window
     It 'ships only the pinned helper code without any install-time source export' {
         $pack = Get-Content (Join-Path $root 'installer/Build-EvacMsi.ps1') -Raw
         $pack | Should -Match '/win32manifest:'
+        $pack | Should -Match 'docs/wlan-support\.md'
         $pack | Should -Match 'Copy-Item -LiteralPath \$winreHelper'
         $pack | Should -Not -Match 'Start-Process.*WinreSource|Verb RunAs'
         [xml]$manifest = Get-Content (Join-Path $root 'installer/WinreSourceBroker.manifest') -Raw

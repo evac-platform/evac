@@ -17,7 +17,7 @@ function Invoke-ScoutWifiSourcePreparation {
     param([switch]$Enabled, [switch]$Review)
     if (-not $Enabled) { return $null }
     if ($Review) {
-        return 'Wi-Fi: use the enrolled Scout servicing broker without a per-build prompt to copy this PC''s registered WinRE to protected local staging; service a disposable copy with matching ADK components; verify signed native WLAN; suppress the copied WinRE shell and install Scout startnet. Installed WinRE is unchanged.'
+        return 'Wi-Fi: use the enrolled Scout servicing broker without a per-build prompt to copy this PC''s registered WinRE (or fixed administrator-provisioned WinRE) to protected local staging; service a disposable copy with matching ADK components; verify signed native WLAN; suppress the copied WinRE shell and install Scout startnet. Installed WinRE is unchanged.'
     }
     $layout = Get-ScoutWifiSourceLayout
     if (-not (Test-Path -LiteralPath $layout.Helper -PathType Leaf)) {
@@ -72,7 +72,7 @@ function Assert-ScoutNativeWifi {
             'Windows/System32/wlanmsm.dll', 'Windows/System32/drivers/nwifi.sys')) {
         $path = Join-Path $MountPath $relative
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "Registered WinRE lacks native WLAN: $relative. Wi-Fi build is unsupported."
+            throw "Selected WinRE lacks native WLAN: $relative. Wi-Fi build is unsupported."
         }
         $signature = Get-AuthenticodeSignature -LiteralPath $path
         if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate -or

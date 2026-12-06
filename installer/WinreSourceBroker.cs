@@ -102,7 +102,7 @@ namespace Evac.Winre {
             if (matches.Count != 1) throw new UnsupportedWinre();
             return matches[0].Groups[1].Value;
         }
-        static void CopyRegistered(List<IDisposable> held, string install, ref int phase) {
+        static SafeFileHandle OpenRegistered(List<IDisposable> held, ref int phase) {
             phase=11;
             string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
             string reagent = Path.Combine(system, "reagentc.exe");
@@ -138,7 +138,26 @@ namespace Evac.Winre {
                 current += "\\"+part; Guard(current,true,false,held);
             }
             string source=location+@"\winre.wim";
-            SafeFileHandle sourceHandle=Guard(source,false,false,held);
+            return Guard(source,false,false,held);
+        }
+        internal static string ProvisionedInputDirectory() {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                @"EVAC\WinreInput");
+        }
+        static SafeFileHandle TryOpenProvisioned(List<IDisposable> held, ref int phase) {
+            // This is an administrator-provisioned source, not a user request field.
+            // Do not accept a loose WIM, a CLI path, mounted media or Downloads.
+            phase=14;
+            string directory=ProvisionedInputDirectory();
+            try { File.GetAttributes(directory); }
+            catch(FileNotFoundException) { return null; }
+            catch(DirectoryNotFoundException) { return null; }
+            // An existing input directory is explicit opt-in. Missing images,
+            // unexpected ACLs and redirected paths fail rather than falling back.
+            GuardTree(directory,true,held);
+            return Guard(Path.Combine(directory,"source.wim"),false,false,held);
+        }
+        static void CopyToStage(SafeFileHandle sourceHandle, List<IDisposable> held, string install, ref int phase) {
             phase=13;
             string stage=Path.Combine(install,"WinreSource");
             if (!Directory.Exists(stage)) {
@@ -189,7 +208,9 @@ namespace Evac.Winre {
                 GuardTree(exe,false,held);
                 Guard(install,true,false,held);
                 if(File.Exists(exe+".config")) throw new IOException("External helper configuration refused.");
-                CopyRegistered(held,install,ref phase);
+                SafeFileHandle source=TryOpenProvisioned(held,ref phase);
+                if(source==null) source=OpenRegistered(held,ref phase);
+                CopyToStage(source,held,install,ref phase);
                 return 0;
             } catch(UnsupportedWinre) { return 2;
             } catch(IOException) { return phase;

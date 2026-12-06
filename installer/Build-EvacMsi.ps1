@@ -87,7 +87,7 @@ $stage = Join-Path $repositoryRoot ("work\msi-staging\$Version")
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 [void](New-Item -ItemType Directory -Path $stage -Force)
 
-$tracked = @(& $git -C $repositoryRoot ls-files -- build src launcher schemas broker 'tools/Prepare-ScoutWlan.ps1' LICENSE README.md CHANGELOG.md) |
+$tracked = @(& $git -C $repositoryRoot ls-files -- build src launcher schemas broker 'tools/Prepare-ScoutWlan.ps1' 'docs/wlan-support.md' LICENSE README.md CHANGELOG.md) |
     Where-Object { $_ -notmatch '^broker/VM/' }
 foreach ($relative in $tracked) {
     $target = Join-Path $stage ($relative -replace '/', '\')

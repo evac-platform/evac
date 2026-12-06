@@ -2,8 +2,9 @@
 
 Builder Wi-Fi defaults off, like Chromium. With it off, the existing ADK build
 is unchanged: no WinRE discovery, source copy or source-helper UAC. Explorer++
-uses its existing build flow. Wi-Fi uses this PC's registered local WinRE as
-the base image, preserving its native WLAN rather than grafting host files.
+uses its existing build flow. Wi-Fi uses this PC's registered local WinRE, or an
+explicit administrator-provisioned WinRE, preserving its native WLAN rather
+than grafting host files.
 
 The operator reported a successful Framework Wi-Fi join using all-user profiles;
 commit `fe64274` retains that runtime behavior. That result does not qualify the
@@ -11,10 +12,10 @@ new Builder source helper, MSI, or media produced by this integration.
 
 ## Builder workflow
 
-Select **Include Wi-Fi using this PC's registered WinRE**. Review describes the
+Select **Include Wi-Fi using native WinRE**. Review describes the
 source preparation and copied-image startup changes without requesting UAC.
 Build requests the fixed WinRE copy through the enrolled Scout servicing broker. Administrator approval is required at enrollment, not per build.
-It copies the currently registered recovery WIM into protected local staging.
+It copies the selected recovery WIM into protected local staging.
 The ordinary build worker hashes and copies that image into its disposable
 workspace, validates architecture, language and build compatibility with the
 selected ADK profile, then uses the existing servicing path. An unsupported
@@ -35,13 +36,42 @@ Do not combine it with legacy `-WlanRoot`. Source checkouts can use the trusted
 MSI helper when installed; checkout or downloaded scripts are never elevated.
 The initial implementation requires the default protected MSI location.
 
+## Hosts whose recovery partition fails validation
+
+Do not take ownership of, mount, alter, or weaken the installed recovery
+partition just to make this feature work. Wi-Fi off remains available.
+To build with Wi-Fi on such a host, an administrator can provision the
+original WinRE from matching, trusted Microsoft Windows installation media.
+[Microsoft's Windows RE guide](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/customize-windows-re?view=windows-11)
+describes where to find `Windows\System32\Recovery\winre.wim` inside the Windows
+image. The administrator should use a read-only mount of the Windows
+installation image, verify the media using Microsoft's published digest when
+available, and record the extracted source's SHA-256. A WIM is not authenticated
+merely because some files it contains are signed: never provision a third-party
+WIM or one from an unverifiable source.
+
+Copy (don't link) the extracted image as
+`%ProgramFiles%\EVAC\WinreInput\source.wim`. The dedicated directory and file
+must be administrator/SYSTEM/TrustedInstaller-owned, with read access for the
+needed operator and no write or replacement rights for standard users. Do
+not change recovery-partition permissions or broaden permissions anywhere
+else. The helper checks and pins the protected path and rejects redirected,
+multiply-linked, or user-writable input. Do not create the provisioning
+directory until ready to provide the image: an existing `WinreInput`
+directory explicitly selects its `source.wim` and any missing or rejected
+source stops the build. With no provisioning directory, the normal registered
+WinRE path is used. Wi-Fi work still requires the matching Builder MSI and
+enrolled broker, and the original WinRE/ADK compatibility and native WLAN
+signature checks still apply.
+
 ## Privilege and distribution boundaries
 
 The compiled, one-shot helper has no arguments, request/config files, plugins,
-service or scheduled task. It reads registration through the protected native
-`reagentc /info` and validates the protected registration XML. Only a single
-local harddisk/partition WinRE location with supported path components is
-accepted. It pins and validates ancestors and files, refuses reparse points,
+service or scheduled task. For the registered-source path it reads registration
+through protected native `reagentc /info`, validates the protected registration
+XML, and accepts only one local harddisk/partition WinRE location with supported
+path components. The alternate source is limited to the single fixed
+administrator-provisioned location above. It pins and validates ancestors and files, refuses reparse points,
 hard links, untrusted owners and user-write ACLs, and writes only its fixed
 protected local staging directory. Existing protected output is validated and
 replaced with a fresh copy. The request carries no operation arguments. The broker validates the helper's protected path and exact MSI-pinned hash before launching it; the helper independently revalidates.
