@@ -5,7 +5,7 @@
     Author = 'EVAC contributors'
     Copyright = 'Copyright contributors. Licensed under GPL-3.0-or-later.'
     PowerShellVersion = '5.1'
-    FunctionsToExport = @('Get-PrimeWlanPackage','Install-PrimeWlanStack')
+    FunctionsToExport = @('Get-PrimeWlanPackage','Add-PrimeWlanToOfflineImage','Install-PrimeWlanStack')
     CmdletsToExport = @()
     VariablesToExport = @()
     AliasesToExport = @()

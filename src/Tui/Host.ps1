@@ -508,6 +508,36 @@ function Start-PrimeTui {
     return $state
 }
 
+function Invoke-PrimeTuiWifi {
+    [CmdletBinding()]
+    param ([Parameter(Mandatory)][object]$State)
+
+    $lines = @()
+    $status = 'Succeeded'
+    try {
+        $launcher = Join-Path $State.PlatformContext.PlatformRoot 'launcher/Connect-ScoutWifi.ps1'
+        if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
+            throw 'This Scout image does not include Wi-Fi setup.'
+        }
+        $result = & $launcher -Interactive
+        if ($null -eq $result) { $lines += 'Wi-Fi setup canceled.' }
+        else {
+            $lines += "Connection requested for $($result.Ssid)."
+            $lines += 'Check Network Inventory for an IPv4 address after a few seconds.'
+        }
+    }
+    catch {
+        $status = 'Failed'
+        $lines += $_.Exception.Message
+        $lines += 'For a missing adapter, try Automatic Driver Recovery first. This build supports WPA2-Personal and open networks.'
+    }
+    $State.CurrentPageId = 'wifi'
+    $State.CurrentViewModel = [pscustomobject]@{
+        PageId='wifi'; Title='Connect to Wi-Fi'; Status=$status; Lines=$lines
+    }
+    return $State
+}
+
 function Invoke-PrimeTuiAutomaticDriverRecovery {
     <#
     .SYNOPSIS
@@ -601,7 +631,15 @@ function Invoke-PrimeTuiAutomaticDriverRecovery {
             }
             $State.NextConnectivityRefreshAtUtc = [DateTime]::UtcNow
             $lines.Add("Network state: $($network.Data.Connectivity.State)")
-            $lines.Add("Timestamps trusted: $($network.Data.Time.TimestampsTrusted)")
+            $trustProperty = if ($null -ne $network.Data.Time) {
+                $network.Data.Time.PSObject.Properties['TimestampsTrusted']
+            }
+            if ($null -eq $trustProperty) {
+                $lines.Add('Timestamps trusted: Not checked (no time synchronization result).')
+            }
+            else {
+                $lines.Add("Timestamps trusted: $([bool]$trustProperty.Value)")
+            }
             $State.LastOperationResult = [pscustomobject]@{
                 Name='LastRecovery'; Status='OK'
                 Detail="$($network.Data.Device) NET=$($network.Data.Connectivity.State)"

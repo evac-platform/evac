@@ -1379,6 +1379,12 @@ function Invoke-ScoutImageBuild {
     if (-not (Test-ScoutElevationBrokerAvailable)) {
         throw 'Recovery image execution requires the Scout elevation broker client. Install it once with broker/Install-EvacScoutElevationBroker.ps1 (see broker/README.md).'
     }
+    if ([string](Get-ScoutBuildProperty $Plan 'WlanRoot')) {
+        $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+        if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'Wi-Fi image staging requires administrator approval to load the offline WinPE registry. Run the trusted local build from an elevated PowerShell session.'
+        }
+    }
     if (-not $Plan.ImageIndexValidated) {
         throw 'The image index must be validated before execution.'
     }
@@ -1543,7 +1549,7 @@ function Invoke-ScoutImageBuild {
             [void](Get-PrimeWlanPackage -Root $wlanRoot)
             $mountedWlan = Join-Path $Plan.MountedPayloadPath 'tools/wlan'
             Copy-ScoutBuildDirectory -Source $wlanRoot -Destination $mountedWlan
-            [void](Get-PrimeWlanPackage -Root $mountedWlan)
+            Add-PrimeWlanToOfflineImage -MountPath $Plan.MountPath -PackageRoot $mountedWlan
         }
 
         $startnet = New-ScoutStartnetContent `

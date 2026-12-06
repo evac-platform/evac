@@ -1062,6 +1062,9 @@ function New-ScoutImageBuildPlan {
         $sequence++
         $mutations.Add([pscustomobject]@{Sequence=$sequence;Action='CopyWlanPackage'
             Source=$wlanPath;Target=(Join-Path $mountedPayloadPath 'tools/wlan')})
+        $sequence++
+        $mutations.Add([pscustomobject]@{Sequence=$sequence;Action='StageOfflineWlanStack'
+            Source=$wlanPath;Target=(Join-Path $mountPath 'Windows')})
     }
     $sequence++
     $mutations.Add([pscustomobject]@{

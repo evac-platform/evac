@@ -27,18 +27,32 @@ Describe 'Prime.Tui' {
         $state.Pages.Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics', 'restore', 'browse-files', 'browser', 'restore-mrimg', 'wipe-disk', 'restore-vhdx', 'capture-vhdx'
+            'command-prompt', 'time', 'analytics', 'restore', 'browse-files', 'wifi', 'browser', 'restore-mrimg', 'wipe-disk', 'restore-vhdx', 'capture-vhdx'
         )
         @($state.Pages | Where-Object Wired).Id | Should -Be @(
             'home', 'storage', 'network', 'drivers', 'diagnostics', 'providers',
             'images', 'capture', 'deploy', 'boot-repair', 'layout', 'tools',
-            'command-prompt', 'time', 'analytics', 'restore', 'browse-files', 'browser', 'restore-mrimg', 'wipe-disk', 'restore-vhdx', 'capture-vhdx'
+            'command-prompt', 'time', 'analytics', 'restore', 'browse-files', 'wifi', 'browser', 'restore-mrimg', 'wipe-disk', 'restore-vhdx', 'capture-vhdx'
         )
         $state.PSObject.Properties.Name | Should -Not -Contain 'Plan'
         $state.PSObject.Properties.Name | Should -Not -Contain 'Challenge'
         $state.PSObject.Properties.Name | Should -Not -Contain 'ConfirmationText'
     }
 
+    It 'opens interactive Wi-Fi setup from Maintenance and Tools' {
+        $context=New-TestTuiContext
+        $context.PlatformRoot=$TestDrive
+        $launcher=New-Item -ItemType Directory -Path (Join-Path $TestDrive 'launcher') -Force
+        'param([switch]$Interactive); if (-not $Interactive) { throw "Expected interactive" }; [pscustomobject]@{Ssid="Lab Test"}' |
+            Set-Content -LiteralPath (Join-Path $launcher.FullName 'Connect-ScoutWifi.ps1')
+        $state=New-PrimeTuiState -PlatformContext $context
+        1..4 | ForEach-Object { $state=Invoke-PrimeTuiAction -State $state -Action Down }
+        $state=Invoke-PrimeTuiAction -State $state -Action Open
+        1..6 | ForEach-Object { $state=Invoke-PrimeTuiAction -State $state -Action Down }
+        $state=Invoke-PrimeTuiAction -State $state -Action Open
+        $state.CurrentPageId | Should -Be 'wifi'
+        $state.CurrentViewModel.Lines | Should -Contain 'Connection requested for Lab Test.'
+    }
     It 'launches Browse Files through the TUI without the taskbar' {
         $context = New-TestTuiContext
         $context.PlatformRoot = $TestDrive
@@ -1493,6 +1507,35 @@ Describe 'Prime.Tui' {
         }
     }
 
+    It 'keeps automatic driver recovery open when a recovered NIC is offline' {
+        InModuleScope Prime.Tui {
+            Mock Read-Host { '' }
+            Mock Write-Host {}
+            Mock Invoke-PrimeCommand {
+                switch ($Name) {
+                    'drivers.auto.recover' {
+                        [pscustomobject]@{Status='Succeeded';Errors=@();Data=[pscustomobject]@{
+                            Status='Succeeded';TargetCount=1;RecoveredCount=1;FailedCount=0
+                            Devices=@([pscustomobject]@{State='Recovered';Target=[pscustomobject]@{
+                                FriendlyName='Intel AX210';InstanceId='PCI\WIFI';Category='Network'}
+                                Candidates=@();Attempts=@()})}}
+                    }
+                    'network.recover' {
+                        [pscustomobject]@{Status='Succeeded';Data=[pscustomobject]@{
+                            Device='Intel AX210';AfterInventory=[pscustomobject]@{Adapters=@()}
+                            Connectivity=[pscustomobject]@{State='OFFLINE'};Time=$null}}
+                    }
+                    default { throw "Unexpected command $Name" }
+                }
+            }
+            $state=New-PrimeTuiState -PlatformContext ([pscustomobject]@{ContextVersion='1.0';SessionId=[Guid]::NewGuid()})
+            [void](Invoke-PrimeTuiAutomaticDriverRecovery -State $state)
+            $state.CurrentViewModel.Status | Should -Be 'Succeeded'
+            ($state.CurrentViewModel.Lines -join ' ') | Should -Match 'Timestamps trusted: Not checked'
+            $state.NetworkConnectivity.State | Should -Be 'OFFLINE'
+        }
+    }
+
     It 'does nothing when the technician declines the automatic driver search' {
         InModuleScope Prime.Tui {
             Mock Read-Host { 'n' }
@@ -1926,7 +1969,7 @@ Describe 'Prime.Tui' {
             -Width 60
 
         $result.Initialized | Should -BeTrue
-        $result.PageCount | Should -Be 22
+        $result.PageCount | Should -Be 23
         $result.PageIds | Should -Contain 'tools'
         $result.PageIds | Should -Contain 'command-prompt'
         $result.RenderWidth | Should -Be 60

@@ -96,6 +96,7 @@ function Invoke-PrimeTuiAction {
                 deploy = 'Invoke-PrimeTuiDeploymentPlan'
                 'boot-repair' = 'Invoke-PrimeTuiBootRepairPlan'
                 layout = 'Invoke-PrimeTuiLayoutPlan'
+                wifi = 'Invoke-PrimeTuiWifi'
                 browser = 'Invoke-PrimeTuiBrowser'
                 'browse-files' = 'Invoke-PrimeTuiBrowseFiles'
             }

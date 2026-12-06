@@ -763,6 +763,8 @@ function Invoke-PrimeWifiAssociation {
 
     $netsh = Get-Command -Name 'netsh.exe' -ErrorAction SilentlyContinue
     if ($null -eq $netsh) { throw 'netsh.exe is unavailable for Wi-Fi association.' }
+    # WinPE can list per-user profiles but may reject them when connecting.
+    $profileScope = if (Test-Path -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT') { 'all' } else { 'current' }
     $pointer = [IntPtr]::Zero
     $plain = $null
     $profilePath = Join-Path ([IO.Path]::GetTempPath()) `
@@ -784,13 +786,13 @@ function Invoke-PrimeWifiAssociation {
         }
         $xml = '<?xml version="1.0"?><WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"><name>' + $escapedSsid + '</name><SSIDConfig><SSID><hex>' + $ssidHex + '</hex><name>' + $escapedSsid + '</name></SSID><nonBroadcast>false</nonBroadcast></SSIDConfig><connectionType>ESS</connectionType><connectionMode>manual</connectionMode><MSM><security>' + $security + '</security></MSM></WLANProfile>'
         [IO.File]::WriteAllText($profilePath, $xml, [Text.Encoding]::UTF8)
-        $addOutput = @(& $netsh.Source 'wlan' 'add' `
-                "filename=$profilePath" 'user=current' 2>&1)
+        $addOutput = @(& $netsh.Source 'wlan' 'add' 'profile' `
+                "filename=$profilePath" "user=$profileScope" 2>&1)
         if ($LASTEXITCODE -ne 0) {
             throw "Wi-Fi profile creation failed: $(@($addOutput) -join ' ')"
         }
         $connectOutput = @(& $netsh.Source 'wlan' 'connect' `
-                "name=$Ssid" "ssid=$Ssid" 2>&1)
+                "name=$Ssid" 2>&1)
         return [pscustomobject][ordered]@{
             Attempted=$true; Succeeded=$LASTEXITCODE -eq 0; Ssid=$Ssid
             Mechanism='NetshWlan'; Detail=(@($connectOutput) -join ' ').Trim()
