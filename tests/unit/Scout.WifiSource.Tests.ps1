@@ -72,7 +72,7 @@ Describe 'Optional native Wi-Fi source' {
     It 'rejects a missing native stack' {
         { Assert-ScoutNativeWifi -MountPath $TestDrive } | Should -Throw '*lacks native WLAN*'
     }
-    It 'accepts only valid Microsoft signatures for all native files' {
+    It 'accepts only valid Microsoft signatures for all native files' -Skip:($env:OS -ne 'Windows_NT') {
         Mock Test-Path -ModuleName Scout.WifiSource { $true }
         Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource {
             [pscustomobject]@{Status='Valid';SignerCertificate=[pscustomobject]@{Subject='CN=Windows, O=Microsoft Corporation, C=US'}}
@@ -80,12 +80,12 @@ Describe 'Optional native Wi-Fi source' {
         { Assert-ScoutNativeWifi -MountPath $TestDrive } | Should -Not -Throw
         Should -Invoke Get-AuthenticodeSignature -ModuleName Scout.WifiSource -Times 4
     }
-    It 'rejects unsigned or invalid native files' {
+    It 'rejects unsigned or invalid native files' -Skip:($env:OS -ne 'Windows_NT') {
         Mock Test-Path -ModuleName Scout.WifiSource { $true }
         Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource { [pscustomobject]@{Status='NotSigned';SignerCertificate=$null} }
         { Assert-ScoutNativeWifi -MountPath $TestDrive } | Should -Throw '*signature verification failed*'
     }
-    It 'verifies an offline catalog for the exact expected WLAN members' {
+    It 'verifies an offline catalog for the exact expected WLAN members' -Skip:($env:OS -ne 'Windows_NT') {
         Mock Test-Path -ModuleName Scout.WifiSource { $true }
         Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource {
             if ($LiteralPath -match 'wlanapi\.dll$') {
@@ -99,7 +99,7 @@ Describe 'Optional native Wi-Fi source' {
             $Catalog -match 'WinPE-OneCoreUAP-WiFi-Package.*26100\.1\.cat$' -and $Member -notmatch 'wlanapi'
         }
     }
-    It 'fails closed on an invalid embedded signature without consulting a catalog' {
+    It 'fails closed on an invalid embedded signature without consulting a catalog' -Skip:($env:OS -ne 'Windows_NT') {
         Mock Test-Path -ModuleName Scout.WifiSource { $true }
         Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource {
             [pscustomobject]@{Status='HashMismatch';SignerCertificate=$null}
@@ -108,14 +108,14 @@ Describe 'Optional native Wi-Fi source' {
         { Assert-ScoutNativeWifi -MountPath $TestDrive } | Should -Throw '*signature verification failed*'
         Should -Invoke Invoke-ScoutWlanCatalogVerification -ModuleName Scout.WifiSource -Exactly -Times 0
     }
-    It 'rejects an unrelated signer even if the signature is valid' {
+    It 'rejects an unrelated signer even if the signature is valid' -Skip:($env:OS -ne 'Windows_NT') {
         Mock Test-Path -ModuleName Scout.WifiSource { $true }
         Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource {
             [pscustomobject]@{Status='Valid';SignerCertificate=[pscustomobject]@{Subject='CN=Microsoft Corporation Fake, O=Other'}}
         }
         { Assert-ScoutNativeWifi -MountPath $TestDrive } | Should -Throw '*signature verification failed*'
     }
-    It 'refuses a reparse helper before reading ACLs or requesting UAC' {
+    It 'refuses a reparse helper before reading ACLs or requesting UAC' -Skip:($env:OS -ne 'Windows_NT') {
         Set-Content (Join-Path $TestDrive 'helper.exe') 'fixture'
         Mock Get-Item -ModuleName Scout.WifiSource { [pscustomobject]@{Attributes=[IO.FileAttributes]::ReparsePoint} }
         Mock Get-Acl -ModuleName Scout.WifiSource { throw 'Must not inspect linked ACL' }
@@ -123,7 +123,7 @@ Describe 'Optional native Wi-Fi source' {
         Should -Invoke Get-Acl -ModuleName Scout.WifiSource -Times 0
         Should -Invoke Start-Process -ModuleName Scout.WifiSource -Times 0
     }
-    It 'refuses user-writable helper code before UAC' {
+    It 'refuses user-writable helper code before UAC' -Skip:($env:OS -ne 'Windows_NT') {
         Set-Content (Join-Path $TestDrive 'helper.exe') 'fixture'
         Mock Get-Acl -ModuleName Scout.WifiSource {
             $acl = New-Object Security.AccessControl.FileSecurity
