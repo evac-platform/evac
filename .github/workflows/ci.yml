@@ -44,5 +44,24 @@ jobs:
         shell: pwsh
         run: ./tools/Invoke-UnitTests.ps1
 
+  wifi-windows:
+    name: Windows Wi-Fi unit tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Pester for the current CI user
+        shell: pwsh
+        run: |
+          Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force
+      - name: Run mocked WinRE WLAN service and registry tests
+        shell: pwsh
+        run: |
+          Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -ErrorAction Stop
+          $config = New-PesterConfiguration
+          $config.Run.Path = @('tests/unit/Prime.Wlan.Tests.ps1', 'tests/unit/Scout.WifiLauncher.Tests.ps1')
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
+
 # ADK/DISM image assembly and boot tests intentionally run only in separately
 # provisioned Windows environments; this workflow never mutates host storage.
