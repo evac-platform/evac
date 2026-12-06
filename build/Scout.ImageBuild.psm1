@@ -153,11 +153,17 @@ function Set-ScoutMountedStartnet {
         throw "The Scout elevation broker can only write the fixed startnet.cmd for PayloadRelativePath 'EVAC'; the plan specifies '$($Plan.PayloadRelativePath)'."
     }
 
-    [void] (Invoke-ScoutElevationBrokerOperation `
+    $startupParameters = @{}
+    if (Get-ScoutBuildProperty $Plan 'IncludeWifi') { $startupParameters.SuppressWinreShell = $true }
+    [void] (Invoke-ScoutElevationBrokerOperation @startupParameters `
             -Operation 'Set-ScoutStartnet' `
             -MountPath $Plan.MountPath `
             -TimeoutSeconds 300)
 
+    if ((Get-ScoutBuildProperty $Plan 'IncludeWifi') -and
+        (Test-Path -LiteralPath (Join-Path $Plan.MountPath 'Windows/System32/winpeshl.ini'))) {
+        throw 'Copied WinRE shell was not suppressed; refusing to publish.'
+    }
     $actualContent = [System.IO.File]::ReadAllText($Plan.StartnetPath, [Text.Encoding]::ASCII)
     if ($actualContent -cne $ExpectedContent) {
         throw "Mounted image startup script does not match the planned content after the broker write: $($Plan.StartnetPath)"
@@ -253,6 +259,34 @@ function Copy-ScoutBuildDirectory {
     [void] [System.IO.Directory]::CreateDirectory($Destination)
     Get-ChildItem -LiteralPath $Source -Force -ErrorAction Stop |
         Copy-Item -Destination $Destination -Recurse -Force -ErrorAction Stop
+}
+
+
+function Copy-ScoutPlannedExplorerPackage {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Plan,
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination
+    )
+
+    $members = @('Explorer++.exe','License.txt','Readme.txt','explorerplusplus-package.json')
+    $files = @($Plan.PayloadFiles | Where-Object { $_.RelativePath -clike 'tools/explorerplusplus/*' })
+    if ($files.Count -ne $members.Count) { throw 'Explorer++ must include all four verified package files.' }
+    foreach ($name in $members) {
+        $entry = @($files | Where-Object RelativePath -CEQ "tools/explorerplusplus/$name")
+        if ($entry.Count -ne 1) { throw "Explorer++ build plan is missing verified member '$name'." }
+        $sourcePath = Join-Path $Source $name
+        $destinationPath = Join-Path $Destination $name
+        $sourceItem = Get-Item -LiteralPath $sourcePath -Force -ErrorAction Stop
+        if ($sourceItem.PSIsContainer -or ($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Explorer++ build input is not a regular file: $sourcePath"
+        }
+        Copy-ScoutBuildFile -Source $sourcePath -Destination $destinationPath
+        if ((Get-ScoutBuildFileHash -LiteralPath $destinationPath) -ne $entry[0].Sha256) {
+            throw "Explorer++ staged file does not match the planned SHA-256: $name"
+        }
+    }
 }
 
 
@@ -1043,6 +1077,7 @@ function Write-ScoutBuildProvenance {
             Sha256 = $Plan.SourceWim.Sha256
         }
         ImageIndex = $Plan.ImageIndex
+        NativeWifi = [bool](Get-ScoutBuildProperty $Plan 'IncludeWifi')
         PayloadRelativePath = $Plan.PayloadRelativePath
         BuildProfile = $(if ($null -eq $Plan.BuildProfile) {
                 $null
@@ -1484,10 +1519,23 @@ function Invoke-ScoutImageBuild {
             }
         }
 
+        # Freeze the verified package with the other disposable build inputs
+        # before DISM work. A temp-folder purge during servicing cannot remove it.
+        $stagedExplorerPlusPlusRoot = $null
+        $explorerPlusPlusRoot = [string](Get-ScoutBuildProperty $Plan 'ExplorerPlusPlusRoot')
+        if ($explorerPlusPlusRoot) {
+            $stagedExplorerPlusPlusRoot = Join-Path $Plan.WorkRoot 'staging/explorerplusplus'
+            Copy-ScoutPlannedExplorerPackage -Plan $Plan -Source $explorerPlusPlusRoot -Destination $stagedExplorerPlusPlusRoot
+        }
+
         $buildStep++
         Write-Host "[STEP $buildStep/$buildStepCount] Mounting the staged WIM."
         Invoke-ScoutMountStagedImage -Plan $Plan
         $imageMounted = $true
+        if (Get-ScoutBuildProperty $Plan 'IncludeWifi') {
+            Import-Module (Join-Path $PSScriptRoot 'Scout.WifiSource.psm1') -Force
+            Assert-ScoutNativeWifi -MountPath $Plan.MountPath
+        }
 
         if (@($Plan.OptionalComponents).Count -gt 0) {
             Wait-ScoutMountedImageServicingReady `
@@ -1530,10 +1578,9 @@ function Invoke-ScoutImageBuild {
             -MountedSrcRoot (Join-Path $Plan.MountedPayloadPath 'src') `
             -MountedLauncherRoot (Join-Path $Plan.MountedPayloadPath 'launcher')
 
-        $explorerPlusPlusRoot = [string](Get-ScoutBuildProperty $Plan 'ExplorerPlusPlusRoot')
-        if ($explorerPlusPlusRoot) {
-            Copy-ScoutBuildDirectory -Source $explorerPlusPlusRoot `
-                -Destination (Join-Path $Plan.MountedPayloadPath 'tools/explorerplusplus')
+        if ($stagedExplorerPlusPlusRoot) {
+            $mountedExplorerPlusPlus = Join-Path $Plan.MountedPayloadPath 'tools/explorerplusplus'
+            Copy-ScoutPlannedExplorerPackage -Plan $Plan -Source $stagedExplorerPlusPlusRoot -Destination $mountedExplorerPlusPlus
         }
 
         $chromiumRoot = [string](Get-ScoutBuildProperty $Plan 'ChromiumRoot')

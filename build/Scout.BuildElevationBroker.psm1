@@ -67,13 +67,16 @@ function Invoke-ScoutElevationBrokerOperation {
             'Get-Packages',
             'Add-Package',
             'Get-PackageInfo',
-            'Set-ScoutStartnet'
+            'Set-ScoutStartnet',
+            'Prepare-WinreWifiSource'
         )]
         [string]$Operation,
 
         [string]$ImagePath,
 
         [string]$MountPath,
+
+        [switch]$SuppressWinreShell,
 
         [string[]]$PackagePath,
 
@@ -105,6 +108,7 @@ function Invoke-ScoutElevationBrokerOperation {
         $brokerParameters['Index'] = $Index
     }
 
+    if ($SuppressWinreShell) { $brokerParameters.SuppressWinreShell = $true }
     return & $clientPath @brokerParameters
 }
 
@@ -420,6 +424,7 @@ function Get-LargeStreamHashBytes {
 }
 
 Export-ModuleMember -Function @(
+    'Get-ScoutElevationBrokerClientPath'
     'Test-ScoutElevationBrokerAvailable'
     'Invoke-ScoutElevationBrokerOperation'
     'ConvertFrom-ScoutDismPackageTable'

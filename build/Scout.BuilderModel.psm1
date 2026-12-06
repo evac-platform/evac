@@ -179,6 +179,7 @@ function ConvertTo-ScoutBuildArgumentList {
         [bool]$CreateIso = $true,
         [string]$ChromiumRoot,
         [string]$WlanRoot,
+        [switch]$IncludeWifi,
         [string]$AdkRoot,
         [string]$WorkRoot,
         [switch]$ReplaceExisting,
@@ -201,6 +202,7 @@ function ConvertTo-ScoutBuildArgumentList {
     if (-not [string]::IsNullOrWhiteSpace($ChromiumRoot)) {
         $list.Add('-ChromiumRoot'); $list.Add($ChromiumRoot)
     }
+    if ($IncludeWifi) { $list.Add('-IncludeWifi') }
     if (-not [string]::IsNullOrWhiteSpace($WlanRoot)) {
         $list.Add('-WlanRoot'); $list.Add($WlanRoot)
     }

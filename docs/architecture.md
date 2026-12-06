@@ -392,3 +392,13 @@ require WinPE, matching capacity/sectors and target-bound confirmation. Neither
 WIM deployment nor the Builder's fixed DISM broker executes this restore. A
 future host qualification broker is restricted to its own disposable files and
 read-only image attachment; it must not accept raw disk targets or writable scripts.
+
+## Optional native WLAN source boundary
+
+Builder's default-off Wi-Fi option replaces only the source-image selection.
+The MSI compiles a fixed-purpose, no-argument helper pinned to the enrolled servicing broker; it reads
+trusted registered local WinRE and writes protected local staging. The ordinary
+worker services a disposable copy. The existing fixed startup operation gains
+only a Boolean copied-shell suppression option. No GUI framework, persistent
+source service or general privileged command path is introduced. See
+[Wi-Fi support](wlan-support.md) for trust checks and qualification gaps.

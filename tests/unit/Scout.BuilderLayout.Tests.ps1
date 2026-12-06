@@ -113,7 +113,7 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $btnUpdateInstall.Visible | Should -BeTrue
     }
 
-    It 'discovers bundles from the Builder root even with a distinct script root' {
+    It 'discovers Chromium from the Builder root and selects native Wi-Fi without legacy prep' {
         $builderRoot = Join-Path $TestDrive 'bundle-shell'
         $scriptSetRoot = Join-Path $TestDrive 'bundle-payload'
         foreach ($location in @($builderRoot, $scriptSetRoot)) {
@@ -129,7 +129,8 @@ Describe 'Scout Builder prerequisite layout' -Skip:($env:OS -ne 'Windows_NT') {
         $chkBrowser.Checked = $true
         $chkWireless.Checked = $true
         $script:chromiumRoot | Should -Be (Join-Path $builderRoot 'bundles/portable-chromium')
-        $script:wlanRoot | Should -Be (Join-Path $builderRoot 'work/wlan-package/bundle')
+        $chkWireless.Checked | Should -BeTrue
+        $script:wlanRoot | Should -BeNullOrEmpty
     }
 
     It 'disables building after inspection fails instead of retaining stale readiness' {

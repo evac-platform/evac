@@ -53,12 +53,12 @@ jobs:
         shell: pwsh
         run: |
           Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force
-      - name: Run mocked WinRE WLAN service and registry tests
+      - name: Run Windows WLAN service, registry, signature, and ACL tests
         shell: pwsh
         run: |
           Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -ErrorAction Stop
           $config = New-PesterConfiguration
-          $config.Run.Path = @('tests/unit/Prime.Wlan.Tests.ps1', 'tests/unit/Scout.WifiLauncher.Tests.ps1')
+          $config.Run.Path = @('tests/unit/Prime.Wlan.Tests.ps1', 'tests/unit/Scout.WifiLauncher.Tests.ps1', 'tests/unit/Scout.WifiSource.Tests.ps1')
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config

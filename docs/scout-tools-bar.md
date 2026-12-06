@@ -88,6 +88,8 @@ It is not Windows Explorer and uses no
 Macrium code or files. EVAC does not host or vendor the executable or sources.
 The builder verifies the upstream archive digest and records the exact tag,
 archive hash, source URL, and payload hashes inside the image.
+Before servicing WinPE, Builder snapshots all verified Explorer++ files in
+the build workspace and verifies them again when copying them into the image.
 
 Open **Browse Files** from either the taskbar or **Maintenance & Tools**.
 Explorer++ can change files on any writable disk; use care on recovery targets.

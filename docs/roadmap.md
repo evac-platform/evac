@@ -591,16 +591,15 @@ without a new MSI for every script change. Implemented contract:
   not be swappable by other users. The elevation broker does not run build
   scripts; it performs only its ten fixed DISM operations.
 
-## Experimental Wi-Fi package -- added 2026-11-02
+## Optional native Wi-Fi Builder integration
 
-Current operator status (November 29): Wi-Fi still does not work. No successful
-hardware association is recorded.
-
-Prototype implementation: `tools/Prepare-ScoutWlan.ps1`, `-WlanRoot` planning and build
-inclusion, and runtime injection (`Prime.Wlan`) are implemented and unit
-tested. No successful WLAN build/service qualification is recorded here. Pending: VM service start,
-hardware association with a real adapter, WifiCx driver packaging, and
-host/WinPE build-skew findings. See [Wi-Fi support](wlan-support.md).
+Implemented on the feature branch, pending Windows qualification: default-off
+WinRE-based Builder source selection, a compiled MSI source helper pinned to the enrolled Scout broker,
+protected source staging, signed native WLAN checks and copied-image startup
+suppression through the existing servicing operation. The Framework all-user
+profile join was operator-confirmed; it does not qualify this new build flow.
+No source-helper UAC, MSI installation, actual build or boot qualification was
+performed for this integration. See [Wi-Fi support](wlan-support.md).
 
 ## Portable Chromium -- status reconciled 2026-11-29
 

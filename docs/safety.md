@@ -394,3 +394,13 @@ retains a report and an offline destination, without automatic rollback/resume.
 This feature remains unqualified for physical use until marked WinPE write and
 Windows boot testing pass. Host-side qualification privileges must stay separate
 from runtime restoration and the Builder's unchanged fixed DISM broker.
+
+## Optional WinRE source preparation
+
+The Wi-Fi source helper accepts no caller paths or commands and is never
+executed from checkout or downloaded scripts. The existing admin-enrolled broker starts only the pinned protected MSI executable. It validates local registered recovery source and
+protected output ownership/ACLs, pins paths, and refuses reparse/hard-link
+redirection or untrusted writers. It never repairs host ACLs or recovery
+settings. Build servicing changes only a disposable image copy, including its
+fixed original shell/startnet files. No profiles or credentials are exported.
+See [Wi-Fi support](wlan-support.md) for exact boundaries and verification gaps.

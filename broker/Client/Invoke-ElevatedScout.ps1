@@ -42,13 +42,17 @@ param(
         'Get-Packages',
         'Add-Package',
         'Get-PackageInfo',
-        'Set-ScoutStartnet'
+        'Set-ScoutStartnet',
+        'Set-ScoutWinpeshl',
+        'Prepare-WinreWifiSource'
     )]
     [string]$Operation,
 
     [string]$ImagePath,
 
     [string]$MountPath,
+
+    [switch]$SuppressWinreShell,
 
     [Alias('PackagePaths')]
     [string[]]$PackagePath,
@@ -68,7 +72,15 @@ $QueueRoot = Join-Path $BrokerRoot 'Queue'
 $ResultRoot = Join-Path $BrokerRoot 'Results'
 $TaskName = 'EVAC Scout Elevation Broker'
 
+if ($SuppressWinreShell -and $Operation -ne 'Set-ScoutStartnet') {
+    throw 'SuppressWinreShell is only valid for fixed Scout startup.'
+}
 switch ($Operation) {
+    'Prepare-WinreWifiSource' {
+        foreach ($key in @('ImagePath','MountPath','PackagePath','Index','SuppressWinreShell')) {
+            if ($PSBoundParameters.ContainsKey($key)) { throw 'Prepare-WinreWifiSource takes no operation arguments.' }
+        }
+    }
     'Mount-Wim' {
         if ([string]::IsNullOrWhiteSpace($ImagePath)) {
             throw 'Mount-Wim requires -ImagePath.'
@@ -78,11 +90,11 @@ switch ($Operation) {
         }
     }
 
-    { $_ -in @('Dismount-Wim-Save', 'Dismount-Wim-Discard', 'Get-Packages', 'Set-ScoutStartnet') } {
+    { $_ -in @('Dismount-Wim-Save', 'Dismount-Wim-Discard', 'Get-Packages', 'Set-ScoutStartnet', 'Set-ScoutWinpeshl') } {
         if ([string]::IsNullOrWhiteSpace($MountPath)) {
             throw "$Operation requires -MountPath."
         }
-        if ($Operation -eq 'Set-ScoutStartnet') {
+        if ($Operation -in @('Set-ScoutStartnet', 'Set-ScoutWinpeshl')) {
             foreach ($unsupportedParameter in @('ImagePath', 'PackagePath', 'Index')) {
                 if ($PSBoundParameters.ContainsKey($unsupportedParameter)) {
                     throw "Set-ScoutStartnet accepts only -MountPath; -$unsupportedParameter is not allowed."
@@ -146,7 +158,7 @@ switch ($Operation) {
         $request['MountPath'] = $MountPath
         $request['Index'] = $Index
     }
-    { $_ -in @('Dismount-Wim-Save', 'Dismount-Wim-Discard', 'Get-Packages', 'Set-ScoutStartnet') } {
+    { $_ -in @('Dismount-Wim-Save', 'Dismount-Wim-Discard', 'Get-Packages', 'Set-ScoutStartnet', 'Set-ScoutWinpeshl') } {
         $request['MountPath'] = $MountPath
     }
     'Get-WimInfo' {
@@ -164,6 +176,7 @@ switch ($Operation) {
     }
 }
 
+if ($SuppressWinreShell) { $request['SuppressWinreShell'] = $true }
 $utf8WithoutBom = New-Object Text.UTF8Encoding($false)
 
 try {

@@ -24,6 +24,8 @@ param (
 
     [string]$WlanRoot,
 
+    [switch]$IncludeWifi,
+
     [string]$AdkRoot,
 
     [ValidateNotNullOrEmpty()]
@@ -57,6 +59,30 @@ Import-Module $buildPlanningPath -Force -ErrorAction Stop
 Import-Module $imageBuildPath -Force -ErrorAction Stop
 Import-Module $validationPath -Force -ErrorAction Stop
 
+if ($IncludeWifi) {
+    if ($WlanRoot) { throw 'Wi-Fi with native WinRE cannot be combined with a grafted WLAN package.' }
+    Import-Module (Join-Path $PSScriptRoot 'Scout.WifiSource.psm1') -Force
+    if (-not $ConfirmBuild -or $WhatIfPreference) {
+        Write-Host (Invoke-ScoutWifiSourcePreparation -Enabled -Review)
+        return
+    }
+    # Check the servicing broker before prompting for a source copy. Older
+    # clients cannot suppress the recovery shell in the disposable mount.
+    Import-Module (Join-Path $PSScriptRoot 'Scout.BuildElevationBroker.psm1') -Force
+    $brokerClient = Get-Command -Name (Get-ScoutElevationBrokerClientPath) -CommandType ExternalScript -ErrorAction SilentlyContinue
+    $sourceAction = $false
+    if ($brokerClient -and $brokerClient.Parameters.ContainsKey('Operation')) {
+        $sourceAction = @($brokerClient.Parameters['Operation'].Attributes |
+            Where-Object { $_ -is [Management.Automation.ValidateSetAttribute] } |
+            ForEach-Object ValidValues) -contains 'Prepare-WinreWifiSource'
+    }
+    if (-not $sourceAction -or -not $brokerClient.Parameters.ContainsKey('SuppressWinreShell')) {
+        throw 'Wi-Fi requires the updated Scout servicing broker. Install or update it before building with Wi-Fi. Wi-Fi off is still available.'
+    }
+    $SourceWim = Invoke-ScoutWifiSourcePreparation -Enabled
+    $ImageIndex = 1
+}
+
 function Initialize-ScoutExplorerPlusPlus {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Destination)
@@ -84,11 +110,10 @@ function Initialize-ScoutExplorerPlusPlus {
     }
     else { throw "Explorer++ release '$tag' has no verifiable SHA-256 digest." }
 
-    $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-    $stage = Join-Path $tempRoot ('EvacExplorerPlusPlus-' + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $stage | Out-Null
+    $stage = Split-Path -Parent $Destination
+    $zip = Join-Path $stage 'explorerpp_x64.zip'
     try {
-        $zip = Join-Path $stage 'explorerpp_x64.zip'
+        if (Test-Path -LiteralPath $zip) { throw 'Explorer++ download file already exists.' }
         Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri $url -OutFile $zip
         $archiveHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
         if ((Get-Item -LiteralPath $zip).Length -ne [long]$assets[0].size -or $archiveHash -ne $expected) {
@@ -120,11 +145,45 @@ function Initialize-ScoutExplorerPlusPlus {
         $dest.FullName
     }
     finally {
-        if ((Split-Path -Parent ([IO.Path]::GetFullPath($stage))).TrimEnd('\') -eq $tempRoot.TrimEnd('\') -and
-                (Split-Path -Leaf $stage) -match '^EvacExplorerPlusPlus-[a-f0-9]{32}$') {
-            Remove-Item -LiteralPath $stage -Recurse -Force
-        }
+        if ([IO.File]::Exists($zip)) { [IO.File]::Delete($zip) }
     }
+}
+
+function New-ScoutExplorerInputDirectory {
+    $localData = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+    if ([string]::IsNullOrWhiteSpace($localData)) { throw 'Local application data is unavailable for Explorer++ staging.' }
+    $root = Join-Path $localData 'EvacScoutBuildInputs'
+    [void][IO.Directory]::CreateDirectory($root)
+    if ((Get-Item -LiteralPath $root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw 'Explorer++ build staging must not use a redirected directory.'
+    }
+    $path = Join-Path $root ('explorer-' + [Guid]::NewGuid().ToString('N'))
+    return (New-Item -ItemType Directory -Path $path -ErrorAction Stop).FullName
+}
+
+function Remove-ScoutExplorerInputDirectory {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $localData = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+    $root = [IO.Path]::GetFullPath((Join-Path $localData 'EvacScoutBuildInputs'))
+    $full = [IO.Path]::GetFullPath($Path)
+    if ((Split-Path -Parent $full) -ne $root -or
+            (Split-Path -Leaf $full) -cnotmatch '^explorer-[0-9a-f]{32}$' -or
+            -not [IO.Directory]::Exists($full)) { return }
+    if (((Get-Item -LiteralPath $root -Force).Attributes -bor
+            (Get-Item -LiteralPath $full -Force).Attributes) -band [IO.FileAttributes]::ReparsePoint) { return }
+
+    $package = Join-Path $full 'package'
+    if ([IO.Directory]::Exists($package)) {
+        if ((Get-Item -LiteralPath $package -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
+        foreach ($name in @('Explorer++.exe','License.txt','Readme.txt','explorerplusplus-package.json')) {
+            [IO.File]::Delete((Join-Path $package $name))
+        }
+        # Never recursively remove an unexpected entry.
+        [IO.Directory]::Delete($package)
+    }
+    [IO.File]::Delete((Join-Path $full 'explorerpp_x64.zip'))
+    [IO.Directory]::Delete($full)
 }
 
 $adkParameters = @{}
@@ -177,12 +236,13 @@ if ($PSBoundParameters.ContainsKey('OutputIso')) {
 }
 if ($PSBoundParameters.ContainsKey('ChromiumRoot')) { $planParameters.ChromiumRoot = $ChromiumRoot }
 if ($PSBoundParameters.ContainsKey('WlanRoot')) { $planParameters.WlanRoot = $WlanRoot }
+if ($IncludeWifi) { $planParameters.IncludeWifi = $true }
 
 $explorerBuildStage = $null
 try {
     if (-not $WhatIfPreference -and $ConfirmBuild) {
-        $explorerBuildStage = Join-Path ([IO.Path]::GetTempPath()) ('EvacExplorerBuild-' + [Guid]::NewGuid().ToString('N'))
-        $planParameters.ExplorerPlusPlusRoot = Initialize-ScoutExplorerPlusPlus -Destination $explorerBuildStage
+        $explorerBuildStage = New-ScoutExplorerInputDirectory
+        $planParameters.ExplorerPlusPlusRoot = Initialize-ScoutExplorerPlusPlus -Destination (Join-Path $explorerBuildStage 'package')
     }
     else {
         Write-Host 'Explorer++ will be fetched from the latest stable upstream release only on a confirmed build.'
@@ -262,10 +322,8 @@ try {
     Invoke-ScoutImageBuild @invokeParameters
 }
 finally {
-    if ($explorerBuildStage -and (Test-Path -LiteralPath $explorerBuildStage) -and
-            (Split-Path -Parent ([IO.Path]::GetFullPath($explorerBuildStage))).TrimEnd([IO.Path]::DirectorySeparatorChar) -eq
-                ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())).TrimEnd([IO.Path]::DirectorySeparatorChar) -and
-            (Split-Path -Leaf $explorerBuildStage) -match '^EvacExplorerBuild-[a-f0-9]{32}$') {
-        Remove-Item -LiteralPath $explorerBuildStage -Recurse -Force
+    if ($explorerBuildStage) {
+        try { Remove-ScoutExplorerInputDirectory -Path $explorerBuildStage }
+        catch { Write-Warning "Could not clean this build's Explorer++ inputs at '$explorerBuildStage': $($_.Exception.Message)" }
     }
 }
