@@ -4,7 +4,7 @@
 
     Platform = @{
         Name    = 'EVAC'
-        Version = '1.3.1.3'
+        Version = '1.3.1'
         ScoutToolsBar = $true
     }
 

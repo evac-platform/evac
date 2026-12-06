@@ -48,7 +48,7 @@ Describe 'Scout Wi-Fi launcher' {
         Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -eq 'Searching for Wi-Fi networks...' }
         Should -Invoke Invoke-PrimeWifiAssociation -Times 0 -Exactly
     }
-    It 'starts native WinRE WLAN without an optional bundle' {
+    It 'starts native WinRE WLAN without an optional bundle' -Skip:($env:OS -ne 'Windows_NT') {
         Mock Install-PrimeWlanStack { [pscustomobject]@{State='NotIncluded';Warnings=@()} }
         Mock Get-Service {
             $service = [pscustomobject]@{Status='Stopped'}

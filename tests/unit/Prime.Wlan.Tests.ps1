@@ -79,7 +79,7 @@ Describe 'Experimental WLAN support package' {
         (Install-PrimeWlanStack -PlatformContext $dev).State | Should -Be 'NotWinPE'
         Should -Invoke -ModuleName Prime.Wlan Copy-PrimeWlanFile -Times 0
     }
-    It 'stages the stack into the offline default control set, then unloads both hives' {
+    It 'stages the stack into the offline default control set, then unloads both hives' -Skip:($env:OS -ne 'Windows_NT') {
         $mount = Join-Path $script:platform 'mount'
         $config = Join-Path $mount 'Windows/System32/config'
         [void](New-Item -ItemType Directory -Path $config -Force)
@@ -100,7 +100,7 @@ Describe 'Experimental WLAN support package' {
         Should -Invoke -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand -Times 2 -Exactly -ParameterFilter { $Action -eq 'UNLOAD' }
     }
 
-    It 'unloads SYSTEM if the offline SOFTWARE hive fails to load' {
+    It 'unloads SYSTEM if the offline SOFTWARE hive fails to load' -Skip:($env:OS -ne 'Windows_NT') {
         $mount = Join-Path $script:platform 'mount'
         $config = Join-Path $mount 'Windows/System32/config'
         [void](New-Item -ItemType Directory -Path $config -Force)
@@ -115,14 +115,14 @@ Describe 'Experimental WLAN support package' {
         }
     }
 
-    It 'rejects targeting the live Windows installation' {
+    It 'rejects targeting the live Windows installation' -Skip:($env:OS -ne 'Windows_NT') {
         Mock -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand { throw 'not expected' }
         { Add-PrimeWlanToOfflineImage -MountPath (Split-Path -Parent $env:SystemRoot) -PackageRoot $script:bundle } |
             Should -Throw '*offline WinPE image*'
         Should -Invoke -ModuleName Prime.Wlan Invoke-PrimeWlanHiveCommand -Times 0 -Exactly
     }
 
-    It 'does not report a manifest or registry key alone as an installed service' {
+    It 'does not report a manifest or registry key alone as an installed service' -Skip:($env:OS -ne 'Windows_NT') {
         Mock -ModuleName Prime.Wlan Get-Service {} -ParameterFilter { $Name -eq 'WlanSvc' }
         Mock -ModuleName Prime.Wlan Test-PrimeWlanServiceRegistered { $true }
         Mock -ModuleName Prime.Wlan Set-PrimeWlanServiceKey { throw 'not expected' }
@@ -132,14 +132,14 @@ Describe 'Experimental WLAN support package' {
         Should -Invoke -ModuleName Prime.Wlan Set-PrimeWlanServiceKey -Times 0 -Exactly
     }
 
-    It 'does not restart a running WlanSvc' {
+    It 'does not restart a running WlanSvc' -Skip:($env:OS -ne 'Windows_NT') {
         Mock -ModuleName Prime.Wlan Get-Service { [pscustomobject]@{Status='Running'} } -ParameterFilter { $Name -eq 'WlanSvc' }
         Mock -ModuleName Prime.Wlan Start-PrimeWlanService { throw 'not expected' }
         (Install-PrimeWlanStack -PlatformContext $script:context).State | Should -Be 'AlreadyInstalled'
         Should -Invoke -ModuleName Prime.Wlan Start-PrimeWlanService -Times 0 -Exactly
     }
 
-    It 'starts the registered but stopped service on demand' {
+    It 'starts the registered but stopped service on demand' -Skip:($env:OS -ne 'Windows_NT') {
         Mock -ModuleName Prime.Wlan Get-Service { [pscustomobject]@{Status='Stopped'} } -ParameterFilter { $Name -eq 'WlanSvc' }
         Mock -ModuleName Prime.Wlan Start-PrimeWlanService {}
         $result = Install-PrimeWlanStack -PlatformContext $script:context
@@ -147,7 +147,7 @@ Describe 'Experimental WLAN support package' {
         $result.ServicesStarted | Should -Be @('NativeWifiP','WlanSvc')
     }
 
-    It 'reports a service that fails to start without hiding the cause' {
+    It 'reports a service that fails to start without hiding the cause' -Skip:($env:OS -ne 'Windows_NT') {
         Mock -ModuleName Prime.Wlan Get-Service { [pscustomobject]@{Status='Stopped'} } -ParameterFilter { $Name -eq 'WlanSvc' }
         Mock -ModuleName Prime.Wlan Start-PrimeWlanService { throw 'boom' } -ParameterFilter { $Name -eq 'WlanSvc' }
         Mock -ModuleName Prime.Wlan Start-PrimeWlanService {} -ParameterFilter { $Name -ne 'WlanSvc' }
