@@ -64,6 +64,35 @@ function Assert-ScoutWifiHelperPath {
     }
 }
 
+function Test-ScoutMicrosoftSignature {
+    param([object]$Signature)
+    return ($null -ne $Signature -and $Signature.Status -eq 'Valid' -and
+        $null -ne $Signature.SignerCertificate -and
+        $Signature.SignerCertificate.Subject -match '(^|,\s*)O=Microsoft Corporation(,|$)')
+}
+
+function Invoke-ScoutWlanCatalogVerification {
+    param([string]$Catalog,[string]$Member)
+    # Use the locally installed matching Windows SDK, not PATH or a supplied
+    # executable. Do not install the catalog into the host trust database.
+    $sdkRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)
+    $tool = Join-Path $sdkRoot 'Windows Kits/10/bin/10.0.26100.0/x64/signtool.exe'
+    if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { return $false }
+    if (-not (Test-ScoutMicrosoftSignature (Get-AuthenticodeSignature -LiteralPath $tool))) { return $false }
+    if (-not (Test-ScoutMicrosoftSignature (Get-AuthenticodeSignature -LiteralPath $Catalog))) { return $false }
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = $tool
+    $info.Arguments = 'verify /pa /c "{0}" "{1}"' -f $Catalog,$Member
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $proc = [Diagnostics.Process]::Start($info)
+    try {
+        if (-not $proc.WaitForExit(30000)) { $proc.Kill(); return $false }
+        # Exit 2 is a warning, not successful verification.
+        return ($proc.ExitCode -eq 0)
+    } finally { $proc.Dispose() }
+}
+
 function Assert-ScoutNativeWifi {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$MountPath)
@@ -75,10 +104,16 @@ function Assert-ScoutNativeWifi {
             throw "Selected WinRE lacks native WLAN: $relative. Wi-Fi build is unsupported."
         }
         $signature = Get-AuthenticodeSignature -LiteralPath $path
-        if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate -or
-            $signature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
-            throw "Native WLAN signature verification failed: $relative."
-        }
+        if (Test-ScoutMicrosoftSignature $signature) { continue }
+        # WinPE's core WLAN package can sign these members through its
+        # offline catalog rather than an embedded signature. Never allow a
+        # catalog attempt to hide an invalid signature or wrong publisher.
+        $catalog = Join-Path $MountPath 'Windows/servicing/Packages/WinPE-OneCoreUAP-WiFi-Package~31bf3856ad364e35~amd64~~10.0.26100.1.cat'
+        $catalogMembers = @('Windows/System32/wlansvc.dll','Windows/System32/wlanmsm.dll','Windows/System32/drivers/nwifi.sys')
+        if ($signature.Status -eq 'NotSigned' -and $relative -in $catalogMembers -and
+                (Test-Path -LiteralPath $catalog -PathType Leaf) -and
+                (Invoke-ScoutWlanCatalogVerification -Catalog $catalog -Member $path)) { continue }
+        throw "Native WLAN signature verification failed: $relative."
     }
 }
 

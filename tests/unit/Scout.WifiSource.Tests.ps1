@@ -85,6 +85,29 @@ Describe 'Optional native Wi-Fi source' {
         Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource { [pscustomobject]@{Status='NotSigned';SignerCertificate=$null} }
         { Assert-ScoutNativeWifi -MountPath $TestDrive } | Should -Throw '*signature verification failed*'
     }
+    It 'verifies an offline catalog for the exact expected WLAN members' {
+        Mock Test-Path -ModuleName Scout.WifiSource { $true }
+        Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource {
+            if ($LiteralPath -match 'wlanapi\.dll$') {
+                return [pscustomobject]@{Status='Valid';SignerCertificate=[pscustomobject]@{Subject='CN=Windows, O=Microsoft Corporation, C=US'}}
+            }
+            return [pscustomobject]@{Status='NotSigned';SignerCertificate=$null}
+        }
+        Mock Invoke-ScoutWlanCatalogVerification -ModuleName Scout.WifiSource { $true }
+        { Assert-ScoutNativeWifi -MountPath $TestDrive } | Should -Not -Throw
+        Should -Invoke Invoke-ScoutWlanCatalogVerification -ModuleName Scout.WifiSource -Exactly -Times 3 -ParameterFilter {
+            $Catalog -match 'WinPE-OneCoreUAP-WiFi-Package.*26100\.1\.cat$' -and $Member -notmatch 'wlanapi'
+        }
+    }
+    It 'fails closed on an invalid embedded signature without consulting a catalog' {
+        Mock Test-Path -ModuleName Scout.WifiSource { $true }
+        Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource {
+            [pscustomobject]@{Status='HashMismatch';SignerCertificate=$null}
+        }
+        Mock Invoke-ScoutWlanCatalogVerification -ModuleName Scout.WifiSource { $true }
+        { Assert-ScoutNativeWifi -MountPath $TestDrive } | Should -Throw '*signature verification failed*'
+        Should -Invoke Invoke-ScoutWlanCatalogVerification -ModuleName Scout.WifiSource -Exactly -Times 0
+    }
     It 'rejects an unrelated signer even if the signature is valid' {
         Mock Test-Path -ModuleName Scout.WifiSource { $true }
         Mock Get-AuthenticodeSignature -ModuleName Scout.WifiSource {
