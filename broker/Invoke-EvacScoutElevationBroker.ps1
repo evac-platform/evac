@@ -17,7 +17,7 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$BrokerVersion = '1.5.2'
+$BrokerVersion = '1.5.3'
 $WinreSourceHelperSha256 = 'EVAC_MSI_WINRE_HELPER_SHA256'
 $BrokerRoot = 'C:\ProgramData\EvacScoutElevation'
 $QueueRoot = Join-Path $BrokerRoot 'Queue'
@@ -52,6 +52,10 @@ $ReadableImageRoots = @(
     'C:\DISM-Readiness-Test',
     'C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit'
 )
+
+# Metadata inspection only: this exact file is produced by the pinned,
+# privileged WinRE source helper. No WinRE directory is an allowed root.
+$ProtectedWinreMetadataPath = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'EVAC\WinreSource\source.wim'
 
 $ExactReadableImageFiles = @(
     'D:\windows-pe.wim',
@@ -317,7 +321,7 @@ function Resolve-AllowlistedImagePath {
         $fullPath = Resolve-AllowlistedPath `
             -Path $Path `
             -AllowedRoots $ReadableImageRoots `
-            -AllowedExactFiles $ExactReadableImageFiles
+            -AllowedExactFiles ($ExactReadableImageFiles + $ProtectedWinreMetadataPath)
     }
     else {
         $fullPath = Resolve-AllowlistedPath `
@@ -335,6 +339,9 @@ function Resolve-AllowlistedImagePath {
     }
 
     Assert-NoExistingReparsePoint -Path $fullPath
+    if ($ReadOnly -and $fullPath.Equals($ProtectedWinreMetadataPath, [StringComparison]::OrdinalIgnoreCase)) {
+        Assert-ScoutPackagedWifiHelper -Path $fullPath
+    }
     return $fullPath
 }
 
